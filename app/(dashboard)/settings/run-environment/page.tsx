@@ -45,29 +45,19 @@ export default async function RunEnvironmentPage() {
     <section className="settings-page">
       <div className="settings-page-content">
 
-        <PageHeader title="Run environment">
+        <PageHeader title="Run permissions">
           <p className="text-reading app-page-description">
-            Where on-demand runs happen on this machine: the folder to work in and the browser that
-            holds your logins. Private to you; never changes the shared agent.
+            Choose what agents can do on this computer. These settings are private to your account.
           </p>
         </PageHeader>
 
         <AgentCommandApproval key={session.user.id} initialGranted={commandApproval} accountId={session.user.id} />
 
-        <div className="mb-6 rounded-lg border border-emerald-500/30 bg-emerald-500/[0.06] p-4 text-secondary">
-          <div className="font-medium text-ink-50 mb-1">You usually don&apos;t need to fill this in.</div>
-          <p className="text-reading text-ink-300 leading-relaxed">
-            The first time you run an agent from Claude or Codex, it captures the folder it ran in (and the browser
-            it used) automatically. These fields are just to <strong>view or override</strong> what was
-            captured — handy if you run agents in more than one place. Easiest setup: just run an agent
-            once and come back here to confirm.
-          </p>
-        </div>
-
-        <RunEnvForm
-          currentWorkspaceRoot={current.workspace_root || ''}
-          currentChromeProfile={current.chrome_profile || ''}
-        />
+        <details className="mb-6 rounded-lg border border-ink-700 p-4">
+          <summary className="cursor-pointer font-medium text-ink-100">Working folder and browser</summary>
+          <p className="my-3 text-reading text-ink-300">Tukido records these on your first run. Open these settings if you want to use a different folder or browser profile.</p>
+          <RunEnvForm currentWorkspaceRoot={current.workspace_root || ''} currentChromeProfile={current.chrome_profile || ''} />
+        </details>
 
         <div className="mt-6">
           <ConnectTelegram />
@@ -78,5 +68,5 @@ export default async function RunEnvironmentPage() {
 }
 
 export const metadata = {
-  title: 'Run environment — Tukido',
+  title: 'Run permissions — Tukido',
 };

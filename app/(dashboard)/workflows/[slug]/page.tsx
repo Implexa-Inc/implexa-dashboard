@@ -547,7 +547,7 @@ export default async function WorkflowDetailPage({
       </div>
 
 
-      <section className="agent-how-it-runs"><h2>How it runs</h2><AgentExecutorPreference slug={workflow.slug}/><ImplexaJudgePolicy slug={workflow.slug}/></section>
+      <details className="proof-disclosure agent-how-it-runs"><summary>AI engine and quality check</summary><AgentExecutorPreference slug={workflow.slug}/><ImplexaJudgePolicy slug={workflow.slug}/></details>
       <details className="proof-disclosure mb-6"><summary>Technical details</summary><code className="mt-3 block break-all">{workflow.slug}</code>{workflow.vertical&&<p>Category: {workflow.vertical}</p>}{workflow.cadence&&<p>Cadence: {workflow.cadence}</p>}</details>
 
       {!hasTrackRecord&&trustDetails}
@@ -582,7 +582,7 @@ export default async function WorkflowDetailPage({
           <BackLink fallback="/workflows" label="Back" />
         </nav>
 
-        {workflow.publisher_text_guidance_required&&<p className="mb-4 rounded-lg border border-amber-500/30 p-3 text-reading text-state-needs">The latest released training requires Codex and Implexa Desktop 0.4.160 or newer. Check this before installing or adopting it; Claude execution is not supported for this text guidance yet.</p>}
+        {workflow.publisher_text_guidance_required&&<p className="mb-4 rounded-lg border border-amber-500/30 p-3 text-reading text-state-needs">The latest released training requires Codex and Tukido Desktop 0.4.160 or newer. Check this before installing or adopting it; Claude execution is not supported for this text guidance yet.</p>}
 
         <AgentPageHeader
           title={<AgentNameEditor slug={workflow.slug} source={workflow.source} initialName={workflow.name} editable={true}/>}
@@ -660,7 +660,6 @@ export default async function WorkflowDetailPage({
         <div className="agent-action-bar" aria-label="Agent actions">
           <div className="min-w-0"><p className="truncate text-reading font-medium text-ink-100">{actionsBlocked?'Setup status unavailable':blockingQuestions>0||missingServices.length?'Finish the required setup':isActive?'Ready for your next run':'Finish the required setup'}</p>{typeof workflow.version==='number'&&<p className="text-secondary text-ink-400">Version {workflow.version}{canTrain?' · built by you':''}</p>}</div>
           <div className="flex flex-wrap items-center justify-end gap-3">
-              <Link href={setupHref} className="btn-outline px-4 py-2 text-secondary">Setup</Link>
               {marketplaceAgent&&marketplaceAgent.readiness.state!=='Ready'?<AgentResume agent={marketplaceAgent} surface="action"/>:<AgentActions
                 runLabel="Run" presentation="dock"
                 openOnArrival={searchParams.run==='1'}

@@ -133,45 +133,11 @@ test('the retained schedule/stall limits carry truncation — fetch limit+1, sli
 
 // ── 4. Every all-clear surface is gated ──────────────────────────────────────
 
-test('EVERY "nothing needs you" surface is gated on partial and truncated', () => {
-  // Home's all-clear MOVED (2026-07-24 three-zone redesign): the claim now lives
-  // in <TodayFeed>, the one component that can see both the live and server
-  // counts. The rule is unchanged and follows it here — an unverifiable read must
-  // still suppress the claim.
-  for (const p of [
-    'app/(dashboard)/connections/page.tsx',
-    'app/(dashboard)/_components/today-feed.tsx',
-  ]) {
-    const src = read(p);
-    const claim = /Nothing needs you/.test(src);
-    assert.ok(claim, `${p} still makes an all-clear claim (update this test if that changed)`);
-    assert.match(src, /!\w+\.partial\s*&&\s*!\w+\.truncated|&& !warning/,
-      `${p} must suppress its all-clear when the list is not verified complete`);
-  }
-});
-
-test('Home makes its all-clear in exactly ONE place, and only knowing BOTH counts', () => {
-  // WAS: "Home inbox all-clear also requires an EMPTY Set-up strip" — the inbox
-  // claim had to also check needsYou.homeCount, because the Set-up strip sat
-  // right above it. The redesign removes the contradiction at the root: Home has
-  // one needs-you surface, and its claim is STRONGER than the old one — the old
-  // gate was server-only and could still fire beneath live client-rendered
-  // alerts. TodayFeed knows the live count too.
-  const page = read('app/(dashboard)/overview/page.tsx');
-  assert.doesNotMatch(page, /Nothing needs you/,
-    'the page itself must no longer make this claim — TodayFeed owns it');
-
-  const feed = read('app/(dashboard)/_components/today-feed.tsx');
-  // The claim is about KNOWLEDGE, not just counts: the live read must be READY
-  // (not loading, not unavailable) before an empty count means anything. A bare
-  // `liveCount === 0` let unknown masquerade as empty — the same
-  // unavailable-is-not-empty collapse this file's header exists to prevent.
-  assert.match(feed, /const nothingAtAll = blockingCount === 0 && liveKnown && live\.count === 0;/,
-    'server blockers empty AND live read READY AND live empty — any one alone renders a false all-clear');
-  assert.match(feed, /const liveKnown = live\.status === 'ready';/,
-    "'loading' and 'unavailable' are unknown, and unknown may never satisfy an all-clear");
-  assert.match(feed, /blockingCount =\s*\n?\s*data\.needGrant\.length \+ data\.signIns\.length \+ data\.missed\.length \+ data\.homeAttention\.length/,
-    'every row Today renders must be in the count that gates the claim');
+test('the Work and Connections all-clears require a complete read', () => {
+  const work = read('app/(dashboard)/work/_components/work-feed.tsx');
+  assert.match(work, /visibleCount===0&&viewKnown/);
+  const connections = read('app/(dashboard)/connections/page.tsx');
+  assert.match(connections, /!\w+\.partial\s*&&\s*!\w+\.truncated|&& !warning/);
 });
 
 test('the strip renders its warning even when it has NOTHING to list', () => {
@@ -184,10 +150,8 @@ test('the strip renders its warning even when it has NOTHING to list', () => {
 
 // ── 5. Judge blocks are reachable from the page the user lands on ────────────
 
-test('Judge blocks appear on HOME — Alerts cannot show them', () => {
-  // RunningAgents alertsOnly polls /scheduled-skills/live, which has no notion of
-  // a verdict. Without a home slot a blocked verdict is invisible on the landing
-  // page, which defeats the release.
+test('Judge blocks are included in Work attention', () => {
+  assert.match(read('app/(dashboard)/work/_components/work-feed.tsx'), /needs\.homeAttention\.map/);
   const src = read('lib/needs-you.ts');
   assert.match(src, /homeAttention/, 'home needs its own attention subset');
   assert.match(src, /sourceType === 'judge_block'/, 'and it is the Judge blocks specifically');

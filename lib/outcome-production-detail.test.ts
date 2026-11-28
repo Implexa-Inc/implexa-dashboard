@@ -354,3 +354,25 @@ test('polling follows settlement, and attention follows liveness', () => {
   assert.equal(nodeNeedsAttention(succeeded.nodes[0]), false);
   assert.equal(nodeNeedsAttention(running.nodes[1]), true);
 });
+
+test('a document choice names two validated final files from the same pending handoff', () => {
+  const { raw, production } = parsed('running');
+  const source = structuredClone(raw);
+  const node = source.nodes[0];
+  const first = node.execution.artifacts[0];
+  const id = '3c1c0000-0000-4000-8000-000000000031';
+  const second = { ...first, id, digest: 'd'.repeat(64), name: 'Script B.md', relativePath: 'work/Script B.md' };
+  node.execution.artifacts.push(second);
+  Object.assign(source.handoffs[0], {
+    state: 'pending', artifactKind: 'document', artifactId: null, artifactName: null, digest: null,
+    digestPrefix: null, validationStatus: 'not_reached', validatedAt: null, dispatchedAt: null,
+  });
+  source.documentChoice = { runId: node.execution.runId, expiresAt: '2026-11-29T01:00:00Z', options: [
+    { artifactId: first.id, name: first.name, sha256: first.digest },
+    { artifactId: second.id, name: second.name, sha256: second.digest },
+  ] };
+  const detail = parseProductionDetail(source, production);
+  assert.deepEqual(detail?.documentChoice, source.documentChoice);
+  source.documentChoice.options[1].sha256 = 'e'.repeat(64);
+  assert.equal(parseProductionDetail(source, production), null);
+});

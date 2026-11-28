@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { stageWebsiteBuildIdea, websiteBuildIdeaText } from '@/lib/website-build-idea';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
@@ -25,15 +26,7 @@ export default function SignupForm({
   initialIntent?: string | null;
 }) {
   const router = useRouter();
-
-  // Stash the build prompt (from the website hero box) in app-origin localStorage
-  // immediately, so it survives email-confirm / OAuth redirects. /overview reads
-  // it after the account exists and turns it into a build run-request.
-  useEffect(() => {
-    if (initialIntent && initialIntent.trim()) {
-      try { window.localStorage.setItem('implexa_pending_intent', initialIntent.trim()); } catch { /* private mode */ }
-    }
-  }, [initialIntent]);
+  const ideaDestination = useRef<string>();
 
   // Remember where this sign-up came from until /onboarding provisions the
   // account (lib/signup-attribution.ts). The first visit to /signup wins.
@@ -62,7 +55,13 @@ export default function SignupForm({
 
   function callbackUrl() {
     const url = new URL(`${window.location.origin}/auth/callback`);
-    if (next) url.searchParams.set('next', next);
+    const idea = !initialInvite && websiteBuildIdeaText(initialIntent);
+    if (idea && !ideaDestination.current) {
+      try { ideaDestination.current = stageWebsiteBuildIdea(localStorage, crypto.randomUUID(), idea); }
+      catch { ideaDestination.current = '/create?from=website'; }
+    }
+    const destination = ideaDestination.current || next;
+    if (destination) url.searchParams.set('next', destination);
     return url.toString();
   }
 

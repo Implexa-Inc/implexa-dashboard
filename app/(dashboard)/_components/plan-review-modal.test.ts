@@ -60,7 +60,7 @@ test('a cross-capability tool choice is disclosed (backend treats prefs as cross
   assert.match(modal, /also handles \{also\.join\(' and '\)\}/, 'and the row renders the disclosure');
 });
 
-const SURFACES = ['talk-to-implexa', 'create-fab', 'next-agent-cards', 'suggested-shelf'];
+const SURFACES = ['next-agent-cards'];
 for (const name of SURFACES) {
   test(`Create surface "${name}" routes through the CreateDecisionGate (not a direct build POST)`, () => {
     const src = readFileSync(join(dir, `${name}.tsx`), 'utf8');

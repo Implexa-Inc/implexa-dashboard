@@ -6,7 +6,8 @@ import type {ReactNode} from 'react';
 
 const sections=[
  ['Account',[['Profile','/settings/account'],['Billing & plan','/settings/billing'],['Team','/settings/team']]],
- ['Your workspace',[['AI engines','/settings/engines'],['Connected accounts','/settings/connections'],['Devices & installs','/settings/api-keys'],['Local key vault','/settings/local-vault'],['Run environment','/settings/run-environment'],['Updates','/settings/updates']]],
+ ['Connections',[['AI engines','/settings/engines'],['Connected accounts','/settings/connections'],['Local key vault','/settings/local-vault']]],
+ ['This computer',[['Devices & installs','/settings/api-keys'],['Run permissions','/settings/run-environment'],['Updates','/settings/updates']]],
  ['Privacy',[['Data & privacy','/settings/data']]],
 ] as const;
 

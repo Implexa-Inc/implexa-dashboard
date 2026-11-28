@@ -17,7 +17,8 @@
  *   instead of leaving the user to go find the inbox.
  */
 
-import {AGENTS_RUNNING_HREF} from '@/lib/navigation';
+import {useTukidoChat} from './tukido-chat-context';
+import {AGENTS_RUNNING_HREF, workViewHref} from '@/lib/navigation';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -336,6 +337,11 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   },[runRequest?.nonce]);
   const supabase = createClient();
   const router = useRouter();
+  const chat = useTukidoChat();
+  const viewRunProgress = () => {
+    chat?.open('Work', false);
+    router.push(AGENTS_RUNNING_HREF);
+  };
   const arrivalHandled=useRef(false);
   useEffect(()=>{
     if(!openOnArrival||arrivalHandled.current||presentation==='training')return;
@@ -1071,7 +1077,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         setShowRunModal(false);
         setShowSetupModal(false);
         setRunInstalledVersionConfirmed(false);
-        if(presentation==='training')onQueuedRef.current?.();else router.push(AGENTS_RUNNING_HREF);
+        if(presentation==='training')onQueuedRef.current?.();else viewRunProgress();
         return;
       }
       // A 2xx transport response is not a queue receipt.  Do not clear inputs,
@@ -1109,7 +1115,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         markFirstRunPermsSeen();
         setShowRunModal(true);
       } else if(presentation!=='training') {
-        router.push(AGENTS_RUNNING_HREF);
+        viewRunProgress();
       }
       if(presentation==='training'){setShowSetupModal(false);setShowRunModal(true);onQueuedRef.current?.();}
     } catch (e) {
@@ -1264,8 +1270,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           ✎ Updating…
         </button>
       ) : state === 'done' && presentation!=='training' ? (
-        <Link href="/inbox" className="btn-success text-secondary px-4 py-2">
-          ✓ Done — view result
+        <Link href={workViewHref('delivered')} className="btn-success text-secondary px-4 py-2">
+          See delivered work
         </Link>
       ) : blocking > 0 && presentation==='training' ? (<Link href={`/workflows/${encodeURIComponent(slug)}?source=${encodeURIComponent(source)}&tab=setup`} className="text-secondary text-ink-300 underline">Complete required setup to run →</Link>) : blocking > 0 ? (
         // Unanswered questions: the primary action IS answering them. The button
@@ -1482,18 +1488,13 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           </div>
         )}
       </Modal>
-      {/* While the run is in flight, point the user at where it shows LIVE — the
-          "Active Agents" section on the Agents page (polls the live feed). We
-          deliberately do NOT deep-link the recurring routine's Claude page here:
-          an on-demand Run now fires as a separate one-time task, so that page
-          shows the (often paused) schedule with a "Skipped" cron, which reads as
-          "broken" (founder hit this). */}
+      {/* An on-demand run has its own lifecycle in Work, separate from the agent's schedule. */}
       {presentation!=='training' && (state === 'queued' || state === 'running') && (
         <Link
           href={AGENTS_RUNNING_HREF}
           className={`text-secondary text-action-accent hover:underline ${align === 'end' ? 'text-right' : 'text-left'}`}
         >
-          Track it under Active Agents →
+          View progress in Work →
         </Link>
       )}
       {/* When does it run next (scheduled agents), grey + small. */}
@@ -1515,8 +1516,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       <p className="text-reading text-ink-200 ">
         Your agent’s run is queued. It fires the next time <strong>Claude Code is open</strong> on this
         computer to pick it up (usually a minute or two), and the result lands in your{' '}
-        <Link href="/inbox" className="text-action-accent hover:underline" onClick={() => setShowRunModal(false)}>
-          Tukido results
+        <Link href={workViewHref('delivered')} className="text-action-accent hover:underline" onClick={() => setShowRunModal(false)}>
+          Delivered work
         </Link>
         {' '}like any scheduled run. Keep Claude open and you’ll see it come through.
       </p>
@@ -1524,18 +1525,17 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         <div className="mt-4 rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
           <p className="text-reading text-ink-200 ">
             <span className="font-medium text-ink-50">Heads up:</span> your first run may pause for a
-            permission it can’t auto-approve. Watch Alerts (Active Agents / Home), your email, or a
-            desktop notification. Approving is one tap.
+            permission it needs you to approve. Check <strong>Needs you</strong> in Work or open the notification.
           </p>
         </div>
       )}
       <div className="mt-5 flex justify-end">
         <button
           type="button"
-          onClick={() => { setShowRunModal(false); if(presentation==='training')onQueuedRef.current?.();else router.push(AGENTS_RUNNING_HREF); }}
+          onClick={() => { setShowRunModal(false); if(presentation==='training')onQueuedRef.current?.();else viewRunProgress(); }}
           className="btn-success text-ui px-5 py-2"
         >
-          {presentation==='training'?'Back to Training':'Track it under Active Agents →'}
+          {presentation==='training'?'Back to Coach':'View progress in Work'}
         </button>
       </div>
     </Modal>

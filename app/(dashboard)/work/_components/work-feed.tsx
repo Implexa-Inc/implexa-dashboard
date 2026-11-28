@@ -7,7 +7,8 @@ import {WorkAttentionSync} from '../../_components/sidebar';
 import {humanize} from '@/lib/inbox-items';
 import type { NeedsYou } from '@/lib/needs-you';
 import type { ReviewQueue } from '@/lib/review';
-import {type WorkView} from '@/lib/navigation';
+import {workViewHref, type WorkView} from '@/lib/navigation';
+import {LIVE_IN_FLIGHT_STATUSES} from '@/lib/live-lifecycle-continuity';
 import RunningAgents, { type LiveWorkRow } from '../../_components/running-agents';
 import WorkItemRow,{WorkDisplayNames} from '../../_components/work-item-row';
 import JudgeReviewCard from '../../_components/judge-review-dialog';
@@ -47,11 +48,12 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,delivered
   const judgeIds=new Set(needs.homeAttention.flatMap(item=>item.runId?[item.runId]:[]));
   const requiresApproval=(item:ReviewQueue['items'][number])=>item.reason==='approval'||item.holdKind==='approval_before_action';
   const renderReview=(item:ReviewQueue['items'][number], live?:LiveWorkRow)=><div key={item.rootRunId}><WorkItemRow agentSlug={item.slug||undefined}
-    title={(item.slug&&names[item.slug])||(item.slug?humanize(item.slug):'Agent result')} href={`/review/${encodeURIComponent(item.latestRunId)}`}
+    title={(item.slug&&names[item.slug])||(item.slug?humanize(item.slug):'Agent result')}
     detail={<>{reviewDetails[item.rootRunId]}{item.judgeVerdict ? ` · Judge: ${item.judgeVerdict}` : ''}</>}
     state={requiresApproval(item)?'Needs approval':'Ready for review'}
     when={item.latestAt ? <LocalTime iso={item.latestAt}/> : null}
-    actions={<><Link href={`/review/${encodeURIComponent(item.latestRunId)}`} className="btn-outline work-row-action">{requiresApproval(item)?'Review & approve':'Review result'}</Link>{live?.actions}</>}/>{live?.details}</div>;
+    primary={<Link href={`/runs/${encodeURIComponent(item.latestRunId)}`} prefetch={false} className="btn-outline work-row-action">{requiresApproval(item)?'Review approval':'Open run'}</Link>}
+    secondary={live?.actions}/>{live?.details}</div>;
   const displayNames={...names,...needs.agentNames};
   return <WorkDisplayNames names={displayNames}><RunningAgents bare agentNames={displayNames} onFinished={()=>setRevision(value=>value+1)} renderList={(rows,status,retryRead)=>{
     // Keep the source-specific review action unless the exact result has a
@@ -68,7 +70,8 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,delivered
     const live=rows.filter(item=>!item.runId||!judgeIds.has(item.runId)&&(item.interrupted||!reviewedIds.has(item.runId)));
     const urgent=live.filter(item=>item.needsYou);
     const ready=live.filter(item=>!item.needsYou&&item.status==='built');
-    const running=live.filter(item=>!item.needsYou&&item.status!=='finished'&&item.status!=='built');
+    const running=rows.filter(item=>LIVE_IN_FLIGHT_STATUSES.has(item.status));
+    const runningIds=new Set(running.flatMap(item=>item.runId?[item.runId]:[]));
     const knownLive=status==='ready';
     const needsComplete=!loadingNeeds&&!loadingReview&&!needs.partial&&!needs.truncated&&knownLive&&!warning;
     // The live feed owns current lifecycle and exact supersession. Raw server
@@ -79,17 +82,25 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,delivered
     const newest=(items:DatedRow[])=>items.sort((a,b)=>(Date.parse(b.at||'')||0)-(Date.parse(a.at||'')||0));
     const needRows=newest([
       ...needs.homeAttention.map(item=>dated(`judge:${item.attentionId}`,item.createdAt,<JudgeReviewCard item={item} workRow extraActions={item.runId?byRun.get(item.runId)?.actions:undefined} extraDetails={item.runId?byRun.get(item.runId)?.details:undefined}/>)),
-      ...needs.needGrant.map(item=>dated(`grant:${item.slug}`,null,<WorkItemRow agentSlug={item.slug} title={item.name===item.slug?humanize(item.slug):item.name} detail="Approve the access this agent needs before it can run." state="Needs approval" actions={<Link href={`/workflows/${encodeURIComponent(item.slug)}/activate`} className="btn-outline work-row-action">Grant access</Link>}/>)),
-      ...needs.signIns.map(item=>dated(`signin:${item.domain}`,null,<WorkItemRow title={`${item.label||item.domain} needs a sign-in`} detail={`${item.who} ${item.count===1?'needs':'need'} this account. Sign in on the agent’s setup.`} state="Needs input" actions={<Link href={`/workflows/${encodeURIComponent(item.fixSlug)}/activate`} className="btn-outline work-row-action">Sign in to {item.label||item.domain}</Link>}/>)),
-      ...needs.missed.map(item=>dated(`schedule:${item.id}`,null,<WorkItemRow agentSlug={item.slug} title={item.name===item.slug?humanize(item.slug):item.name} detail={item.neverArmed?`Scheduled for ${item.when}, but not started yet.`:item.failed?'Its schedule failed. Fix it to try again.':`Missed its schedule (${item.when}).`} state="Needs input" actions={<FixNowButton slug={item.slug} name={item.name} claudeTaskId={item.claudeTaskId} neverArmed={item.neverArmed}/>}/>)),
-      ...stalled.map(item=>dated(`stalled:${item.id}`,item.at,<WorkItemRow agentSlug={item.slug} title={item.name===item.slug?humanize(item.slug):item.name} detail="Last recorded as stalled. Live status is being checked." href={`/runs/${encodeURIComponent(item.id)}`} state="Stalled" when={item.at?<LocalTime iso={item.at}/>:null} actions={<Link href={`/runs/${encodeURIComponent(item.id)}`} className="btn-outline work-row-action">Check run</Link>}/>)),
+      ...needs.needGrant.map(item=>dated(`grant:${item.slug}`,null,<WorkItemRow agentSlug={item.slug} title={item.name===item.slug?humanize(item.slug):item.name} detail="Approve the access this agent needs before it can run." state="Needs approval" primary={<Link href={`/workflows/${encodeURIComponent(item.slug)}/activate`} className="btn-outline work-row-action">Grant access</Link>}/>)),
+      ...needs.signIns.map(item=>dated(`signin:${item.domain}`,null,<WorkItemRow title={`${item.label||item.domain} needs a sign-in`} detail={`${item.who} ${item.count===1?'needs':'need'} this account. Sign in on the agent’s setup.`} state="Needs input" primary={<Link href={`/workflows/${encodeURIComponent(item.fixSlug)}/activate`} className="btn-outline work-row-action">Sign in to {item.label||item.domain}</Link>}/>)),
+      ...needs.missed.map(item=>dated(`schedule:${item.id}`,null,<WorkItemRow agentSlug={item.slug} title={item.name===item.slug?humanize(item.slug):item.name} detail={item.neverArmed?`Scheduled for ${item.when}, but not started yet.`:item.failed?'Its schedule failed. Fix it to try again.':`Missed its schedule (${item.when}).`} state="Needs input" primary={<FixNowButton slug={item.slug} name={item.name} claudeTaskId={item.claudeTaskId} neverArmed={item.neverArmed}/>}/>)),
+      ...stalled.map(item=>dated(`stalled:${item.id}`,item.at,<WorkItemRow agentSlug={item.slug} title={item.name===item.slug?humanize(item.slug):item.name} detail="Last recorded as stalled. Live status is being checked." state="Stalled" when={item.at?<LocalTime iso={item.at}/>:null} primary={<Link href={`/runs/${encodeURIComponent(item.id)}`} className="btn-outline work-row-action">Check run</Link>}/>)),
       ...urgent.map(item=>dated(item.key,item.at,item.node)),
       ...approvals.map(item=>dated(`review:${item.rootRunId}`,item.latestAt,renderReview(item,reviewLive(item)))),
     ]);
     const reviewRows=newest([...results.map(item=>dated(item.rootRunId,item.latestAt,renderReview(item,reviewLive(item)))),...ready.map(item=>dated(item.key,item.at,item.node))]);
     const needsCount=needRows.length;
     const reviewCount=reviewRows.length;
-    const activeCount=needsCount+reviewCount+running.length;
+    const runningReviewRoots=new Set(results.filter(item=>runningIds.has(item.latestRunId)).map(item=>item.rootRunId));
+    const activeReviewRows=reviewRows.filter(item=>!runningReviewRoots.has(item.key));
+    const activeRunning=running.filter(item=>!item.runId || !judgeIds.has(item.runId));
+    const activeCount=needsCount+activeReviewRows.length+activeRunning.length;
+    const runningCount=running.length;
+    const confirmedRunning=running.filter(item=>item.freshness==='fresh');
+    const runningHref=runningCount===1 && running[0].href
+      ? running[0].href
+      : view==='running' ? '#running-work' : workViewHref('running');
     const sourceNeeds={count:needsCount,complete:needsComplete};
     const counts={
       needs:sourceNeeds,
@@ -97,26 +108,42 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,delivered
       running:{count:running.length,complete:knownLive},
       activity:{count:activeCount,complete:needsComplete},
     };
+    const reviewUnavailable=!loadingReview && (!queue.live || Object.values(queue.sources).includes('unavailable'));
+    const needsUnavailable=!loadingNeeds && needs.partial;
+    const unread=status==='unavailable'||reviewUnavailable||needsUnavailable;
+    const capped=(!loadingReview&&queue.truncated)||(!loadingNeeds&&needs.truncated);
     const showNeeds=view==='activity'||view==='needs',showReview=view==='activity'||view==='review',showRunning=view==='activity'||view==='running';
-    const viewKnown=view==='running'?knownLive:view==='review'?knownLive&&!loadingReview&&!warning:needsComplete;
+    const viewKnown=view==='running'?knownLive:view==='review'?knownLive&&!loadingReview&&!warning&&!queue.truncated:needsComplete;
     const visibleCount=view==='needs'?needsCount:view==='review'?reviewCount:view==='running'?running.length:activeCount;
     return <>
-      <WorkAttentionSync badge={!loadingNeeds?sourceNeeds:undefined}/>
+      <WorkAttentionSync badge={!loadingNeeds?sourceNeeds:undefined} running={status==='loading'?undefined:knownLive?confirmedRunning.length:null}/>
+      {runningCount>0 && <section aria-label="Running work" className="work-running-summary">
+        <div>
+          <h2>{!knownLive||!confirmedRunning.length?'Last seen in progress':confirmedRunning.some(item=>item.status==='running')?'Running now':'Work in progress'}</h2>
+          <p>{runningCount===1 ? running[0].title : `${runningCount} runs`}</p>
+        </div>
+        <Link href={runningHref} prefetch={false} className="work-running-link">{runningCount===1 && running[0].href ? 'View progress' : 'See running work'} <span aria-hidden="true">→</span></Link>
+      </section>}
       <WorkFilterTabs current={view} counts={counts}/>
       {(status==='loading'||loadingNeeds||loadingReview)&&<p role="status" className="work-list-notice">{status==='loading'?'Checking active runs…':loadingNeeds&&loadingReview?'Checking actions and reviews…':loadingNeeds?'Checking actions…':'Checking reviews…'}</p>}
-      {(status==='unavailable'||(!loadingNeeds&&(needs.partial||needs.truncated))||warning)&&<div role="status" className="work-read-warning">
+      {(unread || capped)&&<div role="status" className="work-read-warning">
         <svg aria-hidden="true"><use href="/brand/tukido-icons.svg#alert"/></svg>
-        <div><strong>Some work couldn’t be checked.</strong><p>{status==='unavailable'?'Live status is unavailable. ':''}{!loadingNeeds&&(needs.partial||needs.truncated)?'Some actions may be missing. ':''}{warning?'The review queue is incomplete. ':''}Known work stays visible.</p></div>
-        <button type="button" className="btn-outline work-row-action" onClick={()=>{
+        <div><strong>{unread?'Some work couldn’t be checked.':'Showing the most recent work.'}</strong><p>
+          {status==='unavailable'?'Live status is unavailable. ':''}
+          {needsUnavailable?'Some actions may be missing. ':''}
+          {reviewUnavailable?'Some reviews couldn’t be checked. ':''}
+          {capped?'The full list is longer. ':''}
+          {unread?'Known work stays visible.':''}</p></div>
+        {unread && <button type="button" className="btn-outline work-row-action" onClick={()=>{
           if(status==='unavailable')retryRead();
-          if(needs.partial||needs.truncated||warning)router.refresh();
-        }}>Try again</button>
+          if(needsUnavailable||reviewUnavailable)router.refresh();
+        }}>Try again</button>}
       </div>}
       {view==='delivered' ? delivered : <>
-        {visibleCount>0&&<div className="work-rows" aria-label="Work items">
+        {visibleCount>0&&<div id={view==='running'?'running-work':undefined} className="work-rows" aria-label="Work items">
           {showNeeds&&needRows.map(item=><div key={item.key}>{item.node}</div>)}
-          {showReview&&reviewRows.map(item=><div key={item.key}>{item.node}</div>)}
-          {showRunning&&newest(running.map(item=>dated(item.key,item.at,item.node))).map(item=>item.node)}
+          {showRunning&&newest((view==='activity'?activeRunning:running).map(item=>dated(item.key,item.at,item.node))).map(item=>item.node)}
+          {showReview&&(view==='activity'?activeReviewRows:reviewRows).map(item=><div key={item.key}>{item.node}</div>)}
         </div>}
         {visibleCount===0&&viewKnown&&<div className="work-empty"><h2>{view==='needs'?'Nothing needs you right now':view==='review'?'Nothing is waiting for review':view==='running'?'No work running right now':'No active agent runs right now'}</h2><p>{view==='needs'?'Anything that needs a decision will appear here.':'Start a run from one of your agents. Its progress will appear here.'}</p><Link href="/workflows" className="btn-outline">Go to agents</Link></div>}
       </>}

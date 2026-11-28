@@ -374,13 +374,8 @@ function renderWelcomeBanner({
       </>
     );
   } else if (welcomeRaw === 'building') {
-    // Intent-carrier: they typed an agent on the website; it's queued to build.
-    headline = <>Your agent is queued to build.</>;
-    body = (
-      <>
-        One step left: connect Tukido to your own Claude or Codex below. The moment you connect, the agent you described builds itself and runs there, as you, free on the plan you already pay for. Takes about 2 minutes.
-      </>
-    );
+    headline = <>Connect Tukido to build your agent.</>;
+    body = <>Connect Claude or Codex, then open <Link href="/create" className="underline">Build</Link> to review your request.</>;
   } else if (welcomeRaw === 'skipped') {
     headline = <>Welcome to Tukido.</>;
     body = (

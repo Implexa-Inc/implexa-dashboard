@@ -10,7 +10,7 @@ import { readMyWorkflows, type MyWorkflowsRead } from '@/lib/workflow-catalog';
 import { getReviewQueue, reviewQueueWarning, versionSummary, unresolvedIssueLabel } from '@/lib/review';
 import { resolveWorkView, AGENTS_MANAGE_HREF } from '@/lib/navigation';
 import { settleWithin } from '@/lib/landing';
-import { listOutcomeProductions } from '@/lib/outcome-production-load';
+import { listOutcomeProductions, type OutcomeProductionListLoad } from '@/lib/outcome-production-load';
 import PageHeader from '@/components/page-header';
 import WorkFeed,{WorkSource} from './_components/work-feed';
 import OutcomeProductionsList from './_components/outcome-productions-list';
@@ -24,14 +24,19 @@ export default async function WorkPage({searchParams}: {searchParams?:Record<str
   if(!profile?.organization_id) redirect('/onboarding');
   const view=resolveWorkView(searchParams?.view);
   if(view==='agents') redirect(AGENTS_MANAGE_HREF);
+  const previousRun = searchParams?.run;
+  if (view === 'delivered' && typeof previousRun === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(previousRun)) {
+    redirect(`/runs/${previousRun}`);
+  }
   const owned = readMyWorkflows(session.access_token);
+  const productions = listOutcomeProductions(session.access_token);
   return <div className="app-page work-page"><div className="app-content">
-    <PageHeader title="Work" actions={<Link href="/workflows" className="btn-primary"><svg className="h-4 w-4" aria-hidden="true"><use href="/brand/tukido-icons.svg#plus"/></svg>Start work</Link>}>
+    <PageHeader title="Work" actions={<Link href="/work/start" prefetch={false} className="btn-primary"><svg className="h-4 w-4" aria-hidden="true"><use href="/brand/tukido-icons.svg#plus"/></svg>Start work</Link>}>
       <p className="app-page-description">What your agents are producing, and what needs you.</p>
     </PageHeader>
     <WorkFeed view={view}
       delivered={view==='delivered'?<Suspense fallback={<p role="status" className="work-list-notice">Loading delivered work…</p>}><DeliveredView/></Suspense>:null}
-      productions={<Suspense fallback={<p role="status" className="work-list-notice">Checking other work…</p>}><OtherWork jwt={session.access_token}/></Suspense>}>
+      productions={<Suspense fallback={<p role="status" className="work-list-notice">Checking other work…</p>}><OtherWork productions={productions}/></Suspense>}>
       <Suspense fallback={null}><NeedsSource/></Suspense>
       <Suspense fallback={null}><ReviewSource owned={owned}/></Suspense>
     </WorkFeed>
@@ -46,7 +51,7 @@ async function NeedsSource(){
 }
 async function ReviewSource({owned}:{owned:Promise<MyWorkflowsRead>}){
   const [read,library]=await Promise.all([
-    getReviewQueue(),
+    settleWithin<Awaited<ReturnType<typeof getReviewQueue>> | null>(getReviewQueue(),10_000,null),
     owned,
   ]);
   const queue=read??{items:[],truncated:false,total:null,visibleCount:0,sources:{review_endpoint:'unavailable'},live:false} as const;
@@ -66,8 +71,11 @@ async function DeliveredView() {
     return <p role="status" className="work-list-notice">Couldn’t load delivered work. <a href="/work?view=delivered" className="underline">Try again</a></p>;
   }
 }
-async function OtherWork({jwt}:{jwt:string}) {
-  const load=await listOutcomeProductions(jwt);
+async function OtherWork({productions}:{productions:Promise<OutcomeProductionListLoad>}) {
+  const load=await productions;
   if(load.status==='absent'||load.status==='ready'&&load.productions.length===0) return null;
-  return <details className="mt-6 rounded-lg border border-ink-800 p-4"><summary className="cursor-pointer text-ui text-ink-300">Other work & productions</summary><div className="mt-4"><OutcomeProductionsList load={load}/></div></details>;
+  return <section className="mt-6 rounded-lg border border-ink-800 p-4" aria-label="Multi-agent work">
+    <h2 className="mb-3 text-ui font-medium">Multi-agent work</h2>
+    <OutcomeProductionsList load={load}/>
+  </section>;
 }

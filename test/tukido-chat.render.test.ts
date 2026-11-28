@@ -1,0 +1,226 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {render, type Rendered} from '../lib/test/render.ts';
+
+const element = <T extends HTMLElement>(r: Rendered, selector: string) => {
+  const result = r.document.querySelector<T>(selector);
+  assert.ok(result, selector);
+  return result;
+};
+const tab = (r: Rendered, label: string) => element(r, `[data-chat-tab="${label}"]`);
+const panel = (r: Rendered) => element(r, '#tukido-chat-panel');
+const launcher = (r: Rendered) => element(r, '.tukido-chat-launcher');
+const currentDraft = (r: Rendered) => element<HTMLInputElement>(r, 'section[role=tabpanel]:not([hidden]) input');
+async function type(r: Rendered, value: string) {
+  await r.act(() => {
+    const input = currentDraft(r);
+    Object.getOwnPropertyDescriptor(r.window.HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new r.window.Event('input', {bubbles:true}));
+  });
+}
+const ctl = (r: Rendered, name: string) => element(r, `button[aria-label="${name}"]`);
+
+test('background work does not open chat, switch a tab, or retarget a private draft', async t => {
+  const messages: Array<[string, string]> = [];
+  const props = {path:'/training/first', coach:'First agent', run:'Run 1', sent:(subject: string, note: string) => messages.push([subject, note])};
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', props);
+  t.after(() => r.cleanup());
+  assert.equal(panel(r).hidden, true);
+  await r.rerender({...props, count:3});
+  assert.equal(panel(r).hidden, true);
+  assert.match(launcher(r).textContent!, /3/);
+  await r.click(launcher(r));
+  assert.equal(tab(r, 'Coach').getAttribute('aria-selected'), 'true');
+  assert.equal(tab(r, 'Coach').querySelector('[aria-label="2 coaching decisions"]')?.textContent, '2');
+  await type(r, 'Private draft');
+  currentDraft(r).focus();
+  await r.rerender({...props, count:4});
+  assert.equal(tab(r, 'Coach').getAttribute('aria-selected'), 'true');
+  assert.equal(r.document.activeElement, currentDraft(r));
+  assert.equal(tab(r, 'Work').querySelector('[aria-label="4 items need attention"]')?.textContent, '4');
+  await r.click(r.getByText('Open run in chat'));
+  assert.equal(tab(r, 'Work').getAttribute('aria-selected'), 'true');
+  assert.equal(currentDraft(r).value, 'Suggested edit');
+  await type(r, '');
+  await r.click(tab(r, 'Coach'));
+  assert.equal(currentDraft(r).value, 'Private draft');
+  await r.rerender({...props, path:'/training/second', coach:'Second agent'});
+  assert.equal(currentDraft(r).value, '');
+  await type(r, 'Another agent note');
+  await r.click(element(r, '#tukido-chat-content-Coach button'));
+  assert.deepEqual(messages, [['Second agent', 'Another agent note']]);
+  await r.rerender(props);
+  assert.equal(currentDraft(r).value, 'Private draft');
+  await r.click(tab(r, 'Work'));
+  assert.equal(currentDraft(r).value, '', 'clearing a suggestion remains an explicit blank draft');
+  await r.rerender({...props, owner:'different-owner'});
+  await r.click(launcher(r));
+  assert.equal(currentDraft(r).value, '', 'an account switch discards the prior owner’s unsent draft');
+});
+
+test('keyboard resizing, floating and closing keep the same run action and draft', async t => {
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', {path:'/runs/one', run:'Current result', sent:()=>{}});
+  t.after(() => r.cleanup());
+  await r.click(r.getByText('Open run in chat'));
+  assert.equal(tab(r, 'Work').getAttribute('aria-selected'), 'true');
+  const input = currentDraft(r);
+  await type(r, 'Keep this note');
+  const separator = element(r, '[role="separator"]');
+  await r.act(() => separator.dispatchEvent(new r.window.KeyboardEvent('keydown', {key:'ArrowLeft', bubbles:true})));
+  assert.equal(separator.getAttribute('aria-valuenow'), '400');
+  await r.click(r.getByText(/^Float$/));
+  assert.equal(panel(r).closest('[data-chat-mode]')?.getAttribute('data-chat-mode'), 'popover');
+  assert.equal(currentDraft(r), input);
+  await r.click(ctl(r, 'Close chat'));
+  assert.equal(panel(r).hidden, true);
+  assert.equal(r.document.activeElement, launcher(r));
+  await r.click(launcher(r));
+  assert.equal(currentDraft(r), input);
+  assert.equal(currentDraft(r).value, 'Keep this note');
+  assert.deepEqual(JSON.parse(r.window.localStorage.getItem('tukido.chat-layout:owner')!), {mode:'popover', width:400});
+  assert.doesNotMatch(JSON.stringify(Object.entries(r.window.localStorage)), /Keep this note/);
+  await r.act(() => tab(r, 'Work').dispatchEvent(new r.window.KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true})));
+  assert.equal(tab(r, 'Coach').getAttribute('aria-selected'), 'true');
+});
+
+test('the create page and the dock share one saved builder and one build action', async t => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const turn = {turnId:id(2), message:'Build a video editor.', baseReplyId:null, createdAt:'2026-11-28T12:00:00Z',
+    status:'answered', replyId:id(3), replyDigest:'a'.repeat(64), reply:'The draft is ready.',
+    brief:{name:'Video editor',goal:'Edit footage',inputs:['Source MP4'],outputs:['Playable video'],tools:[]},
+    trainingNotes:[],questions:[],buildIntent:'Edit footage and deliver a playable video.',toolPreferences:[],tools:[],
+    model:'codex:gpt-6.2-sol',reason:null};
+  const requests: string[] = [];
+  const props = {path:'/create', owner:id(1), sent:()=>{}};
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', props, {
+    fetch: async raw => {
+      const url = new URL(String(raw), 'https://dashboard.test');
+      requests.push(url.pathname);
+      if (url.pathname === '/api/agents/creation-draft') return Response.json({
+        ok:true, contractVersion:'agent-creation-brief.v1', draftId:url.searchParams.get('draftId'), turns:[turn],
+        totalTurns:1, buildRequestId:null,
+      });
+      return Response.json({ok:true, work:null, canTrain:true});
+    },
+  });
+  t.after(() => r.cleanup());
+  assert.equal(panel(r).hidden, false);
+  assert.equal(tab(r, 'Build').getAttribute('aria-selected'), 'true');
+  const canvas = element(r, '[aria-label="Agent plan"]');
+  assert.match(canvas.textContent!, /Video editor/);
+  assert.equal(r.document.querySelectorAll('#tukido-chat-content-Build textarea').length, 1);
+  assert.equal(Array.from(r.document.querySelectorAll('button')).filter(b => b.textContent === 'Build this agent').length, 1);
+  await r.click(r.getByText(/^Float$/));
+  await r.click(r.getByText(/^View plan$/));
+  assert.equal(panel(r).hidden, true);
+  assert.equal(r.document.activeElement, canvas);
+  await r.click(launcher(r));
+  await r.rerender({...props, path:'/workflows'});
+  assert.match(element(r, '#tukido-chat-content-Build').textContent!, /Video editor/);
+  assert.equal(requests.filter(path => path === '/api/agents/creation-draft').length, 1);
+  assert.ok(!requests.includes('/api/agents/create'));
+});
+
+test('an explicit page action selects its exact subject when another action is present', async t => {
+  const messages: Array<[string, string]> = [];
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', {
+    path:'/runs/one', run:'Revision', extraRun:'Approval', sent:(subject: string, note: string) => messages.push([subject, note]),
+  });
+  t.after(() => r.cleanup());
+  await r.click(r.getByText('Open run in chat'));
+  await type(r, 'Edit this');
+  await r.click(r.getByText('Open next decision in chat'));
+  assert.equal(r.document.querySelectorAll('#tukido-chat-content-Work input').length, 1);
+  assert.match(element(r, '#tukido-chat-content-Work .tukido-chat-subject').textContent!, /Approval/);
+  assert.equal(currentDraft(r).value, '');
+  await type(r, 'Approving these options');
+  await r.click(element(r, '#tukido-chat-content-Work button'));
+  assert.deepEqual(messages, [['Approval','Approving these options']]);
+  await r.click(r.getByText('Open run in chat'));
+  assert.equal(currentDraft(r).value, 'Edit this');
+});
+
+test('a returning signup idea uses the shared builder without sending or queueing on entry', async t => {
+  const token = '3117537e-c3a7-45be-b962-422661a71849';
+  const privateIdea = 'Turn weekly interviews into annotated transcripts';
+  const key = `tukido.website-idea:${token}`;
+  const reads: string[] = [];
+  const r = await render('../../../test/fixtures/tukido-chat.tsx',{
+    path:'/create', ideaToken:token, sent:()=>{},
+  },{
+    initialStorage:{[key]:JSON.stringify({text:privateIdea,expiresAt:Date.now()+10_000})},
+    fetch:async (raw,init)=>{
+      const url = new URL(String(raw),'https://dashboard.test');
+      reads.push(`${init?.method ?? 'GET'} ${url.pathname}`);
+      if(url.pathname==='/api/agents/creation-draft')return Response.json({
+        ok:true, contractVersion:'agent-creation-brief.v1', draftId:url.searchParams.get('draftId'), turns:[], totalTurns:0, buildRequestId:null,
+      });
+      return Response.json({ok:true, canTrain:true, work:null});
+    },
+  });
+  t.after(()=>r.cleanup());
+  const composer = element<HTMLTextAreaElement>(r,'#tukido-chat-content-Build textarea');
+  assert.equal(composer.value,'');
+  assert.match(element(r,'[aria-label="Build idea"]').textContent!, /weekly interviews/);
+  await r.click(r.getByText(/^Use this idea$/));
+  assert.equal(composer.value,privateIdea);
+  assert.equal(r.document.querySelector('[aria-label="Build idea"]'),null);
+  assert.equal(r.window.localStorage.getItem(key),null);
+  assert.ok(reads.every(request=>request.startsWith('GET ')));
+  assert.ok(reads.includes('GET /api/agents/creation-draft'));
+});
+
+test('a recommended build asks its actual question in Build and carries the existing schedule', async t => {
+  const writes: Array<{url:string; body:any}> = [];
+  const r = await render('../../../test/fixtures/tukido-chat.tsx',{
+    path:'/runs/source-run', recommendations:[{id:'editor', title:'Weekly editor', intent:'Edit the weekly release', mode:'cron', cron:'0 15 * * 5', timezone:'America/Los_Angeles'}], sent:()=>{},
+  },{
+    fetch:async(raw,init)=>{
+      const url=new URL(String(raw),'https://dashboard.test');
+      if(init?.method==='POST')writes.push({url:url.pathname,body:JSON.parse(String(init.body))});
+      if(url.pathname==='/api/agents/plan-preview')return Response.json({
+        ok:true, decisionMode:'decide', proposedName:'Weekly editor', decision:{kind:'source',question:'Which inbox should the editor read?',
+          options:[{id:'gmail',label:'Use Gmail'}]}, autoToolPreferences:['ffmpeg'], disclosures:[],
+      });
+      if(url.pathname==='/api/agents/create')return Response.json({ok:true,request:{id:'test-request'}});
+      if(url.pathname==='/api/agents/creation-draft')return Response.json({
+        ok:true,contractVersion:'agent-creation-brief.v1',draftId:url.searchParams.get('draftId'),turns:[],totalTurns:0,buildRequestId:null,
+      });
+      return Response.json({ok:true,canTrain:true,work:null});
+    },
+  });
+  t.after(()=>r.cleanup());
+  await r.click(r.getByText(/^Build it$/));
+  assert.equal(tab(r,'Build').getAttribute('aria-selected'),'true');
+  assert.match(panel(r).textContent!,/Which inbox/);
+  assert.equal(r.document.querySelector('[role="dialog"]'),null);
+  assert.ok(!writes.some(call=>call.url==='/api/agents/create'));
+  await r.click(r.getByText('Use Gmail'));
+  const request=writes.find(call=>call.url==='/api/agents/create');
+  assert.equal(request?.body.cron,'0 15 * * 5');
+  assert.equal(request?.body.timezone,'America/Los_Angeles');
+  assert.deepEqual(request?.body.toolPreferences,['gmail','ffmpeg']);
+  assert.equal(writes.filter(call=>call.url==='/api/agents/create').length,1);
+});
+
+test('a production file decision appears quietly in Work and opens the existing chat panel', async t => {
+  const fixture = (await import('../test-fixtures/generated/outcome-orchestration.json', { with: { type: 'json' } })).default;
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', {
+    path: '/runs/productions/active', count: 2, sent: () => {},
+    documentDecision: { production: fixture.productions.running, choice: {
+      runId: '3c1c0000-0000-4000-8000-000000000003', expiresAt: '2026-11-29T01:00:00Z',
+      options: [
+        { artifactId: '3c1c0000-0000-4000-8000-000000000001', name: 'Opening A.md', sha256: 'a'.repeat(64) },
+        { artifactId: '3c1c0000-0000-4000-8000-000000000002', name: 'Opening B.md', sha256: 'b'.repeat(64) },
+      ],
+    } },
+  });
+  t.after(() => r.cleanup());
+  assert.equal(panel(r).hidden, true);
+  assert.equal(launcher(r).querySelector('[aria-label="3 items need attention"]')?.textContent, '3');
+  await r.click(r.getByText('Open file choice in Work chat'));
+  assert.equal(tab(r, 'Work').getAttribute('aria-selected'), 'true');
+  const select = element(r, '#tukido-chat-content-Work select');
+  assert.match(select.textContent!, /Opening B.md/);
+  assert.equal((r.getByText('Use this file') as HTMLButtonElement).disabled, true);
+});

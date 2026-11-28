@@ -126,7 +126,9 @@ function anchorFor(b: Build): string | null {
   return null;
 }
 
-export default function BuildingAgents() {
+export default function BuildingAgents({embedded = false, onUpdate}: {
+  embedded?: boolean; onUpdate?: () => void;
+} = {}) {
   const supabase = createClient();
   const [builds, setBuilds] = useState<Build[] | null>(null);
   // Distinguish "the queue is empty" from "we could not read it". Rendering an
@@ -139,6 +141,8 @@ export default function BuildingAgents() {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const retrying = useRef(new Set<string>());
   const [retryStatus,setRetryStatus] = useState<Record<string,string>>({});
+  const update = useRef(onUpdate);
+  update.current = onUpdate;
   async function retry(build: Build) {
     if (retrying.current.has(build.id)) return;
     retrying.current.add(build.id);
@@ -156,6 +160,7 @@ export default function BuildingAgents() {
     let loading = false;
     let interval = POLL_MS;
     let timer: ReturnType<typeof setTimeout>;
+    let previousPhases: Map<string, Phase> | null = null;
     function refresh() {
       clearTimeout(timer);
       if (!document.hidden) void load();
@@ -169,8 +174,12 @@ export default function BuildingAgents() {
         if (!alive) return;
         if (res && res.ok === false) { setUnavailable(true); return; }
         if (!Array.isArray(res?.builds)) { setUnavailable(true); return; }
+        const nextBuilds: Build[] = res.builds;
+        if (previousPhases && nextBuilds.some(build => TERMINAL.has(build.phase)
+          && previousPhases?.get(build.id) !== build.phase)) update.current?.();
+        previousPhases = new Map(nextBuilds.map(build => [build.id, build.phase]));
         setUnavailable(false);
-        setBuilds(res.builds);
+        setBuilds(nextBuilds);
         interval = res.builds.some((b:Build)=>!TERMINAL.has(b.phase)) ? POLL_MS : 30000;
       } catch {
         // Keep the last known list rather than blanking it — a single failed
@@ -207,7 +216,7 @@ export default function BuildingAgents() {
   if (list.length === 0) return null;
 
   return (
-    <section aria-label="Agent builds" className="mx-4 mt-3 space-y-2 lg:mx-10">
+    <section aria-label="Agent builds" className={embedded ? 'tukido-chat-builds space-y-2' : 'mx-4 mt-3 space-y-2 lg:mx-10'}>
       {unavailable&&<p role="status">Build status is unavailable. Showing the last update.</p>}
       {list.map((b) => {
         const c = COPY[b.phase] || COPY.queued;
@@ -222,7 +231,7 @@ export default function BuildingAgents() {
             key={b.id}
             className="rounded-lg border border-ink-800 bg-ink-950/40 px-4 py-3"
           >
-            <div className="flex items-center gap-3">
+            <div className={embedded ? 'flex flex-wrap items-center gap-3' : 'flex items-center gap-3'}>
               {b.phase === 'built' ? (
                 <span className="h-3.5 w-3.5 shrink-0 rounded-full bg-emerald-500 flex items-center justify-center text-secondary text-ink-950" aria-hidden="true">✓</span>
               ) : (b.phase === 'failed' || b.phase === 'start_failed') ? (

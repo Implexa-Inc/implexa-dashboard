@@ -18,15 +18,12 @@
  */
 
 import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
 import { dashboardAccount } from '@/lib/dashboard-account';
 import { computeSetupStatus } from '@/lib/setup-status';
-import Sidebar, { MobileTopBar, ShellNavigationProvider } from './_components/sidebar';
-import BuildingAgents from './_components/building-agents';
+import Sidebar, { MobileTopBar, RunningWorkShortcut, ShellNavigationProvider } from './_components/sidebar';
 import UpdateBanner from './_components/update-banner';
 import AutoUpdateToast from './_components/auto-update-toast';
-import PersistIntent from './_components/persist-intent';
-import CreateFab from './_components/create-fab';
+import TukidoChat from './_components/tukido-chat';
 import SkipLink from './_components/skip-link';
 import {getMarketplaceSamples} from '@/lib/agent-marketplace-samples-server';
 import {marketplacePilotEnabled} from '@/lib/agent-marketplace-samples';
@@ -55,11 +52,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // The product does nothing without a connected executor (the desktop app, or
   // Claude/Codex via the curl install). A user who has NEVER connected anything
   // (status 'never' = both activity timestamps null) gets routed to /get-app —
-  // the dashboard is not a place to look around, it's the control surface for an
-  // already-running setup. Peeking/results live on the marketing site. We keep a
-  // few routes reachable so they can actually finish connecting (get the app, see
-  // other install options, grab an API key, manage the account).
+  // Private Build drafts can be opened before connection. The planner still
+  // waits for a connected executor before sending a message or building.
   const ALLOW_WHEN_DISCONNECTED = ['/install', '/settings', '/get-app'];
+  let connected = setup.status !== 'never';
   if (setup.status === 'never') {
     // 'never' means no MCP/hook activity yet — but the desktop app's drainer
     // polls the backend with the API key every ~20s while it's OPEN, bumping
@@ -74,10 +70,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
       .not('last_used_at', 'is', null)
       .limit(1);
     const appOpen = (keyUse || []).length > 0;
+    connected = appOpen;
     if (!appOpen) {
       const { headers } = await import('next/headers');
       const pathname = headers().get('x-pathname') || '';
-      const allowed = ALLOW_WHEN_DISCONNECTED.some((p) => pathname.startsWith(p));
+      const allowed = pathname === '/create' || ALLOW_WHEN_DISCONNECTED.some((p) => pathname.startsWith(p));
       if (!allowed) redirect('/get-app');
     }
   }
@@ -108,22 +105,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <ShellNavigationProvider key={profile.id} userId={profile.id}><div className="flex min-h-screen">
       {/* First focusable element on every authed page — see skip-link.tsx. */}
       <SkipLink />
-      {/* Persist a website build intent server-side on ANY authed page (incl.
-          /install where onboarding lands), so it can never be lost. */}
-      <Suspense fallback={null}><PersistIntent /></Suspense>
-      <Sidebar user={userCtx} />
-      <div className="flex-1 flex flex-col min-w-0">
-        <MobileTopBar user={userCtx} />
+      <Sidebar user={userCtx} showWorkBadge={false} />
+      <TukidoChat ownerId={profile.id} connected={connected}>
+        <MobileTopBar user={userCtx} showWorkBadge={false} />
+        <RunningWorkShortcut />
         <UpdateBanner />
-        <BuildingAgents key={profile.id} />
         {/* tabIndex={-1} so the skip link can actually move focus here; without
             it the browser scrolls but focus stays on the link. */}
         <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 focus:outline-none">
           {children}
         </main>
-      </div>
-      {/* Omnipresent "create an agent from anywhere" floating button + build box. */}
-      <CreateFab marketplacePilot={userCtx.marketplacePilot} />
+      </TukidoChat>
       {/* Desktop-app auto-update toast (bottom-left, "Restart to update"). Renders
           nothing on plain web — the capability lives on window.implexaDesktop. */}
       <AutoUpdateToast />

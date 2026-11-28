@@ -32,7 +32,7 @@ import { NODE_STATE_LABELS, nodeNeedsAttention, type ProductionNode } from '@/li
 function stateTone(state: string): string {
   if (state === 'succeeded') return 'bg-emerald-500/15 text-state-ok border-emerald-500/30';
   if (state === 'running' || state === 'dispatched' || state === 'completing') return 'bg-sky-500/15 text-state-running border-sky-500/30';
-  if (state === 'failed' || state === 'stalled' || state === 'partial') return 'bg-amber-500/15 text-state-needs border-amber-500/30';
+  if (state === 'failed' || state === 'stalled' || state === 'partial' || state === 'waiting_for_input' || state === 'waiting_for_review') return 'bg-amber-500/15 text-state-needs border-amber-500/30';
   return 'bg-ink-800 text-ink-300 border-ink-700';
 }
 
@@ -55,6 +55,8 @@ export default function OutcomeNodeSection({ node }: { node: ProductionNode }) {
   // completed one does not, or a two-agent production opens as a wall of steps.
   const [open, setOpen] = useState(nodeNeedsAttention(node));
   const label = NODE_STATE_LABELS[execution.state] || execution.state;
+  const decisionLabel = execution.state==='waiting_for_input'?'Provide input'
+    : execution.state==='waiting_for_review'?'Review request':null;
 
   // Only VALIDATED artifacts reach here, and only ones the backend resolved to
   // an absolute path, which is exactly what the Open/Reveal bridge acts on. A
@@ -89,6 +91,10 @@ export default function OutcomeNodeSection({ node }: { node: ProductionNode }) {
           {label}
         </span>
       </div>
+
+      {decisionLabel && execution.runId && <Link href={`/runs/${encodeURIComponent(execution.runId)}`} className="btn-primary mt-3">
+        {decisionLabel}
+      </Link>}
 
       {/* Engine truth sits directly under the identity: it is the field a
           reader has to check before believing anything else on this card. */}
@@ -196,7 +202,7 @@ export default function OutcomeNodeSection({ node }: { node: ProductionNode }) {
 
       {/* The run page is now a DIAGNOSTIC, not the answer. Saying so stops a
           reader treating a queued shell there as this node's real outcome. */}
-      {execution.runId && (
+      {execution.runId && !decisionLabel && (
         <Link
           href={`/runs/${execution.runId}`}
           className="mt-4 inline-flex items-center gap-1 text-secondary text-ink-400 hover:text-ink-200 hover:underline"

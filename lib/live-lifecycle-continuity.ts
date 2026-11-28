@@ -37,6 +37,12 @@ export type ContinuityStatus =
   | 'claim_expired' | 'waiting_approval' | 'needs_attention' | 'running' | 'verifying'
   | 'built' | 'failed' | 'finished' | 'action_available';
 
+/** Stages where work is in progress without waiting for a person's decision. */
+export const LIVE_IN_FLIGHT_STATUSES: ReadonlySet<string> = new Set([
+  'queued', 'installing_media_support', 'preparing_inputs', 'selecting', 'picked_up',
+  'starting', 'switching', 'resuming', 'running', 'verifying',
+]);
+
 /** How current the rendered card actually is. The UI must not blur these. */
 export type Freshness = 'fresh' | 'retained' | 'stale';
 

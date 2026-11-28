@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  OUTCOME_INPUT_TYPES, OUTCOME_QUALITIES, parsePlanResponse,
+  OUTCOME_INPUT_TYPES, OUTCOME_QUALITIES, parsePlanResponse, startOutcomePlan,
   type OutcomeInputType, type OutcomeQuality, type PlanOutcome,
 } from '@/lib/outcome-production';
 import { desktopBridge, type RunInputProgress } from './run-attachments';
 import { resolvePickerResult, type ArtifactBinding, type WorkflowInputField } from '@/lib/workflow-input-contract';
 import OutcomePlanCard from './outcome-plan-card';
 import RunInputVerificationProgress from './run-input-verification-progress';
+import {useTukidoChatDraft} from './tukido-chat-context';
 
 type VerifiedArtifact = ArtifactBinding & {
   inputSessionId: string;
@@ -42,10 +43,10 @@ function pickerField(inputType: OutcomeInputType): WorkflowInputField {
   };
 }
 
-export default function OutcomeEntry() {
+export default function OutcomeEntry({embedded=false}:{embedded?:boolean}={}) {
   const router = useRouter();
-  const [goal, setGoal] = useState('');
-  const [runInstructions, setRunInstructions] = useState('');
+  const [goal, setGoal] = useTukidoChatDraft('outcome:new:goal');
+  const [runInstructions, setRunInstructions] = useTukidoChatDraft('outcome:new:instructions');
   const [plannedRunInstructions, setPlannedRunInstructions] = useState('');
   const [quality, setQuality] = useState<OutcomeQuality>('balanced');
   const [deadline, setDeadline] = useState('');
@@ -280,23 +281,17 @@ export default function OutcomeEntry() {
     setStarting(true);
     setStartError(null);
     try {
-      const res = await fetch('/api/outcome-productions', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'start', productionId: selected.productionId, expected_plan_digest: selected.plan.digest }),
-      });
-      const body = await res.json().catch(() => null);
-      const returnedProductionId = res.ok && body?.ok === true
-        ? (typeof body.productionId === 'string' ? body.productionId : typeof body.production?.id === 'string' ? body.production.id : null)
-        : null;
-      const productionId = returnedProductionId === selected.productionId ? returnedProductionId : null;
-      if (productionId) { router.push(`/runs/productions/${productionId}`); return; }
+      const result = await startOutcomePlan(selected.productionId, selected.plan.digest);
+      if (result.confirmed) {
+        if (current()) {setGoal(''); setRunInstructions('');}
+        router.push(`/runs/productions/${selected.productionId}`);
+        return;
+      }
       if (!current()) return;
-      if (res.status === 409 || (res.status === 422 && body?.reason === 'plan_digest_mismatch')) {
+      if (result.stale) {
         setPlan({ phase: 'invalid', message: 'That plan is no longer current. Plan again to get a fresh one.' });
-      } else if (res.status === 422 && body && typeof body.error === 'string') {
-        setStartError(body.error);
       } else {
-        setStartError(UNCONFIRMED_START_COPY);
+        setStartError(result.refusal || UNCONFIRMED_START_COPY);
       }
     } catch {
       if (current()) setStartError(UNCONFIRMED_START_COPY);
@@ -306,10 +301,27 @@ export default function OutcomeEntry() {
     }
   }
 
+  const options = <>
+        <fieldset>
+          <legend className="text-secondary font-medium text-ink-200">Quality</legend>
+          <div className="mt-1.5 grid sm:grid-cols-3 gap-2">{OUTCOME_QUALITIES.map((option) => (
+            <label key={option.value} className={`rounded-lg border px-3 py-2.5 cursor-pointer ${quality === option.value ? 'border-brand-500 bg-brand-500/5' : 'border-ink-700 hover:border-ink-500'}`}>
+              <span className="flex items-center gap-2"><input type="radio" name="outcome-quality" value={option.value} checked={quality === option.value} onChange={() => editQuality(option.value)} /><span className="text-secondary text-ink-100">{option.label}</span></span>
+              <span className="block text-secondary text-ink-500 mt-1">{option.hint}</span>
+            </label>
+          ))}</div>
+        </fieldset>
+
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div><label htmlFor="outcome-deadline" className="block text-ui font-medium text-ink-200">Deadline <span className="text-ink-500 font-normal">(optional)</span></label><input id="outcome-deadline" type="datetime-local" value={deadline} onChange={(event) => editDeadline(event.target.value)} className="mt-1.5 w-full rounded-lg bg-ink-900 border border-ink-700 px-4 py-2.5 text-ui text-ink-50" /></div>
+          <div><label htmlFor="outcome-budget" className="block text-ui font-medium text-ink-200">Credit limit</label><input id="outcome-budget" type="number" min={1} max={100000} step={1} value={budgetCredits} onChange={(event) => editBudget(event.target.value)} className="mt-1.5 w-full rounded-lg bg-ink-900 border border-ink-700 px-4 py-2.5 text-ui text-ink-50" /><p className="text-secondary text-ink-500 mt-1">Provider calls and consequential dollar spend still default to zero.</p></div>
+        </div>
+  </>;
+
   return (
-    <div className="card p-6 sm:p-8">
+    <div className={embedded?undefined:"card p-6 sm:p-8"}>
       <h2 className="text-xl font-semibold tracking-tight text-ink-50">State the outcome</h2>
-      <p className="text-reading text-ink-400 mt-1.5">Describe the result you need. Tukido will ask at most one question, then show one recommended Backend plan before anything starts.</p>
+      <p className="text-reading text-ink-400 mt-1.5">Describe the result you need. Tukido can suggest a plan using your installed agents.</p>
 
       <div className="mt-5 space-y-4">
         <div>
@@ -346,23 +358,12 @@ export default function OutcomeEntry() {
           {pickerError && <p role="status" className="mt-2 text-secondary text-state-fail">{pickerError}</p>}
         </div>
 
-        <fieldset>
-          <legend className="text-secondary font-medium text-ink-200">Quality</legend>
-          <div className="mt-1.5 grid sm:grid-cols-3 gap-2">{OUTCOME_QUALITIES.map((option) => (
-            <label key={option.value} className={`rounded-lg border px-3 py-2.5 cursor-pointer ${quality === option.value ? 'border-brand-500 bg-brand-500/5' : 'border-ink-700 hover:border-ink-500'}`}>
-              <span className="flex items-center gap-2"><input type="radio" name="outcome-quality" value={option.value} checked={quality === option.value} onChange={() => editQuality(option.value)} /><span className="text-secondary text-ink-100">{option.label}</span></span>
-              <span className="block text-secondary text-ink-500 mt-1">{option.hint}</span>
-            </label>
-          ))}</div>
-        </fieldset>
+{embedded ? <details><summary className="cursor-pointer text-ui">Work options</summary>
+          <div className="mt-3 space-y-3">{options}</div>
+        </details> : options}
 
-        <div className="grid sm:grid-cols-2 gap-4">
-          <div><label htmlFor="outcome-deadline" className="block text-ui font-medium text-ink-200">Deadline <span className="text-ink-500 font-normal">(optional)</span></label><input id="outcome-deadline" type="datetime-local" value={deadline} onChange={(event) => editDeadline(event.target.value)} className="mt-1.5 w-full rounded-lg bg-ink-900 border border-ink-700 px-4 py-2.5 text-ui text-ink-50" /></div>
-          <div><label htmlFor="outcome-budget" className="block text-ui font-medium text-ink-200">Credit limit</label><input id="outcome-budget" type="number" min={1} max={100000} step={1} value={budgetCredits} onChange={(event) => editBudget(event.target.value)} className="mt-1.5 w-full rounded-lg bg-ink-900 border border-ink-700 px-4 py-2.5 text-ui text-ink-50" /><p className="text-secondary text-ink-500 mt-1">Provider calls and consequential dollar spend still default to zero.</p></div>
-        </div>
-
-        <button type="button" onClick={() => requestPlan()} disabled={!requestReady || plan.phase === 'planning'} className="rounded-lg bg-brand-500 text-ink-950 px-6 py-3 text-ui font-medium hover:bg-brand-400 transition-colors disabled:opacity-50">{plan.phase === 'planning' ? 'Planning…' : 'Plan this outcome'}</button>
-        <p className="text-secondary text-ink-500">Planning starts nothing. Credits are the planning unit; no client-side dollar conversion is performed.</p>
+        <button type="button" onClick={() => requestPlan()} disabled={!requestReady || plan.phase === 'planning'} className="rounded-lg bg-brand-500 text-ink-950 px-6 py-3 text-ui font-medium hover:bg-brand-400 transition-colors disabled:opacity-50">{plan.phase === 'planning' ? 'Planning…' : embedded ? 'Plan this work' : 'Plan this outcome'}</button>
+        <p className="text-secondary text-ink-500">Review the plan before starting.</p>
       </div>
 
       {plan.phase === 'invalid' && <p role="status" className="mt-4 text-reading text-state-fail">{plan.message}</p>}
@@ -374,6 +375,7 @@ export default function OutcomeEntry() {
           <div className="mt-3 flex flex-wrap gap-2">{plan.outcome.clarification.choices.map((choice) => <button key={choice.taskKey} type="button" onClick={() => requestPlan(choice.taskKey)} className="rounded-lg border border-ink-700 px-3 py-2 text-ui text-ink-200 hover:border-ink-500">{choice.label}</button>)}</div>
         </section>
       )}
+      {plan.phase==='plan' && plan.outcome.kind==='plan' && <a href={`/runs/productions/${plan.outcome.productionId}`} className="mt-4 inline-block text-ui underline">Open saved plan</a>}
       {plan.phase === 'plan' && plan.outcome.kind !== 'clarification_required' && <div className="mt-5"><OutcomePlanCard outcome={plan.outcome} onStart={startProduction} onProvideInput={provideMissingInput} starting={starting} providingInput={picking} startError={startError} verificationProgress={verificationSurface === 'plan' ? verificationProgress : null} cancelingVerification={cancelingVerification} onCancelVerification={cancelVerification} runInstructions={runInstructions} onRunInstructionsChange={updateRunInstructions} instructionsDirty={instructionsDirty} instructionsError={runInstructionsError} onApplyRunInstructions={applyRunInstructions} /></div>}
     </div>
   );

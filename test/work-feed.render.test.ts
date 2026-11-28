@@ -37,7 +37,7 @@ test('Work review rows deduplicate root/latest live aliases and preserve their c
  try{
   await flush(r);
   assert.equal(r.document.querySelectorAll('[aria-label="Work items"] .work-item-row').length,1);
-  assert.ok(r.document.querySelector('a[href="/review/running-id"]'));
+  assert.ok(r.document.querySelector('.work-row-actions > a[href="/runs/running-id"]'));
   assert.ok(r.document.querySelector('button[aria-label="Stop this run"]'));
   assert.match(r.text(),/2 versions · 2 open issues/);
  }finally{r.cleanup();}
@@ -114,12 +114,12 @@ test('Work renders the producer’s distinct interruptions and refreshes status 
   await flush(r);
   assert.match(r.text(),/Live status is unavailable/);
   assert.match(r.text(),/Last recorded as stalled/);
-  assert.ok(r.document.querySelector('a[href="/review/failed-run"]'));
+  assert.equal(r.document.querySelector('.work-row-actions > a[href="/runs/failed-run"]')?.textContent,'Open run');
   const button=r.getByText('Try again');
   await r.click(button);await flush(r);
   assert.equal(liveReads,2);
   assert.doesNotMatch(r.text(),/Live status is unavailable|Last recorded as stalled/);
-  assert.equal(r.document.querySelector('a[href="/review/failed-run"]'),null);
+  assert.equal(r.document.querySelector('.work-row-actions > a[href="/runs/failed-run"]')?.textContent,'Check run');
   for(const id of ['stalled-first','stalled-second','failed-run','quiet-run']){
    assert.ok(r.document.querySelector(`a[href="/runs/${id}"]`),id);
   }
@@ -161,4 +161,29 @@ test('status headlines stay in folded details while Work titles identify the age
   assert.match(r.document.querySelector('.work-row-details')?.textContent||'',/Needs you: semantic review at stage 5/);
   assert.equal(r.document.querySelector('[aria-label="Work items"] .btn-primary'),null);
  }finally{r.cleanup();}
+});
+
+test('the running highlight uses one live reader and stays visible on every Work filter',async()=>{
+ const r=await render('../work/_components/work-feed.tsx',base,{exportName:'WorkList',fetch:fetchSummary,backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[live]}:{ok:true}});
+ try {
+  await flush(r);
+  for (const view of ['activity','running','needs','review','delivered']){
+   await r.rerender({...base,view});
+   const summary=r.document.querySelector('[aria-label="Running work"]');
+   assert.match(summary?.textContent||'',/Running now.*A real run title/);
+   assert.equal(summary?.querySelector('a')?.getAttribute('href'),'/runs/running-id');
+  }
+  assert.equal(r.calls.backend.filter(call=>call.path.startsWith('/api/v2/scheduled-skills/live')).length,1);
+ } finally {r.cleanup();}
+});
+
+test('a long review queue is distinct from an unavailable read',async()=>{
+ const r=await render('../work/_components/work-feed.tsx',{...base,view:'review',warning:'List incomplete',queue:{...queue,truncated:true,total:null}},{exportName:'WorkList',fetch:fetchSummary,backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[]}:{ok:true}});
+ try {
+  await flush(r);
+  assert.match(r.text(),/Showing the most recent work/);
+  assert.doesNotMatch(r.text(),/Some work couldn’t be checked/);
+  assert.equal(r.queryByText('Try again'),null);
+  assert.equal(r.queryByText('Nothing is waiting for review'),null);
+ } finally {r.cleanup();}
 });

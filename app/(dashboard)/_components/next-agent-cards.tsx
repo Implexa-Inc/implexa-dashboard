@@ -22,6 +22,7 @@ import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
 import CreateDecisionGate from './create-decision-gate';
+import {ChatPageAction,useTukidoChat} from './tukido-chat-context';
 
 // One next-agent recommendation, the shape of a skill_runs.recommendations[] entry
 // (RECOMMENDATION_ENGINE_PLAN.md §1.5 / §6). Schedule fields are optional — an
@@ -87,6 +88,7 @@ export default function NextAgentCards({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setExpanded((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const supabase = createClient();
+  const chat = useTukidoChat();
 
   if (!recs.length) return null;
 
@@ -103,8 +105,9 @@ export default function NextAgentCards({
   // user accepts the plan (the modal creates the build, carrying the schedule
   // shaping + confirmed toolPreferences).
   function build(rec: Recommendation) {
-    if (state[rec.id] === 'queuing' || state[rec.id] === 'built') return;
+    if (planRec || state[rec.id] === 'queuing' || state[rec.id] === 'built') return;
     setPlanRec(rec);
+    chat?.open('Build');
   }
 
   // The plan modal enqueued the build. Do the post-queue bookkeeping.
@@ -128,16 +131,17 @@ export default function NextAgentCards({
 
   return (
     <section className="mt-6">
-      {planRec && (
+      {planRec && <ChatPageAction section="Build" key={planRec.id} label={planRec.title}>
         <CreateDecisionGate
           intent={planRec.intent}
           mode={planRec.mode ?? undefined}
           cron={planRec.cron ?? undefined}
           timezone={planRec.timezone ?? undefined}
+          embedded={!!chat}
           onCancel={() => setPlanRec(null)}
           onCreated={() => onPlanCreated(planRec)}
         />
-      )}
+      </ChatPageAction>}
       <div className="mb-3">
         <h2 className="text-ui font-medium text-ink-300 uppercase tracking-wider">Next agents to build</h2>
       </div>
@@ -187,14 +191,14 @@ export default function NextAgentCards({
                 <button
                   type="button"
                   onClick={() => build(rec)}
-                  disabled={st === 'queuing' || st === 'built'}
+                  disabled={!!planRec || st === 'queuing' || st === 'built'}
                   className={`text-ui font-medium rounded-md px-3 py-1.5 transition-colors ${
                     st === 'built'
                       ? 'bg-emerald-500/15 text-state-ok'
                       : 'btn-success'
                   } disabled:opacity-70`}
                 >
-                  {st === 'queuing' ? 'Queuing…' : st === 'built' ? '✓ Building in Claude Code' : 'Build it'}
+                  {st === 'queuing' ? 'Queuing…' : st === 'built' ? 'Building' : 'Build it'}
                 </button>
                 {st === 'error' && (
                   <span className="ml-2 text-secondary text-state-fail">Couldn’t queue — try again</span>

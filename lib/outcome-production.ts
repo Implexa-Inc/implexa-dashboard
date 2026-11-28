@@ -534,3 +534,18 @@ export function canStartPlan(plan: OutcomePlan): boolean {
 export function shouldPollProduction(production: Production): boolean {
   return !production.settled;
 }
+
+/** Both the new-work composer and a reopened plan use the same start receipt. */
+export async function startOutcomePlan(productionId: string, expectedPlanDigest: string) {
+  const response = await fetch('/api/outcome-productions', {
+    method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({action:'start',productionId,expected_plan_digest:expectedPlanDigest}),
+  });
+  const body = await response.json().catch(()=>null);
+  const returnedId = typeof body?.productionId==='string' ? body.productionId : body?.production?.id;
+  return {
+    confirmed:response.ok && body?.ok===true && returnedId===productionId,
+    stale:response.status===409 || response.status===422 && body?.reason==='plan_digest_mismatch',
+    refusal:response.status===422 && typeof body?.error==='string' ? body.error : null,
+  };
+}

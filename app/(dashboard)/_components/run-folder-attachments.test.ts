@@ -6,7 +6,6 @@ const attachments = readFileSync(new URL('./run-attachments.tsx', import.meta.ur
 const consumers = [
   './run-continue-box.tsx',
   './run-actions.tsx',
-  './talk-to-implexa.tsx',
   './agent-actions.tsx',
 ].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'));
 

@@ -1,0 +1,81 @@
+'use client';
+
+import {createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode} from 'react';
+import {createPortal} from 'react-dom';
+import {takeWebsiteBuildIdea, websiteBuildIdeaText} from '@/lib/website-build-idea';
+
+export const CHAT_SECTIONS = ['Build', 'Work', 'Coach'] as const;
+export type ChatSection = typeof CHAT_SECTIONS[number];
+export type ChatSubject = {id: string; label: string; pending?: number; complete?: boolean};
+
+export const TukidoChatContext = createContext<{
+  open: (section: ChatSection, focus?: boolean) => void;
+  targets: Record<ChatSection, HTMLElement | null>;
+  subjects: Partial<Record<ChatSection, ChatSubject>>;
+  announceSubject: (section: ChatSection, subject: ChatSubject) => () => void;
+  selectSubject: (section: ChatSection, subject: ChatSubject) => void;
+  buildCanvas: (element: HTMLDivElement | null) => void;
+  offerBuildIdea: (idea: string) => void;
+  readDraft: (scope: string) => string | undefined;
+  writeDraft: (scope: string, text: string) => void;
+} | null>(null);
+
+export function useTukidoChat() {
+  return useContext(TukidoChatContext);
+}
+
+export function ChatBuildCanvas() {
+  const chat = useTukidoChat();
+  return <div ref={chat?.buildCanvas} tabIndex={-1} aria-label="Agent plan"/>;
+}
+
+export function ChatBuildIdea({token, text}: {token?: string; text?: string}) {
+  const offer = useTukidoChat()?.offerBuildIdea;
+  useEffect(() => {
+    if (!offer) return;
+    let idea = websiteBuildIdeaText(text);
+    try {
+      if (token) idea = takeWebsiteBuildIdea(localStorage, token);
+      // Previously submitted website requests remain with their existing builds.
+      else if (idea && localStorage.getItem('implexa_intent_posted') === idea) return;
+    } catch { if (token) return; }
+    if (idea) offer(idea);
+  }, [offer, text, token]);
+  return null;
+}
+
+/** The page keeps its authenticated action and supplies its existing controls. */
+export function ChatPageAction({section, label, action, pending, complete, children}: {
+  section: ChatSection; label: string; action?: string; children: ReactNode; pending?: number; complete?: boolean;
+}) {
+  const chat = useTukidoChat();
+  const id = useId();
+  const announce = chat?.announceSubject;
+  const subject = useMemo(() => ({id, label, pending, complete}), [id, label, pending, complete]);
+  useEffect(() => announce?.(section, subject), [announce, section, subject]);
+  if (!chat) return children;
+  const target = chat.targets[section];
+  return <>
+    {action && <button type="button" className="btn-outline" onClick={() => {
+      chat.selectSubject(section, subject);
+      chat.open(section);
+    }}>{action}</button>}
+    {target && chat.subjects[section]?.id === id && createPortal(children, target)}
+  </>;
+}
+
+/** Unsaved private text is held in this signed-in shell, keyed to its exact subject. */
+export function useTukidoChatDraft(scope: string, initial = '') {
+  const chat = useTukidoChat();
+  const [local, setLocal] = useState(initial);
+  const [, refresh] = useState(0);
+  return [
+    chat ? chat.readDraft(scope) ?? initial : local,
+    (text: string) => {
+      if (!chat) { setLocal(text); return; }
+      chat.writeDraft(scope, text);
+      refresh(value => value + 1);
+    },
+    !!chat,
+  ] as const;
+}

@@ -73,6 +73,8 @@ export default async function OutcomeProductionPage({ params }: { params: { id: 
             <OutcomeProductionMonitor
               production={load.detail}
               finalDeliverable={load.detail.finalDeliverable}
+              savedPlan={load.detail.savedPlan}
+              documentChoice={load.detail.documentChoice}
               /* The per-agent sections below ARE the child activity; a second,
                  vaguer list of the same children is what sent readers hunting
                  through run pages in the first place. */

@@ -11,7 +11,7 @@ import {
   ownsPath, isNavItemActive, activeNavItem,
   WORK_VIEWS, DEFAULT_WORK_VIEW, parseWorkView, resolveWorkView, workViewHref,
   LEGACY_ROUTE_REDIRECTS, legacyDestination,
-  resolveDefaultLanding, isCreateFabSuppressed, anySignal,
+  resolveDefaultLanding, anySignal,
   DEFAULT_LANDING_ROUTE, postAuthDestination,
 } from './navigation.ts';   // explicit extension: node:test resolves ESM, not bundler-style
 
@@ -156,27 +156,15 @@ test('post-auth precedence: adopt beats intent beats next beats the default', ()
     postAuthDestination({ adoptSlug: 'daily-brief', intent: 'x', next: '/settings' }),
     '/workflows/daily-brief',
   );
-  assert.equal(postAuthDestination({ intent: 'ship it', next: '/settings' }), '/overview?intent=ship%20it');
+  assert.equal(postAuthDestination({ intent: 'ship it', next: '/settings' }), '/create?intent=ship%20it');
   assert.equal(postAuthDestination({ next: '/settings/api-keys' }), '/settings/api-keys');
 });
 
 test('a carried build intent still reaches the ONE surface that consumes it', () => {
-  // /overview is where GetStartedIntent turns the website hero prompt into a
-  // build run-request. Removing Home from navigation must not strand first-run
-  // onboarding, so this hand-off is preserved deliberately, not by accident.
   assert.equal(
     postAuthDestination({ intent: 'watch my competitors & brief me' }),
-    '/overview?intent=watch%20my%20competitors%20%26%20brief%20me',
+    '/create?intent=watch%20my%20competitors%20%26%20brief%20me',
   );
-});
-
-test('the global Create button stays out of review and contextual Training/creation surfaces', () => {
-  for (const p of ['/work', '/work?view=review', '/review', '/review/run-1', '/runs/abc','/training','/training/video-agent','/create','/workflows','/workflows/x','/settings','/settings/account']) {
-    assert.equal(isCreateFabSuppressed(p.split('?')[0]), true, `${p} should suppress Create`);
-  }
-  for (const p of ['/overview']) {
-    assert.equal(isCreateFabSuppressed(p), false, `${p} should keep Create`);
-  }
 });
 
 test('the redesign unifies exactly the existing domains; every deep link retains one owner',()=>{

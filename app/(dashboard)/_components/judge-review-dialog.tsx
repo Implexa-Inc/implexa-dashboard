@@ -102,7 +102,7 @@ export default function JudgeReviewCard({ item, workRow = false, extraActions, e
     <div className={workRow ? '' : 'card flex items-center justify-between gap-3 border-amber-500/40'}>
       {workRow ? <WorkItemRow agentSlug={item.agentSlug||undefined} title={who} detail={plainNeed}
         state={item.requiredAction === 'grant_permission' ? 'Needs approval' : 'Needs input'}
-        when={item.createdAt ? <LocalTime iso={item.createdAt}/> : null} actions={<>{trigger}{extraActions}</>}/> : <>
+        when={item.createdAt ? <LocalTime iso={item.createdAt}/> : null} primary={trigger} secondary={extraActions}/> : <>
       <div className="min-w-0">
         <p className="text-reading font-medium text-ink-100 truncate">{who}</p>
         <p className="text-secondary mt-0.5 text-state-needs">{item.whatHappened}</p>
