@@ -33,23 +33,31 @@ function stateClass(state: string): string {
   return 'bg-ink-800 text-ink-300 border-ink-700';
 }
 
+function needsDocument(production: Production) {
+  return production.blockers.some((blocker) => blocker.reasonCode === 'document_choice_required');
+}
+
 function Row({ production }: { production: Production }) {
   const { budget } = production;
+  const needsFile = needsDocument(production);
   return (
     <li>
       <Link
         href={`/runs/productions/${production.id}`}
+        prefetch={false}
         className="block border border-ink-800 rounded-lg px-4 py-3 hover:border-ink-600 transition-colors"
       >
         <div className="flex items-start justify-between gap-3">
           <span className="text-secondary text-ink-100 line-clamp-2">{production.goal}</span>
-          <span className={`flex-none rounded-full border px-2.5 py-0.5 text-secondary font-medium ${stateClass(production.state)}`}>
-            {STATE_LABELS[production.state] || production.state}
+          <span className={`flex-none rounded-full border px-2.5 py-0.5 text-secondary font-medium ${stateClass(needsFile ? 'partial' : production.state)}`}>
+            {needsFile ? 'Needs you' : STATE_LABELS[production.state] || production.state}
           </span>
         </div>
         <span className="block text-secondary text-ink-500 mt-1.5">
-          {production.progress.completedNodes} of {production.progress.totalNodes} steps ·{' '}
-          {budget.spentCredits.toLocaleString()} credits spent
+          {needsFile ? 'Choose a file to continue' : <>
+            {production.progress.completedNodes} of {production.progress.totalNodes} steps ·{' '}
+            {budget.spentCredits.toLocaleString()} credits spent
+          </>}
         </span>
       </Link>
     </li>
@@ -124,7 +132,7 @@ export default function OutcomeProductionsList({ load }: { load: OutcomeProducti
   // production is unsettled but stalled on the user, so folding it into a
   // running count would contradict the Blocked badge on its own row.
   const unsettled = productions.filter((p) => !p.settled);
-  const running = unsettled.filter((p) => p.state === 'running').length;
+  const running = unsettled.filter((p) => p.state === 'running' && !needsDocument(p)).length;
   const waiting = unsettled.length - running;
   const counts = [
     running > 0 ? `${running} running` : null,

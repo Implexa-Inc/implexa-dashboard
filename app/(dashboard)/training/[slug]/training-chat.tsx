@@ -1,4 +1,6 @@
 'use client';
+
+import {useTukidoChatDraft} from '../../_components/tukido-chat-context';
 import {useEffect,useRef,useState} from 'react';
 import Modal from '../../_components/modal';
 import ImproveAgent from '../../_components/improve-agent';
@@ -34,10 +36,14 @@ export default function TrainingChat({sessionId,versionId,slug,sources,selectedS
 }){
  const [turns,setTurns]=useState<Turn[]>([]),[context,setContext]=useState<Context|null>(null),[total,setTotal]=useState(0);
  const [opened,setOpened]=useState(embedded);
- const [text,setText]=useState(''),[error,setError]=useState(''),[sending,setSending]=useState(false),[loading,setLoading]=useState(false),[canSend,setCanSend]=useState(false);
+ const [error,setError]=useState(''),[sending,setSending]=useState(false),[loading,setLoading]=useState(false),[canSend,setCanSend]=useState(false);
  const [editTurn,setEditTurn]=useState<Turn|null>(null);
  const [target,setTarget]=useState<TrainingChatRequest['target']|null>(null);
  const conversationIdentity=`${sessionId}:${versionId}:${selectedSourceId}`;
+ const [draft,setDraft,sharedDrafts]=useTukidoChatDraft(`coach:${conversationIdentity}`);
+ const [targetText,setTargetText]=useState('');
+ const text=target?targetText:draft;
+ const setText=target?setTargetText:setDraft;
  const identity=`${conversationIdentity}:${guided?'scoped':'legacy'}`,latest=useRef(identity);latest.current=identity;
  const pending=useRef<{identity:string;message:string;turnId:string;targetKey:string;scopeContract?:'training-direction-scope.v1'}|null>(null);
  const load=async(signal?:AbortSignal)=>{
@@ -52,9 +58,9 @@ export default function TrainingChat({sessionId,versionId,slug,sources,selectedS
   }catch(e){if(!signal?.aborted&&latest.current===captured)setError(e instanceof Error?e.message:'training_chat_unavailable');}
   finally{if(latest.current===captured)setLoading(false);}
  };
- useEffect(()=>{setText('');setTarget(null);},[conversationIdentity,opened]);
+ useEffect(()=>{if(!sharedDrafts)setDraft('');setTarget(null);setTargetText('');},[conversationIdentity,opened]);
  useEffect(()=>{setTurns([]);setContext(null);setCanSend(false);setEditTurn(null);pending.current=null;const c=new AbortController();if(opened)void load(c.signal);return()=>c.abort();},[identity,opened]);
- useEffect(()=>{if(guided&&request){setOpened(true);setTarget(request.target);setText(request.prompt);pending.current=null;}},[request?.key,guided]);
+ useEffect(()=>{if(guided&&request){setOpened(true);setTarget(request.target);setTargetText(request.prompt);pending.current=null;}},[request?.key,guided]);
  const source=sources.find(s=>s.sourceId===selectedSourceId);
  const send=async()=>{
   if(sending||disabled||!canSend||!versionId||!text.trim())return;

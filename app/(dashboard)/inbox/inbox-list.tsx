@@ -175,7 +175,7 @@ export default function InboxList({
   const searchParams = useSearchParams();
   const supabase = createClient();
   const [items, setItems] = useState<InboxItem[]>(initialItems);
-  const [openId, setOpenId] = useState<string | null>(() => searchParams.get('run'));
+  const [openId, setOpenId] = useState<string | null>(() => workRows ? null : searchParams.get('run'));
   // The focused feedback pop-out (separate from the output overlay) , opened by a
   // row's "Give feedback" chip, so feedback is one tap with no output wall.
   const [feedbackId, setFeedbackId] = useState<string | null>(null);
@@ -290,7 +290,7 @@ export default function InboxList({
           onClick={() => open(it.id)}
           className={`${base} border-ink-700 text-ink-400 hover:text-ink-100 hover:border-ink-500`}
         >
-          {dot} {workRows ? 'Open' : 'View'}
+          {dot} View
         </button>
       </div>
     );
@@ -313,7 +313,10 @@ export default function InboxList({
     if (workRows) return <li key={item.id}><WorkItemRow agentSlug={item.slug} title={item.name}
       detail={<>{item.judgment?.verdict==='pass'&&<>Passed review · </>}{line||'Open the delivered result.'}</>}
       state={item.state.label==='Partial'?'Partly delivered':'Delivered'}
-      when={<LocalTime iso={item.ran_at}/>} actions={renderAction(item)}/></li>;
+      when={<LocalTime iso={item.ran_at}/>}
+      primary={<Link href={`/runs/${encodeURIComponent(item.id)}`} prefetch={false} className="btn-outline work-row-action">Open run</Link>}
+      secondary={item.output_markdown && !isAnswered(item)
+        ? <button type="button" onClick={() => setFeedbackId(item.id)}>Rate result</button> : null}/></li>;
     return (
       <li key={item.id}>
         <div className="card hover:border-ink-600 transition-colors">

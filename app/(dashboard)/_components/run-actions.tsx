@@ -37,6 +37,8 @@ import type { ReviewAmendmentTarget } from '@/lib/review-amendment-target';
 import { confirmedAgentRevisionRequestId } from '@/lib/run-request-receipt';
 import { localInputBridge, localInputRecoveryMessage, verifyContinuationSource } from '@/lib/continuation-local-input';
 
+import {useTukidoChatDraft} from './tukido-chat-context';
+
 const CLAUDE_CODE_MAX = 13000;
 
 export default function RunActions({
@@ -106,7 +108,7 @@ export default function RunActions({
   // not an error string. Keeping the typed refusal is what lets the recovery
   // panel offer "restart Codex, then retry" instead of a dead end.
   const [refusal, setRefusal] = useState<RunRequestRefusal | null>(null);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useTukidoChatDraft(`held:${runId}:${workflowVersionId ?? ''}`);
   const [localRecovery, setLocalRecovery] = useState<'checking' | 'required' | 'verified' | 'ready' | 'unavailable'>(
     needsInput ? 'checking' : 'unavailable',
   );
@@ -225,6 +227,7 @@ export default function RunActions({
             return;
           }
         }
+        setNote('');
         // Land on Active Agents so the new run's loader is visible (parity with Run).
         router.push(AGENTS_RUNNING_HREF); router.refresh();
       });

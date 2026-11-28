@@ -22,6 +22,7 @@
  *    approval-before-action hold never renders Accept result.
  */
 
+import {useTukidoChat} from './tukido-chat-context';
 import {trainingReviewHref} from '@/lib/training-review-routing';
 import { ReviewAudioEvidence } from './review-audio-evidence';
 import TrainerVoiceNote from './trainer-voice-note';
@@ -165,6 +166,7 @@ function formatSignedMs(ms: number): string {
 }
 
 export default function ReviewRoom(props: ReviewRoomProps) {
+  const inChatShell = !!useTukidoChat();
   const router = useRouter();
   const { runId, artifacts, production, sources, isApprovalHold, recoveredFeedback } = props;
   const coachMarkup = !!props.onApplyCoaching;
@@ -1526,12 +1528,15 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           </a> : <p role="status">Feedback and revision details could not be loaded. Refresh to try again.</p>}
         </section> : <section className="finished-decision">
           <h2>{accepted?'Accepted':activeIssues.length?`You have ${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'}`:!canAccept?'Review this result':'Happy with it?'}</h2>
-          {!accepted&&activeIssues.length===0&&<p>Accepting marks your review complete. Nothing is published anywhere.</p>}
+          {!accepted && canAccept && <p>Accepting marks your review complete. Nothing is published anywhere.</p>}
           {error&&<p role="alert" className="text-state-fail">{error}</p>}
           {notice&&<p role="status">{notice}</p>}
-          {accepted?<p className="text-state-ok">You accepted this result.</p>:canAccept?<button type="button" className="btn-primary" disabled={busy} onClick={()=>void onPrimary()}>{busy?'Accepting…':'Accept'}</button>:<p role="status">{historicalProvenanceUnavailable||issuesUnavailable||resolutionsUnavailable?'Review details could not be verified. Open the review before accepting.':proxyPreview?'The final result is not ready for acceptance.':'Open the review to check what is needed before accepting.'}</p>}
+          {accepted?<p className="text-state-ok">You accepted this result.</p>:canAccept?<button type="button" className="btn-primary" disabled={busy} onClick={()=>void onPrimary()}>{busy?'Accepting…':'Accept result'}</button>:<p role="status">{historicalProvenanceUnavailable||issuesUnavailable||resolutionsUnavailable?'Review details could not be verified. Open the review before accepting.':proxyPreview?'The final result is not ready for acceptance.':'Open the review to check what is needed before accepting.'}</p>}
           {confirmDiscard&&<p role="alert">Your saved notes are unchanged. Open the review to decide what to keep before accepting.</p>}
-          <div className="finished-changes">{canRequestChanges?view.changes:<p className="text-reading text-ink-400">Open the Review Room to keep your saved notes together and continue this review.</p>}</div>
+          {canRequestChanges && view.changes && (inChatShell ? <div className="finished-changes">{view.changes}</div> : <details className="finished-changes">
+            <summary>Request changes</summary>
+            {view.changes}
+          </details>)}
           <a className="finished-markup" href={view.reviewHref}><strong>{canRequestChanges?'Mark up the result':'Continue editing this result'}</strong><span>{!canRequestChanges&&activeIssues.length?`${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'} on this result →`:'Mark exact moments and run again with your changes →'}</span></a>
         </section>}
         {view.checks}

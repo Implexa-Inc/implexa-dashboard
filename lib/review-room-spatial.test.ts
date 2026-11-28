@@ -723,7 +723,10 @@ test('finished result reuses the trusted viewer and session acceptance without m
  assert.equal(container.querySelector('select[aria-label="Result file"]'),null,'one result does not need a duplicate chooser');
  assert.equal(container.querySelector('.finished-markup')?.getAttribute('href'),`/review/${RUN_ID}`);
  assert.equal(calls.some(c=>c.body.action==='accept'||c.body.action==='submit'),false,'opening the page is read-only');
- await clickButton(/^Accept$/);
+ const changes=container.querySelector('details.finished-changes');
+ assert.ok(changes);assert.equal(changes.hasAttribute('open'),false);
+ assert.match(changes.textContent||'',/Existing change request/);
+ await clickButton(/^Accept result$/);
  assert.deepEqual(calls.filter(c=>c.body.action==='accept').map(c=>c.body),[{action:'accept',sessionId:SESSION_ID,discardOpenIssues:false}]);
  assert.equal(calls.some(c=>c.body.action==='submit'),false);
  assert.match(text(),/Free up local storage/,'the same post-acceptance cleanup remains available');
@@ -732,7 +735,7 @@ test('finished result reuses the trusted viewer and session acceptance without m
 test('finished acceptance stays unavailable when review authority or existing notes need attention',async()=>{
  const finishedView={reviewHref:`/review/${RUN_ID}`,changes:React.createElement('button',null,'DIRECT-CONTINUE')};
  for(const over of [{issues:[storedSpatialIssue]},{sources:{issues:'unavailable',artifacts:'ready',session:'ready',reviewer_resolutions:'ready',review_artifacts:'ready'}},{sources:{issues:'ready',artifacts:'ready',session:'ready',reviewer_resolutions:'unavailable',review_artifacts:'ready'}}]){
-  await mount({finishedView,...over});assert.equal(buttons().some(b=>b.textContent==='Accept'),false);assert.equal(buttons().some(b=>b.textContent==='DIRECT-CONTINUE'),false,'plain continuation cannot omit saved or unverified review notes');
+  await mount({finishedView,...over});assert.equal(buttons().some(b=>b.textContent==='Accept result'),false);assert.equal(buttons().some(b=>b.textContent==='DIRECT-CONTINUE'),false,'plain continuation cannot omit saved or unverified review notes');
  }
  assert.equal(calls.some(c=>c.body.action==='accept'||c.body.action==='submit'),false);
 });

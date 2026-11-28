@@ -12,14 +12,12 @@
  */
 
 import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { readUserProfile } from '@/lib/profile-read';
 import { computeSetupStatus } from '@/lib/setup-status';
 import { agentSharePath, isAgentShareId } from '@/lib/agent-share';
 import { postAuthDestination } from '@/lib/navigation';
 import { macDownloadUrl } from '@/lib/app-links';
-import PersistIntent from '../(dashboard)/_components/persist-intent';
 import GetAppClient from './get-app-client';
 
 export const dynamic = 'force-dynamic';
@@ -41,10 +39,6 @@ export default async function GetAppPage({ searchParams }: { searchParams?: { ag
   const firstName = (profile?.display_name || '').trim().split(/\s+/)[0] || null;
   return (
     <>
-      {/* Persist the website build intent server-side here too — the hard gate
-          skips the dashboard (where PersistIntent normally lives), so a fresh
-          user's "build X" would otherwise be lost until after they connect. */}
-      <Suspense fallback={null}><PersistIntent /></Suspense>
       <GetAppClient dmgUrl={macDownloadUrl()} firstName={firstName} destination={agentDestination} />
     </>
   );

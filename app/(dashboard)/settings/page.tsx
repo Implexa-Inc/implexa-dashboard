@@ -69,16 +69,11 @@ export default async function SettingsHubPage() {
           />
         </SettingsGroup>
 
-        <SettingsGroup title="AI engines">
+        <SettingsGroup title="Connections">
           <SettingsCard
             href="/settings/engines"
             title="Claude & Codex"
             description="Connect, test, and compare Claude and Codex independently."
-          />
-          <SettingsCard
-            href="/settings/api-keys"
-            title="Devices & installs"
-            description="See every device/session connected to your Tukido account — revoke any you don't recognize."
           />
           <SettingsCard
             href="/settings/local-vault"
@@ -86,22 +81,27 @@ export default async function SettingsHubPage() {
             description="Provider API keys (Runway, ElevenLabs, …) encrypted on your Mac — see what's saved and exactly which agents may use each."
           />
           <SettingsCard
+            href="/settings/connections"
+            title="Connected accounts"
+            description="See which accounts your agents can use and reconnect when needed."
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title="This computer">
+          <SettingsCard
+            href="/settings/api-keys"
+            title="Devices & installs"
+            description="See connected devices and remove access when needed."
+          />
+          <SettingsCard
             href="/settings/run-environment"
-            title="Run environment"
-            description="The workspace folder + browser profile an on-demand run uses on this machine, so agents you fire from your phone come up equipped."
+            title="Run permissions"
+            description="Manage command access, the working folder, and the browser agents use."
           />
           <SettingsCard
             href="/settings/updates"
             title="Updates"
             description="Latest plugin + desktop versions and a one-click update command. Keep Tukido current for new workflows and fixes."
-          />
-        </SettingsGroup>
-
-        <SettingsGroup title="Accounts agents can use">
-          <SettingsCard
-            href="/settings/connections"
-            title="Your accounts"
-            description="Every account your agents drive in the Tukido browser, whether it's reachable, and which agents need what."
           />
         </SettingsGroup>
 

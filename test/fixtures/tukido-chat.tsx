@@ -1,0 +1,39 @@
+import OutcomeProductionMonitor from '../../app/(dashboard)/_components/outcome-production-monitor';
+import type {Production} from '../../lib/outcome-production';
+import type {ProductionDocumentChoice} from '../../lib/outcome-production-detail';
+import NextAgentCards, {type Recommendation} from '../../app/(dashboard)/_components/next-agent-cards';
+import TukidoChat from '../../app/(dashboard)/_components/tukido-chat';
+import {ChatBuildCanvas, ChatBuildIdea, ChatPageAction, useTukidoChatDraft} from '../../app/(dashboard)/_components/tukido-chat-context';
+import {ShellNavigationProvider, WorkAttentionSync} from '../../app/(dashboard)/_components/sidebar';
+
+function Note({subject, initial, sent}: {subject: string; initial: string; sent: (note: string) => void}) {
+  const [note, setNote] = useTukidoChatDraft(subject, initial);
+  return <>
+    <input aria-label="Draft message" value={note} onChange={event => setNote(event.target.value)}/>
+    <button type="button" onClick={() => sent(note)}>Send bound message</button>
+  </>;
+}
+
+export default function ChatFixture({path, owner = 'owner', coach, run, extraRun, idea, ideaToken, recommendations, documentDecision, count = 0, sent}: {
+  path: string; owner?: string; coach?: string; run?: string; extraRun?: string; idea?:string; ideaToken?:string; recommendations?:Recommendation[]; documentDecision?: { production: Production; choice: ProductionDocumentChoice }; count?: number; sent: (subject: string, note: string) => void;
+}) {
+  (globalThis as typeof globalThis & {__implexaTestPath?: string}).__implexaTestPath = path;
+  return <ShellNavigationProvider key={owner} userId={owner}>
+    <TukidoChat ownerId={owner} connected={false}>
+      <WorkAttentionSync badge={{count, complete:true}}/>
+      <h1>Product page</h1>
+      {documentDecision && <OutcomeProductionMonitor production={documentDecision.production} documentChoice={documentDecision.choice}/>}
+      {recommendations&&<NextAgentCards runId="source-run" recommendations={recommendations}/>}
+      {path==='/create' && <><ChatBuildIdea token={ideaToken} text={idea}/><ChatBuildCanvas/></>}
+      {run && <ChatPageAction section="Work" label={run} action="Open run in chat">
+        <Note subject={run} initial="Suggested edit" sent={note => sent(run, note)}/>
+      </ChatPageAction>}
+      {extraRun && <ChatPageAction section="Work" label={extraRun} action="Open next decision in chat">
+        <Note subject={extraRun} initial="" sent={note => sent(extraRun, note)}/>
+      </ChatPageAction>}
+      {coach && <ChatPageAction section="Coach" label={coach} action="Open private coaching" pending={2} complete>
+        <Note subject={coach} initial="" sent={note => sent(coach, note)}/>
+      </ChatPageAction>}
+    </TukidoChat>
+  </ShellNavigationProvider>;
+}

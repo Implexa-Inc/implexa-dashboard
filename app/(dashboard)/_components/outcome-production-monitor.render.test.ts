@@ -150,3 +150,54 @@ test('an unconfirmable stop says so instead of pretending it landed', async () =
     assert.match(rendered.text(), /couldn’t confirm the stop/);
   } finally { rendered.cleanup(); }
 });
+
+test('reopened plans start with the same immutable digest and no write on arrival', async () => {
+  const ready = {...fixture.productions.running, state:'ready', children:[], canCancel:true};
+  const rendered=await render('outcome-production-monitor.tsx',{
+    production:ready,savedPlan:{agents:['Editorial agent','Report agent'],missingInputs:[]},
+  });
+  try {
+    const calls=stubFetch(rendered,{status:200,body:{ok:true,production:{id:ready.id}}});
+    assert.ok(rendered.getByText('Editorial agent'));
+    assert.equal(calls.length,0);
+    await rendered.click(rendered.getByText(/^Start saved plan$/));
+    assert.deepEqual(calls,[{url:'/api/outcome-productions',body:{
+      action:'start',productionId:ready.id,expected_plan_digest:ready.planDigest,
+    }}]);
+    assert.equal(rendered.calls.refresh,1);
+    await rendered.rerender({
+      production:ready,savedPlan:{agents:['Editorial agent','Report agent'],missingInputs:['presenter_video']},
+    });
+    assert.equal(rendered.queryByText(/^Start saved plan$/),null);
+    assert.ok(rendered.getByText(/Needs presenter video before/));
+  } finally {rendered.cleanup();}
+});
+
+test('choosing a document requires an explicit selection and posts its exact run, file and digest', async () => {
+  const optionA = { artifactId: '3c1c0000-0000-4000-8000-000000000001', name: 'Opening A.md', sha256: 'a'.repeat(64) };
+  const optionB = { artifactId: '3c1c0000-0000-4000-8000-000000000002', name: 'Opening B.md', sha256: 'b'.repeat(64) };
+  const runId = '3c1c0000-0000-4000-8000-000000000003';
+  const production = fixture.productions.running;
+  const rendered = await render('outcome-production-monitor.tsx', {
+    production, documentChoice: { runId, expiresAt: '2026-11-29T01:00:00Z', options: [optionA, optionB] },
+  });
+  try {
+    const calls = stubFetch(rendered, { status: 200, body: { ok: true, documentChoiceRecorded: true } });
+    const button = rendered.getByText('Use this file') as HTMLButtonElement;
+    assert.equal(button.disabled, true);
+    assert.deepEqual(calls, []);
+    const select = rendered.document.querySelector<HTMLSelectElement>('select')!;
+    await rendered.act(() => {
+      select.value = optionB.artifactId;
+      select.dispatchEvent(new rendered.window.Event('change', { bubbles: true }));
+    });
+    assert.equal(button.disabled, false);
+    assert.equal(rendered.getByText('View selected file').getAttribute('href'),
+      `/review/${runId}?artifact=${optionB.artifactId}`);
+    await rendered.click(button);
+    assert.deepEqual(calls, [{ url: '/api/outcome-productions', body: {
+      action: 'choose_document', productionId: production.id, runId, artifactId: optionB.artifactId, sha256: optionB.sha256,
+    } }]);
+    assert.ok(rendered.getByText('Choice saved.'));
+  } finally { rendered.cleanup(); }
+});

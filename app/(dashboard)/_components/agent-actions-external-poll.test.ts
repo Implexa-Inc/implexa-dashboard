@@ -245,11 +245,11 @@ test('Training refreshes terminal or long-running test status and frees its loca
   const r=await renderAnother('running',false,false,null,props,{readStatus:()=>outcome});
   try{
    r.window.setInterval=((f:()=>Promise<void>)=>{tick=f;return 123;}) as any;
-   await r.rerender({...props,runRequest:{nonce:outcome,binding:null}});await r.click(r.getByText('Save & run'));await r.click(r.getByText('Back to Training'));
+   await r.rerender({...props,runRequest:{nonce:outcome,binding:null}});await r.click(r.getByText('Save & run'));await r.click(r.getByText('Back to Coach'));
    const before=refreshed;if(outcome==='poll_cap'){const now=r.window.Date.now();r.window.Date.now=()=>now+301000;}
    await r.act(()=>tick());assert.equal(refreshed,before+1);
    assert.equal((r.getByText('Run with active training') as HTMLButtonElement).disabled,false);
-   assert.equal(r.calls.push.length,0);assert.equal(r.queryByText('Done — view result'),null);
+   assert.equal(r.calls.push.length,0);assert.equal(r.queryByText('See delivered work'),null);
    if(outcome==='poll_cap')assert.match(r.text(),/Completion is not yet confirmed/);
   }finally{r.cleanup();}
  }

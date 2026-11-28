@@ -110,3 +110,18 @@ test('a genuinely empty list renders nothing at all', async () => {
     assert.equal(rendered.text(), '');
   } finally { rendered.cleanup(); }
 });
+
+test('a production waiting on a file is visible in Work without counting as running', async () => {
+  const original = fixture.productions.running;
+  const production = { ...original, blockers: [{ reasonCode: 'document_choice_required', detail: 'Choose a file to continue.' }] };
+  const rendered = await render('../work/_components/outcome-productions-list.tsx', {
+    load: { status: 'ready', productions: [production] },
+  });
+  try {
+    assert.match(rendered.text(), /1 pending/);
+    assert.doesNotMatch(rendered.text(), /1 running/);
+    assert.ok(rendered.getByText('Needs you'));
+    assert.equal(rendered.getByText('Choose a file to continue').closest('a')?.getAttribute('href'),
+      `/runs/productions/${production.id}`);
+  } finally { rendered.cleanup(); }
+});

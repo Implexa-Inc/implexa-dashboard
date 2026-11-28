@@ -27,7 +27,7 @@
  * Neither verb ever touches the shared agent — only the caller's own rows.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -61,21 +61,49 @@ function DotsIcon() {
 function RowMenu({ onArchive, onDeactivate, canDeactivate, busy, trainingHref, lastRunHref }: { onArchive: () => void; onDeactivate: () => void; canDeactivate: boolean; busy: boolean;trainingHref?:string;lastRunHref?:string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const firstFocus = useRef<'first' | 'last'>('first');
 
   useEffect(() => {
     if (!open) return;
+    const items = ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)');
+    if (items?.length) items[firstFocus.current === 'last' ? items.length - 1 : 0].focus();
     function onDocClick(e: MouseEvent) { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setOpen(false); }
     document.addEventListener('mousedown', onDocClick);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDocClick); document.removeEventListener('keydown', onKey); };
+    return () => document.removeEventListener('mousedown', onDocClick);
   }, [open]);
 
+  function onMenuKey(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setOpen(false);
+      trigger.current?.focus();
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'));
+    if (!items.length) return;
+    event.preventDefault();
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+      : (current + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+    items[next].focus();
+  }
+
   return (
-    <div ref={ref} className="relative flex-none">
+    <div ref={ref} className="relative flex-none" onBlur={(e) => {
+      if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+    }}>
       <button
+        ref={trigger}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { firstFocus.current = 'first'; setOpen((v) => !v); }}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+          e.preventDefault();
+          firstFocus.current = e.key === 'ArrowUp' ? 'last' : 'first';
+          setOpen(true);
+        }}
         aria-label="More actions"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -84,14 +112,15 @@ function RowMenu({ onArchive, onDeactivate, canDeactivate, busy, trainingHref, l
         <DotsIcon />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full mt-1 z-20 min-w-[230px] rounded-md border border-ink-700 bg-ink-900 py-1 shadow-lg">
-          {trainingHref&&<Link role="menuitem" href={trainingHref+'?chat=edit'} onClick={()=>setOpen(false)} className="block px-3 py-2 text-secondary text-ink-300 hover:bg-ink-800">Edit agent</Link>}
-          {trainingHref&&<Link role="menuitem" href={trainingHref} onClick={()=>setOpen(false)} className="block px-3 py-2 text-secondary text-ink-300 hover:bg-ink-800">Train this agent</Link>}
-          {lastRunHref&&<Link role="menuitem" href={lastRunHref} onClick={()=>setOpen(false)} className="block px-3 py-2 text-secondary text-ink-300 hover:bg-ink-800">Last run</Link>}
+        <div role="menu" aria-label="Agent actions" onKeyDown={onMenuKey} className="absolute right-0 top-full mt-1 z-20 min-w-[230px] rounded-md border border-ink-700 bg-ink-900 py-1 shadow-lg">
+          {trainingHref&&<Link role="menuitem" tabIndex={-1} href={trainingHref+'?chat=edit'} onClick={()=>setOpen(false)} className="block px-3 py-2 text-secondary text-ink-300 hover:bg-ink-800">Edit agent</Link>}
+          {trainingHref&&<Link role="menuitem" tabIndex={-1} href={trainingHref} onClick={()=>setOpen(false)} className="block px-3 py-2 text-secondary text-ink-300 hover:bg-ink-800">Coach this agent</Link>}
+          {lastRunHref&&<Link role="menuitem" tabIndex={-1} href={lastRunHref} onClick={()=>setOpen(false)} className="block px-3 py-2 text-secondary text-ink-300 hover:bg-ink-800">Last run</Link>}
           {canDeactivate && (
             <button
               type="button"
               role="menuitem"
+              tabIndex={-1}
               disabled={busy}
               onClick={() => { setOpen(false); onDeactivate(); }}
               className="w-full text-left px-3 py-1.5 text-ui text-ink-300 hover:bg-ink-800 hover:text-ink-100 disabled:opacity-50"
@@ -103,9 +132,10 @@ function RowMenu({ onArchive, onDeactivate, canDeactivate, busy, trainingHref, l
           <button
             type="button"
             role="menuitem"
+            tabIndex={-1}
             disabled={busy}
             onClick={() => { setOpen(false); onArchive(); }}
-            className="w-full text-left px-3 py-1.5 text-ui text-ink-300 hover:bg-ink-800 hover:text-state-fail hover:text-state-fail disabled:opacity-50"
+            className="w-full text-left px-3 py-1.5 text-ui text-ink-300 hover:bg-ink-800 hover:text-state-fail disabled:opacity-50"
           >
             <span className="block">{busy ? 'Archiving…' : 'Archive'}</span>
             <span className="block text-secondary text-ink-500">

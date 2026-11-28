@@ -1,9 +1,9 @@
 'use client';
 
-import {AGENTS_RUNNING_HREF} from '@/lib/navigation';
 import {ChatFrame,ChatMessage,ChatComposer,ChatChoices} from './agent-chat';
 import {creationQuestionChoices} from '@/lib/agent-creation-brief';
 import {useEffect,useId,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import Link from 'next/link';
 import {createAgentBuild,retrySavedBuild} from '@/lib/plan-review';
 import {fileName,MAX_RUN_FILES,composeNoteWithFiles,useRunAttachments,ATTACH_BUILD_MARKER} from './run-attachments';
@@ -83,7 +83,9 @@ function AttachmentMenu({children,disabled}:{children:React.ReactNode;disabled:b
 
 /** Prepared cards over the existing plan/build gate. This component grants no
  * tools, starts no runs and stores no private conversation in a definition. */
-export default function GuidedAgentCreation({ownerId,connected=false}:{ownerId:string;connected?:boolean}){
+export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=false,canvasTarget=null,chatVisible=true,onEditPlan,onViewPlan,offeredIdea,dismissIdea}:{
+ ownerId:string;connected?:boolean;chatLayout?:boolean;canvasTarget?:HTMLElement|null;chatVisible?:boolean;onEditPlan?:()=>void;onViewPlan?:()=>void;offeredIdea?:string|null;dismissIdea?:()=>void;
+}){
  const [draftId,setDraftId]=useState(''),[data,setData]=useState<CreationDraftRead|null>(null),[selectedId,setSelectedId]=useState<string|null>(null);
  const [text,setText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [queued,setQueued]=useState(false);
@@ -131,9 +133,9 @@ export default function GuidedAgentCreation({ownerId,connected=false}:{ownerId:s
  const focusedDraft=useRef('');
  useEffect(()=>{
   const area=composer.current;
-  if(!draftId||data?.draftId!==draftId||busy||isBuilt||isPending||focusedDraft.current===draftId||!area||area.disabled||area.closest('details:not([open])'))return;
+  if(!chatVisible||chatLayout||!draftId||data?.draftId!==draftId||busy||isBuilt||isPending||focusedDraft.current===draftId||!area||area.disabled||area.closest('details:not([open])'))return;
   area.focus({preventScroll:true});focusedDraft.current=draftId;
- },[draftId,data?.draftId,busy,isBuilt,isPending]);
+ },[draftId,data?.draftId,busy,isBuilt,isPending,chatVisible,chatLayout]);
  const choose=(turn:CreationTurn)=>{setSelectedId(turn.replyId);try{sessionStorage.setItem(selectionKey(draftId),turn.replyId!);}catch{}};
  const send=async({retry,choice,resume}:{retry?:CreationTurn;choice?:string;resume?:CreationTurn}={})=>{
   const fromComposer=!retry&&!resume&&choice===undefined;
@@ -173,15 +175,29 @@ export default function GuidedAgentCreation({ownerId,connected=false}:{ownerId:s
   }catch(e){if(active.current===identity)setError(`${e instanceof Error?e.message:'creation_brief_unconfirmed'}. Refresh the saved draft before sending again; no automatic retry is made.`);}
   finally{if(active.current===identity)setBusy(false);}
  };
- const change=(field:string)=>{setText(`Change ${field}: `);composer.current?.focus();};
+ const change=(field:string)=>{
+  onEditPlan?.();
+  setText(previous=>previous.trim()?`${previous}\n\nChange ${field}: `:`Change ${field}: `);
+  if(onEditPlan)requestAnimationFrame(()=>composer.current?.focus());
+  else composer.current?.focus();
+ };
  const withdraw=async()=>{if(busy||!draftId)return;const identity=draftId;setBusy(true);setError('');try{
   const r=await fetch('/api/agents/creation-draft',{method:'POST',headers:{'content-type':'application/json'},cache:'no-store',body:JSON.stringify({draftId,turnId:crypto.randomUUID(),action:'withdraw'})});const v=await r.json();
    if(active.current!==identity)return;if(!r.ok||!isCreationDraftRead(v,identity))throw Error(v.reason||'Withdrawal unconfirmed');apply(v);setText('');setDocuments([]);setOfferReference(false);setNotice('Draft withdrawn from future model preparation and builds. Its raw history remains privately retained. This does not erase it, cancel a queued build or remove cards from an agent already built.');
  }catch(e){if(active.current===identity)setError(e instanceof Error?e.message:'Withdrawal unconfirmed');}finally{if(active.current===identity)setBusy(false);}};
  const previousPrepared=data?.turns.find(t=>t.replyId===selected?.baseReplyId);
  const undo=()=>{if(previousPrepared){choose(previousPrepared);setNotice('Previous saved draft restored. No AI call was made.');}};
- const startNew=()=>{if(busy)return;setDocuments([]);setOfferReference(false);seed.current=selected?.replyId?{draftId,replyId:selected.replyId}:null;const id=crypto.randomUUID();active.current=id;setDraftId(id);setData(null);setSelectedId(null);setText(seed.current?'Create another agent using the selected saved draft.':'');setQueued(false);resetFiles();setError('');setNotice(seed.current?'The selected cards will seed the new draft when you Send. Their private training notes stay separate. The earlier draft and build remain preserved.':'New private draft.');pending.current=null;
-  try{sessionStorage.setItem(storageKey,id);}catch{};};
+ const startNew=(idea?:string)=>{
+  if(busy||isPending)return;
+  setDocuments([]);setOfferReference(false);
+  seed.current=!idea&&selected?.replyId?{draftId,replyId:selected.replyId}:null;
+  const id=crypto.randomUUID();active.current=id;setDraftId(id);setData(null);setSelectedId(null);
+  setText(idea||(seed.current?'Create another agent using the selected saved draft.':''));
+  setQueued(false);resetFiles();setError('');
+  setNotice(seed.current?'The selected cards will seed the new draft when you Send. Their private training notes stay separate. The earlier draft and build remain preserved.':'New private draft.');
+  pending.current=null;
+  try{sessionStorage.setItem(storageKey,id);}catch{}
+ };
  const buildAgent=async()=>{
   if(!selected?.brief||!selected.replyId||!selected.replyDigest||!selected.buildIntent||busy||isPending||isBuilt)return;
   const intent=composeNoteWithFiles(selected.buildIntent,files,ATTACH_BUILD_MARKER);
@@ -251,7 +267,7 @@ export default function GuidedAgentCreation({ownerId,connected=false}:{ownerId:s
   <p className="min-w-[14rem] flex-1 text-ui text-ink-200"><strong className="font-medium">{isPending?'Preparing your reply…':openQuestion?'You can build now, or answer first.':'Your plan is ready.'}</strong>{' '}
    <span className="text-ink-400">{isPending?'Build is available once the reply is saved.':earlierDraft?'This builds the earlier saved draft you selected.':openQuestion?'Building now uses the plan as it stands.':'Review the plan, or keep chatting to change it.'}</span></p>
   <button type="button" className="btn-primary shrink-0" disabled={busy||isPending} onClick={buildAgent}>{buildLabel}</button>
- </div>:null;
+ {onViewPlan&&<button type="button" className="text-ui underline" onClick={onViewPlan}>View plan</button>}</div>:null;
  const defaultModel=engines?.find(item=>item.engine===engine)?.defaultModel;
  const modelChoices=engines?.find(item=>item.engine===engine)?.models||[];
  const plannerControls=!isBuilt&&<div className="mb-2 flex flex-wrap items-end gap-3 px-1 text-secondary">
@@ -267,12 +283,23 @@ export default function GuidedAgentCreation({ownerId,connected=false}:{ownerId:s
      value={model} onChange={e=>setModel(e.target.value)} placeholder={defaultModel?`Default (${defaultModel})`:'Use my default model'}/>
     {modelChoices.length>0&&<datalist id={modelListId}>{modelChoices.map(choice=><option key={choice} value={choice}/>)}</datalist>}
    </label>
-  </>:engines!==null&&<p className="text-ink-400">Open this draft in Tukido Desktop with Claude or Codex connected. <button type="button" className="underline" onClick={()=>void loadPlanner()}>Check connection</button></p>}
+  </>:engines!==null&&<p className="text-ink-400">Open this draft in Tukido Desktop with Claude or Codex connected. {!connected&&<Link href="/install" className="underline">Set up Tukido</Link>}{' '}<button type="button" className="underline" onClick={()=>void loadPlanner()}>Check connection</button></p>}
   {pendingTurn?.planner&&!busy&&<button type="button" className="underline" onClick={()=>void send({resume:pendingTurn})}>Resume this reply</button>}
  </div>;
- const chatComposer=<>{plannerControls}<ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'} attachments={attachmentControls}/></>;
- return <section className={starting?"mx-auto max-w-3xl space-y-4":"grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"}>
-  <aside className={starting?"min-w-0":"min-w-0 lg:sticky lg:top-6"}>{starting?chatComposer:<ChatFrame contentSized scrollKey={data?.turns.at(-1)?.turnId+':'+data?.turns.at(-1)?.status} title="Chat with AI" subtitle="Build your agent" details={draftDetails} composer={<>{buildCue}{chatComposer}</>}>
+ const ideaCard=offeredIdea&&<section className="mb-3 rounded-lg border border-ink-700 bg-ink-900 p-3 text-ui" aria-label="Build idea">
+  <p className="mb-2 whitespace-pre-wrap break-words">{offeredIdea}</p>
+  <div className="flex flex-wrap items-center gap-3">
+   <button type="button" className="btn-outline" disabled={busy||isPending||!!text.trim()||documents.length>0||files.length>0}
+    onClick={()=>{
+     if(isBuilt||data?.turns.length)startNew(offeredIdea);
+     else setText(offeredIdea);
+     dismissIdea?.();composer.current?.focus();
+    }}>{isBuilt||data?.turns.length?'Start a draft from this idea':'Use this idea'}</button>
+   <button type="button" className="underline" onClick={dismissIdea}>Dismiss</button>
+  </div>
+ </section>;
+ const chatComposer=<>{ideaCard}{plannerControls}<ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'} attachments={attachmentControls}/></>;
+ const conversation = <aside className={!chatLayout&&!starting?"min-w-0 lg:sticky lg:top-6":"min-w-0"}>{starting?chatComposer:<ChatFrame hideHeader={chatLayout} contentSized scrollKey={data?.turns.at(-1)?.turnId+':'+data?.turns.at(-1)?.status} title="Chat with AI" subtitle="Build your agent" details={draftDetails} composer={<>{buildCue}{chatComposer}</>}>
    {data&&!data.withdrawn&&data.totalTurns>data.turns.length&&<p className="text-secondary text-ink-500">Showing recent exchanges. Earlier messages are saved in this draft.</p>}
    <ol aria-label="Agent creation conversation" className="space-y-6">{data?.turns.map(t=><li key={t.turnId} className="space-y-3">
     <ChatMessage role="user"><>{t.mode==='playbook'&&t.message.length>600?<details><summary>View full message</summary><p className="whitespace-pre-wrap">{t.message}</p></details>:<p className="text-reading whitespace-pre-wrap">{t.message}</p>}</></ChatMessage>{t.reply&&<ChatMessage role="assistant"><p className="text-reading whitespace-pre-wrap">{t.reply}</p></ChatMessage>}
@@ -281,10 +308,10 @@ export default function GuidedAgentCreation({ownerId,connected=false}:{ownerId:s
     {t.brief&&t.replyId!==selectedId&&<button type="button" className="text-ui text-ink-400 underline" disabled={busy||isBuilt} onClick={()=>choose(t)}>Use this saved draft</button>}
    </li>)}</ol>
    {selected?.questions?.[0]&&!isBuilt&&<ChatChoices question={selected.questions[0]} choices={creationQuestionChoices(selected.answerOptions)} disabled={busy||isPending} onChoose={value=>{if(value)void send({choice:value});else composer.current?.focus();}}/>}
-  </ChatFrame>}</aside>
-  <div className="min-w-0 space-y-5">
+  </ChatFrame>}</aside>;
+ const plan = <div className="min-w-0 space-y-5">
    {!starting&&<div className="flex items-center justify-between gap-4"><p className="text-reading uppercase tracking-[.18em] text-ink-500">Your agent, prepared with you{selected?.brief&&!isBuilt&&<span className="ml-3 rounded border border-ink-700 px-2 py-1 normal-case tracking-normal">Draft</span>}</p>
-    <button type="button" className="text-ui text-ink-400 underline" disabled={busy} onClick={startNew}>{selected?'Copy to a new draft':'New draft'}</button></div>}
+    <button type="button" className="text-ui text-ink-400 underline" disabled={busy||isPending} onClick={()=>startNew()}>{selected?'Copy to a new draft':'New draft'}</button></div>}
    {!starting&&!selected?.brief&&<div className="rounded-xl border border-ink-800 p-6"><h2 className="text-xl font-medium">{data?.withdrawn?'This draft is withdrawn.':selected?'A few details, then your agent is ready.':'Start with the job you want done.'}</h2>
     <p className="mt-3 text-reading text-ink-400">{data?.withdrawn?'Choose New draft to start again. This draft can no longer prepare replies or queue a build.':selected?'Answer the next question in chat. Your goal, tools, input and output will appear here.':'Explain it in chat. Tukido will prepare the goal, tools, input and output for you. Nothing is built until you choose Build.'}</p></div>}
    {selected?.brief&&<>
@@ -317,19 +344,22 @@ export default function GuidedAgentCreation({ownerId,connected=false}:{ownerId:s
      <ul className="mt-3 list-disc pl-4 space-y-2 text-ink-300">{selected.trainingNotes.map((s,i)=><li key={i}>{s}</li>)}</ul><p className="mt-3 text-reading text-ink-500">Private notes are preserved with this creation draft. They are excluded from the agent’s build instructions and have not been admitted as learnings.</p></section>}
 
     <details className="text-secondary text-ink-400"><summary className="cursor-pointer">Exact build request</summary><pre className="mt-3 whitespace-pre-wrap break-words rounded-lg border border-ink-800 p-4">{composeNoteWithFiles(selected.buildIntent||'',files,ATTACH_BUILD_MARKER)}</pre></details>
-    {!isBuilt&&<div className="flex flex-wrap items-center gap-4"><button type="button" className="btn-primary" disabled={busy||isPending} onClick={buildAgent}>{buildLabel}</button>
+    {!isBuilt&&<div className="flex flex-wrap items-center gap-4">{!chatLayout&&<button type="button" className="btn-primary" disabled={busy||isPending} onClick={buildAgent}>{buildLabel}</button>}
      <button type="button" className="text-ui text-ink-400 underline disabled:opacity-40" disabled={busy||!previousPrepared} onClick={undo}>Undo last change</button>
 </div>}
    </>}
-   {isBuilt&&!data?.withdrawn&&<div role="status" className="rounded-xl border border-emerald-800 p-5 text-secondary"><p>{data?.buildCanRetry?'The build failed. Your approved draft and attachments are saved.':connected||typeof window!=='undefined'&&!!window.implexaDesktop?.handoffAgent?'Follow your build at the top of the dashboard.':'Your build request is saved. Connect Claude or Codex in Setup to build it.'}</p>{data?.buildCanRetry && data.buildRequestId && <button type="button" className="btn-primary mt-3" disabled={busy} onClick={async()=>{
+   {isBuilt&&!data?.withdrawn&&<div role="status" className="rounded-xl border border-emerald-800 p-5 text-secondary"><p>{data?.buildCanRetry?'The build failed. Your approved draft and attachments are saved.':connected?'Your approved build request is saved. Follow its status in Build.':'Your build request is saved. Connect Claude or Codex in Setup to build it.'}</p>{!chatLayout && data?.buildCanRetry && data.buildRequestId && <button type="button" className="btn-primary mt-3" disabled={busy} onClick={async()=>{
      const identity=draftId;setBusy(true);setError('');
      try{await retrySavedBuild(data.buildRequestId!);if(active.current===identity)await load(identity);}
      catch{if(active.current===identity)setError('Could not confirm the retry. Refresh build status.');}
      finally{if(active.current===identity)setBusy(false);}
-   }}>Retry build</button>}{!connected&&<Link className="mr-5 mt-3 inline-block underline" href="/install">Connect Claude or Codex</Link>}<Link className="mt-3 inline-block underline" href={AGENTS_RUNNING_HREF}>View your agents →</Link></div>}
-   {notice&&<p role="status" className="text-reading text-ink-400">{notice}</p>}
-   {error&&<p role="alert" className="rounded-lg border border-amber-700 p-3 text-reading">{error.replaceAll('_',' ')}</p>}
-  </div>
+   }}>Retry build</button>}{!connected&&<Link className="mr-5 mt-3 inline-block underline" href="/install">Connect Claude or Codex</Link>}</div>}
+  </div>;
 
+ return <section className={chatLayout||starting?"space-y-4":"grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"}>
+  {conversation}
+  {notice&&<p role="status" className="text-reading text-ink-400">{notice}</p>}
+  {error&&<p role="alert" className="rounded-lg border border-amber-700 p-3 text-reading">{error.replaceAll('_',' ')}</p>}
+  {canvasTarget ? createPortal(plan,canvasTarget) : plan}
  </section>;
 }

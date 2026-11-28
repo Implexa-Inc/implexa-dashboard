@@ -80,12 +80,9 @@ test('/signup short-circuits an existing session to the state-aware landing', as
 });
 
 test('/signup still carries a build intent to the one surface that consumes it', async () => {
-  // THE CARVE-OUT. GetStartedIntent on /overview is what turns the website hero
-  // prompt into a build run-request; there is nowhere else that can yet.
-  // Removing Home from navigation must not strand first-run onboarding.
   assert.equal(
     await landingOf(signupPage, { intent: 'summarise my competitors weekly' }),
-    '/overview?intent=summarise%20my%20competitors%20weekly',
+    '/create?intent=summarise%20my%20competitors%20weekly',
   );
 });
 

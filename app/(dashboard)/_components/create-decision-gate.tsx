@@ -33,12 +33,13 @@ import Modal from './modal';
 type Phase = 'loading' | 'decide' | 'advanced' | 'error';
 
 export default function CreateDecisionGate({
-  intent, mode, cron, timezone, onCancel, onCreated,
+  intent, mode, cron, timezone, embedded=false, onCancel, onCreated,
 }: {
   intent: string;
   mode?: string;
   cron?: string;
   timezone?: string;
+  embedded?: boolean;
   onCancel: () => void;
   /** Called after the build is enqueued. `disclosures` lets the surface fold a
    *  compact confirmation into its own "Queued" message (disclose mode). */
@@ -134,21 +135,18 @@ export default function CreateDecisionGate({
   }
 
   if (phase === 'error') {
-    return (
-      <Modal open onClose={onCancel} title="Couldn’t queue that" maxWidth="max-w-md">
-        <p className="text-reading text-ink-400">{error}</p>
-        <div className="mt-4 flex gap-2">
-          <button type="button" className="btn btn-outline text-ui" onClick={onCancel}>Back</button>
-        </div>
-      </Modal>
-    );
+    const content = <>
+      <p role="alert" className="text-reading text-state-fail">{error}</p>
+      <button type="button" className="btn-outline mt-4" onClick={onCancel}>Back</button>
+    </>;
+    return embedded ? content : <Modal open onClose={onCancel} title="Couldn’t queue that" maxWidth="max-w-md">{content}</Modal>;
   }
 
   // While a direct/disclose plan is fetching + enqueuing, there is no modal —
   // just a lightweight, non-blocking status so a slow network isn't a dead click.
   if (phase === 'loading') {
     return (
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full border border-ink-800 bg-ink-950/95 px-4 py-2 text-secondary text-ink-300 shadow-lg">
+      <div role="status" className={embedded ? "text-reading text-ink-400" : "fixed bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full border border-ink-800 bg-ink-950/95 px-4 py-2 text-secondary text-ink-300 shadow-lg"}>
         {creating ? 'Queuing your agent…' : 'Reviewing your request…'}
       </div>
     );
@@ -157,9 +155,7 @@ export default function CreateDecisionGate({
   // ── decide: the focused question ────────────────────────────────────────────
   const decision = plan?.decision;
   const isGap = decision?.kind === 'gap';
-  return (
-    <Modal open onClose={onCancel} title={plan?.proposedName || 'Your new agent'} maxWidth="max-w-lg">
-      <div className="mb-1 text-secondary font-semibold uppercase tracking-wide text-ink-500">One quick choice</div>
+  const question = <>
       <p className="text-reading text-ink-100 ">{decision?.question}</p>
       {decision?.reason && <p className="mt-1 text-secondary text-state-needs leading-snug">{decision.reason}</p>}
       {decision?.needsConnection && (
@@ -200,6 +196,6 @@ export default function CreateDecisionGate({
           Cancel
         </button>
       </div>
-    </Modal>
-  );
+  </>;
+  return embedded ? question : <Modal open onClose={onCancel} title={plan?.proposedName || 'Your new agent'} maxWidth="max-w-lg">{question}</Modal>;
 }

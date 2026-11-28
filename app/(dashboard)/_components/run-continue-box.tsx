@@ -36,6 +36,7 @@ import { SetupRequiredModal } from './setup-required-gate';
 import { parseSetupRequired, type SetupRequiredCard as SetupRequiredCardData } from '@/lib/setup-required';
 import Modal from './modal';
 import { localInputRecoveryMessage, verifyContinuationSource } from '@/lib/continuation-local-input';
+import {useTukidoChatDraft} from './tukido-chat-context';
 
 export default function RunContinueBox({
   runId, agentName, pending = false, initialNote = '', slug = null, workflowVersionId = null,
@@ -56,7 +57,7 @@ export default function RunContinueBox({
   audioEdits?: boolean;
   higgsfieldCreditChoices?: number[];
 }) {
-  const [note, setNote] = useState(initialNote);
+  const [note, setNote] = useTukidoChatDraft(`revision:${runId}:${workflowVersionId}`, initialNote);
   const [preservePlannerIdentity, setPreservePlannerIdentity] = useState(false);
   const [completePointClaims, setCompletePointClaims] = useState(false);
   const [claimScope, setClaimScope] = useState('');
@@ -167,6 +168,7 @@ export default function RunContinueBox({
       // `done` is set ONLY here, from a successful response. A refusal below
       // leaves the composer exactly as it was — including every character of the
       // user's note, which is the one thing they must never have to retype.
+      setNote('');
       setDone(true);
       setMsg('Queued — continuing this run hands-off; the updated result lands in your inbox.');
     } catch (e) {
@@ -235,7 +237,7 @@ export default function RunContinueBox({
       />
       </>}
       {showMedia && !structured && <details className="mt-3 rounded-md border border-ink-800 px-3 py-2 text-secondary text-ink-300">
-        <summary className="cursor-pointer font-medium text-ink-200">Media for this revision</summary>
+        <summary className="cursor-pointer font-medium text-ink-200">Sound, trimming and media budget</summary>
         {audioEdits && <div className="mt-3 space-y-2">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={mixSoundEffects} onChange={event => setMixSoundEffects(event.target.checked)} />
@@ -266,12 +268,11 @@ export default function RunContinueBox({
           <p className="mt-1 text-ink-400">Set a limit for this revision. Without a selection, the agent can source free footage.</p>
         </div>}
       </details>}
-      {!structured && <details className="revision-options" open={presentation==='finished'?undefined:true}><summary>Advanced revision options</summary>
+      {!structured && !pending && <details className="revision-options"><summary>Advanced editing controls</summary>
       {!pending && <label className="mt-3 flex items-start gap-2 text-ui text-ink-400">
         <input type="checkbox" checked={preservePlannerIdentity}
           onChange={(e) => setPreservePlannerIdentity(e.target.checked)} />
-        <span>Planner timing/layout revision: preserve the transcript, presenter, point and scene identities,
-          and existing media requests. Tukido verifies this against the original bundle; other agents do not support this option.</span>
+        <span>Keep the same script, presenter and media. Only adjust timing or layout. Available for compatible projects.</span>
       </label>}
       {!pending && preservePlannerIdentity && <div className="mt-2 text-secondary text-ink-400">
         <label className="flex items-start gap-2">

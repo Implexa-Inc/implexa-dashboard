@@ -112,6 +112,18 @@ export function resolveOutcomeProductionAction(action: string, b: Record<string,
       if (!productionId) return 'A valid productionId is required.';
       return { path: `/api/v2/outcome-productions/${productionId}/cancel`, method: 'POST', body: {} };
     }
+    case 'choose_document': {
+      const productionId = id(b.productionId);
+      const runId = id(b.runId);
+      const artifactId = id(b.artifactId);
+      if (!productionId || !runId || !artifactId || typeof b.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(b.sha256)) {
+        return 'A valid document choice is required.';
+      }
+      return {
+        path: `/api/v2/outcome-productions/${productionId}/reconcile`, method: 'POST',
+        body: { document_choice: { run_id: runId, artifact_id: artifactId, sha256: b.sha256 } },
+      };
+    }
     case 'reconcile': {
       const productionId = id(b.productionId);
       if (!productionId) return 'A valid productionId is required.';

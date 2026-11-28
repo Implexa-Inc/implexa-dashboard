@@ -12,6 +12,24 @@ test('known owners get the existing edit-chat and training paths; unknown owners
   assert.doesNotMatch(r.text(),/Readiness|Tested engine/);
  }finally{r.cleanup();}
 });
+test('Agent actions can be opened, traversed, and closed from the keyboard',async()=>{
+ const r=await render('agents-list.tsx',{agents:[agent('owned',{canTrain:true})]});
+ try{
+  const button=r.document.querySelector<HTMLButtonElement>('button[aria-label="More actions"]')!;
+  const press=(key:string)=>r.act(()=>r.document.activeElement?.dispatchEvent(new r.window.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true})));
+  button.focus();
+  await press('ArrowDown');
+  assert.equal(r.document.activeElement?.textContent,'Edit agent');
+  await press('ArrowDown');
+  assert.equal(r.document.activeElement?.textContent,'Coach this agent');
+  await press('End');
+  assert.match(r.document.activeElement?.textContent||'',/^Archive/);
+  await press('Escape');
+  assert.equal(r.document.activeElement,button);
+  assert.equal(r.document.querySelector('[role="menu"]'),null);
+  assert.equal(r.calls.backend.length,0);
+ }finally{r.cleanup();}
+});
 test('drafts can be archived, and Pause retains the original stop-schedule operation',async()=>{
  const r=await render('agents-list.tsx',{agents:[agent('owned',{canTrain:true,section:'scheduled'}),agent('draft',{section:'not_activated',canTrain:true})]},{backend:()=>({ok:true})});
  try{

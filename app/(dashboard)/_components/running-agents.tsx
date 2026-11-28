@@ -209,7 +209,7 @@ function elapsedMs(iso: string | null): number {
  */
 export type LiveState = { status: 'loading' | 'ready' | 'unavailable'; count: number };
 
-export type LiveWorkRow = { key: string; runId: string | null; at: string | null; status: string; needsYou: boolean; interrupted: boolean; actions: ReactNode; details: ReactNode; node: ReactNode };
+export type LiveWorkRow = { key: string; href: string | null; title: string; runId: string | null; at: string | null; status: string; freshness: Freshness; needsYou: boolean; interrupted: boolean; actions: ReactNode; details: ReactNode; node: ReactNode };
 
 export default function RunningAgents({ alertsOnly = false, bare = false, onState, compact = false, onFinished, pollMs = POLL_MS, renderList, agentNames = {} }: {
   alertsOnly?: boolean;
@@ -551,35 +551,41 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
             ? `/runs/${encodeURIComponent(c.runId)}`
             : (c.skillSlug ? `/workflows/${encodeURIComponent(c.skillSlug)}?tab=runs` : null);
           const linkable = !!href;
-          const controls = (<>
-              {(c.status === 'finished' || c.status === 'built' || c.status === 'failed') && c.runId && (
+          const canDismiss = !!c.runId && ['finished', 'built', 'failed'].includes(c.status);
+          const canDismissHeld = !!c.runId && ['needs_attention', 'waiting_approval'].includes(c.status);
+          const canCancel = Boolean(CANCELLABLE_STATUSES.has(c.status) && !c.runId
+            && c.preparationCancelable !== false && cancellationTarget(c));
+          const canStop = Boolean(c.status === 'running' && c.freshness === 'fresh' && (c.runId || c.requestId)
+            && !(c.runId && stoppingRunIds.has(c.runId)));
+          const controls = (canDismiss || canDismissHeld || canCancel || canStop) ? <>
+              {canDismiss && (
                 <button
                   type="button"
                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); dismiss(c.runId!); }}
                   title="Dismiss from alerts"
                   aria-label="Dismiss this run from alerts"
-                  className="shrink-0 text-ink-500 hover:text-ink-200 opacity-0 group-hover:opacity-100 transition-opacity text-ui leading-none px-1"
+                  className={renderList ? 'btn-outline' : 'shrink-0 text-ink-500 hover:text-ink-200 opacity-0 group-hover:opacity-100 transition-opacity text-ui leading-none px-1'}
                 >
-                  ✕
+                  {renderList ? 'Dismiss alert' : '✕'}
                 </button>
               )}
               {/* STALLED / held alerts (incl. the "An Agent" permission-stall phantoms)
                   were un-clearable — give them a ✕ that REMOVES them for good
                   (backend reviewed=dismissed), so a dead stall can't sit forever. */}
-              {(c.status === 'needs_attention' || c.status === 'waiting_approval') && c.runId && (
+              {canDismissHeld && (
                 <button
                   type="button"
                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); dismissHeld(c.runId!); }}
                   title="Dismiss this alert"
                   aria-label="Dismiss this alert"
-                  className="shrink-0 text-ink-500 hover:text-ink-200 opacity-0 group-hover:opacity-100 transition-opacity text-ui leading-none px-1"
+                  className={renderList ? 'btn-outline' : 'shrink-0 text-ink-500 hover:text-ink-200 opacity-0 group-hover:opacity-100 transition-opacity text-ui leading-none px-1'}
                 >
-                  ✕
+                  {renderList ? 'Dismiss alert' : '✕'}
                 </button>
               )}
               {/* Cancel a QUEUED run before it's picked up (catch it before it
                   spends). Opens a confirm; stops the drainer/Claude from running it. */}
-              {CANCELLABLE_STATUSES.has(c.status) && !c.runId && c.preparationCancelable !== false && cancellationTarget(c) && (
+              {canCancel && (
                 <button
                   type="button"
                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); setConfirmCancelKey(c.continuityKey); }}
@@ -592,7 +598,7 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
               )}
               {/* Kill a RUNNING run that's already in flight. The × stays after the
                   flag is set (shows "Stopping…") until the executor confirms the kill. */}
-              {c.status === 'running' && c.freshness === 'fresh' && (c.runId || c.requestId) && !(c.runId && stoppingRunIds.has(c.runId)) && (
+              {canStop && (
                 <button
                   type="button"
                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); setConfirmCancelKey(c.continuityKey); }}
@@ -603,7 +609,7 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
                   Stop run
                 </button>
               )}
-          </>);
+          </> : null;
           const body = (
             <>
               {s.spin ? (
@@ -729,9 +735,10 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
           // Runtime status prose is diagnostic detail, not the name of the work.
           const statusHeadline = !!c.headline && /^(?:needs? (?:you|attention|input|approval)|waiting (?:for|on)|(?:run |build |start )?failed|error|approval (?:needed|required))\s*[:—-]/i.test(c.headline);
           const workHeadline = statusHeadline ? null : c.headline;
+          const rowTitle = workHeadline || agentNames[c.skillSlug] || humanize(c.skillSlug) || 'Agent';
           const card = renderList ? (
-            <WorkItemRow agentSlug={workHeadline?undefined:c.skillSlug} title={workHeadline || agentNames[c.skillSlug] || humanize(c.skillSlug) || 'Agent'}
-              href={href} state={c.status === 'waiting_approval' || c.status === 'action_available' ? 'Needs approval'
+            <WorkItemRow agentSlug={workHeadline?undefined:c.skillSlug} title={rowTitle}
+              state={c.status === 'waiting_approval' || c.status === 'action_available' ? 'Needs approval'
                 : hardStall ? 'Stalled'
                 : c.status === 'needs_attention' || c.status === 'fallback_blocked' ? (c.attention?.blockerMessage ? 'Needs input' : 'Needs attention')
                 : NOTIFY.has(c.status) ? 'Failed'
@@ -745,7 +752,8 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
               </>}
               progress={c.status === 'running' && c.currentStepIndex != null && c.totalSteps ? {value:Math.max(0,c.currentStepIndex-1),total:c.totalSteps} : undefined}
               when={c.finishedAt||c.since?<LocalTime iso={(c.finishedAt||c.since)!}/>:null}
-              actions={<>{href && <Link href={href} prefetch={false} className="btn-outline work-row-action">{c.status === 'waiting_approval' || c.status === 'action_available' ? 'Review & approve' : NOTIFY.has(c.status) ? 'Check run' : c.status === 'finished' || c.status === 'built' ? 'Open' : 'View progress'}</Link>}{controls}</>}/>
+              primary={href && <Link href={href} prefetch={false} className="btn-outline work-row-action">{c.status === 'waiting_approval' || c.status === 'action_available' ? 'Review approval' : NOTIFY.has(c.status) ? 'Check run' : c.status === 'finished' || c.status === 'built' ? 'Open run' : 'View progress'}</Link>}
+              secondary={controls}/>
           ) : linkable ? (
             <Link href={href!} prefetch={compact ? false : undefined} className={`${cls} hover:border-ink-700 transition-colors`}>{body}</Link>
           ) : (
@@ -860,7 +868,7 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
               {details}
             </div>
           );
-          return { key, runId:c.runId, at:c.finishedAt||c.since, status:c.status, needsYou:NOTIFY.has(c.status),
+          return { key, href, title:rowTitle, runId:c.runId, at:c.finishedAt||c.since, status:c.status, freshness:c.freshness, needsYou:NOTIFY.has(c.status),
             interrupted:c.freshness==='fresh'&&(c.status==='failed'||hardStall), actions:controls, details, node };
   });
 

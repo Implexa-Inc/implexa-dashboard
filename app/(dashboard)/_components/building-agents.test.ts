@@ -108,10 +108,10 @@ test('an in-flight build cannot be dismissed out from under itself', () => {
   assert.match(SRC, /\{done \? \(\s*\n\s*<button[\s\S]{0,200}aria-label="Dismiss"/, 'dismiss is gated on a terminal phase');
 });
 
-test('the shared dashboard owns the build banner before page content',()=>{
- const layout=read('../layout.tsx');
- assert.ok(layout.includes('<BuildingAgents key={profile.id} />'));
- assert.ok(layout.indexOf('<BuildingAgents')<layout.indexOf('{children}', layout.indexOf('<BuildingAgents')));
- for(const path of ['../create/page.tsx','../workflows/page.tsx','../overview/page.tsx'])
+test('Build chat is the single owner of the shared build status reader',()=>{
+ const layout=read('../layout.tsx'), chat=read('./tukido-chat.tsx');
+ assert.match(layout, /<TukidoChat .+>[\s\S]*?\{children\}[\s\S]*?<\/TukidoChat>/);
+ assert.equal(chat.match(/<BuildingAgents\b/g)?.length, 1);
+ for(const path of ['../layout.tsx','../create/page.tsx','../workflows/page.tsx','../overview/page.tsx'])
    assert.doesNotMatch(read(path),/<BuildingAgents/);
 });

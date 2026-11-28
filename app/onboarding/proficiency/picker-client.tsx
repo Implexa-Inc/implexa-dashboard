@@ -18,20 +18,10 @@ export default function ProficiencyPicker({ jwt, next }: { jwt: string; next: st
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Intent-carriers already told us their first agent on the website, so don't
-  // make them pick a role-pack library , skip straight to connect (one fewer
-  // screen to first value). Others continue to the role step (`next`).
-  function destination(): string {
-    try {
-      if (window.localStorage.getItem('implexa_pending_intent')) return '/install?welcome=building';
-    } catch { /* private mode */ }
-    return next;
-  }
-
   async function pick(level: Level['key']) {
     setError(null);
     setSaving(level);
-    const dest = destination();
+    const dest = next;
     try {
       await callBackend('/api/v2/me/proficiency', { jwt, method: 'POST', body: { proficiency: level } });
       router.push(dest);
@@ -79,7 +69,7 @@ export default function ProficiencyPicker({ jwt, next }: { jwt: string; next: st
       <div className="text-center mt-6">
         <button
           type="button"
-          onClick={() => router.push(destination())}
+          onClick={() => router.push(next)}
           disabled={!!saving}
           className="text-ui text-ink-400 hover:text-ink-200 underline disabled:opacity-50"
         >

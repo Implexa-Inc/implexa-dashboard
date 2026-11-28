@@ -16,12 +16,13 @@
  * the projection. The browser never derives or writes a child state itself.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Modal from './modal';
-import { shouldPollProduction, type Production } from '@/lib/outcome-production';
-import type { FinalDeliverable } from '@/lib/outcome-production-detail';
+import { ChatPageAction } from './tukido-chat-context';
+import { shouldPollProduction, startOutcomePlan, type Production } from '@/lib/outcome-production';
+import type { FinalDeliverable, ProductionDocumentChoice, SavedOutcomePlan } from '@/lib/outcome-production-detail';
 import VerifiedArtifacts, { type VerifiedArtifact } from './verified-artifacts';
 
 /**
@@ -56,6 +57,8 @@ function stateBadgeClass(state: string): string {
 export default function OutcomeProductionMonitor({
   production,
   finalDeliverable = null,
+  savedPlan,
+  documentChoice,
   /**
    * The flat child list. The canonical Production page renders a full section
    * per agent instead, and two renderings of the same children — one detailed,
@@ -66,12 +69,49 @@ export default function OutcomeProductionMonitor({
 }: {
   production: Production;
   finalDeliverable?: FinalDeliverable | null;
+  savedPlan?: SavedOutcomePlan;
+  documentChoice?: ProductionDocumentChoice;
   showChildActivity?: boolean;
 }) {
   const router = useRouter();
   const [confirmStop, setConfirmStop] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const startInFlight=useRef(false);
+  const [starting,setStarting]=useState(false);
+  const [startError,setStartError]=useState<string|null>(null);
   const [stopError, setStopError] = useState<string | null>(null);
+  const choiceInFlight = useRef(false);
+  const [selectedDocumentId, setSelectedDocumentId] = useState('');
+  const [savingChoice, setSavingChoice] = useState(false);
+  const [choiceRecorded, setChoiceRecorded] = useState(false);
+  const [choiceError, setChoiceError] = useState<string | null>(null);
+  const selectedDocument = documentChoice?.options.find((option) => option.artifactId === selectedDocumentId);
+
+  async function useDocument() {
+    if (!documentChoice || !selectedDocument || choiceInFlight.current || choiceRecorded) return;
+    choiceInFlight.current = true;
+    setSavingChoice(true);
+    setChoiceError(null);
+    try {
+      const response = await fetch('/api/outcome-productions', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'choose_document', productionId: production.id, runId: documentChoice.runId,
+          artifactId: selectedDocument.artifactId, sha256: selectedDocument.sha256,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true || result.documentChoiceRecorded !== true) {
+        setChoiceError(response.status === 409 ? 'This choice changed or expired. Refresh to see the current options.'
+          : 'Couldn’t confirm the choice. You can retry with the same file.');
+        return;
+      }
+      setChoiceRecorded(true);
+      router.refresh();
+    } catch { setChoiceError('Couldn’t confirm the choice. You can retry with the same file.'); }
+    finally { choiceInFlight.current = false; setSavingChoice(false); }
+  }
+
 
   const poll = shouldPollProduction(production);
   useEffect(() => {
@@ -122,9 +162,23 @@ export default function OutcomeProductionMonitor({
     }
   }
 
+  async function startSavedPlan() {
+    if (startInFlight.current || production.state!=='ready' || !production.planDigest
+      || !savedPlan || savedPlan.missingInputs.length || !production.canCancel) return;
+    startInFlight.current=true;setStarting(true);setStartError(null);
+    try {
+      const result=await startOutcomePlan(production.id,production.planDigest);
+      if (result.confirmed) router.refresh();
+      else if (result.stale) {setStartError('The saved plan changed. Refresh to see the current plan.');router.refresh();}
+      else setStartError(result.refusal||'Couldn’t confirm the start. You can retry this saved plan.');
+    } catch {setStartError('Couldn’t confirm the start. You can retry this saved plan.');}
+    finally {startInFlight.current=false;setStarting(false);}
+  }
+
   const { budget, progress } = production;
   const terminalWithIncompleteOutcome = production.settled && production.state !== 'succeeded';
   const blockerHeading = production.settled ? 'Production error' : 'Waiting on you';
+  const blockers = production.blockers.filter((blocker) => !documentChoice || blocker.reasonCode !== 'document_choice_required');
 
   return (
     <section aria-label="Production" className="card p-6">
@@ -132,8 +186,8 @@ export default function OutcomeProductionMonitor({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <span className={`inline-block rounded-full border px-2.5 py-0.5 text-secondary font-medium ${stateBadgeClass(production.state)}`}>
-              {STATE_LABELS[production.state] || production.state}
+            <span className={`inline-block rounded-full border px-2.5 py-0.5 text-secondary font-medium ${stateBadgeClass(documentChoice && !choiceRecorded ? 'partial' : production.state)}`}>
+              {documentChoice && !choiceRecorded ? 'Needs you' : STATE_LABELS[production.state] || production.state}
             </span>
             {production.planDigest && <span className="text-secondary text-ink-500">plan {production.planDigest.slice(0, 12)}</span>}
           </div>
@@ -143,6 +197,7 @@ export default function OutcomeProductionMonitor({
           <button
             type="button"
             aria-label="Stop this production"
+            disabled={starting}
             onClick={() => setConfirmStop(true)}
             className="flex-none rounded-lg border border-red-500/40 text-state-fail px-4 py-2 text-ui hover:bg-red-500/10 transition-colors"
           >
@@ -151,6 +206,41 @@ export default function OutcomeProductionMonitor({
         )}
       </div>
 
+      {production.state==='ready' && savedPlan && <section className="mt-4 space-y-3" aria-label="Saved plan">
+        <ol className="list-decimal pl-5 text-reading">{savedPlan.agents.map((agent,index)=><li key={index}>{agent}</li>)}</ol>
+        {savedPlan.missingInputs.length>0
+          ? <p role="status">Needs {savedPlan.missingInputs.map(input=>input.replaceAll('_',' ')).join(', ')} before it can start.</p>
+          : <button type="button" className="btn-primary" disabled={starting||stopping||confirmStop} onClick={()=>void startSavedPlan()}>
+            {starting?'Starting…':'Start saved plan'}
+          </button>}
+        {startError&&<p role="alert" className="text-state-fail">{startError}</p>}
+      </section>}
+      {documentChoice && (
+        <section className="mt-5 space-y-3 rounded-lg border border-ink-700 p-4" aria-labelledby="production-document-choice">
+          <h3 id="production-document-choice" className="text-ui font-semibold">Choose a file to continue</h3>
+          <ChatPageAction section="Work" label={production.goal} action={choiceRecorded ? undefined : "Open file choice in Work chat"}
+            pending={choiceRecorded ? 0 : 1} complete>
+          {choiceRecorded ? <p role="status">Choice saved.</p> : <>
+            <label className="block space-y-1">
+              <span className="text-secondary">File for the next step</span>
+              <select className="input" value={selectedDocumentId} disabled={savingChoice}
+                onChange={(event) => setSelectedDocumentId(event.target.value)}>
+                <option value="">Select a file</option>
+                {documentChoice.options.map((item) => <option key={item.artifactId} value={item.artifactId}>{item.name}</option>)}
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" className="btn-primary" disabled={!selectedDocument || savingChoice || stopping || confirmStop}
+                onClick={() => void useDocument()}>{savingChoice ? 'Saving…' : 'Use this file'}</button>
+              <Link className="text-secondary underline" href={selectedDocument
+                ? `/review/${documentChoice.runId}?artifact=${encodeURIComponent(selectedDocument.artifactId)}`
+                : `/runs/${documentChoice.runId}`}>View {selectedDocument ? 'selected file' : 'files'}</Link>
+            </div>
+            {choiceError && <p role="alert" className="text-state-fail">{choiceError}</p>}
+          </>}
+          </ChatPageAction>
+        </section>
+      )}
       <dl className="mt-5 grid sm:grid-cols-3 gap-4">
         <div>
           <dt className="text-secondary uppercase tracking-wide text-ink-500">Budget</dt>
@@ -212,7 +302,7 @@ export default function OutcomeProductionMonitor({
         </div>
       )}
 
-      {production.blockers.length > 0 && (
+      {blockers.length > 0 && (
         <div
           role="status"
           aria-label={production.settled ? 'Production error' : 'Blockers'}
@@ -220,7 +310,7 @@ export default function OutcomeProductionMonitor({
         >
           <p className="text-reading font-medium text-state-needs">{blockerHeading}</p>
           <ul className="mt-1.5 space-y-1">
-            {production.blockers.map((blocker, index) => (
+            {blockers.map((blocker, index) => (
               <li key={`${blocker.reasonCode}:${index}`} className="text-secondary text-ink-300">{blocker.detail}</li>
             ))}
           </ul>

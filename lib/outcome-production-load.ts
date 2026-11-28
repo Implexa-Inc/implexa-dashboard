@@ -96,7 +96,8 @@ export async function listOutcomeProductions(jwt: string, options: {activeOnly?:
     // productions failed to load" — so it renders nothing rather than putting
     // a permanent warning on /work for every user of a feature that does not
     // exist yet.
-    if (error instanceof BackendError && error.status === 404) return { status: 'absent' };
+    if (error instanceof BackendError && (error.status === 404
+      || error.status === 503 && error.body?.reason === 'orchestration_unavailable')) return { status: 'absent' };
     return { status: 'unavailable', reason: error instanceof Error ? error.message : 'Your productions are unavailable.' };
   }
 }

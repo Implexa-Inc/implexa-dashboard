@@ -34,18 +34,13 @@
  */
 
 import { anySignal, type LandingSnapshot, type Signal } from './navigation';
+import { LIVE_IN_FLIGHT_STATUSES } from './live-lifecycle-continuity';
 import { reviewQueueWarning, type ReviewQueue } from './review';
 // TYPE-ONLY: erased at runtime by the type stripper, so this module never loads
 // needs-you.ts (and therefore never touches `server-only`) during tests.
 import type { NeedsYou } from './needs-you';
 
-/**
- * Live statuses that mean a job is IN FLIGHT (DESIGN.md §4.3 rule 2). Mirrors
- * the lifecycle vocabulary running-agents.tsx renders.
- */
-export const LIVE_IN_FLIGHT_STATUSES: ReadonlySet<string> = new Set([
-  'queued', 'preparing_inputs', 'selecting', 'picked_up', 'starting', 'switching', 'resuming', 'running', 'verifying',
-]);
+export { LIVE_IN_FLIGHT_STATUSES } from './live-lifecycle-continuity';
 
 /**
  * Live statuses that mean a job is WAITING ON THE HUMAN. These belong to rule 1,

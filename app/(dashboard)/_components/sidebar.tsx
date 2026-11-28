@@ -8,7 +8,7 @@ import { usePathname } from 'next/navigation';
 import { Logo } from '@/components/logo';
 import { STATUS_PRESENTATION, relativeFromNow, type SetupStatus } from '@/lib/setup-status';
 import {
-  primaryNavigation, SECONDARY_NAV, isNavItemActive, mergeWorkCount,
+  primaryNavigation, SECONDARY_NAV, isNavItemActive, mergeWorkCount, workViewHref,
   type NavItem, type ShellNavigationState, type WorkAttentionBadge,
 } from '@/lib/navigation';
 
@@ -41,14 +41,19 @@ const FOCUS_RING =
   'focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ' +
   'focus-visible:ring-offset-2 focus-visible:ring-offset-ink-900';
 
-const WorkAttentionUpdates = createContext<((value: WorkAttentionBadge | undefined) => void) | null>(null);
+const WorkAttentionUpdates = createContext<((value: WorkAttentionBadge | undefined, running?: number | null) => void) | null>(null);
 const CoachOwnershipUpdates = createContext<((canTrain: boolean) => void) | null>(null);
 const ShellState = createContext<ShellNavigationState | undefined>(undefined);
 
+export function useShellWorkAttention() {
+  return useContext(ShellState)?.work;
+}
+
 /** Work owns the current badge; both navigation surfaces use it. */
-export function WorkAttentionSync({ badge }: { badge: WorkAttentionBadge | undefined }) {
+export function WorkAttentionSync({ badge, running }: { badge: WorkAttentionBadge | undefined; running?: number | null }) {
   const publish = useContext(WorkAttentionUpdates);
   useEffect(() => { publish?.(badge); return () => publish?.(undefined); }, [publish, badge?.count, badge?.complete]);
+  useEffect(() => { if (running !== undefined) publish?.(undefined, running); }, [publish, running]);
   return null;
 }
 
@@ -65,13 +70,19 @@ export function ShellNavigationProvider({ userId, children }: { userId: string; 
   const currentPath = useRef(path);
   currentPath.current = path;
   const pageWork = useRef<WorkAttentionBadge>();
-  const publishWork = useCallback((badge: WorkAttentionBadge | undefined) => {
+  const workRunningRevision = useRef(0);
+  const publishWork = useCallback((badge: WorkAttentionBadge | undefined, running?: number | null) => {
+    if (running !== undefined) {
+      workRunningRevision.current++;
+      setState(previous => previous?.running === running ? previous : { ...previous, canTrain: previous?.canTrain ?? null, running });
+      return;
+    }
     pageWork.current = badge;
     if (badge) setState(previous => previous?.work?.count === badge.count && previous?.work?.complete === badge.complete
-      ? previous : { canTrain: previous?.canTrain ?? null, work: badge });
+      ? previous : { ...previous, canTrain: previous?.canTrain ?? null, work: badge });
   }, []);
   const publishCoach = useCallback((canTrain: boolean) => {
-    setState(previous => previous?.canTrain === canTrain ? previous : { canTrain, work: previous?.work });
+    setState(previous => previous?.canTrain === canTrain ? previous : { ...previous, canTrain });
     try {
       const key = `tukido.coach-navigation:${userId}`;
       window.localStorage.setItem(key, String(canTrain));
@@ -87,7 +98,7 @@ export function ShellNavigationProvider({ userId, children }: { userId: string; 
     try {
       const cached = JSON.parse(window.sessionStorage.getItem(`tukido.work-attention:${userId}`) || 'null');
       if (Number.isSafeInteger(cached) && cached > 0) setState(previous => pageWork.current ? previous : {
-        canTrain: previous?.canTrain ?? null, work: mergeWorkCount(previous?.work, { count: cached, complete: false }),
+        ...previous, canTrain: previous?.canTrain ?? null, work: mergeWorkCount(previous?.work, { count: cached, complete: false }),
       });
     } catch { /* Storage is optional. */ }
     try {
@@ -95,12 +106,13 @@ export function ShellNavigationProvider({ userId, children }: { userId: string; 
       const known = window.localStorage.getItem(key);
       const checkedAt = Number(window.localStorage.getItem(`${key}:checked-at`));
       if (known === 'true' || (known === 'false' && Date.now() - checkedAt < 30_000)) {
-        setState(previous => typeof previous?.canTrain === 'boolean' ? previous : { canTrain: known === 'true', work: previous?.work });
+        setState(previous => typeof previous?.canTrain === 'boolean' ? previous : { ...previous, canTrain: known === 'true' });
       }
     } catch { /* Storage is optional. */ }
-    function publishBackgroundBadge(work: WorkAttentionBadge | null) {
+    function publishBackgroundBadge(work: WorkAttentionBadge | null, running: number | null, revision: number) {
       if (active && currentPath.current !== '/work') {
         setState(previous => ({ canTrain: previous?.canTrain ?? null,
+          running: revision === workRunningRevision.current ? running : previous?.running,
           work: pageWork.current ?? mergeWorkCount(previous?.work, work) }));
       }
     }
@@ -109,6 +121,7 @@ export function ShellNavigationProvider({ userId, children }: { userId: string; 
       if (startedOn === '/work' || inFlight || document.visibilityState === 'hidden' || Date.now() - lastRead < 15_000) return;
       lastRead = Date.now();
       inFlight = true;
+      const revision = workRunningRevision.current;
       try {
         const scope = startedOn === '/workflows' ? '?scope=activity' : '';
         const res = await fetch(`/api/shell-navigation${scope}`, {
@@ -120,8 +133,9 @@ export function ShellNavigationProvider({ userId, children }: { userId: string; 
           && (work === null || (Number.isSafeInteger(work?.count) && work.count >= 0 && typeof work.complete === 'boolean'));
         if (active && valid && typeof body.canTrain === 'boolean'
           && currentPath.current !== '/work' && currentPath.current !== '/workflows') publishCoach(body.canTrain);
-        publishBackgroundBadge(valid ? work : null);
-      } catch { publishBackgroundBadge(null); }
+        const running = valid && Number.isSafeInteger(body.running) && body.running>=0 ? body.running : null;
+        publishBackgroundBadge(valid ? work : null, running, revision);
+      } catch { publishBackgroundBadge(null, null, revision); }
       finally { inFlight = false; }
     }
     void refresh();
@@ -161,7 +175,7 @@ function useShellNav(user: UserCtx) {
   return { pathname, items, work: state?.work };
 }
 
-export default function Sidebar({ user }: { user: UserCtx }) {
+export default function Sidebar({ user, showWorkBadge = true }: { user: UserCtx; showWorkBadge?: boolean }) {
   const { pathname, items, work } = useShellNav(user);
 
   return (
@@ -179,7 +193,7 @@ export default function Sidebar({ user }: { user: UserCtx }) {
         <ul className="space-y-0.5">
           {items.map((item) => (
             <li key={item.id}>
-              <NavLink item={item} active={isNavItemActive(item, pathname)} badge={item.badgeKey === 'work' ? work : undefined} />
+              <NavLink item={item} active={isNavItemActive(item, pathname)} badge={showWorkBadge && item.badgeKey === 'work' ? work : undefined} />
             </li>
           ))}
         </ul>
@@ -215,35 +229,61 @@ export default function Sidebar({ user }: { user: UserCtx }) {
       </nav>
 
       <div className="app-sidebar-footer">
-        <ThemeControl enabled={user.themeClock} />
         <SetupChip status={user.setupStatus} lastSeenAt={user.lastSeenAt} />
-        <div className="app-sidebar-me">
-          <span className="app-sidebar-avatar" aria-hidden="true">{(user.displayName || user.email).slice(0, 1).toUpperCase()}</span>
-          <div className="min-w-0">
-            <div className="app-sidebar-name truncate" title={user.displayName || user.email}>
-              {user.displayName || user.email.split('@')[0]}
-            </div>
-            <div className="text-secondary text-ink-400 truncate" title={user.email}>{user.email}</div>
-            <div className="text-secondary text-ink-400">
-              {user.isFoundingCreator ? <span title="Founding Creator — Pro is free for life on your account" className="inline-block text-secondary uppercase tracking-wider font-bold rounded px-1.5 py-0.5 bg-success-400/20 text-success-700 dark:text-success-400">Founding creator</span>
-                : user.plan === 'pro' ? 'Pro' : user.plan === 'enterprise' ? 'Enterprise' : 'Free plan'}
-            </div>
-          </div>
-        </div>
-        {/* Sign out only. "Switch account" sat here and POSTed to the SAME
-         * /auth/signout form — the label promised an account chooser the
-         * product does not have (DESIGN.md §11.1: implement a real chooser or
-         * remove it). */}
-        <div className="app-sidebar-signout">
-          <form action="/auth/signout" method="POST">
-            <button className={`rounded text-ui text-ink-300 hover:text-ink-50 hover:underline ${FOCUS_RING}`}>
-              Sign out
-            </button>
-          </form>
-        </div>
+        <AccountMenu user={user}/>
       </div>
     </aside>
   );
+}
+
+function AccountMenu({user,compact=false}: {user:UserCtx;compact?:boolean}) {
+  const name = user.displayName || user.email.split('@')[0];
+  const plan = user.isFoundingCreator ? 'Founding creator' : user.plan==='pro' ? 'Pro' : user.plan==='enterprise' ? 'Enterprise' : 'Free plan';
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function closeOutside(event: PointerEvent) {
+      if (menu.current?.open && event.target instanceof Node && !menu.current.contains(event.target)) menu.current.open = false;
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, []);
+  return <details ref={menu} className={`app-account-menu${compact?' compact':''}`} onBlur={event=>{
+    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+  }} onKeyDown={event=>{
+    if(event.key==='Escape' && event.currentTarget.open){
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget.open=false;
+      event.currentTarget.querySelector('summary')?.focus();
+    }
+  }}>
+    <summary className={FOCUS_RING} aria-label={`Account menu for ${name}`}>
+      <span className="app-sidebar-avatar" aria-hidden="true">{name.slice(0,1).toUpperCase()}</span>
+      <span className="app-sidebar-name truncate">{compact?'Account':name}</span>
+    </summary>
+    <div className="app-account-options">
+      <p className="truncate text-secondary" title={user.email}>{user.email}</p>
+      <p className="text-secondary text-ink-400">{plan}</p>
+      {compact && <SetupChip status={user.setupStatus} lastSeenAt={user.lastSeenAt}/>}
+      <Link href="/settings/account" className={`text-ui hover:underline ${FOCUS_RING}`}>Profile</Link>
+      {compact && user.isAdmin && <Link href="/admin" className={`text-ui hover:underline ${FOCUS_RING}`}>Admin</Link>}
+      <ThemeControl enabled={user.themeClock} />
+      <form action="/auth/signout" method="POST">
+        <button type="submit" className={`text-ui hover:underline ${FOCUS_RING}`}>Sign out</button>
+      </form>
+    </div>
+  </details>;
+}
+
+export function RunningWorkShortcut() {
+  const path = usePathname();
+  const running = useContext(ShellState)?.running;
+  if (path==='/work' || !running) return null;
+  return <div className="app-running-shortcut">
+    <Link href={workViewHref('running')} prefetch={false} className={`btn-outline ${FOCUS_RING}`}>
+      {running===1?'1 run in progress':`${running} runs in progress`}
+    </Link>
+  </div>;
 }
 
 function SetupChip({ status, lastSeenAt }: { status?: SetupStatus; lastSeenAt?: string | null }) {
@@ -298,7 +338,7 @@ function NavLink({ item, active, badge }: { item: NavItem; active: boolean; badg
  * Same model, same active rule, same `aria-current`; laid out as a horizontally
  * scrollable row so three labels plus a badge never overflow a 320px screen.
  */
-export function MobileTopBar({ user }: { user: UserCtx }) {
+export function MobileTopBar({ user, showWorkBadge = true }: { user: UserCtx; showWorkBadge?: boolean }) {
   const { pathname, items, work } = useShellNav(user);
 
   return (
@@ -307,16 +347,13 @@ export function MobileTopBar({ user }: { user: UserCtx }) {
         <Link href="/start" className={`flex items-center gap-2 rounded-md text-ink-50 ${FOCUS_RING}`}>
           <Logo height={23} />
         </Link>
-        <div className="flex items-center gap-2 text-secondary">
-          <span className="capitalize text-ink-300">{user.plan}</span>
-          {user.isFoundingCreator && <span title="Founding Creator" className="text-secondary text-ink-400">Creator</span>}
-        </div>
+        <AccountMenu user={user} compact/>
       </div>
       <nav aria-label="Primary" className="app-mobile-nav px-2 pb-2 overflow-x-auto">
         <ul className="flex items-center gap-1 min-w-max">
           {[...items, ...SECONDARY_NAV].map((item) => {
             const active = isNavItemActive(item, pathname);
-            const badge = item.badgeKey === 'work' ? work : undefined;
+            const badge = showWorkBadge && item.badgeKey === 'work' ? work : undefined;
             return (
               <li key={item.id}>
                 <Link

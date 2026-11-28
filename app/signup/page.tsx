@@ -34,9 +34,7 @@ export default async function SignupPage({
 }) {
   const next        = sanitizeNext(searchParams?.next);
   const inviteToken = typeof searchParams?.invite === 'string' ? searchParams.invite : null;
-  // The build prompt carried from the website's hero box (?intent=). Free text;
-  // the form stashes it in app-origin localStorage so it survives the auth
-  // round-trip, then /overview turns it into a build run-request.
+  // The website's job description becomes an idea in the private builder.
   const intent = typeof searchParams?.intent === 'string' ? searchParams.intent.slice(0, 500) : null;
   // Adopt-and-run from a shared Run Card: intent=adopt&agent=<slug>. We route the
   // user STRAIGHT to that agent's page, where the existing Activate → Run flow
@@ -56,10 +54,7 @@ export default async function SignupPage({
     if (inviteToken) {
       redirect(`/onboarding?invite=${encodeURIComponent(inviteToken)}`);
     }
-    // Adopt-and-run → the agent page; a carried build intent → /overview, which
-    // is the only surface that can turn it into a build run-request; otherwise
-    // `next`, else the state-aware default landing. One precedence order, in
-    // lib/navigation, shared with /login, the root redirect and the callback.
+    // Adopt opens the agent. A website idea opens the shared builder.
     redirect(postAuthDestination({ next, intent, adoptSlug: agentSlug }));
   }
 

@@ -13,6 +13,7 @@ import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import PublisherTeachingRelease,{GuidedPublicationReview} from './publisher-teaching-release';
 import TrainingChat,{type TrainingChatRequest} from './training-chat';
+import {ChatPageAction,useTukidoChat} from '../../_components/tukido-chat-context';
 import TrainingOpportunities from './training-opportunities';
 import TrainingOperatingChanges from './training-operating-changes';
 import CustomerTrainingInbox from './customer-training-inbox';
@@ -261,10 +262,13 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
   const preparingTest=useRef(false);
   const showTeaching=()=>{selectTrainingStep(1);setView('teach');};
   const openTrainingHistory=(id='training-history')=>{selectTrainingStep(1);setView('history');window.requestAnimationFrame?.(()=>revealTrainingElement(id));};
-  const focusChat=()=>{requestAnimationFrame(()=>{document.getElementById('training-companion')?.scrollIntoView?.({block:'nearest'});document.getElementById('training-chat-message')?.focus();});};
+  const tukidoChat=useTukidoChat();
+  const focusChat=()=>{if(tukidoChat){tukidoChat.open('Coach');return;}requestAnimationFrame(()=>{document.getElementById('training-companion')?.scrollIntoView?.({block:'nearest'});document.getElementById('training-chat-message')?.focus();});};
   const reveal=(id:string)=>{selectTrainingStep(id==='training-activation'?3:1);setView('teach');window.requestAnimationFrame?.(()=>revealTrainingElement(id));};
   const [session, setSession] = useState('');
-  useEffect(()=>{if(initialChat&&session)focusChat();},[initialChat,session]);
+  const openSharedChat = tukidoChat?.open;
+  useEffect(()=>{if(initialChat&&openSharedChat)openSharedChat('Coach',false);},[initialChat,openSharedChat,slug]);
+  useEffect(()=>{if(initialChat&&session&&!openSharedChat)focusChat();},[initialChat,session,openSharedChat]);
   const [sessionVersion, setSessionVersion] = useState('');
   const [currentVersion, setCurrentVersion] = useState<string | null>(null);
   const observedVersion=useRef<string|null>(null);
@@ -2462,14 +2466,27 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     {annotationTarget.kind==='image'&&questionAnswer&&<section className="my-5" aria-label="Your answer in progress">{preparedQuestionAnswer}</section>}
     {annotationTarget.kind==='image'&&<details className="mt-8" open={annotationTarget.details||undefined}><summary className="cursor-pointer text-ui text-ink-400">More options</summary>{manualEditor}{sourceHistory}</details>}
   </div></main>;
+  const coachingChat=<aside id="training-companion" className={tukidoChat?'mt-4':'training-chat-rail'} aria-label="Say it">
+      {!tukidoChat&&<div className="training-chat-intro"><h2>Say it</h2><p>Tell Tukido in a sentence. Type or talk.</p><div><span>Small fixes</span><span>Adding a tool</span><span>Simple rules</span></div></div>}
+      <ChatPageAction key={`coach:${slug}:${currentVersion ?? 'unavailable'}:${session ?? 'new'}`} section="Coach" label={agentName} action="Open coaching chat"
+        pending={coachAgent?.versionId===currentVersion?coachAgent?.decisions.length:undefined}
+        complete={coachAgent?.decisionsComplete}>
+      {session?<TrainingChat plain embedded editUnavailable={runContext?.statusUnavailable===true||runContext?.revisePending===true} sessionId={session} versionId={currentVersion} slug={slug} sources={sources}
+        selectedSourceId={selected?.sourceId||null} disabled={!!busy||changesBusy||versionChanged} busy={!!busy} onAttach={()=>{requestTrainingUpload();}}
+        guided={!!changes} automaticInclusion={changes?.policy.enabled===true} request={chatRequest} onSaved={()=>{void loadChanges();setCoachRefresh(n=>n+1);}}
+        onSelectSource={id=>{const source=sources.find(s=>s.sourceId===id);if(source){chooseSource(source);}else{setSelected(null);setPreview(null);setReviewed(null);}}}
+        onAction={chatAction}/>:<div className="rounded-xl border border-ink-800 p-5 text-secondary text-ink-400"><div className="flex items-center justify-between"><p>What would you like your agent to learn?</p></div><button type="button" className="btn-outline mt-3" disabled={!!busy||!currentVersion||versionChanged} onClick={()=>void startPrivateTraining()}>Start private training</button></div>}
+      </ChatPageAction>
+    </aside>;
   return <main id="main-content" tabIndex={-1} className={installationId?'mx-auto max-w-3xl px-6 py-10 space-y-6':'app-page training-agent-page'}>
     <div className={installationId?'':'app-content'}>
     <Link className="training-breadcrumb" href={installationId?`/workflows/${encodeURIComponent(slug)}`:"/training"}>{installationId?'Agent':'Coach'} / {agentName}</Link>
     <PageHeader title={installationId?`Private preferences for ${agentName}`:`Train ${agentName}`} actions={!installationId?<><Link className="btn-outline" href={`/workflows/${encodeURIComponent(slug)}?source=generated`}>View agent page</Link><AgentEditButton label="Edit steps" className="btn-outline" slug={slug} statusUnavailable={!runContext||runContext.statusUnavailable===true} revisePending={runContext?.revisePending===true}/></>:undefined}>
       {!installationId&&<p className="text-reading app-page-description">{coachAgent?.description}{runContext?.activeVersionNumber?` · version ${runContext.activeVersionNumber}`:''}{coachAgent?.liveLessons!==null&&coachAgent?.liveLessons!==undefined?` · ${coachAgent.liveLessons} learning${coachAgent.liveLessons===1?'':'s'} for your runs`:''}{coachAgent?.lastTaughtAt&&<> · last taught <LocalTime iso={coachAgent.lastTaughtAt}/></>}</p>}
     </PageHeader>
-    <div className={installationId?'':'training-agent-columns'}>
+    <div className={installationId||tukidoChat?'':'training-agent-columns'}>
     <div className={`min-w-0 space-y-7 ${installationId?legacyControls:''}`}>
+    {!installationId&&tukidoChat&&coachingChat}
     {!installationId&&<TrainingDecisions agent={coachAgent} loading={coachBusy} error={coachError} changes={changes} questions={questions} onRetry={()=>{if(!familyId)router.refresh();else setCoachRefresh(n=>n+1);}} onReview={(item,all)=>void openDecision(item,all===true)}/>}
     {!installationId&&(attentionCards.length>0||unappliedCount>0||session)&&<details className="training-recovery-details"><summary>Saved work and setup</summary>{unappliedCount>0&&<button type="button" className="btn-outline mt-4" onClick={()=>selectTrainingStep(2)}>Review training →</button>}<TrainingAttention key={`${ownerId}:${slug}:${currentVersion}`} cards={attentionCards}/>{operatingChanges}</details>}
     {!installationId&&questionsError&&<div role="alert" className="flex flex-wrap items-center gap-3 text-secondary text-ink-400"><p>Training suggestions couldn’t load.</p><button type="button" disabled={questionsBusy||!!busy} onClick={()=>void loadQuestions()} className="underline">Retry training suggestions</button></div>}
@@ -2491,7 +2508,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     {!installationId&&extractionNote&&<div role="status" className="flex flex-wrap items-center gap-3 text-secondary text-ink-300"><p>{extractionNote}</p>{busy==='Finding the lessons in your feedback'?<button type="button" className="text-ui underline" onClick={()=>{extractionCancel.current=true;}}>Pause after this step</button>:lastFeedbackBatch&&<button type="button" className="text-ui underline" onClick={()=>void extractRecordingFeedback(lastFeedbackBatch)}>Resume extraction</button>}</div>}
     <div hidden={!installationId&&trainingStep!==1} className="space-y-7">
     {!installationId&&<>
-    <section className="training-teach-intro"><h2>Teach something new</h2><p>Show it when you need to point. Say it when a sentence is enough.</p><button id="training-chat-toggle" className="training-chat-mobile btn-outline" type="button" aria-expanded={true} aria-controls="training-companion" onClick={focusChat}>Say it in chat →</button></section></>}
+    <section className="training-teach-intro"><h2>Teach something new</h2><p>Show it when you need to point. Say it when a sentence is enough.</p>{!tukidoChat&&<button id="training-chat-toggle" className="training-chat-mobile btn-outline" type="button" aria-expanded={true} aria-controls="training-companion" onClick={focusChat}>Say it in chat →</button>}</section></>}
     {!installationId&&<TrainingEntry slug={slug} lastRunId={lastRunId} runs={recentRuns} runsUnavailable={runsUnavailable} onSelectRun={openRun} selectedRunId={activeRunId} sourceActive={!!activeRunId||!!activeRecordingId||directSource} actions={<NewReview presentation="training" ownerId={ownerId||''} trainingSlug={slug} onRecordingReady={openRecording} onTrainingUpload={requestTrainingUpload} uploadDisabled={!!busy||changesBusy||versionChanged||(!currentVersion&&!separateIntake)} uploadStatus={[UPLOAD_PICKING,UPLOAD_CHECKING,UPLOAD_IMPORTING,UPLOAD_LEGACY].includes(busy)?busy:undefined}/>}/>}
     {!installationId&&(recoverableFeedback.length>0||savedFeedbackUnreadable>0)&&<section aria-label="Saved feedback to finish" className="space-y-3 rounded-xl border border-ink-800 p-4"><h3 className="text-lg font-medium">Continue your saved feedback</h3><p className="text-reading text-ink-400">Recovery history in this browser. Open a note to check its saved copy. Nothing is applied.</p>{savedFeedbackUnreadable>0&&<p role="status" className="text-reading text-state-needs">Some saved feedback needs its original file on this Mac or could not be reopened. Your notes have not been changed.</p>}{recoverableFeedback.map(note=><div key={note.fingerprint} className="space-y-2"><p className="line-clamp-2 text-reading text-ink-400">{note.feedback||'Saved visual feedback'}</p><button type="button" className="text-ui text-state-needs underline" disabled={!!busy||changesBusy||versionChanged||directVoiceDirty||runDirty||recordingDirty||!!runFeedbackRequest} onClick={()=>void reopenSavedFeedback(note)}>Continue saved feedback</button></div>)}</section>}
 
@@ -2510,7 +2527,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
 
     {!installationId&&(historyBusy||historyError)&&<p role="status" className="text-reading text-ink-400">{historyBusy?'Loading earlier training…':historyError}</p>}
     {!installationId&&history&&<section aria-label="Earlier training" className="space-y-5"><header className="flex items-center justify-between gap-4"><h2 className="text-xl font-medium">Learnings</h2>{versionPicker}</header><p className="text-secondary text-ink-500">Earlier version · read-only</p>{history.sources.flatMap(source=>source.decisions.map(d=><details key={d.recordId} className="border-b border-ink-800 py-4"><summary className="cursor-pointer text-ui">{['draft','accepted'].includes(d.state)?d.decision.desiredBehavior||d.content.summary:'This teaching is no longer available for use.'}</summary><div className="space-y-3 pt-4 text-secondary leading-6 text-ink-400">{source.token&&d.content.derivatives?.[0]?.sha256&&['draft','accepted'].includes(d.state)&&<TrainingImage token={source.token} recordId={d.recordId} recordDigest={d.recordDigest} frameSha256={d.content.derivatives[0].sha256} enabled={!busy} context={`${history.sessionId}:${history.versionId}`} alt="Earlier teaching example"/>}{['draft','accepted'].includes(d.state)&&<p className="text-reading">{d.content.summary}</p>}<p>{d.state} · {relationLabel(d.content.relation)}</p></div></details>))}{!history.sources.length&&<p className="text-reading text-ink-500">No examples were returned for this version.</p>}</section>}
-    {!installationId&&!session&&!busy&&<button type="button" className="text-ui text-ink-300 disabled:opacity-40" disabled={!currentVersion||versionChanged} onClick={()=>{focusChat();}}>Start teaching →</button>}
+    {!installationId&&!tukidoChat&&!session&&!busy&&<button type="button" className="text-ui text-ink-300 disabled:opacity-40" disabled={!currentVersion||versionChanged} onClick={()=>{focusChat();}}>Start teaching →</button>}
     {!installationId&&session&&!history&&<TrainingDraftBundle applyContainer={applyContainer} busy={!!busy||changesBusy||versionChanged||!!pendingDemoLink||!!pendingRecordingLink||!!pendingAnswerLinks}
       drafts={visualDraftItems.map(({source,decision})=>({id:decision.recordId,digest:decision.recordDigest,judgment:decision.decision.why||decision.decision.desiredBehavior,appliesWhen:decision.decision.process,example:decision.decision.chosen,relation:decision.content.relation,category:decision.content.properties.map(property=>trainingPropertyLabel(property)).join(', '),creativeDirections:trainingDirectionsFromTaskFacts(decision.content.applicability?.taskFacts),renderEvidence:<TrainingImage token={source.token!} recordId={decision.recordId} recordDigest={decision.recordDigest} frameSha256={decision.content.derivatives![0].sha256} enabled={!busy&&!changesBusy} context={`${session}:${currentVersion}`} alt="Proposed teaching example" expandable/>}))}
       onExplain={id=>{const record=changes?.records.find(record=>record.recordId===id);if(record)void explainTeaching(record);}}
@@ -2687,14 +2704,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     {!installationId&&<div className="flex flex-wrap gap-x-6 gap-y-3 border-t border-ink-800 pt-5 text-secondary text-ink-500"><button type="button" onClick={()=>view==='history'?setView('start'):openTrainingHistory()} aria-expanded={view==='history'}>Questions & history</button><button type="button" onClick={()=>setView(view==='settings'?'start':'settings')} aria-expanded={view==='settings'}>Sharing & settings</button><TrainingInfo label="Version details">Active version: {shortId(currentVersion)}{sessionVersion?` · Session version: ${shortId(sessionVersion)}`:''}</TrainingInfo></div>}
     </TrainingDetails>
     </div>
-    {!installationId&&<aside id="training-companion" className="training-chat-rail" aria-label="Say it">
-      <div className="training-chat-intro"><h2>Say it</h2><p>Tell Tukido in a sentence. Type or talk.</p><div><span>Small fixes</span><span>Adding a tool</span><span>Simple rules</span></div></div>
-      {session?<TrainingChat plain embedded editUnavailable={runContext?.statusUnavailable===true||runContext?.revisePending===true} sessionId={session} versionId={currentVersion} slug={slug} sources={sources}
-        selectedSourceId={selected?.sourceId||null} disabled={!!busy||changesBusy||versionChanged} busy={!!busy} onAttach={()=>{requestTrainingUpload();}}
-        guided={!!changes} automaticInclusion={changes?.policy.enabled===true} request={chatRequest} onSaved={()=>{void loadChanges();setCoachRefresh(n=>n+1);}}
-        onSelectSource={id=>{const source=sources.find(s=>s.sourceId===id);if(source){chooseSource(source);}else{setSelected(null);setPreview(null);setReviewed(null);}}}
-        onAction={chatAction}/>:<div className="rounded-xl border border-ink-800 p-5 text-secondary text-ink-400"><div className="flex items-center justify-between"><p>What would you like your agent to learn?</p></div><button type="button" className="btn-outline mt-3" disabled={!!busy||!currentVersion||versionChanged} onClick={()=>void startPrivateTraining()}>Start private training</button></div>}
-    </aside>}
+    {!installationId&&!tukidoChat&&coachingChat}
     </div>
     </div>
     {!installationId&&<Modal open={!!decisionSelection} onClose={()=>{if(runDirty||recordingDirty||directVoiceDirty){setDecisionCloseNotice('Save or cancel your current note before closing this review.');return;}if(!busy&&!changesBusy&&!decisionChildBlocked){decisionReviewEpoch.current++;if(decisionSelection?.source==='recording_agent'){setAgentProposal(null);setPendingSavedAgentProposal(null);}setDecisionSelection(null);}}} title={`Decision ${Math.max(1,(coachAgent?.decisions.findIndex(item=>item.id===decisionSelection?.id)??0)+1)} of ${coachAgent?.decisions.length||1}`}>

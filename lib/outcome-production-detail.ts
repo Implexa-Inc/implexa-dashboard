@@ -117,7 +117,17 @@ export type ProductionTraceEntry = {
 
 export type FinalDeliverable = NodeArtifact & { ordinal: number; agentName: string };
 
+export type SavedOutcomePlan = {agents:string[]; missingInputs:string[]};
+
+export type ProductionDocumentChoice = {
+  runId: string;
+  expiresAt: string;
+  options: { artifactId: string; sha256: string; name: string }[];
+};
+
 export type ProductionDetail = Production & {
+  documentChoice?: ProductionDocumentChoice;
+  savedPlan?: SavedOutcomePlan;
   nodes: ProductionNode[];
   handoffs: ProductionHandoff[];
   trace: ProductionTraceEntry[];
@@ -413,7 +423,37 @@ export function parseProductionDetail(v: unknown, production: Production): Produ
     finalDeliverable = { ...artifact, ordinal: raw.ordinal, agentName: raw.agentName };
   }
 
-  return { ...production, nodes, handoffs, trace, traceTruncated: v.traceTruncated, finalDeliverable };
+  let savedPlan: SavedOutcomePlan | undefined;
+  if (v.savedPlan != null) {
+    if (production.state!=='ready' || !production.planDigest || !production.canCancel
+      || !isObj(v.savedPlan) || !Array.isArray(v.savedPlan.agents)
+      || v.savedPlan.agents.length !== production.progress.totalNodes
+      || !v.savedPlan.agents.length || v.savedPlan.agents.length>2
+      || !v.savedPlan.agents.every(name=>str(name)&&name.length>0&&name.length<=240)
+      || !Array.isArray(v.savedPlan.missingInputs) || !v.savedPlan.missingInputs.every(str)) return null;
+    savedPlan={agents:v.savedPlan.agents,missingInputs:v.savedPlan.missingInputs};
+  }
+  let documentChoice: ProductionDocumentChoice | undefined;
+  if (v.documentChoice != null) {
+    const raw = v.documentChoice;
+    if (!isObj(raw) || !str(raw.runId) || !str(raw.expiresAt) || !Number.isFinite(Date.parse(raw.expiresAt))
+      || production.state !== 'running' || !production.canCancel
+      || !Array.isArray(raw.options) || raw.options.length < 2 || raw.options.length > 10) return null;
+    const node = nodes.find((item) => item.execution.runId === raw.runId);
+    if (!node || !handoffs.some((handoff) => handoff.producerOrdinal === node.ordinal
+      && handoff.artifactKind === 'document' && handoff.state === 'pending')) return null;
+    const options: ProductionDocumentChoice['options'] = [];
+    for (const item of raw.options) {
+      if (!isObj(item) || !str(item.artifactId) || !str(item.sha256) || !str(item.name)
+        || item.name.length > 240 || options.some((entry) => entry.artifactId === item.artifactId)
+        || !node.execution.artifacts.some((artifact) => artifact.id === item.artifactId
+          && artifact.digest === item.sha256 && artifact.role === 'final_output' && artifact.name === item.name)) return null;
+      options.push({ artifactId: item.artifactId, sha256: item.sha256, name: item.name });
+    }
+    documentChoice = { runId: raw.runId, expiresAt: raw.expiresAt, options };
+  }
+  return { ...production, nodes, handoffs, trace, traceTruncated: v.traceTruncated, finalDeliverable,
+    ...(savedPlan && { savedPlan }), ...(documentChoice && { documentChoice }) };
 }
 
 export function parseLineage(v: unknown): ProductionLineage | null {
@@ -470,6 +510,8 @@ export function parseLineageResponse(v: unknown): ProductionLineage | null | und
 
 /** Human label for a node's execution state. Display only — never persisted. */
 export const NODE_STATE_LABELS: Record<string, string> = {
+  waiting_for_input: 'Needs input',
+  waiting_for_review: 'Needs review',
   queued: 'Queued',
   dispatched: 'Dispatched',
   running: 'Running',
@@ -530,5 +572,5 @@ export function shouldPollDetail(detail: ProductionDetail): boolean {
  */
 export function nodeNeedsAttention(node: ProductionNode): boolean {
   if (node.execution.failureReason) return true;
-  return ['running', 'stalled', 'dispatched', 'failed', 'partial'].includes(node.execution.state);
+  return ['running', 'stalled', 'dispatched', 'failed', 'partial', 'waiting_for_input', 'waiting_for_review'].includes(node.execution.state);
 }

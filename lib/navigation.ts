@@ -94,6 +94,7 @@ export function mergeWorkCount(previous:WorkAttentionBadge|null|undefined,incomi
 export type ShellNavigationState = {
   canTrain: boolean | null;
   work?: WorkAttentionBadge | null;
+  running?: number | null;
 };
 
 /**
@@ -327,12 +328,7 @@ export const DEFAULT_LANDING_ROUTE = '/start';
  *
  *   1. `adoptSlug` — adopt-and-run from a shared Run Card goes straight to that
  *      agent, where the proven Activate → Run flow owns the rest.
- *   2. `intent` — the build prompt carried from the website hero box. This is
- *      the ONE case that still lands on /overview: `GetStartedIntent` there is
- *      what turns the prompt into a build run-request, and there is nowhere
- *      else yet that can. Removing Home from navigation must not strand
- *      first-run onboarding, so the hand-off is preserved and named rather
- *      than quietly rerouted into a page that would drop the intent.
+ *   2. `intent` — a website idea to review in the private Build chat.
  *   3. `next` — an explicit deep link (cli-auth, install, invite chains).
  *   4. the state-aware default landing.
  *
@@ -345,7 +341,7 @@ export function postAuthDestination(o: {
   adoptSlug?: string | null;
 } = {}): string {
   if (o.adoptSlug) return `/workflows/${o.adoptSlug}`;
-  if (o.intent) return `/overview?intent=${encodeURIComponent(o.intent)}`;
+  if (o.intent) return `/create?intent=${encodeURIComponent(o.intent)}`;
   return o.next || DEFAULT_LANDING_ROUTE;
 }
 
@@ -353,21 +349,6 @@ export function postAuthDestination(o: {
 
 /** Target of the skip link; the layout's <main> carries this id. */
 export const MAIN_CONTENT_ID = 'main-content';
-
-/**
- * Surfaces where the global floating Create button is suppressed
- * (DESIGN.md §15 Phase A.5 — "Stop using the global Create button on Work and
- * review surfaces"). Creating an agent is not a plausible next action while
- * you are judging a delivered artifact, and the control overlaps the review
- * action area. Training and Create also own their contextual conversation;
- * a second floating creator covers the chat/retention controls there. Agents
- * already owns Build; agent and Settings pages own their action/forms.
- */
-export const CREATE_FAB_SUPPRESSED_PREFIXES: readonly string[] = ['/work', '/review', '/runs', '/training', '/create', '/workflows', '/settings'];
-
-export function isCreateFabSuppressed(pathname: string): boolean {
-  return CREATE_FAB_SUPPRESSED_PREFIXES.some((p) => ownsPath(p, pathname));
-}
 
 /** Stable return after an agent action; the default Agents page may be the rental gallery. */
 export const AGENTS_RUNNING_HREF='/workflows?tab=running';

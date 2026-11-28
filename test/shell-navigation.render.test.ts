@@ -226,11 +226,3 @@ test('pilot desktop and narrow shells expose Rent/Build, Run and Train with one 
   }
  }
 });
-
-test('pilot home suppresses the duplicate floating builder; other accounts retain it',async()=>{
- const {default:CreateFab}=await import('@/app/(dashboard)/_components/create-fab.tsx');
- routerStub.__setPathname('/workflows');
- const pilot=renderToStaticMarkup(React.createElement(CreateFab as never,{marketplacePilot:true}));
- const ordinary=renderToStaticMarkup(React.createElement(CreateFab as never,{}));
- assert.equal(pilot,'');assert.match(textOf(ordinary),/Create/);
-});

@@ -85,7 +85,7 @@ export default function OnboardingPicker({ jwt, email, displayName, suggestion, 
           <div className="rounded-lg border border-red-500/40 bg-red-500/5 p-3 text-secondary text-state-fail leading-relaxed">
             <p className="font-medium mb-0.5">Setup didn&apos;t go through</p>
             <p className="text-secondary opacity-90">{error}</p>
-            <p className="text-secondary mt-1.5 opacity-70">Try again — most setup hiccups are transient and clear on retry.</p>
+            <p className="text-secondary mt-1.5 opacity-70">Try again to finish setup.</p>
           </div>
         )}
         <button onClick={() => provision(null)} disabled={loading === 'fresh'} className="btn-primary w-full">
@@ -107,7 +107,7 @@ export default function OnboardingPicker({ jwt, email, displayName, suggestion, 
 
       <div className="rounded-lg border border-brand-500/20 bg-brand-50 p-4 text-secondary">
         <p className="text-reading text-ink-200 leading-relaxed">
-          Join them to instantly see your team's saved skills and shared Playbooks.
+          Join them to see your team’s shared agents.
           You can still create a separate workspace if you're working on something independent.
         </p>
       </div>
@@ -116,10 +116,10 @@ export default function OnboardingPicker({ jwt, email, displayName, suggestion, 
 
       <div className="grid grid-cols-2 gap-3">
         <button onClick={() => provision(suggestion.organizationId)} disabled={!!loading} className="btn-primary">
-          {loading === 'join' ? 'Joining…' : 'Join their workspace'}
+          {loading === 'join' ? 'Joining…' : 'Join your team'}
         </button>
         <button onClick={() => provision(null)} disabled={!!loading} className="btn-ghost border border-ink-700">
-          {loading === 'fresh' ? 'Setting up…' : 'Create a separate one'}
+          {loading === 'fresh' ? 'Setting up…' : 'Create my own workspace'}
         </button>
       </div>
     </div>

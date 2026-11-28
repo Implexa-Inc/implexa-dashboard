@@ -5,7 +5,7 @@ import { loadNeedsYou } from '@/lib/needs-you';
 import { getAttention } from '@/lib/attention';
 import { getLiveFeed } from '@/lib/live-feed-server';
 import { readMyWorkflows } from '@/lib/workflow-catalog';
-import { settleWithin, LIVE_NEEDS_YOU_STATUSES } from '@/lib/landing';
+import { settleWithin, LIVE_IN_FLIGHT_STATUSES, LIVE_NEEDS_YOU_STATUSES } from '@/lib/landing';
 import { workAttentionBadge, type ShellNavigationState } from '@/lib/navigation';
 
 export const dynamic = 'force-dynamic';
@@ -48,6 +48,8 @@ export async function GET(request: Request) {
     homeAttention: attention?.items.filter(item => item.sourceType === 'judge_block') ?? [] };
   const state: ShellNavigationState = {
     canTrain,
+    running: live?.status === 'ready' && liveKnown
+      ? live.items.filter(item => LIVE_IN_FLIGHT_STATUSES.has(String(item.status))).length : null,
     work: needs || live?.status === 'ready' || attention?.live
       ? workAttentionBadge(needs ?? activityNeeds, actionable, complete) : null,
   };
