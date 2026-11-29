@@ -1036,8 +1036,11 @@ html, body {
 .workspace-actions { display: flex; flex-direction: column; gap: 16px; }
 .workspace-decision { display:flex; flex-direction:column; align-items:stretch; gap:12px; min-width:0; padding:clamp(16px, 2cqi, 22px); border:1px solid var(--border-subtle); border-radius:var(--r-md); background:var(--bg-surface); overflow-wrap:anywhere; }
 .workspace-decision[data-tone="needs"] { border-color:var(--state-needs-dot); }
-.workspace-decision-heading, .coaching-actions .training-section-heading h2 {
+.workspace-decision-heading {
   color:var(--text-strong); font:500 24px/1.2 var(--font-display, "Shippori Mincho"),Georgia,serif; overflow-wrap:anywhere;
+}
+.chat-action-block .workspace-decision-heading, .chat-action-block .training-section-heading h2 {
+  color:var(--text-strong); font:inherit; font-weight:700; overflow-wrap:anywhere;
 }
 .workspace-decision-copy { color:var(--text-muted); font-size:var(--fs-secondary); line-height:var(--lh-secondary); }
 .workspace-decision > .btn-primary { width:100%; justify-content:center; }
