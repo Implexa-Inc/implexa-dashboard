@@ -118,9 +118,9 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans:    ['var(--font-ui)', 'Zen Kaku Gothic New', 'Hiragino Sans', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
-        display: ['var(--font-display)', 'Shippori Mincho', 'Georgia', 'serif'],
-        mono: ['var(--font-mono)', 'JetBrains Mono', 'ui-monospace', 'Menlo', 'Monaco', 'monospace'],
+        sans:    ['var(--font-ui, "Zen Kaku Gothic New")', 'Hiragino Sans', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['var(--font-display, "Shippori Mincho")', 'Georgia', 'serif'],
+        mono: ['var(--font-mono, "JetBrains Mono")', 'ui-monospace', 'Menlo', 'Monaco', 'monospace'],
       },
       typography: ({ theme }: any) => ({
         sm: {css:{fontSize:'var(--fs-reading)',lineHeight:'var(--lh-reading)'}},
