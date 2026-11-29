@@ -5,7 +5,7 @@ import type {Production} from '../../lib/outcome-production';
 import type {ProductionDocumentChoice} from '../../lib/outcome-production-detail';
 import NextAgentCards, {type Recommendation} from '../../app/(dashboard)/_components/next-agent-cards';
 import TukidoChat from '../../app/(dashboard)/_components/tukido-chat';
-import {ChatBuildCanvas, ChatBuildIdea, ChatPageAction, useTukidoChatDraft} from '../../app/(dashboard)/_components/tukido-chat-context';
+import {ChatBuildCanvas, ChatBuildIdea, ChatPageAction, useTukidoChatDraft, WorkPageAction} from '../../app/(dashboard)/_components/tukido-chat-context';
 import {ShellNavigationProvider, WorkAttentionSync} from '../../app/(dashboard)/_components/sidebar';
 
 function Note({subject, initial, sent}: {subject: string; initial: string; sent: (note: string) => void}) {
@@ -29,12 +29,12 @@ export default function ChatFixture({path, owner = 'owner', coach, run, extraRun
       {recommendations&&<NextAgentCards runId="source-run" recommendations={recommendations}/>}
       {path==='/create' && <><ChatBuildIdea token={ideaToken} text={idea}/><ChatBuildCanvas/></>}
       {path==='/work/start' && <OutcomeEntry/>}
-      {run && <ChatPageAction section="Work" label={run} action="Open run in chat">
+      {run && !extraRun && <WorkPageAction anchor="run-revision" label={run} action="Ask for changes">
         <Note subject={run} initial="Suggested edit" sent={note => sent(run, note)}/>
-      </ChatPageAction>}
-      {extraRun && <ChatPageAction section="Work" label={extraRun} action="Open next decision in chat">
+      </WorkPageAction>}
+      {extraRun && <WorkPageAction anchor="run-decision" label={extraRun} action="Open run decision">
         <Note subject={extraRun} initial="" sent={note => sent(extraRun, note)}/>
-      </ChatPageAction>}
+      </WorkPageAction>}
       {coach && <ChatPageAction section="Coach" label={coach} action="Open private coaching" pending={2} complete>
         <Note subject={coach} initial="" sent={note => sent(coach, note)}/>
       </ChatPageAction>}

@@ -37,7 +37,6 @@ export default function TukidoChat({ownerId, connected, children}: {
   const [subjects, setSubjects] = useState<Partial<Record<ChatSection, ChatSubject>>>({});
   const [buildTarget, setBuildTarget] = useState<HTMLDivElement | null>(null);
   const [coachTarget, setCoachTarget] = useState<HTMLDivElement | null>(null);
-  const [workTarget, setWorkTarget] = useState<HTMLDivElement | null>(null);
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -109,10 +108,11 @@ export default function TukidoChat({ownerId, connected, children}: {
     restoreLauncher.current = true;
     setOpened(false);
   };
-  const viewBuildPlan = canvas ? () => {
+  const focusWorkspace = (element: HTMLElement) => {
     if (preferences.mode === 'popover' || window.matchMedia('(max-width: 1119px)').matches) setOpened(false);
-    canvas.focus();
-  } : undefined;
+    element.focus();
+  };
+  const viewBuildPlan = canvas ? () => focusWorkspace(canvas) : undefined;
   const selectSubject = useCallback((tab: ChatSection, subject: ChatSubject) => {
     setSubjects(previous => previous[tab] === subject ? previous : {...previous, [tab]: subject});
   }, []);
@@ -128,16 +128,17 @@ export default function TukidoChat({ownerId, connected, children}: {
 
   const offerBuildIdea = useCallback((idea: string) => setBuildIdea(idea), []);
   const context = useMemo(() => ({
-    open, announceSubject, selectSubject, subjects, targets: {Build:buildTarget, Work:workTarget, Coach:coachTarget},
+    open, announceSubject, selectSubject, subjects, targets: {Build:buildTarget, Coach:coachTarget},
     buildCanvas: setCanvas, offerBuildIdea,
     readDraft: (scope: string) => drafts.current.get(scope),
     writeDraft: (scope: string, text: string) => { drafts.current.set(scope, text); },
-  }), [announceSubject, buildTarget, coachTarget, offerBuildIdea, open, selectSubject, subjects, workTarget]);
+  }), [announceSubject, buildTarget, coachTarget, offerBuildIdea, open, selectSubject, subjects]);
 
   // The parent production's file decision is outside the ordinary run feed.
   const pendingCount = (work?.count ?? 0) + (subjects.Work?.pending ?? 0);
-  const workComplete = work?.complete === true && (subjects.Work?.complete ?? true);
+  const workComplete = work?.complete === true;
   const workLabel = `${workComplete ? '' : 'At least '}${pendingCount} ${pendingCount === 1 ? 'item needs' : 'items need'} attention`;
+  const workPageAction = subjects.Work?.pageAction;
   const coachCount = subjects.Coach?.pending ?? 0;
   const coachLabel = `${subjects.Coach?.complete ? '' : 'At least '}${coachCount} coaching ${coachCount === 1 ? 'decision' : 'decisions'}`;
   const width = (size: number) => setPreferences(previous => ({...previous, width:clampWidth(size)}));
@@ -221,9 +222,12 @@ export default function TukidoChat({ownerId, connected, children}: {
                 offeredIdea={buildIdea} dismissIdea={() => setBuildIdea(null)}/>
             </Suspense></div>}
           </>}
-          {tab === 'Work' && <>
-            {!subjects.Work && <div className="tukido-chat-empty">
-              {pendingCount > 0 ? <>
+          {tab === 'Work' && <div className="tukido-chat-empty">
+              {workPageAction ? <a href={`#${workPageAction.anchor}`} className="btn-primary" onClick={event => {
+                const target = document.getElementById(workPageAction.anchor);
+                if (!target || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                focusWorkspace(target);
+              }}>{workPageAction.label}</a> : pendingCount > 0 ? <>
                 <p>Open a run to answer a question or review the result here.</p>
                 <Link href={workViewHref('needs')} className="btn-primary">View work that needs you</Link>
               </> : path === '/work/start' ? <p>The planner is on the Start work page.</p> : <>
@@ -231,8 +235,6 @@ export default function TukidoChat({ownerId, connected, children}: {
                 <Link href="/work/start" prefetch={false} className="btn-primary">Start work</Link>
               </>}
             </div>}
-            <div ref={setWorkTarget}/>
-          </>}
           {tab === 'Coach' && <>
             {!subjects.Coach && <div className="tukido-chat-empty">
               <p>Choose an agent to open its private coaching conversation.</p>

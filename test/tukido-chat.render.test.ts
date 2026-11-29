@@ -11,9 +11,8 @@ const tab = (r: Rendered, label: string) => element(r, `[data-chat-tab="${label}
 const panel = (r: Rendered) => element(r, '#tukido-chat-panel');
 const launcher = (r: Rendered) => element(r, '.tukido-chat-launcher');
 const currentDraft = (r: Rendered) => element<HTMLInputElement>(r, 'section[role=tabpanel]:not([hidden]) input');
-async function type(r: Rendered, value: string) {
+async function type(r: Rendered, value: string, input = currentDraft(r)) {
   await r.act(() => {
-    const input = currentDraft(r);
     Object.getOwnPropertyDescriptor(r.window.HTMLInputElement.prototype, 'value')!.set!.call(input, value);
     input.dispatchEvent(new r.window.Event('input', {bubbles:true}));
   });
@@ -38,10 +37,11 @@ test('background work does not open chat, switch a tab, or retarget a private dr
   assert.equal(tab(r, 'Coach').getAttribute('aria-selected'), 'true');
   assert.equal(r.document.activeElement, currentDraft(r));
   assert.equal(tab(r, 'Work').querySelector('[aria-label="4 items need attention"]')?.textContent, '4');
-  await r.click(r.getByText('Open run in chat'));
+  await r.click(tab(r, 'Work'));
   assert.equal(tab(r, 'Work').getAttribute('aria-selected'), 'true');
-  assert.equal(currentDraft(r).value, 'Suggested edit');
-  await type(r, '');
+  const revision = element<HTMLInputElement>(r,'#run-revision input');
+  assert.equal(revision.value, 'Suggested edit');
+  await type(r, '', revision);
   await r.click(tab(r, 'Coach'));
   assert.equal(currentDraft(r).value, 'Private draft');
   await r.rerender({...props, path:'/training/second', coach:'Second agent'});
@@ -52,7 +52,7 @@ test('background work does not open chat, switch a tab, or retarget a private dr
   await r.rerender(props);
   assert.equal(currentDraft(r).value, 'Private draft');
   await r.click(tab(r, 'Work'));
-  assert.equal(currentDraft(r).value, '', 'clearing a suggestion remains an explicit blank draft');
+  assert.equal(revision.value, '', 'clearing a suggestion remains an explicit blank draft');
   await r.rerender({...props, owner:'different-owner'});
   await r.click(launcher(r));
   assert.equal(currentDraft(r).value, '', 'an account switch discards the prior owner’s unsent draft');
@@ -61,22 +61,22 @@ test('background work does not open chat, switch a tab, or retarget a private dr
 test('keyboard resizing, floating and closing keep the same run action and draft', async t => {
   const r = await render('../../../test/fixtures/tukido-chat.tsx', {path:'/runs/one', run:'Current result', sent:()=>{}});
   t.after(() => r.cleanup());
-  await r.click(r.getByText('Open run in chat'));
+  await r.click(launcher(r));
   assert.equal(tab(r, 'Work').getAttribute('aria-selected'), 'true');
-  const input = currentDraft(r);
-  await type(r, 'Keep this note');
+  const input = element<HTMLInputElement>(r,'#run-revision input');
+  await type(r, 'Keep this note', input);
   const separator = element(r, '[role="separator"]');
   await r.act(() => separator.dispatchEvent(new r.window.KeyboardEvent('keydown', {key:'ArrowLeft', bubbles:true})));
   assert.equal(separator.getAttribute('aria-valuenow'), '400');
   await r.click(r.getByText(/^Float$/));
   assert.equal(panel(r).closest('[data-chat-mode]')?.getAttribute('data-chat-mode'), 'popover');
-  assert.equal(currentDraft(r), input);
+  assert.equal(element(r,'#run-revision input'), input);
   await r.click(ctl(r, 'Close chat'));
   assert.equal(panel(r).hidden, true);
   assert.equal(r.document.activeElement, launcher(r));
   await r.click(launcher(r));
-  assert.equal(currentDraft(r), input);
-  assert.equal(currentDraft(r).value, 'Keep this note');
+  assert.equal(element(r,'#run-revision input'), input);
+  assert.equal(input.value, 'Keep this note');
   assert.deepEqual(JSON.parse(r.window.localStorage.getItem('tukido.chat-layout:owner')!), {mode:'popover', width:400});
   assert.doesNotMatch(JSON.stringify(Object.entries(r.window.localStorage)), /Keep this note/);
   await r.act(() => tab(r, 'Work').dispatchEvent(new r.window.KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true})));
@@ -123,23 +123,33 @@ test('the create page and the dock share one saved builder and one build action'
   assert.ok(!requests.includes('/api/agents/create'));
 });
 
-test('an explicit page action selects its exact subject when another action is present', async t => {
+test('Work chat follows the current run and its link focuses the existing action on that page', async t => {
   const messages: Array<[string, string]> = [];
-  const r = await render('../../../test/fixtures/tukido-chat.tsx', {
-    path:'/runs/one', run:'Revision', extraRun:'Approval', sent:(subject: string, note: string) => messages.push([subject, note]),
-  });
+  const original = {path:'/runs/one', run:'Revision', sent:(subject: string, note: string) => messages.push([subject, note])};
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', original);
   t.after(() => r.cleanup());
-  await r.click(r.getByText('Open run in chat'));
-  await type(r, 'Edit this');
-  await r.click(r.getByText('Open next decision in chat'));
-  assert.equal(r.document.querySelectorAll('#tukido-chat-content-Work input').length, 1);
+  assert.equal(panel(r).hidden,true);
+  await type(r, 'Edit this', element<HTMLInputElement>(r,'#run-revision input'));
+  await r.click(launcher(r));
+  const revisionLink = element(r,'#tukido-chat-content-Work a');
+  assert.equal(revisionLink.getAttribute('href'),'#run-revision');
+  await r.click(revisionLink);
+  assert.equal(r.document.activeElement,element(r,'#run-revision'));
+  await r.rerender({...original,path:'/runs/two',extraRun:'Approval'});
+  assert.equal(r.document.querySelectorAll('#tukido-chat-content-Work input').length, 0);
   assert.match(element(r, '#tukido-chat-content-Work .tukido-chat-subject').textContent!, /Approval/);
-  assert.equal(currentDraft(r).value, '');
-  await type(r, 'Approving these options');
-  await r.click(element(r, '#tukido-chat-content-Work button'));
+  assert.equal(r.document.querySelector('#run-revision'),null);
+  const decision = element<HTMLInputElement>(r,'#run-decision input');
+  assert.equal(decision.value, '');
+  await r.click(r.getByText(/^Float$/));
+  await r.click(element(r,'#tukido-chat-content-Work a[href="#run-decision"]'));
+  assert.equal(panel(r).hidden,true);
+  assert.equal(r.document.activeElement,element(r,'#run-decision'));
+  await type(r, 'Approving these options', decision);
+  await r.click(element(r, '#run-decision button'));
   assert.deepEqual(messages, [['Approval','Approving these options']]);
-  await r.click(r.getByText('Open run in chat'));
-  assert.equal(currentDraft(r).value, 'Edit this');
+  await r.rerender(original);
+  assert.equal(element<HTMLInputElement>(r,'#run-revision input').value, 'Edit this');
 });
 
 test('a returning signup idea uses the shared builder without sending or queueing on entry', async t => {
@@ -283,7 +293,7 @@ test('a recommended build asks its actual question in Build and carries the exis
   assert.equal(writes.filter(call=>call.url==='/api/agents/create').length,1);
 });
 
-test('a production file decision appears quietly in Work and opens the existing chat panel', async t => {
+test('a production file decision is available on the page and quietly linked in Work chat', async t => {
   const fixture = (await import('../test-fixtures/generated/outcome-orchestration.json', { with: { type: 'json' } })).default;
   const r = await render('../../../test/fixtures/tukido-chat.tsx', {
     path: '/runs/productions/active', count: 2, sent: () => {},
@@ -298,10 +308,14 @@ test('a production file decision appears quietly in Work and opens the existing 
   t.after(() => r.cleanup());
   assert.equal(panel(r).hidden, true);
   assert.equal(launcher(r).querySelector('[aria-label="3 items need attention"]')?.textContent, '3');
-  await r.click(r.getByText('Open file choice in Work chat'));
-  assert.equal(tab(r, 'Work').getAttribute('aria-selected'), 'true');
-  const select = element(r, '#tukido-chat-content-Work select');
+  const choice = element(r,'[aria-label="Choose a file"]');
+  const select = element(r,'[aria-label="Choose a file"] select');
   assert.match(select.textContent!, /Opening B.md/);
+  await r.click(launcher(r));
+  assert.equal(tab(r, 'Work').getAttribute('aria-selected'), 'true');
+  await r.click(element(r,'#tukido-chat-content-Work a'));
+  assert.equal(r.document.activeElement,choice);
+  assert.equal(r.document.querySelector('#tukido-chat-content-Work select'),null);
   assert.equal((r.getByText('Use this file') as HTMLButtonElement).disabled, true);
 });
 

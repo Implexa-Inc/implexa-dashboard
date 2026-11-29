@@ -57,7 +57,7 @@ import { FinalizeRecoveredButton } from '../../_components/finalize-recovered-bu
 import PreservedWorkContinuation from '../../_components/preserved-work-continuation';
 import { deriveRecoveredWork } from '@/lib/run-recovery';
 import { RUN_ARTIFACT_COLUMNS, projectRunArtifacts, withOwnerExportProvenance, resultSurface, type RecoveryArtifactView } from '@/lib/run-artifact-projection';
-import {ChatPageAction} from '../../_components/tukido-chat-context';
+import {WorkPageAction} from '../../_components/tukido-chat-context';
 import { RunJudgmentCard, type JudgeRepairRequest, type RunJudgment } from '../../_components/run-judgment-card';
 import { RunJudgmentPending } from '../../_components/run-judgment-pending';
 import { readJudgeReviewAge } from '@/lib/judge-repair-state';
@@ -953,10 +953,8 @@ export default async function RunDetailPage({
         : <p role="alert">We couldn’t verify the saved video or load its feedback. Refresh to try again.</p>}
     </div></main>;
   }
-  const hasHeldRunControls = heldApprovalSurface === 'paid_action' || stagePreview.state === 'ready'
-    || ((heldApprovalSurface === 'unavailable' || heldApprovalSurface === 'generic') && effectiveHoldKind === 'approval_before_action' && stagePreview.state === 'unavailable')
-    || (heldApprovalSurface === 'generic' && (effectiveHoldKind !== 'approval_before_action' || stagePreview.state === 'not_applicable'));
-  const heldRunControls = hasHeldRunControls ? <ChatPageAction key={`decision:${r.id}:${runWorkflowVersionId ?? 'historical'}`} section="Work" label={name} action="Open run decision in chat">
+  const heldRunControls = heldApprovalSurface !== 'none' || stagePreview.state === 'ready'
+    ? <WorkPageAction key={`decision:${r.id}:${runWorkflowVersionId ?? 'historical'}`} anchor={`run-decision-${r.id}`} label={name} action="Open run decision">
         {/* The ONE action surface for a held run — context-aware primary (Approve &
             finish / Mark as done / Answer & continue), Request-changes on demand, a
             quiet Dismiss, and power-user escapes under "⋯". Replaces the old banner +
@@ -995,7 +993,7 @@ export default async function RunDetailPage({
           </div>
         )}
 
-  </ChatPageAction> : null;
+  </WorkPageAction> : null;
   const runProblem = <>
         {showRunProblem ? (
           // A run can stop after writing a partial result. Show recovery
@@ -1163,7 +1161,7 @@ export default async function RunDetailPage({
   </>;
   const cancellation = <RunStopControl key={r.id} runId={r.id} runState={r.run_state ?? null} cancelRequestedAt={run?.cancel_requested_at} />;
 
-  const continueBox = followUp === null ? <p role="status">The inputs for this version could not be loaded. Refresh to continue.</p> : (<ChatPageAction key={`revision:${r.id}:${runWorkflowVersionId ?? 'historical'}`} section="Work" label={name} action="Ask for changes in chat"><RunContinueBox presentation={showFinishedReview?'finished':undefined} runId={r.id}
+  const continueBox = followUp === null ? <p role="status">The inputs for this version could not be loaded. Refresh to continue.</p> : (<WorkPageAction key={`revision:${r.id}:${runWorkflowVersionId ?? 'historical'}`} anchor={`request-changes-${r.id}`} label={name} action="Ask for changes"><RunContinueBox presentation={showFinishedReview?'finished':undefined} runId={r.id}
               agentName={name}
               followUp={followUp}
               resultRows={followUp.some(f=>f.kind==='text') && r.output_markdown ? resultRowChoices(r.output_markdown) : []}
@@ -1173,7 +1171,7 @@ export default async function RunDetailPage({
               audioEdits={supportsAudioRevision}
               higgsfieldCreditChoices={revisionCreditChoices}
               initialNote={judgment?.verdict === 'repair' ? (judgment.repair_prompt || judgment.next_action || '') : ''}
-            /></ChatPageAction>);
+            /></WorkPageAction>);
   const judgmentPanel = <section className="finished-checks" aria-label="Checked before it reached you">{showFinishedReview&&<><h2 className="finished-checks-title">Checked before it reached you</h2>{(competencePacket.sources.verification!=='ready'||competencePacket.verification.receipts.length>0)&&<p className="finished-check-count">{competencePacket.sources.verification!=='ready'?'Recorded checks could not be loaded.':competencePacket.verification.receipts.length?competencePacket.verification.receipts.every(receipt=>['pass','fail'].includes(receipt.status))?`${competencePacket.verification.receipts.filter(receipt=>receipt.status==='pass').length} of ${competencePacket.verification.receipts.length} recorded checks passed`:`${competencePacket.verification.receipts.length} checks recorded`:'No checks recorded for this result.'}</p>}</>}{creativeGradeNotice && <p role="status" className="mb-4 text-reading text-state-needs">{showFinishedReview?creativeGradePlainNotice:creativeGradeNotice}</p>}
         <RunJudgmentCard presentation={showFinishedReview?'finished':undefined} judgment={judgment} repairRequest={repairRequest} currentRunId={r.id}
           finalOutputSha256={finalReviewArtifactSha256} reviewPending={judgmentPending} />
