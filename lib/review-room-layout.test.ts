@@ -21,7 +21,7 @@ const source = readFileSync(
 
 /** The issue rail, from its opening tag to its close. */
 const rail = (() => {
-  const start = source.indexOf('<aside className="flex max-h-');
+  const start = source.indexOf('<aside className={coachNotesInChat?');
   const end = source.indexOf('</aside>',start);
   assert.ok(start > 0 && end > start, 'the issue rail could not be located');
   return source.slice(start, end);
@@ -87,7 +87,7 @@ test('REPRO: the submission footer is sticky and cannot be pushed off screen', (
   // Matched INSIDE a className, not anywhere in the slice: the comment above this
   // footer explains the classes by name, so a loose /sticky bottom-0/ matched the
   // prose and passed happily with the classes removed. Mutation caught that.
-  assert.match(footer, /className="sticky bottom-0[^"]*shrink-0/,
+  assert.match(footer, /className=\{\x60[^\x60\n]*review-actions-footer sticky bottom-0 shrink-0/,
     'the footer is not a sticky, non-shrinking element');
 });
 
@@ -236,7 +236,7 @@ test('the revision note is sent, and its live value is what gets sent', () => {
   assert.match(submit, /revisionNote,/, 'the composer’s text never reaches the request');
   // Stale-closure guard: the callback must re-create when the note changes, or it
   // sends whatever was typed at mount.
-  assert.match(submit, /\}, \[session, router, revisionNote, effectiveRevisionMode, patternCandidate, patternCandidateEvidenceKey, patternEvidenceKey\]\);/,
+  assert.match(submit, /\}, \[session, router, revisionNote, effectiveRevisionMode, patternCandidate, patternCandidateEvidenceKey, patternEvidenceKey(?:, [^\]\n]+)?\]\);/,
     'onSubmit closes over stale revision inputs');
 });
 
@@ -278,7 +278,7 @@ test('editing closes while a submission is in flight, not merely once the row ca
 
 test('durable session state, not local memory, decides what the room shows', () => {
   assert.match(source, /phaseForSession\(\{/);
-  assert.match(source, /sessionState: session\?\.state/);
+  assert.match(source, /sessionState: recoveredFeedback && session\?\.state === 'submitting' \? null : session\?\.state \?\? null/);
   assert.match(source, /submittedIssueIds: session\?\.submittedIssueIds/,
     'a reloaded queued session cannot state its count without the durable ids');
 });

@@ -60,7 +60,7 @@ const actionCopy:Record<RequiredAction, {label:string; detail:string}>={
 };
 const runHref=(id:string)=>`/runs/${encodeURIComponent(id)}`;
 const runDecisionHref=(id:string,anchor:'decision'|'recovery')=>`${runHref(id)}?keep=1#run-${anchor}-${id}`;
-const rowTime=(row:WorkRow)=>row.timeStyle==='queued'?'Starts next':row.at?<LocalTime iso={row.at} mode={row.timeStyle}/>:null;
+const rowTime=(row:Pick<WorkRow,'at'|'timeStyle'>)=>row.timeStyle==='queued'?'Starts next':row.at?<LocalTime iso={row.at} mode={row.timeStyle}/>:null;
 const newest=(a:WorkRow,b:WorkRow)=>(Date.parse(b.at||'')||0)-(Date.parse(a.at||'')||0)||a.key.localeCompare(b.key);
 
 function WorkSection({id,title,count,rows,preview,href,note,children}:{id:string;title:string;count?:string;rows:WorkRow[];
@@ -85,7 +85,7 @@ function WorkSection({id,title,count,rows,preview,href,note,children}:{id:string
     }} onPointerEnter={()=>{pointerInside.current=true;rememberOrder();}} onPointerLeave={event=>{
       pointerInside.current=false;
       if(!event.currentTarget.contains(document.activeElement))setHeldOrder(null);
-    }}>{shown.map(row=><li key={row.key}>
+    }}>{shown.map(({key,...row})=><li key={key}>
       <WorkItemRow {...row} urgent={id==='needs'} when={rowTime(row)}/>
     </li>)}</ul>}
     {children}
