@@ -1794,7 +1794,8 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const primaryDisabled = historicalProvenanceUnavailable || !submitView.primaryEnabled
     || (submitView.mode === 'accept_result' ? !acts.canAccept : !acts.canSubmit || gate.blocked)
     || (submitView.mode === 'send_changes' && sources.review_artifacts !== 'ready');
-  const pilotReview = pilot && (submitView.mode === 'send_changes' || !activeIssues.length && pilotChatAvailable);
+  const pilotReview = pilot && activeIssues.length > 0
+    && (submitView.mode === 'send_changes' || submitView.mode === 'in_flight');
   const pilotRunDisabled = primaryDisabled || !pilotChatAvailable || !pilotVideoSelected || !!draft
     || !!pendingRange || !!chatFeedback.trim() || !!artifactPicker || voiceDirty;
   const Workspace=props.trainingMode?AnnotationWorkspace:'div';
@@ -1808,7 +1809,8 @@ export default function ReviewRoom(props: ReviewRoomProps) {
        footer is also sticky. `minmax(0,1fr)` on both axes is what actually permits the
        children to be smaller than their content; without it a grid/flex item's
        automatic minimum size is its content and nothing scrolls internally. */
-    <Workspace className={props.trainingMode ? 'training-result-annotation' : pilot ? 'grid min-w-0 gap-4' : 'grid gap-4 lg:h-[calc(100vh-13rem)] lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)]'}>
+    <Workspace className={props.trainingMode ? 'training-result-annotation' : pilot ? 'revision-pilot-grid' : 'grid gap-4 lg:h-[calc(100vh-13rem)] lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)]'}
+      data-revision-action={pilotReview ? '' : undefined}>
       {/* ── artifact surface ─────────────────────────────────────────────── */}
       <section className="min-h-0 overflow-y-auto rounded-lg border border-ink-800 bg-ink-900/40 p-4">
         <HistoricalReviewCandidateNotice candidate={historicalCandidate} unavailable={historicalProvenanceUnavailable}
@@ -1996,17 +1998,30 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         </div>}
       </section>
 
-      {pilotReview && <section aria-label="Revision preview" className="card p-5">
-        <h2 className="text-lg font-medium">Revision preview</h2>
-        <p className="mt-1 text-reading text-ink-400">From {currentVersion?.label || props.currentVersionLabel || 'this delivered version'} · {latestFinalOutput?.relativePath.split('/').at(-1)}</p>
-        {activeIssues.length ? <ul className="my-3 space-y-2 text-reading">
-          {activeIssues.map(issue=><li key={issue.id}><span className="mr-2 text-secondary text-ink-500">{anchorLabel(issue.anchor as Record<string, unknown>)}</span>{issue.body}</li>)}
-        </ul> : <p className="my-3 text-reading text-ink-400">Add feedback in chat or mark a moment on the video.</p>}
-        {supportingReviewFiles.length > 0 && <p className="mb-2 text-reading">Files included: {supportingReviewFiles.map(entry=>entry.displayName).join(', ')}</p>}
-        <p className="mb-3 text-secondary text-ink-500">New paid media budget · None requested</p>
+      {pilotReview && <section aria-label="Revision preview" className="revision-pilot-action card p-5">
+        <h2 className="text-xl font-medium">Revision preview</h2>
+        <p className="mt-1 text-reading text-ink-400">From {currentVersion?.label || props.currentVersionLabel || 'this delivered version'}</p>
+        <p className="break-words text-secondary text-ink-500">{latestFinalOutput?.relativePath.split('/').at(-1)}</p>
+        <ul aria-label="Included feedback" className="revision-pilot-included mt-4 space-y-3 border-y border-ink-800 py-3 text-reading">
+          {activeIssues.map(issue=><li key={issue.id}>
+            <span className="block text-secondary text-ink-500">{anchorLabel(issue.anchor as Record<string, unknown>)}</span>
+            <p className="break-words">{issue.body}</p>
+          </li>)}
+        </ul>
+        {supportingReviewFiles.length > 0 && <details className="mt-3 text-secondary text-ink-400">
+          <summary className="cursor-pointer">{supportingReviewFiles.length} {supportingReviewFiles.length===1?'file':'files'} included</summary>
+          <ul className="mt-2 space-y-1">{supportingReviewFiles.map(entry=><li key={entry.artifactId} className="break-words">{entry.displayName}</li>)}</ul>
+        </details>}
+        <dl className="my-4 text-secondary">
+          <dt className="text-ink-500">New paid media budget</dt>
+          <dd className="font-medium">None requested</dd>
+        </dl>
+        {submitView.errorLine && <p role="alert" className="mb-3 text-secondary text-state-fail">{submitView.errorLine}</p>}
         {screenshotStatus}
-        {activeIssues.length > 0 && <button type="button" className="btn-primary" disabled={pilotRunDisabled}
-          onClick={()=>{if(!pilotRunDisabled&&!sendingChatFeedback.current)void onPrimary();}}>Run revision</button>}
+        <button type="button" className="btn-primary w-full" disabled={pilotRunDisabled}
+          onClick={()=>{if(!pilotRunDisabled&&!sendingChatFeedback.current)void onPrimary();}}>
+          {submitView.mode==='in_flight' ? submitView.primaryLabel : 'Run revision'}
+        </button>
       </section>}
 
       {/* ── issue rail ───────────────────────────────────────────────────────
@@ -2119,7 +2134,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                   <p className="mt-1 whitespace-pre-wrap text-reading text-ink-200">{i.body}</p>
                   {!props.trainingMode&&props.customerOwnerId&&!stale&&isSpatialAnchorV2(i.anchor as never)&&<CustomerFeedbackSharing issue={i} ownerId={props.customerOwnerId}/>}
                   {props.trainingMode && props.onTeachIssue && group.artifact && !stale && teachingNotes.some(note=>note.issue.id===i.id) && <button type="button" disabled={busy||!!(coachMarkup&&recoveredFeedback&&evidenceForIssue(i)?.ready!==true)} className="mt-3 text-ui text-state-running hover:underline disabled:opacity-40" onClick={()=>props.onTeachIssue?.(i,group.artifact!)}>{coachMarkup?'Prepare this note':'Extract training'}</button>}
-                  {!props.trainingMode && submitView.mode === 'send_changes' && patternEligibleIssueIds.has(i.id) && (
+                  {!pilot && !props.trainingMode && submitView.mode === 'send_changes' && patternEligibleIssueIds.has(i.id) && (
                     <label className="mt-2 flex items-start gap-2 rounded border border-violet-500/20 bg-violet-500/5 px-2 py-1.5 text-ui text-ink-300">
                       <input
                         type="checkbox"
@@ -2252,7 +2267,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
             <details><summary className="cursor-pointer text-ui text-ink-400">More options</summary><a href={props.trainingSlug?`${trainingReviewHref(props.trainingSlug,runId)}?mode=revise`:`/review/${encodeURIComponent(runId)}`} className="mt-3 inline-block text-secondary text-ink-400 underline underline-offset-4">Revise this result →</a></details>
           </>}
         </div>}
-        {!recoveredFeedback && !coachMarkup && <div className={`${props.trainingMode?'hidden ':''}sticky bottom-0 shrink-0 space-y-2 border-t border-ink-800 bg-ink-900 px-4 py-3`}>
+        {!recoveredFeedback && !coachMarkup && <div className={`${props.trainingMode?'hidden ':''}review-actions-footer sticky bottom-0 shrink-0 space-y-2 border-t border-ink-800 bg-ink-900 px-4 py-3`}>
           {error && <p role="alert" className="text-secondary text-state-fail">{error}</p>}
           {notice && <p role="status" className="text-secondary text-state-ok">{notice}</p>}
 
@@ -2534,12 +2549,12 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                   {revisionCompositionLabel(unresolvedPrior.length, drafts.length)}
                 </p>
               )}
-              {submitView.frozenCount !== null && submitView.statusLine && (
+              {!pilotReview && submitView.frozenCount !== null && submitView.statusLine && (
                 <p className="rounded border border-ink-700 bg-ink-950 px-2 py-1.5 text-secondary text-ink-300">
                   {submitView.statusLine}
                 </p>
               )}
-              {!error && submitView.errorLine && (
+              {!pilotReview && !error && submitView.errorLine && (
                 <p role="alert" className="text-secondary text-state-fail">{submitView.errorLine}</p>
               )}
 
@@ -2550,7 +2565,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
               {props.runMarkup && !props.customerOwnerId && submitView.mode === 'send_changes' &&
                 <p className="text-secondary text-ink-500">{workCoachingHint}</p>}
 
-              {(!pilot || submitView.mode !== 'send_changes') && <button
+              {!pilotReview && <button
                 type="button"
                 disabled={
                   historicalProvenanceUnavailable || !submitView.primaryEnabled
@@ -2570,7 +2585,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                   : submitView.primaryLabel}
               </button>}
 
-              {submitView.secondaryLabel && (
+              {submitView.secondaryLabel && (!pilotReview || submitView.errorLine) && (
                 <button
                   type="button"
                   disabled={!submitView.secondaryEnabled}
@@ -2621,14 +2636,14 @@ export default function ReviewRoom(props: ReviewRoomProps) {
             </>
           )}
 
-          <button
+          {(!pilot || !pilotChatAvailable) && <button
             type="button"
             disabled={busy || historicalProvenanceUnavailable}
             onClick={() => void addMoreFeedback()}
             className="w-full rounded-md border border-sky-500/40 px-3 py-2 text-center text-ui text-state-running hover:border-sky-400 disabled:opacity-50"
           >
             Add more feedback
-          </button>
+          </button>}
         </div>}
       </aside>
 

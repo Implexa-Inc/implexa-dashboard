@@ -102,7 +102,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   };
 
   return (
-    <ShellNavigationProvider key={profile.id} userId={profile.id}><div className="flex min-h-screen">
+    <ShellNavigationProvider key={profile.id} userId={profile.id}><div className="app-dashboard-shell flex min-h-screen">
       {/* First focusable element on every authed page — see skip-link.tsx. */}
       <SkipLink />
       <Sidebar user={userCtx} showWorkBadge={false} />
