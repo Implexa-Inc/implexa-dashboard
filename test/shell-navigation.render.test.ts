@@ -3,16 +3,8 @@
 // RENDERED tests for the dashboard shell — the real components, rendered to the
 // real server markup, inspected as HTML.
 //
-// Why rendered and not source-matched (which is the older idiom in this repo):
-// every claim below is about output, not about a line of code existing. "The
-// narrow-viewport bar exposes the same three destinations" was false for the
-// entire life of the previous shell while the source looked perfectly fine —
-// MobileTopBar rendered a logo and a plan chip and no navigation at all. A
-// regex over sidebar.tsx would have happily passed.
-//
-// See test/support/tsx-register.mjs for how a .tsx component is loaded into
-// node:test without a bundler.
-
+// The same navigation actually renders at each viewport. Assertions exercise
+// its destinations, account options and keyboard contract.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './support/tsx-register.mjs';
@@ -23,10 +15,9 @@ const { renderToStaticMarkup } = await import('react-dom/server');
 const routerStub = await import('./support/stubs/next-navigation.ts') as unknown as { __setPathname(p: string): void };
 const sidebarMod = await import('@/app/(dashboard)/_components/sidebar.tsx') as unknown as {
   default: (p: unknown) => unknown;
-  MobileTopBar: (p: unknown) => unknown;
 };
 const skipLinkMod = await import('@/app/(dashboard)/_components/skip-link.tsx') as unknown as { default: () => unknown };
-const { PRIMARY_NAV, SECONDARY_NAV } = await import('@/lib/navigation.ts');
+const { PRIMARY_NAV } = await import('@/lib/navigation.ts');
 
 const USER = {
   displayName: 'Ada', email: 'ada@example.com', plan: 'free', canTrain: true,
@@ -34,27 +25,26 @@ const USER = {
 };
 
 /** Render one shell surface at a given pathname. */
-function renderShell(which: 'desktop' | 'narrow', pathname: string, props: Record<string, unknown> = {}) {
+function renderShell(pathname: string, props: Record<string, unknown> = {}) {
   routerStub.__setPathname(pathname);
-  const Component = which === 'desktop' ? sidebarMod.default : sidebarMod.MobileTopBar;
-  return renderToStaticMarkup(React.createElement(Component as never, { user: USER, ...props }));
+  return renderToStaticMarkup(React.createElement(sidebarMod.default as never, { user: USER, ...props }));
 }
 
 // ── Desktop ──────────────────────────────────────────────────────────────────
 
-test('desktop: primary navigation renders exactly Agents, Work, Training', () => {
-  const html = renderShell('desktop', '/work');
+test('desktop: primary navigation renders exactly Agents, Work, Coach', () => {
+  const html = renderShell('/work');
   const primary = navByLabel(html, 'Primary');
-  assert.ok(primary, 'the sidebar must expose a <nav aria-label="Primary">');
+  assert.ok(primary, 'the top bar must expose a <nav aria-label="Primary">');
 
   const items = findElements(primary.inner, 'ul')[0];
   const links = anchors(items.outer);
-  assert.deepEqual(links.map((a) => a.label), ['Agents', 'Work', 'Training']);
+  assert.deepEqual(links.map((a) => a.label), ['Agents', 'Work', 'Coach']);
   assert.deepEqual(links.map((a) => a.href), ['/workflows', '/work', '/training']);
 });
 
 test('desktop: Settings is secondary, not a fourth primary domain', () => {
-  const html = renderShell('desktop', '/work');
+  const html = renderShell('/work');
   const all = anchors(html);
   const settings = all.find((a) => a.label === 'Settings');
   assert.ok(settings, 'Settings must still be reachable');
@@ -62,11 +52,11 @@ test('desktop: Settings is secondary, not a fourth primary domain', () => {
 
   // It sits under the Account group, i.e. after the three primary items.
   const labels = all.map((a) => a.label);
-  assert.ok(labels.indexOf('Settings') > labels.indexOf('Training'));
+  assert.ok(labels.indexOf('Settings') > labels.indexOf('Coach'));
 });
 
 test('desktop: Home and Review are gone from the shell entirely', () => {
-  const html = renderShell('desktop', '/work');
+  const html = renderShell('/work');
   const links = anchors(html);
   for (const banned of ['Home', 'Review', 'Results', 'Marketplace', 'Discover']) {
     assert.ok(!links.some((a) => a.label === banned), `"${banned}" must not render as a navigation link`);
@@ -77,14 +67,14 @@ test('desktop: Home and Review are gone from the shell entirely', () => {
 });
 
 test('desktop: the logo resolves to the state-aware landing, never to Home', () => {
-  const html = renderShell('desktop', '/training');
-  const logo = anchors(html).find((a) => a.label === 'Implexa');
+  const html = renderShell('/training');
+  const logo = anchors(html).find((a) => a.attrs['aria-label'] === 'Tukido');
   assert.ok(logo, 'the brand link must exist');
   assert.equal(logo.href, '/start');
 });
 
 test('desktop: "Switch account" is gone (it submitted the same sign-out form)', () => {
-  const html = renderShell('desktop', '/work');
+  const html = renderShell('/work');
   assert.ok(!textOf(html).includes('Switch account'));
   assert.ok(textOf(html).includes('Sign out'), 'signing out must still be possible');
 });
@@ -97,10 +87,10 @@ test('the selected domain is ANNOUNCED with aria-current, not only tinted', () =
   for (const [pathname, expected] of [
     ['/work', 'Work'],
     ['/workflows', 'Agents'],
-    ['/training', 'Training'],
+    ['/training', 'Coach'],
     ['/settings', 'Settings'],
   ] as const) {
-    const html = renderShell('desktop', pathname);
+    const html = renderShell(pathname);
     const current = anchors(html).filter((a) => a.attrs['aria-current'] === 'page');
     assert.equal(current.length, 1, `${pathname}: exactly one item may be current`);
     assert.equal(current[0].label, expected);
@@ -117,21 +107,21 @@ test('a deep link still marks its owning domain as current', () => {
     ['/workflows/daily-brief', 'Agents'],
     ['/settings/billing', 'Settings'],
   ] as const) {
-    const current = anchors(renderShell('desktop', pathname)).filter((a) => a.attrs['aria-current'] === 'page');
+    const current = anchors(renderShell(pathname)).filter((a) => a.attrs['aria-current'] === 'page');
     assert.equal(current.length, 1, `${pathname}: expected exactly one current item`);
     assert.equal(current[0].label, expected, `${pathname} should light up ${expected}`);
   }
 });
 
 test('/workflows does not also light up Work (the /work prefix trap)', () => {
-  const current = anchors(renderShell('desktop', '/workflows')).filter((a) => a.attrs['aria-current'] === 'page');
+  const current = anchors(renderShell('/workflows')).filter((a) => a.attrs['aria-current'] === 'page');
   assert.deepEqual(current.map((a) => a.label), ['Agents']);
 });
 
 // ── Keyboard ─────────────────────────────────────────────────────────────────
 
 test('keyboard: every destination is a real anchor left in the tab order', () => {
-  const html = renderShell('desktop', '/work');
+  const html = renderShell('/work');
   const primary = navByLabel(html, 'Primary');
   for (const a of anchors(primary.inner)) {
     assert.ok(a.href, 'a navigation item without href is not focusable');
@@ -142,9 +132,9 @@ test('keyboard: every destination is a real anchor left in the tab order', () =>
 
 test('keyboard: every shell control renders a visible focus ring', () => {
   // focus-visible (not :focus) so a mouse click leaves no ring behind, and
-  // ring-offset against the sidebar background so it stays visible on the
+  // ring-offset against the header background so it stays visible on the
   // selected row too.
-  const html = renderShell('desktop', '/work');
+  const html = renderShell('/work');
   const focusable = [...anchors(html), ...findElements(html, 'button').map((b) => ({ label: textOf(b.inner), attrs: b.attrs }))];
   for (const el of focusable) {
     const cls = el.attrs.class ?? '';
@@ -163,66 +153,36 @@ test('keyboard: the skip link targets a focusable main region', () => {
   assert.match(link.attrs.class ?? '', /focus:not-sr-only/);
 });
 
-// ── Narrow viewport ──────────────────────────────────────────────────────────
-
-test('narrow: the top bar exposes the SAME destinations as the sidebar', () => {
-  // The regression this exists for: MobileTopBar used to render the logo and a
-  // plan chip and nothing else, so below `md` there was no way to change domain.
-  const html = renderShell('narrow', '/work');
+test('a single responsive top bar renders every reachable product domain', () => {
+  const html = renderShell('/review/run-1');
+  assert.equal(findElements(html, 'header').length, 1);
+  assert.equal(findElements(html, 'aside').length, 0);
   const primary = navByLabel(html, 'Primary');
-  assert.ok(primary, 'the narrow bar must expose a <nav aria-label="Primary">');
-
-  const links = anchors(primary.inner);
-  assert.deepEqual(
-    links.map((a) => a.href),
-    [...PRIMARY_NAV, ...SECONDARY_NAV].map((i) => i.href),
-    'every domain reachable on desktop must be reachable on a phone',
-  );
-  assert.deepEqual(links.map((a) => a.label), ['Agents', 'Work', 'Training', 'Settings']);
+  assert.match(primary.attrs.class ?? '', /app-topbar-nav/);
+  assert.deepEqual(anchors(primary.inner).map(a => a.href), PRIMARY_NAV.map(item => item.href));
+  assert.deepEqual(anchors(html).filter(a => a.attrs['aria-current'] === 'page').map(a => a.label), ['Work']);
 });
 
-test('narrow: selection is announced the same way', () => {
-  const current = anchors(renderShell('narrow', '/review/run-1')).filter((a) => a.attrs['aria-current'] === 'page');
-  assert.deepEqual(current.map((a) => a.label), ['Work']);
-});
-
-test('narrow: the nav row scrolls rather than wrapping or clipping', () => {
-  const html = renderShell('narrow', '/work');
-  const primary = navByLabel(html, 'Primary');
-  assert.match(primary.attrs.class ?? '', /overflow-x-auto/, 'four labels plus a badge must not clip on a 320px screen');
-  const list = findElements(primary.inner, 'ul')[0];
-  assert.match(list.attrs.class ?? '', /min-w-max/);
-  assert.match(list.attrs.class ?? '', /whitespace-nowrap|flex/);
-});
-
-test('responsive: exactly one shell surface is visible at any width', () => {
-  const desktop = renderShell('desktop', '/work');
-  const narrow  = renderShell('narrow', '/work');
-  // The sidebar appears at md and up; the top bar disappears there. If both
-  // dropped their breakpoint class the user would get two navigations at once.
-  assert.match(findElements(desktop, 'aside')[0].attrs.class ?? '', /\bhidden\b.*\bmd:flex\b/);
-  assert.match(findElements(narrow, 'div')[0].attrs.class ?? '', /\bmd:hidden\b/);
+test('Admin and connection setup are reachable through the account menu', () => {
+  const html = renderShell('/work', {user:{...USER,isAdmin:true,setupStatus:'never'}});
+  const account = findElements(html, 'details')[0];
+  assert.ok(account);
+  assert.equal(anchors(account.inner).find(a=>a.label==='Admin')?.href,'/admin');
+  assert.equal(anchors(account.inner).find(a=>a.label==='Connect your app')?.href,'/install');
 });
 
 // ── Badge ────────────────────────────────────────────────────────────────────
 
 test('the Work badge waits for an authenticated background read (hydration-safe)', () => {
-  const html = renderShell('desktop', '/workflows');
+  const html = renderShell('/workflows');
   const work = anchors(html).find((a) => a.href === '/work');
   assert.ok(work);
   assert.equal(work.label, 'Work', 'server markup does not invent a count before the read');
 });
 
-// Owner-requested beta behavior: same routes, labels moved to the actual shell.
-test('pilot desktop and narrow shells expose Rent/Build, Run and Train with one selected domain',()=>{
- for(const which of ['desktop','narrow'] as const){
-  for(const [pathname,label] of [['/workflows','Rent/Build'],['/runs/a','Run'],['/training/a','Train']]){
-   const html=renderShell(which,pathname,{user:{...USER,marketplacePilot:true}});
-   const nav=navByLabel(html,'Primary')!;
-   const links=anchors(nav.inner).filter(a=>['/workflows','/work','/training'].includes(a.href));
-   assert.deepEqual(links.map(a=>a.label),['Rent/Build','Run','Train']);
-   assert.equal(links.filter(a=>a.attrs['aria-current']==='page').length,1);
-   assert.equal(links.find(a=>a.attrs['aria-current']==='page')?.label,label);
-  }
- }
+test('marketplace discovery keeps the same top-level domains', () => {
+  const html=renderShell('/browse');
+  const primary=navByLabel(html,'Primary');
+  assert.deepEqual(anchors(primary.inner).map(a=>a.label),['Agents','Work','Coach']);
+  assert.deepEqual(anchors(primary.inner).filter(a=>a.attrs['aria-current']==='page').map(a=>a.label),['Agents']);
 });

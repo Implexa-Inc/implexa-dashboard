@@ -1,6 +1,6 @@
 'use client';
 
-/** Shared desktop/sidebar and narrow top-bar navigation. */
+/** Shared top navigation at every viewport size. */
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -16,7 +16,6 @@ import ThemeControl from '@/components/theme-control';
 
 type UserCtx = {
   themeClock?: boolean;
-  marketplacePilot?: boolean;
   /** Account id scopes background navigation state. */
   id?:         string | null;
   canTrain?: boolean;
@@ -26,6 +25,7 @@ type UserCtx = {
   isFoundingCreator: boolean;
   /** Derived setup status — drives the chip below the user block. */
   setupStatus?: SetupStatus;
+  appConnected?: boolean;
   /** ISO timestamp of last MCP/hook activity (for "last seen 3 min ago" tooltip). */
   lastSeenAt?:  string | null;
   /** True when caller email is in NEXT_PUBLIC_ADMIN_EMAILS — shows the /admin nav link. */
@@ -171,72 +171,39 @@ function useShellNav(user: UserCtx) {
   const onCoach = pathname === '/training' || pathname.startsWith('/training/');
   // A failed first read is unknown, not proof this person cannot train.
   const canTrain = onCoach || (user.canTrain ?? (state ? state.canTrain !== false : false));
-  const items = primaryNavigation(user.marketplacePilot, canTrain);
-  return { pathname, items, work: state?.work };
+  const items = primaryNavigation(canTrain);
+  return { pathname, items };
 }
 
-export default function Sidebar({ user, showWorkBadge = true }: { user: UserCtx; showWorkBadge?: boolean }) {
-  const { pathname, items, work } = useShellNav(user);
+export default function DashboardTopBar({ user }: { user: UserCtx }) {
+  const { pathname, items } = useShellNav(user);
+  const running = useContext(ShellState)?.running;
 
-  return (
-    <aside className="hidden md:flex md:flex-col md:sticky md:top-0 app-sidebar shrink-0 h-screen overflow-y-auto">
-      {/* Brand — resolves to the state-aware default landing (Work when
-       * something needs you or is running, otherwise Agents), never to a Home
-       * page of its own. */}
-      <div className="app-sidebar-brand">
-        <Link href="/start" className={`flex items-center gap-2 rounded-md text-ink-50 ${FOCUS_RING}`}>
-          <Logo height={24} />
-        </Link>
-      </div>
-
-      <nav className="app-sidebar-primary" aria-label="Primary">
-        <ul className="space-y-0.5">
-          {items.map((item) => (
-            <li key={item.id}>
-              <NavLink item={item} active={isNavItemActive(item, pathname)} badge={showWorkBadge && item.badgeKey === 'work' ? work : undefined} />
-            </li>
-          ))}
-        </ul>
-
+  return <header className="app-topbar">
+    <Link href="/start" aria-label="Tukido" className={`app-topbar-brand rounded-md ${FOCUS_RING}`}>
+      <Logo height={24} />
+    </Link>
+    <nav className="app-topbar-nav" aria-label="Primary">
+      <ul>
+        {items.map(item => <li key={item.id}>
+          <NavLink item={item} active={isNavItemActive(item, pathname)} />
+        </li>)}
+      </ul>
+    </nav>
+    <div className="app-topbar-account">
+      {!!running && <Link href={workViewHref('running')} prefetch={false} className={`app-topbar-running ${FOCUS_RING}`}>
+        <span aria-hidden="true" />
+        <span>{running === 1 ? '1 run in progress' : `${running} runs in progress`}</span>
+      </Link>}
+      <nav aria-label="Settings">
+        {SECONDARY_NAV.map(item => <NavLink key={item.id} item={item} active={isNavItemActive(item, pathname)} />)}
       </nav>
-      <div className="app-sidebar-divider" />
-      <nav className="app-sidebar-secondary" aria-label="Settings and account">
-        <ul className="space-y-0.5">
-          {SECONDARY_NAV.map((item) => (
-            <li key={item.id}>
-              <NavLink item={item} active={isNavItemActive(item, pathname)} />
-            </li>
-          ))}
-        </ul>
-
-        {/* Admin section — only shown for users in ADMIN_EMAILS env var.
-         * Internal use only (founder dashboard for launch monitoring). */}
-        {user.isAdmin && (
-          <>
-            <div id="shell-internal-nav" className="mt-8 px-3 mb-2 text-secondary uppercase tracking-wider text-ink-500 font-medium">
-              Internal
-            </div>
-            <ul className="space-y-0.5" aria-labelledby="shell-internal-nav">
-              <li>
-                <NavLink
-                  item={{ id: 'settings', href: '/admin', label: 'Admin', icon: 'analytics', owns: ['/admin'] }}
-                  active={pathname === '/admin' || pathname.startsWith('/admin/')}
-                />
-              </li>
-            </ul>
-          </>
-        )}
-      </nav>
-
-      <div className="app-sidebar-footer">
-        <SetupChip status={user.setupStatus} lastSeenAt={user.lastSeenAt} />
-        <AccountMenu user={user}/>
-      </div>
-    </aside>
-  );
+      <AccountMenu user={user} />
+    </div>
+  </header>;
 }
 
-function AccountMenu({user,compact=false}: {user:UserCtx;compact?:boolean}) {
+function AccountMenu({user}: {user:UserCtx}) {
   const name = user.displayName || user.email.split('@')[0];
   const plan = user.isFoundingCreator ? 'Founding creator' : user.plan==='pro' ? 'Pro' : user.plan==='enterprise' ? 'Enterprise' : 'Free plan';
   const menu = useRef<HTMLDetailsElement>(null);
@@ -247,7 +214,7 @@ function AccountMenu({user,compact=false}: {user:UserCtx;compact?:boolean}) {
     document.addEventListener('pointerdown', closeOutside);
     return () => document.removeEventListener('pointerdown', closeOutside);
   }, []);
-  return <details ref={menu} className={`app-account-menu${compact?' compact':''}`} onBlur={event=>{
+  return <details ref={menu} className="app-account-menu" onBlur={event=>{
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
   }} onKeyDown={event=>{
     if(event.key==='Escape' && event.currentTarget.open){
@@ -258,15 +225,15 @@ function AccountMenu({user,compact=false}: {user:UserCtx;compact?:boolean}) {
     }
   }}>
     <summary className={FOCUS_RING} aria-label={`Account menu for ${name}`}>
-      <span className="app-sidebar-avatar" aria-hidden="true">{name.slice(0,1).toUpperCase()}</span>
-      <span className="app-sidebar-name truncate">{compact?'Account':name}</span>
+      <span className="app-account-avatar" aria-hidden="true">{name.slice(0,1).toUpperCase()}</span>
+      <span className="app-account-name truncate">{name}</span>
     </summary>
     <div className="app-account-options">
       <p className="truncate text-secondary" title={user.email}>{user.email}</p>
       <p className="text-secondary text-ink-400">{plan}</p>
-      {compact && <SetupChip status={user.setupStatus} lastSeenAt={user.lastSeenAt}/>}
+      <SetupChip status={user.setupStatus} appConnected={user.appConnected} lastSeenAt={user.lastSeenAt}/>
       <Link href="/settings/account" className={`text-ui hover:underline ${FOCUS_RING}`}>Profile</Link>
-      {compact && user.isAdmin && <Link href="/admin" className={`text-ui hover:underline ${FOCUS_RING}`}>Admin</Link>}
+      {user.isAdmin && <Link href="/admin" className={`text-ui hover:underline ${FOCUS_RING}`}>Admin</Link>}
       <ThemeControl enabled={user.themeClock} />
       <form action="/auth/signout" method="POST">
         <button type="submit" className={`text-ui hover:underline ${FOCUS_RING}`}>Sign out</button>
@@ -275,32 +242,22 @@ function AccountMenu({user,compact=false}: {user:UserCtx;compact?:boolean}) {
   </details>;
 }
 
-export function RunningWorkShortcut() {
-  const path = usePathname();
-  const running = useContext(ShellState)?.running;
-  if (path==='/work' || !running) return null;
-  return <div className="app-running-shortcut">
-    <Link href={workViewHref('running')} prefetch={false} className={`btn-outline ${FOCUS_RING}`}>
-      {running===1?'1 run in progress':`${running} runs in progress`}
-    </Link>
-  </div>;
-}
-
-function SetupChip({ status, lastSeenAt }: { status?: SetupStatus; lastSeenAt?: string | null }) {
+function SetupChip({ status, appConnected, lastSeenAt }: { status?: SetupStatus; appConnected?: boolean; lastSeenAt?: string | null }) {
   const effective = status || 'never';
   const spec = STATUS_PRESENTATION[effective];
   const seen = lastSeenAt ? `Last seen ${relativeFromNow(lastSeenAt)}` : null;
-  const tooltip = seen ? `${spec.tooltip} (${seen})` : spec.tooltip;
+  const connectedByKey = effective === 'never' && appConnected === true;
+  const tooltip = connectedByKey ? 'Tukido has connected to this account.' : seen ? `${spec.tooltip} (${seen})` : spec.tooltip;
 
   // Only the "not connected" state is a CTA — others are passive indicators.
-  const isCta = effective === 'never';
+  const isCta = effective === 'never' && !connectedByKey;
   const labels: Record<SetupStatus, string> = {
     active: 'Connected recently', idle: 'No recent activity', stale: 'Check your connection', never: 'Connect your app',
   };
   const inner = <>
     <NavIcon icon="desktop" />
-    <span>{labels[effective]}</span>
-    <span className={`app-connection-dot ${spec.dot}`} aria-hidden="true" />
+    <span>{connectedByKey?'Connected to Tukido':labels[effective]}</span>
+    <span className={`app-connection-dot ${connectedByKey?STATUS_PRESENTATION.active.dot:spec.dot}`} aria-hidden="true" />
   </>;
   return isCta
     ? <Link href="/install" title={tooltip} className={`app-connection ${FOCUS_RING}`}>{inner}</Link>
@@ -313,67 +270,8 @@ function NavIcon({ icon }: { icon: string }) {
   return <span aria-hidden="true" className="app-nav-icon bg-current" style={{ maskImage: `url(/icons/${icon}.svg)`, WebkitMaskImage: `url(/icons/${icon}.svg)`, maskSize: 'contain', maskRepeat: 'no-repeat' }} />;
 }
 
-function NavBadge({ value }: { value?: WorkAttentionBadge | null }) {
-  if (value === undefined || (value?.complete && value.count === 0)) return null;
-  const count = value?.count ?? 0;
-  const known = count > 0;
-  const label = known ? `${value?.complete ? '' : 'At least '}${count} need you` : 'Needs-you status unavailable';
-  return <span className="app-nav-count" aria-label={label} title={label}>
-    {known ? `${count > 99 ? '99' : count}${!value?.complete || count > 99 ? '+' : ''}` : '?'}
-  </span>;
-}
-
-function NavLink({ item, active, badge }: { item: NavItem; active: boolean; badge?: WorkAttentionBadge | null }) {
+function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   return <Link href={item.href} aria-current={active ? 'page' : undefined} className={`app-nav-link ${FOCUS_RING}`}>
-    <NavIcon icon={item.icon} /><span>{item.label}</span><NavBadge value={badge} />
+    <NavIcon icon={item.icon} /><span>{item.label}</span>
   </Link>;
-}
-
-/**
- * Narrow-viewport navigation. The sidebar is `hidden md:flex`, so below `md`
- * this bar is the ONLY way to change domain — it previously rendered the logo
- * and a plan chip and nothing else, which stranded phone users on whatever page
- * they landed on.
- *
- * Same model, same active rule, same `aria-current`; laid out as a horizontally
- * scrollable row so three labels plus a badge never overflow a 320px screen.
- */
-export function MobileTopBar({ user, showWorkBadge = true }: { user: UserCtx; showWorkBadge?: boolean }) {
-  const { pathname, items, work } = useShellNav(user);
-
-  return (
-    <div className="app-mobile-topbar md:hidden sticky top-0 z-20 bg-ink-900 border-b border-ink-700">
-      <div className="px-4 py-3 flex items-center justify-between gap-3">
-        <Link href="/start" className={`flex items-center gap-2 rounded-md text-ink-50 ${FOCUS_RING}`}>
-          <Logo height={23} />
-        </Link>
-        <AccountMenu user={user} compact/>
-      </div>
-      <nav aria-label="Primary" className="app-mobile-nav px-2 pb-2 overflow-x-auto">
-        <ul className="flex items-center gap-1 min-w-max">
-          {[...items, ...SECONDARY_NAV].map((item) => {
-            const active = isNavItemActive(item, pathname);
-            const badge = showWorkBadge && item.badgeKey === 'work' ? work : undefined;
-            return (
-              <li key={item.id}>
-                <Link
-                  href={item.href}
-                  aria-current={active ? 'page' : undefined}
-                  className={`app-mobile-nav-link flex items-center gap-2 rounded-md px-3 py-1.5 text-secondary whitespace-nowrap transition-colors ${FOCUS_RING} ${
-                    active
-                      ? 'bg-brand-500/10 text-ink-50 font-medium border-b-2 border-brand-500'
-                      : 'text-ink-300 hover:bg-ink-800 hover:text-ink-100 border-b-2 border-transparent'
-                  }`}
-                >
-                  <NavIcon icon={item.icon} />
-                  <span>{item.label}</span>
-                  <NavBadge value={badge} />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-    </div>
-  );
 }

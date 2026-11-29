@@ -87,6 +87,8 @@ test('a positive credit ceiling and zero consequential-spend default are explici
     assert.match(rendered.text(), /Needs: Project Bundle/);
     assert.match(rendered.text(), /Produces: Video Master/);
     assert.match(rendered.text(), /Planning budget: 100 credits/);
+    assert.equal(rendered.queryByText('Plan this outcome'), null);
+    assert.ok(rendered.document.querySelector('[aria-label="Plan actions"]')?.contains(rendered.getByText('Start production')));
   } finally { rendered.cleanup(); }
 });
 
@@ -194,10 +196,10 @@ test('a startable plan must bind edited run instructions before production can s
 test('browser mode requires Implexa Desktop and has no file input fallback', async () => {
   const rendered = await render('outcome-entry.tsx', {});
   try {
-    assert.match(rendered.text(), /Open Implexa Desktop/);
+    assert.doesNotMatch(rendered.text(), /Open Implexa Desktop/, 'a browser user can plan without adding local files');
     assert.equal(rendered.document.querySelector('input[type="file"]'), null);
     await rendered.click(rendered.getByText('Add verified artifact'));
-    assert.match(rendered.text(), /Browser filenames are not accepted/);
+    assert.match(rendered.text(), /Open Implexa Desktop.*Browser filenames are not accepted/);
   } finally { rendered.cleanup(); }
 });
 

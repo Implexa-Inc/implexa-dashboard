@@ -64,7 +64,7 @@ export function ChatPageAction({section, label, action, pending, complete, child
   if (!chat) return children;
   const target = chat.targets[section];
   return <>
-    {action && (section !== 'Work' || chat.visibleSection !== section || chat.subjects[section]?.id !== id) && <button type="button" className="btn-outline" onClick={() => {
+    {action && (chat.visibleSection !== section || chat.subjects[section]?.id !== id) && <button type="button" className="btn-outline" onClick={() => {
       chat.selectSubject(section, subject);
       chat.open(section);
     }}>{action}</button>}
@@ -79,7 +79,7 @@ export function WorkPageAction({anchor, label, action, pending, children}: {
   const announce = useTukidoChat()?.announceSubject;
   const subject = useMemo(() => ({id: anchor, label, pending, pageAction: {anchor, label: action}}), [anchor, label, pending, action]);
   useEffect(() => announce?.('Work', subject), [announce, subject]);
-  return <section id={anchor} tabIndex={-1} className="scroll-mt-6" aria-label={action}>{children}</section>;
+  return <section id={anchor} tabIndex={-1} className="workspace-focus-target" aria-label={action}>{children}</section>;
 }
 
 /** Unsaved private text is held in this signed-in shell, keyed to its exact subject. */

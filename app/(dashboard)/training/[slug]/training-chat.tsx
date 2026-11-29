@@ -28,7 +28,7 @@ const contextMatches=(v:Context|null|undefined,versionId:string|null,sourceId:st
  &&v.boundMethods.every(m=>typeof m.slug==='string'&&/^[a-f0-9]{64}$/.test(m.contentDigest))
  &&(v.directionScopeContract===undefined||v.directionScopeContract==='training-direction-scope.v1')
  &&Array.isArray(v.availableActions)&&v.availableActions.every(a=>Object.hasOwn(names,a));
-export default function TrainingChat({sessionId,versionId,slug,sources,selectedSourceId,disabled,busy=false,embedded=false,onAttach,onClose,onSelectSource,onAction,guided=false,automaticInclusion=false,request,onSaved,editUnavailable=false,plain=false}:{plain?:boolean;
+export default function TrainingChat({sessionId,versionId,slug,sources,selectedSourceId,disabled,busy=false,embedded=false,onAttach,onClose,onSelectSource,onAction,guided=false,automaticInclusion=false,request,onSaved,editUnavailable=false,plain=false,active=true,fillDock=false}:{plain?:boolean;active?:boolean;fillDock?:boolean;
  sessionId:string;versionId:string|null;slug:string;sources:Source[];selectedSourceId:string|null;disabled:boolean;busy?:boolean;
  editUnavailable?:boolean;embedded?:boolean;onAttach?:()=>void;onClose?:()=>void;
  guided?:boolean;automaticInclusion?:boolean;request?:TrainingChatRequest|null;onSaved?:()=>void;
@@ -45,6 +45,7 @@ export default function TrainingChat({sessionId,versionId,slug,sources,selectedS
  const text=target?targetText:draft;
  const setText=target?setTargetText:setDraft;
  const identity=`${conversationIdentity}:${guided?'scoped':'legacy'}`,latest=useRef(identity);latest.current=identity;
+ const loadedIdentity=useRef('');
  const pending=useRef<{identity:string;message:string;turnId:string;targetKey:string;scopeContract?:'training-direction-scope.v1'}|null>(null);
  const load=async(signal?:AbortSignal)=>{
   if(!sessionId)return;const captured=identity;setLoading(true);setCanSend(false);setError('');
@@ -54,12 +55,14 @@ export default function TrainingChat({sessionId,versionId,slug,sources,selectedS
    if(signal?.aborted||latest.current!==captured)return;
    if(!r.ok||!v.ok||v.contractVersion!==(guided?'training-chat.v2':'training-chat.v1')||guided&&v.canSend&&(!v.context||v.context.directionScopeContract!=='training-direction-scope.v1'||!Array.isArray(v.context.creativeDirectionOptions)||v.context.creativeDirectionOptions.length>4||new Set(v.context.creativeDirectionOptions).size!==v.context.creativeDirectionOptions.length||v.context.creativeDirectionOptions.some(direction=>!TRAINING_CREATIVE_DIRECTIONS.includes(direction)))||!Array.isArray(v.turns)||!v.turns.every(validTurn)
     ||(v.canSend&&!contextMatches(v.context,versionId,selectedSourceId,sources.find(s=>s.sourceId===selectedSourceId)?.metadata.sha256||null,slug)))throw Error(v.reason||'training_chat_unavailable');
+   loadedIdentity.current=captured;
    setTurns(v.turns);setTotal(v.totalTurns||0);setCanSend(v.canSend===true);setContext(v.context||null);
   }catch(e){if(!signal?.aborted&&latest.current===captured)setError(e instanceof Error?e.message:'training_chat_unavailable');}
-  finally{if(latest.current===captured)setLoading(false);}
+  finally{if(!signal?.aborted&&latest.current===captured)setLoading(false);}
  };
  useEffect(()=>{if(!sharedDrafts)setDraft('');setTarget(null);setTargetText('');},[conversationIdentity,opened]);
- useEffect(()=>{setTurns([]);setContext(null);setCanSend(false);setEditTurn(null);pending.current=null;const c=new AbortController();if(opened)void load(c.signal);return()=>c.abort();},[identity,opened]);
+ useEffect(()=>{loadedIdentity.current='';setTurns([]);setContext(null);setCanSend(false);setEditTurn(null);pending.current=null;},[identity,opened]);
+ useEffect(()=>{if(!opened||!active||loadedIdentity.current===identity)return;const c=new AbortController();void load(c.signal);return()=>c.abort();},[identity,opened,active]);
  useEffect(()=>{if(guided&&request){setOpened(true);setTarget(request.target);setTargetText(request.prompt);pending.current=null;}},[request?.key,guided]);
  const source=sources.find(s=>s.sourceId===selectedSourceId);
  const send=async()=>{
@@ -86,7 +89,7 @@ export default function TrainingChat({sessionId,versionId,slug,sources,selectedS
   <p className="text-reading">Discuss this agent and turn a recording or feedback into reviewed improvements.</p>
   <button type="button" disabled={!sessionId||busy} onClick={()=>setOpened(true)}>Open conversation</button>
  </section>;
- return <><ChatFrame hideHeader={plain} scrollKey={turns.at(-1)?.turnId+':'+turns.at(-1)?.status} embedded={embedded} subtitle={source?.localName||'Your agent'} onClose={onClose} details={<>  <details className="text-secondary text-ink-400"><summary className="cursor-pointer">Conversation context · {source?.localName||'Agent setup'}</summary>
+ return <><ChatFrame hideHeader={plain} fillDock={fillDock} scrollKey={turns.at(-1)?.turnId+':'+turns.at(-1)?.status} embedded={embedded} subtitle={source?.localName||'Your agent'} onClose={onClose} details={<>  <details className="text-secondary text-ink-400"><summary className="cursor-pointer">Conversation context · {source?.localName||'Agent setup'}</summary>
   <label className="block">Recording or image for this conversation<select className="block w-full rounded bg-ink-900 border p-2" value={selectedSourceId||''} disabled={sending||disabled} onChange={e=>onSelectSource(e.target.value)}>
    <option value="">Agent setup only</option>{sources.map((s,i)=><option key={s.sourceId} value={s.sourceId}>{s.localName||`Source ${i+1}`} · {s.metadata.mediaType}</option>)}
   </select></label>
@@ -100,7 +103,7 @@ export default function TrainingChat({sessionId,versionId,slug,sources,selectedS
   <p className="text-reading text-ink-400">Send shares your message, this agent’s setup, selected source’s saved notes and recent chat with Claude Haiku 5.5. No recording frames or transcript are sent by this chat. Text and replies stay in private Training history.</p>
   {guided&&<p className="text-secondary leading-5 text-ink-400">{automaticInclusion?'Your standing policy adds clear taste suggestions to the private candidate.':'Automatic inclusion is off; clear preferences remain suggestions unless you explicitly include them.'} Tool-method preferences need explicit inclusion. No run, public release or served update happens on Send.</p>}
   </TrainingInfo></div>
-</>} composer=<ChatComposer voiceScope={`${sessionId}:${versionId}:${selectedSourceId}`} id="training-chat-message" value={text} onChange={setText} onSend={()=>void send()} disabled={disabled||!canSend} sending={sending} placeholder="Explain what you’d change…" attachments={onAttach?<button type="button" disabled={disabled||sending} onClick={onAttach} className="rounded-lg px-3 py-1 text-ui text-ink-400 hover:text-ink-100">＋ Add an example</button>:undefined}/>>
+</>} composer=<ChatComposer micIcon={fillDock} inlineAttachments={fillDock} voiceScope={`${sessionId}:${versionId}:${selectedSourceId}`} id="training-chat-message" value={text} onChange={setText} onSend={()=>void send()} disabled={disabled||!canSend} sending={sending} placeholder="Explain what you’d change…" attachments={onAttach?<button type="button" aria-label="Add an example" title="Add an example" disabled={disabled||sending} onClick={onAttach} className={fillDock?'h-10 w-10 rounded-full text-lg hover:bg-ink-800':'rounded-lg px-3 py-1 text-ui text-ink-400 hover:text-ink-100'}>{fillDock?'＋':'＋ Add an example'}</button>:undefined}/>>
   {turns.length===0&&!loading&&<div className="training-chat-starters"><p>Try a small fix or a new idea.</p>{['Keep text brief and easy to read.','Use my brand colors in the animations.','Add a sound-effects step.','Use relevant photos before decorative motion.'].map(prompt=><button key={prompt} type="button" disabled={disabled||sending||!canSend} onClick={()=>setText(prompt)}>{prompt}</button>)}</div>}
   {loading&&<p role="status">Loading this conversation…</p>}
   {total>turns.length&&<p className="text-reading">Showing recent messages. Earlier exchanges remain in this private Training session’s history.</p>}

@@ -83,6 +83,24 @@ test('keyboard resizing, floating and closing keep the same run action and draft
   assert.equal(tab(r, 'Coach').getAttribute('aria-selected'), 'true');
 });
 
+test('moving between product areas follows the page without opening chat or losing a draft', async t => {
+  const props = {path:'/training/video', coach:'Video agent', sent:()=>{}};
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', props);
+  t.after(() => r.cleanup());
+  await r.click(launcher(r));
+  await type(r,'Keep this coaching draft');
+  await r.rerender({...props,path:'/runs/example',run:'Running job',coach:undefined});
+  assert.equal(tab(r,'Work').getAttribute('aria-selected'),'true');
+  await r.rerender({...props,path:'/settings',coach:undefined});
+  assert.equal(tab(r,'Work').getAttribute('aria-selected'),'true','an account page retains the current section');
+  await r.rerender(props);
+  assert.equal(tab(r,'Coach').getAttribute('aria-selected'),'true');
+  assert.equal(currentDraft(r).value,'Keep this coaching draft');
+  await r.click(ctl(r,'Close chat'));
+  await r.rerender({...props,path:'/workflows',coach:undefined});
+  assert.equal(panel(r).hidden,true);
+});
+
 test('the create page and the dock share one saved builder and one build action', async t => {
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const turn = {turnId:id(2), message:'Build a video editor.', baseReplyId:null, createdAt:'2026-11-28T12:00:00Z',
@@ -107,7 +125,7 @@ test('the create page and the dock share one saved builder and one build action'
   assert.equal(panel(r).hidden, true);
   const canvas = element(r, '[aria-label="Agent plan"]');
   assert.match(canvas.textContent!, /Video editor/);
-  assert.match(canvas.querySelector('button.btn-primary')?.textContent ?? '', /Build this agent/);
+  assert.match(canvas.querySelector('[aria-label="Build actions"] button.btn-primary')?.textContent ?? '', /Build this agent/);
   assert.equal(Array.from(r.document.querySelectorAll('button')).filter(b => b.textContent === 'Build this agent').length, 1);
   await r.click(r.getByText('Open Build chat'));
   assert.equal(tab(r, 'Build').getAttribute('aria-selected'), 'true');
@@ -190,7 +208,7 @@ test('Start work owns the planner and keeps its input in place when chat opens',
   assert.equal(panel(r).hidden,true);
   assert.ok(planner.closest('.tukido-chat-page'));
   assert.equal(panel(r).querySelector('#outcome-goal'),null);
-  assert.equal(element<HTMLDetailsElement>(r,'.tukido-chat-page details').open,false);
+  assert.equal(r.getByText('Work options').closest('details')?.open,false);
   await r.click(launcher(r));
   assert.equal(tab(r,'Work').getAttribute('aria-selected'),'true');
   assert.equal(element(r,'#outcome-goal'),planner);
@@ -400,7 +418,7 @@ test('Coach explains the Desktop requirement when the browser cannot open a loca
   t.after(() => r.cleanup());
   (r.window as unknown as { process: unknown }).process = { env: { NEXT_PUBLIC_DESKTOP_APP_LIVE: 'true' } };
   await r.rerender({ ...props, coachBrowserAgent: 'video-studio' });
-  await r.click(r.getByText('Open coaching chat'));
+  await r.click(r.getByText('Coach in chat'));
   const coach = element(r, '#tukido-chat-content-Coach');
   assert.match(coach.textContent || '', /Continue in Tukido Desktop/);
   assert.doesNotMatch(coach.textContent || '', /Start private training/);

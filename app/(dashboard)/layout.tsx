@@ -1,7 +1,7 @@
 /**
- * Dashboard layout — shared sidebar + main content area for every authed page.
+ * Dashboard layout — shared navigation and main content for signed-in pages.
  *
- * Renders the sidebar with active-link highlighting (via usePathname inside a
+ * Renders the top bar with active-link highlighting (via usePathname inside a
  * client component). Fetches user + org context once at the layout level so
  * every child page can assume auth/profile is valid (or it redirects).
  *
@@ -19,14 +19,12 @@
 
 import { redirect } from 'next/navigation';
 import { dashboardAccount } from '@/lib/dashboard-account';
-import { computeSetupStatus } from '@/lib/setup-status';
-import Sidebar, { MobileTopBar, RunningWorkShortcut, ShellNavigationProvider } from './_components/sidebar';
+import { computeSetupStatus, hasUsedSetupKey } from '@/lib/setup-status';
+import DashboardTopBar, { ShellNavigationProvider } from './_components/sidebar';
 import UpdateBanner from './_components/update-banner';
 import AutoUpdateToast from './_components/auto-update-toast';
 import TukidoChat from './_components/tukido-chat';
 import SkipLink from './_components/skip-link';
-import {getMarketplaceSamples} from '@/lib/agent-marketplace-samples-server';
-import {marketplacePilotEnabled} from '@/lib/agent-marketplace-samples';
 import { themeMode } from '@/lib/theme';
 import { MAIN_CONTENT_ID } from '@/lib/navigation';
 
@@ -38,13 +36,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // Pulling the new activity timestamps in the same query the layout
   // already runs — zero extra round-trips. Drives the setup-status chip
-  // in the sidebar (Level 2 of the post-share-install gate work).
+  // in the account menu.
   if (!profile?.organization_id) redirect('/onboarding');
 
-  const [{ data: org }, marketplaceSamples] = await Promise.all([
-    supabase.from('organizations').select('plan').eq('id', profile.organization_id).maybeSingle(),
-    getMarketplaceSamples(),
-  ]);
+  const { data: org } = await supabase.from('organizations').select('plan').eq('id', profile.organization_id).maybeSingle();
 
   const setup = computeSetupStatus(profile.last_mcp_call_at, profile.last_hook_event_at);
 
@@ -62,14 +57,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     // api_keys.last_used_at. Treat that as connected too, so simply opening the
     // app unlocks the dashboard within seconds (no first-run required). Only the
     // not-yet-connected pay this extra query; connected users skip the branch.
-    const { data: keyUse } = await supabase
-      .from('api_keys')
-      .select('last_used_at')
-      .eq('user_id', profile.id)
-      .eq('status', 'active')
-      .not('last_used_at', 'is', null)
-      .limit(1);
-    const appOpen = (keyUse || []).length > 0;
+    const appOpen = await hasUsedSetupKey(supabase, profile.id);
     connected = appOpen;
     if (!appOpen) {
       const { headers } = await import('next/headers');
@@ -79,7 +67,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     }
   }
 
-  // Admin check — drives the conditional Admin nav link in the sidebar.
+  // Admin check drives the conditional account menu link.
   // NEXT_PUBLIC_ ENV exposes the allowlist to the client (the value is non-
   // sensitive — it's just emails). The actual admin endpoints are gated on
   // the backend independently against ADMIN_EMAILS (no NEXT_PUBLIC prefix).
@@ -96,19 +84,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
     plan:              org?.plan || 'free',
     isFoundingCreator: !!profile.founding_creator_unlocked_at,
     setupStatus:       setup.status,
+    appConnected:      connected,
     lastSeenAt:        setup.lastSeenAt,
     isAdmin,
-    marketplacePilot: marketplacePilotEnabled(marketplaceSamples),
   };
 
   return (
     <ShellNavigationProvider key={profile.id} userId={profile.id}><div className="app-dashboard-shell flex min-h-screen">
       {/* First focusable element on every authed page — see skip-link.tsx. */}
       <SkipLink />
-      <Sidebar user={userCtx} showWorkBadge={false} />
+      <DashboardTopBar user={userCtx} />
       <TukidoChat ownerId={profile.id} connected={connected}>
-        <MobileTopBar user={userCtx} showWorkBadge={false} />
-        <RunningWorkShortcut />
         <UpdateBanner />
         {/* tabIndex={-1} so the skip link can actually move focus here; without
             it the browser scrolls but focus stays on the link. */}

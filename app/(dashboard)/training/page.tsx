@@ -16,7 +16,7 @@ export default async function TrainingPage({searchParams}:{searchParams?:{view?:
  if(!session?.user)redirect('/login');
  const recordingId=searchParams?.recordingId&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(searchParams.recordingId)?searchParams.recordingId:undefined;
  return <main className="app-page"><div className="app-content">
-  <PageHeader title="Coach" actions={<Link href="/create?from=training" className="btn-primary"><svg width="16" height="16" aria-hidden="true"><use href="/brand/tukido-icons.svg#plus"/></svg>Train a new agent</Link>}><p className="app-page-description">Teach your agents, decide what they learn, and list them for others to rent.</p></PageHeader>
+  <PageHeader title="Coach" actions={<Link href="/create?from=training" className="btn-outline">Build an agent</Link>}><p className="app-page-description">Choose an agent to teach, or review what it’s ready to learn.</p></PageHeader>
   <Suspense fallback={<p role="status" className="mt-6 text-reading text-ink-400">Loading the agents you train…</p>}><CoachContents key={session.user.id} accountId={session.user.id} jwt={session.access_token} review={searchParams?.view==='review'} recordingId={recordingId}/></Suspense>
  </div></main>;
 }

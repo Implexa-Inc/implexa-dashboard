@@ -1,3 +1,5 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
 /**
  * Setup-status helper — TypeScript mirror of the backend's
  * `getUserSetupStatus()` in services/user-activity.service.js.
@@ -17,6 +19,13 @@ export interface SetupStatusResult {
   status:     SetupStatus;
   lastSeenAt: string | null;          // ISO timestamp of the most recent activity
   hasHooks:   boolean;                // last_hook_event_at is non-null
+}
+
+/** An already-used active key is also evidence that this account's app connected. */
+export async function hasUsedSetupKey(db: Pick<SupabaseClient, 'from'>, userId: string): Promise<boolean> {
+  const { data, error } = await db.from('api_keys').select('last_used_at').eq('user_id', userId)
+    .eq('status', 'active').not('last_used_at', 'is', null).limit(1);
+  return !error && !!data?.length;
 }
 
 /**

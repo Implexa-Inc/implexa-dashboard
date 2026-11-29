@@ -26,9 +26,9 @@ const context=()=>({agent:{id:id(4),name:'Video agent',slug:'video-agent',versio
  source:{sourceId:SOURCE,sha256:H},availableActions:['none','analyse_taste','review_method','test_agent']});
 const turn=(patch={})=>({turnId:id(5),versionId:VERSION,sourceId:SOURCE,sourceSha256:H,message:'Please review this recording.',createdAt:'2026-10-31T12:00:00Z',
  status:'answered',answer:'The research method is already attached. We can review taste.',action:'analyse_taste',reason:null,...patch});
-async function setup(t:any,options:{turns?:any[];offlineOnce?:boolean;wrongContext?:boolean;historical?:boolean;embedded?:boolean;guided?:boolean}={}){
+async function setup(t:any,options:{turns?:any[];offlineOnce?:boolean;wrongContext?:boolean;historical?:boolean;embedded?:boolean;guided?:boolean;active?:boolean}={}){
  const calls:any[]=[],actions:any[]=[];let saved=options.turns||[],posts=0;
- const props={guided:options.guided,embedded:options.embedded,sessionId:SESSION,versionId:VERSION,slug:'video-agent',sources:[source],selectedSourceId:SOURCE,disabled:options.historical===true,
+ const props={guided:options.guided,embedded:options.embedded,active:options.active,sessionId:SESSION,versionId:VERSION,slug:'video-agent',sources:[source],selectedSourceId:SOURCE,disabled:options.historical===true,
   onSelectSource:()=>{},onAction:async(...args:any[])=>{actions.push(args);}};
  const r=await render('../training/[slug]/training-chat.tsx',props,{fetch:(async(url:string,init:any={})=>{
   calls.push({url,init});let c=context();if(options.wrongContext)c.agent.versionId=id(99);
@@ -82,6 +82,18 @@ test('opening chat shows server-bound method and disclosure without calling a pr
  await r.click(r.getByText('Open conversation'));
  assert.match(r.text(),/Reference research assessment is already attached/);assert.match(r.text(),/aaaaaaaaaaaa/);
  assert.match(r.text(),/No recording frames or transcript are sent by this chat/);assert.equal(calls.length,1);assert.equal(actions.length,0);
+});
+test('the shared Coach tab reads on first open and preserves the exact conversation across visibility changes',async t=>{
+ const {r,calls,props}=await setup(t,{embedded:true,active:false,turns:[turn()]});
+ assert.equal(calls.length,0);
+ await r.rerender({...props,active:true});
+ assert.equal(calls.length,1);
+ assert.match(r.text(),/Please review this recording/);
+ await type(r,'My unsent note');
+ await r.rerender(props);
+ await r.rerender({...props,active:true});
+ assert.equal(calls.length,1);
+ assert.equal(r.document.querySelector('textarea')?.value,'My unsent note');
 });
 test('a normal Send preserves raw wording and only an explicit current action click enters existing flow',async t=>{
  const {r,calls,actions}=await setup(t);await r.click(r.getByText('Open conversation'));await type(r,'  What does my recording teach?  ');

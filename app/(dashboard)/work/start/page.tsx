@@ -12,13 +12,13 @@ export default async function StartWorkPage() {
   const readiness=await listOutcomeProductions(session.access_token);
   if(readiness.status==='absent') redirect('/workflows');
 
-  return <div className="app-page"><div className="app-content">
+  return <div className="app-page workspace-page"><div className="app-content">
     <Link href="/work" className="training-breadcrumb">← Work</Link>
     <PageHeader title="Start work" actions={<Link href="/workflows" className="btn-outline">Choose an agent</Link>}>
       <p className="app-page-description">Plan a job with the agents you already have.</p>
     </PageHeader>
     {readiness.status==='ready'
-      ? <div className="max-w-4xl"><OutcomeEntry/></div>
+      ? <OutcomeEntry/>
       : <p role="status">Couldn’t check whether planning is available. <Link href="/work/start" className="underline">Try again</Link></p>}
   </div></div>;
 }

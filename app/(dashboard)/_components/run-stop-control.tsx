@@ -6,8 +6,8 @@ import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
 
 /** Stop is an owner request, not proof that a process exited or work succeeded. */
-export default function RunStopControl({ runId, runState, cancelRequestedAt }: {
-  runId: string; runState: string | null; cancelRequestedAt?: string | null;
+export default function RunStopControl({ runId, runState, cancelRequestedAt, compact = false }: {
+  runId: string; runState: string | null; cancelRequestedAt?: string | null; compact?: boolean;
 }) {
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
@@ -53,7 +53,7 @@ export default function RunStopControl({ runId, runState, cancelRequestedAt }: {
   }
 
   if (!stoppable) return null;
-  return (
+  const stopControls = (
     <section className="mb-6 rounded-lg border border-amber-500/35 bg-amber-500/[0.05] p-4" aria-label="Run cancellation">
       <p className="text-reading text-ink-200">
         {ended ? 'This run has already ended. Refreshing its recorded result.'
@@ -72,4 +72,8 @@ export default function RunStopControl({ runId, runState, cancelRequestedAt }: {
       {error && <p role="alert" className="mt-2 text-reading text-state-fail">{error}</p>}
     </section>
   );
+  return compact && !pending && !ended ? <details className="mb-4 text-secondary text-ink-400">
+    <summary className="cursor-pointer">Run controls</summary>
+    <div className="mt-2">{stopControls}</div>
+  </details> : stopControls;
 }

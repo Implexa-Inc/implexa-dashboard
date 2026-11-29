@@ -7,8 +7,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Logo } from '@/components/logo';
 import { createClient } from '@/lib/supabase/client';
 import { DEFAULT_LANDING_ROUTE } from '@/lib/navigation';
+import { computeSetupStatus, hasUsedSetupKey } from '@/lib/setup-status';
 
 const CONNECT_CURL = 'curl -fsSL https://core.implexa.ai/install.sh | bash';
 const POLL_MS = 4000;
@@ -21,7 +23,7 @@ function detectPlatform(): Platform {
   return /mac|darwin/i.test(platform || ua) ? 'mac' : 'computer';
 }
 
-export default function GetAppClient({ dmgUrl, firstName, destination }: { dmgUrl: string; firstName: string | null; destination?: string }) {
+export default function GetAppClient({ accountId, dmgUrl, firstName, destination }: { accountId: string; dmgUrl: string; firstName: string | null; destination?: string }) {
   const router = useRouter();
   const [platform, setPlatform] = useState<Platform | null>(null);
   const [downloaded, setDownloaded] = useState(false);
@@ -41,20 +43,15 @@ export default function GetAppClient({ dmgUrl, firstName, destination }: { dmgUr
     let advancing = false;
     let navigation: ReturnType<typeof setTimeout> | undefined;
     async function check() {
-      if (checking || advancing) return;
+      if (checking || advancing || document.visibilityState === 'hidden') return;
       checking = true;
       try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user || !alive) return;
-        // Two signals, either unlocks: real MCP/hook activity (a run happened),
-        // OR the app simply being open (its drainer bumps api_keys.last_used_at
-        // every ~20s). The dashboard gate accepts the same pair.
-        const [{ data: u }, { data: keys }] = await Promise.all([
-          supabase.from('users').select('last_mcp_call_at, last_hook_event_at').eq('id', user.id).maybeSingle(),
-          supabase.from('api_keys').select('last_used_at').eq('user_id', user.id).eq('status', 'active').not('last_used_at', 'is', null).limit(1),
+        const [{ data: activity }, usedKey] = await Promise.all([
+          supabase.from('users').select('last_mcp_call_at, last_hook_event_at').eq('id', accountId).maybeSingle(),
+          hasUsedSetupKey(supabase, accountId),
         ]);
         if (!alive) return;
-        const connectedNow = !!(u && (u.last_mcp_call_at || u.last_hook_event_at)) || ((keys || []).length > 0);
+        const connectedNow = usedKey || computeSetupStatus(activity?.last_mcp_call_at, activity?.last_hook_event_at).status !== 'never';
         if (connectedNow) {
           advancing = true;
           setConnected(true);
@@ -65,8 +62,9 @@ export default function GetAppClient({ dmgUrl, firstName, destination }: { dmgUr
     }
     void check();
     const timer = setInterval(check, POLL_MS);
-    return () => { alive = false; clearInterval(timer); clearTimeout(navigation); };
-  }, [destination, router]);
+    document.addEventListener('visibilitychange', check);
+    return () => { alive = false; clearInterval(timer); clearTimeout(navigation); document.removeEventListener('visibilitychange', check); };
+  }, [accountId, destination, router]);
 
   async function copyCurl() {
     try {
@@ -96,7 +94,7 @@ export default function GetAppClient({ dmgUrl, firstName, destination }: { dmgUr
     <main className="min-h-screen bg-ink-950 text-ink-100 px-6 py-12 sm:py-16">
       <div className="mx-auto max-w-xl">
         <div className="mb-8">
-          <span className="text-secondary font-semibold tracking-tight text-action-accent">Tukido</span>
+          <Logo height={25} />
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-semibold text-ink-50">
@@ -115,7 +113,7 @@ export default function GetAppClient({ dmgUrl, firstName, destination }: { dmgUr
             ? <p className="text-reading text-ink-400">Open the downloaded file, drag Tukido into Applications, then open it and sign in with this account.</p>
             : <p className="text-reading text-ink-400">Already installed? <a className="underline" href="implexa://start">Open Tukido</a>.</p>}
           {!downloaded && <p className="text-secondary text-ink-400">macOS 12 or later. Signed and notarized by Apple.</p>}
-          <p className="text-secondary text-ink-400" role="status">This page continues automatically when Tukido connects.</p>
+          <p className="text-secondary text-ink-400" role="status">Tukido will open your workspace when this computer connects.</p>
         </div>}
         {platform==='computer' && <div className="mt-7">
           <p className="mb-2 text-reading text-ink-400">The desktop app runs on a Mac. You can set up a connection from your terminal.</p>

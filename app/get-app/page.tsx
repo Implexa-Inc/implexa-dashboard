@@ -14,7 +14,7 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { readUserProfile } from '@/lib/profile-read';
-import { computeSetupStatus } from '@/lib/setup-status';
+import { computeSetupStatus, hasUsedSetupKey } from '@/lib/setup-status';
 import { agentSharePath, isAgentShareId } from '@/lib/agent-share';
 import { postAuthDestination } from '@/lib/navigation';
 import { macDownloadUrl } from '@/lib/app-links';
@@ -34,12 +34,12 @@ export default async function GetAppPage({ searchParams }: { searchParams?: { ag
 
   // Already connected → the dashboard is theirs; don't hold them on the door.
   const setup = computeSetupStatus(profile?.last_mcp_call_at, profile?.last_hook_event_at);
-  if (setup.status !== 'never') redirect(agentDestination || postAuthDestination());
+  if (setup.status !== 'never' || await hasUsedSetupKey(supabase, session.user.id)) redirect(agentDestination || postAuthDestination());
 
   const firstName = (profile?.display_name || '').trim().split(/\s+/)[0] || null;
   return (
     <>
-      <GetAppClient dmgUrl={macDownloadUrl()} firstName={firstName} destination={agentDestination} />
+      <GetAppClient accountId={session.user.id} dmgUrl={macDownloadUrl()} firstName={firstName} destination={agentDestination} />
     </>
   );
 }

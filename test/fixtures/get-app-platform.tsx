@@ -8,5 +8,5 @@ export default function GetAppPlatform({platform,userAgent,touchPoints=0}:{
   userAgent:{value:userAgent,configurable:true},
   maxTouchPoints:{value:touchPoints,configurable:true},
  });
- return <GetAppClient dmgUrl="https://download.test/Tukido.dmg" firstName="Alex"/>;
+ return <GetAppClient accountId="fixture-account" dmgUrl="https://download.test/Tukido.dmg" firstName="Alex"/>;
 }
