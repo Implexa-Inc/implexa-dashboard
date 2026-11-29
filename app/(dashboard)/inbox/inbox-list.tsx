@@ -16,8 +16,6 @@
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
-import WorkItemRow from '../_components/work-item-row';
-import LocalTime from '../_components/local-time';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
@@ -161,10 +159,8 @@ export default function InboxList({
   initialItems,
   basePath = '/inbox',
   heading = 'Inbox',
-  workRows = false,
 }: {
   initialItems: InboxItem[];
-  workRows?: boolean;
   /** Route the `?run=` deep-link syncs to. Home embeds this list at /overview. */
   basePath?: string;
   /** Section header label (with a live count). Pass null to hide it — e.g. the
@@ -175,7 +171,7 @@ export default function InboxList({
   const searchParams = useSearchParams();
   const supabase = createClient();
   const [items, setItems] = useState<InboxItem[]>(initialItems);
-  const [openId, setOpenId] = useState<string | null>(() => workRows ? null : searchParams.get('run'));
+  const [openId, setOpenId] = useState<string | null>(() => searchParams.get('run'));
   // The focused feedback pop-out (separate from the output overlay) , opened by a
   // row's "Give feedback" chip, so feedback is one tap with no output wall.
   const [feedbackId, setFeedbackId] = useState<string | null>(null);
@@ -310,13 +306,6 @@ export default function InboxList({
     const line = snippet(item.output_markdown);
     const cat = categorizeAgent([item.name, item.why]);
     const scheduled = item.source === 'scheduled';
-    if (workRows) return <li key={item.id}><WorkItemRow agentSlug={item.slug} title={item.name}
-      detail={<>{item.judgment?.verdict==='pass'&&<>Passed review · </>}{line||'Open the delivered result.'}</>}
-      state={item.state.label==='Partial'?'Partly delivered':'Delivered'}
-      when={<LocalTime iso={item.ran_at}/>}
-      primary={<Link href={`/runs/${encodeURIComponent(item.id)}`} prefetch={false} className="btn-outline work-row-action">Open run</Link>}
-      secondary={item.output_markdown && !isAnswered(item)
-        ? <button type="button" onClick={() => setFeedbackId(item.id)}>Rate result</button> : null}/></li>;
     return (
       <li key={item.id}>
         <div className="card hover:border-ink-600 transition-colors">
@@ -416,7 +405,7 @@ export default function InboxList({
         </div>
       )}
 
-      {workRows ? <ul className="work-rows">{items.map(renderSingle)}</ul> : <div className="space-y-8">
+      <div className="space-y-8">
         {days.map((day) => {
           const delivered = day.items.filter((i) => i.output_markdown).length;
           const needYouDay = day.items.filter((i) => lightOf(i) !== 'green').length;
@@ -447,7 +436,7 @@ export default function InboxList({
             </section>
           );
         })}
-      </div>}
+      </div>
 
       {openItem && (
         <div

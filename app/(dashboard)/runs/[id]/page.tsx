@@ -12,6 +12,8 @@
  * friendly not-found rather than leaking.
  */
 
+import {getAttention} from '@/lib/attention';
+import JudgeReviewCard from '../../_components/judge-review-dialog';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
@@ -150,7 +152,7 @@ export default async function RunDetailPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams?: { superseded?: string; keep?: string; feedback?: string };
+  searchParams?: { superseded?: string; keep?: string; feedback?: string; attention?: string; action?: string };
 }) {
   const supabase = createClient();
   const { data: { session } } = await supabase.auth.getSession();
@@ -923,6 +925,12 @@ export default async function RunDetailPage({
   const arrivedFromSupersededShell = typeof searchParams?.superseded === 'string'
     && UUID_RE.test(searchParams.superseded) ? searchParams.superseded : null;
 
+  const attention = searchParams?.attention==='1' || judgment?.verdict==='blocked'
+    ? await getAttention() : null;
+  const judgeDecision = attention?.items.find(item=>item.sourceType==='judge_block'&&item.runId===r.id&&!item.resolvedAt);
+  const showRequestedRunAction = searchParams?.action==='1' && artifactProvenanceAvailable
+    && !held && !approvalContinuationRecovery && runActions.length>0;
+
   const showProgressLayout = info.state !== 'completed' || held || showRunProblem;
   const surface = resultSurface({ runId:r.id, completed:!showProgressLayout, closeReason, provenanceAvailable:artifactProvenanceAvailable, reviewLive:competencePacket.live, reviewRunId:competencePacket.run?.id });
   const showFinishedReview = surface === 'review';
@@ -1215,7 +1223,7 @@ export default async function RunDetailPage({
             RunActions above; this is for the delivered-with-next-steps case the
             founder flagged (a run that shipped real follow-ups but went silent). */}
         {!held && !approvalContinuationRecovery && runActions.length > 0 && (
-          <div className="mb-6">
+          <div className="mb-6" id={`run-action-${r.id}`}>
             <RunActionItems runId={r.id} actions={runActions} />
           </div>
         )}
@@ -1367,6 +1375,10 @@ export default async function RunDetailPage({
           </div>
         </div>{showFinishedReview&&<details className="finished-more"><summary aria-label="More actions">⋯</summary><div><RunShareButton runId={r.id}/><Link href={`${agentHref}${agentHref.includes('?')?'&':'?'}run=1`}>Run again from scratch →</Link></div></details>}</header>
 
+        {(judgeDecision||searchParams?.attention==='1')&&<section id={`run-attention-${r.id}`} className="run-attention-anchor mt-4" aria-label="Run decision">
+          {judgeDecision?<JudgeReviewCard item={judgeDecision}/>:<p role="status">{attention?.partial||!attention?.live
+            ?'Couldn’t check this decision. Reload the run to try again.':'This decision no longer needs your attention.'}</p>}
+        </section>}
         {recoveryWarning&&<section aria-label="Recovery warning" className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/[0.08] px-4 py-3">
           <h2 className="text-reading font-semibold text-state-needs">The original run was interrupted</h2>
           <p className="mt-1 text-reading text-ink-300">{recoveryWarning}</p>
@@ -1375,7 +1387,7 @@ export default async function RunDetailPage({
           && <CheckpointSavedEdit runId={r.id} />}
         {finishedView}
         {!showRecoveredResult&&<>
-        <FinishedRunDetails collapsed={showFinishedReview}>
+        <FinishedRunDetails collapsed={showFinishedReview && searchParams?.action!=='1'}>
         <div className={showProgressLayout&&hasRunDecision?'run-detail-layout':undefined} data-priority={held||showRunProblem||info.state==='stalled'?'true':undefined}>
         {showProgressLayout&&hasRunDecision&&<aside className="run-detail-rail" aria-label="Run actions">
           {heldRunControls || <WorkPageAction anchor={`run-recovery-${r.id}`} label={name} action="View recovery options">{runProblem}</WorkPageAction>}
@@ -1563,7 +1575,10 @@ export default async function RunDetailPage({
           </div>
         )}
 
-        {artifactProvenanceAvailable&&!showFinishedReview&&suggestedActions}
+        {artifactProvenanceAvailable&&(!showFinishedReview||showRequestedRunAction)&&suggestedActions}
+        {searchParams?.action==='1'&&!showRequestedRunAction&&<p id={`run-action-${r.id}`} role="status">
+          {artifactProvenanceAvailable?'This action is no longer waiting for you.':'Couldn’t check this action. Reload the run to try again.'}
+        </p>}
 
         {!showProgressLayout&&runChecklist}
 

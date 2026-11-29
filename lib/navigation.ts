@@ -214,23 +214,13 @@ export function activeNavItem(pathname: string): NavItem | null {
 
 // ── Work views ───────────────────────────────────────────────────────────────
 //
-// Work's five filters (approved Work mockup). `review` is the "Ready for review"
-// filter that replaces the old Review navigation entry — a filter changes entry
-// context, never destination ownership (§8.5).
+// Work overview and its full-list addresses. The older review address opens
+// Delivered limited to runs that are still waiting for review.
 
 export const WORK_VIEWS = ['activity', 'needs', 'review', 'running', 'delivered'] as const;
-export type WorkView = typeof WORK_VIEWS[number] | 'activity' | 'agents';
+export type WorkView = typeof WORK_VIEWS[number] | 'agents';
 
 export const DEFAULT_WORK_VIEW: WorkView = 'activity';
-
-export const WORK_VIEW_LABELS: Record<WorkView, string> = {
-  activity: 'Active',
-  running: 'Running',
-  agents: 'All agents',
-  needs:     'Needs you',
-  review:    'Ready for review',
-  delivered: 'Delivered',
-};
 
 /** Tolerant parse — an unknown or absent `?view=` falls back to the default. */
 export function parseWorkView(raw: string | string[] | undefined | null): WorkView {
@@ -238,7 +228,7 @@ export function parseWorkView(raw: string | string[] | undefined | null): WorkVi
   return (WORK_VIEWS as readonly string[]).includes(v ?? '') ? (v as WorkView) : DEFAULT_WORK_VIEW;
 }
 
-/** Active is the shared default; all legacy explicit filters keep their destination. */
+/** The overview is the shared default; legacy explicit views keep their destination. */
 export function resolveWorkView(raw: string | string[] | undefined | null, marketplacePilot = false): WorkView {
   const value=Array.isArray(raw)?raw[0]:raw;
   if (value === 'agents') return 'agents';

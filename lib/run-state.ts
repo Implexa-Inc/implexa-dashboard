@@ -545,7 +545,7 @@ async function withoutManagerScaffolds<T extends {id: string}>(supabase: Supabas
 
 
 /** Metadata only: result bodies are read when the user opens a result. */
-export type RunSummary = Pick<RunRow, 'id' | 'skill_slug' | 'status' | 'ran_at'> & {outputName?: string};
+export type RunSummary = Pick<RunRow, 'id' | 'skill_slug' | 'status' | 'ran_at' | 'review_status'> & {outputName?: string};
 export type RunSummaryCursor = {ranAt: string; id: string};
 export type RunSummaryPage = {rows: RunSummary[]; nextCursor: RunSummaryCursor | null};
 
@@ -564,7 +564,7 @@ export async function selectRunSummaries(supabase: SupabaseClient, userId: strin
   if (cursor) parseRunSummaryCursor(cursor.ranAt, cursor.id);
   const pageSize = 5;
   let query = supabase.from('skill_runs')
-    .select('id,skill_slug,status,ran_at')
+    .select('id,skill_slug,status,ran_at,review_status')
     .eq('user_id', userId)
     .in('status', ['completed', 'partial'])
     .or(DELIVERED_RUN_FILTER)
@@ -578,7 +578,7 @@ export async function selectRunSummaries(supabase: SupabaseClient, userId: strin
   const consumed = raw.slice(0, pageSize);
   const rows = await withoutManagerScaffolds(supabase, consumed, true);
   // Optional, bounded metadata only: never fetch output bodies or absolute paths
-  // for the three-row preview. RLS plus explicit ownership constrain this read.
+  // for the Work list. RLS plus explicit ownership constrain this read.
   if (rows.length) {
     try {
       const {data: artifacts, error: artifactError} = await supabase.from('run_artifacts')

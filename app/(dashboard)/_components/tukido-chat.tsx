@@ -19,6 +19,7 @@ const isThreadRoute = (path:string) => path==='/create' ||
 const clampWidth = (width: number) => Math.max(320, Math.min(560, Math.round(width)));
 
 function sectionForPath(path: string): ChatSection | undefined {
+  if (path === '/work' || path === '/work/') return undefined;
   const domain = PRIMARY_NAV.find(item => isNavItemActive(item, path))?.id;
   return domain === 'agents' ? 'Build' : domain === 'work' ? 'Work' : domain === 'training' ? 'Coach' : undefined;
 }

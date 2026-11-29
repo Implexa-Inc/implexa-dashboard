@@ -193,7 +193,7 @@ test('Build reopens a recording under its original draft and only explicit Send 
   await r.rerender({...props,path:'/work'});
   await r.act(()=>recording.finish());
   assert.deepEqual(plannerMessages,[]);
-  assert.equal(activeArea(r),'Work');
+  assert.equal(panel(r).hidden,true);
   assert.match(element(r,'.chat-recording-saved-toast').textContent??'',/original Build draft/);
   assert.equal(element(r,'#tukido-chat-content-Work').querySelector('[aria-label="Recording context"]'),null);
   await r.rerender(props);
@@ -337,7 +337,8 @@ for (const leaveWorkspace of [false,true]) test(leaveWorkspace
   await r.act(()=>returnReply?.());
   assert.equal(panel(r).hidden,leaveWorkspace);
   if(leaveWorkspace){
-    assert.equal(activeArea(r),'Work');
+    assert.equal(activeArea(r),undefined);
+    assert.equal(r.document.querySelector('.tukido-chat-launcher'),null);
     assert.doesNotMatch(element(r,'#tukido-chat-content-Work').textContent!,/Which output/);
     await r.rerender(props);
   }
@@ -400,14 +401,19 @@ test('a production file decision is available on the page and quietly linked in 
   assert.match(element(r,'#production-document-choice').textContent!,/Opening B.md/);
 });
 
-test('the Work index offers a neutral prompt without a composer',async t=>{
-  const r=await render('../../../test/fixtures/tukido-chat.tsx',{path:'/work',sent:()=>{}});
+test('the Work index suppresses the pane and launcher even after a run chat was open',async t=>{
+  const props={path:'/runs/sample',sent:()=>{}};
+  const r=await render('../../../test/fixtures/tukido-chat.tsx',props);
   t.after(()=>r.cleanup());
-  await r.click(launcher(r));
   assert.equal(activeArea(r),'Work');
-  const work=element(r,'#tukido-chat-content-Work');
-  assert.match(work.textContent!,/Open a run/);
-  assert.equal(work.querySelector('textarea'),null);
+  for(const path of ['/work','/work/']){
+    await r.rerender({...props,path});
+    assert.equal(panel(r).hidden,true);
+    assert.equal(r.document.querySelector('.tukido-chat-launcher'),null);
+    assert.equal(r.document.querySelector('.tukido-narrow-switch'),null);
+  }
+  await r.rerender(props);
+  assert.equal(activeArea(r),'Work');
 });
 
 test('revision chat saves an exact timestamp and leaves the only Run revision action beside the video', async t => {

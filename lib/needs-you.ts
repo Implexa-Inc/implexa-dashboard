@@ -102,10 +102,10 @@ type StalledRow = { id: string; skill_slug: string; ran_at: string; stalled_at: 
 const SCHED_LIMIT = 100;
 const STALL_LIMIT = 10;
 
-export async function loadNeedsYou(supabase: SupabaseClient): Promise<NeedsYou> {
+export async function loadNeedsYou(supabase: SupabaseClient, agents = getMyAgents()): Promise<NeedsYou> {
   const [status, myAgents, schedRes, attention, stallRes] = await Promise.all([
     getConnectionStatus(),
-    getMyAgents(),
+    agents,
     supabase
       .from('scheduled_skills')
       // scheduler_owner is load-bearing, not decoration: an implexa-owned

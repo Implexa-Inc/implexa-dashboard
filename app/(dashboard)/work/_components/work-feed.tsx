@@ -1,28 +1,28 @@
 'use client';
-import { createContext, useContext, useEffect, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react';
+import {createContext,useContext,useEffect,useRef,useState,type ReactNode,type Dispatch,type SetStateAction} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import LocalTime from '../../_components/local-time';
 import {useShellActivityPublisher,WorkAttentionSync} from '../../_components/sidebar';
 import {humanize} from '@/lib/inbox-items';
-import type { NeedsYou } from '@/lib/needs-you';
-import type { ReviewQueue } from '@/lib/review';
-import {liveWorkNotifications,WORK_RUNNING_HREF, type WorkView, type ShellNotification} from '@/lib/navigation';
+import type {NeedsYou} from '@/lib/needs-you';
+import type {AttentionItem,RequiredAction} from '@/lib/attention';
+import type {ReviewQueue} from '@/lib/review';
+import type {OutcomeProductionListLoad} from '@/lib/outcome-production-load';
+import {liveWorkNotifications,workViewHref, type WorkView,type ShellNotification} from '@/lib/navigation';
 import {LIVE_IN_FLIGHT_STATUSES,LIVE_NEEDS_YOU_STATUSES} from '@/lib/live-lifecycle-continuity';
-import RunningAgents, { type LiveWorkRow } from '../../_components/running-agents';
-import WorkItemRow,{WorkDisplayNames} from '../../_components/work-item-row';
-import JudgeReviewCard from '../../_components/judge-review-dialog';
-import FixNowButton from '../../_components/fix-now-button';
-import CompletedRunResults from '../../_components/completed-run-results';
-import WorkFilterTabs from './work-filter-tabs';
+import RunningAgents,{type LiveWorkRow} from '../../_components/running-agents';
+import WorkItemRow from '../../_components/work-item-row';
+import {useDeliveredRuns} from './use-delivered-runs';
+import {coalesceUnstartedDrafts} from './outcome-productions-list';
 
 export type WorkReviewData={queue:ReviewQueue;names:Record<string,string>;reviewDetails:Record<string,string>;warning:string|null};
-type SourceState={needs:NeedsYou|null;review:WorkReviewData|null};
-type WorkSourceData={kind:'needs';value:NeedsYou}|{kind:'review';value:WorkReviewData};
+type SourceState={needs:NeedsYou|null;review:WorkReviewData|null;productions:OutcomeProductionListLoad|null};
+type WorkSourceData={kind:'needs';value:NeedsYou}|{kind:'review';value:WorkReviewData}|{kind:'productions';value:OutcomeProductionListLoad};
 const SourceContext=createContext<Dispatch<SetStateAction<SourceState>>|null>(null);
 const unreadNeeds:NeedsYou={needGrant:[],missed:[],signIns:[],stalled:[],attentionItems:[],homeAttention:[],pendingReviews:0,homeCount:0,total:0,partial:true,truncated:false,unavailableSources:[]};
 const unreadQueue:ReviewQueue={items:[],truncated:false,total:null,visibleCount:0,sources:{},live:false};
-const runningPreviewLimit=3;
+const previewLimit=5;
 
 function PublishWorkActivity({rows}:{rows:ShellNotification[]}){
   const publish=useShellActivityPublisher();
@@ -31,163 +31,229 @@ function PublishWorkActivity({rows}:{rows:ShellNotification[]}){
   return null;
 }
 
-/** Server sources stream independently into this list. This is presentation state, not another data reader. */
+/** The existing server sources stream independently into one list. */
 export function WorkSource({data}:{data:WorkSourceData}){
   const update=useContext(SourceContext);
   useEffect(()=>{update?.(previous=>({...previous,[data.kind]:data.value}));},[data,update]);
   return null;
 }
-export default function WorkFeed({view,children,delivered,productions}:{view:WorkView;children:ReactNode;delivered?:ReactNode;productions?:ReactNode}){
-  const [sources,setSources]=useState<SourceState>({needs:null,review:null});
+
+export default function WorkFeed({view,children}:{view:WorkView;children:ReactNode}){
+  const [sources,setSources]=useState<SourceState>({needs:null,review:null,productions:null});
   return <SourceContext.Provider value={setSources}>{children}<WorkList view={view}
     needs={sources.needs??unreadNeeds} queue={sources.review?.queue??unreadQueue}
     names={sources.review?.names??{}} reviewDetails={sources.review?.reviewDetails??{}} warning={sources.review?.warning??null}
-    loadingNeeds={sources.needs===null} loadingReview={sources.review===null}
-    delivered={delivered} productions={productions}/></SourceContext.Provider>;
+    productions={sources.productions??undefined} loadingProductions={sources.productions===null}
+    loadingNeeds={sources.needs===null} loadingReview={sources.review===null}/></SourceContext.Provider>;
 }
 
-/** One list over the existing readers; RunningAgents remains the only live poller. */
-export function WorkList({view,needs,queue,names,reviewDetails,warning,delivered,productions,loadingNeeds=false,loadingReview=false}:{
+type WorkRow={
+  key:string; title:string; detail?:string; at?:string|null; href?:string|null; action:string;
+  queued?:boolean; timeStyle?:'queued'|'waiting'|'started'|'delivered'; progress?:{value:number;total:number}; toReview?:boolean;
+};
+const actionCopy:Record<RequiredAction, {label:string; detail:string}>={
+  provide_information:{label:'Choose',detail:'Your agent needs your input to continue.'},
+  grant_permission:{label:'Approve',detail:'Approve the access your agent needs.'},
+  open_service:{label:'Sign in',detail:'Sign in to the service your agent needs.'},
+  continue_work:{label:'Retry',detail:'Your agent needs you to continue the work.'},
+  review_result:{label:'Review',detail:'A result needs your decision.'},
+};
+const runHref=(id:string)=>`/runs/${encodeURIComponent(id)}`;
+const runDecisionHref=(id:string,anchor:'decision'|'recovery')=>`${runHref(id)}?keep=1#run-${anchor}-${id}`;
+const rowTime=(row:WorkRow)=>row.timeStyle==='queued'?'Starts next':row.at?<LocalTime iso={row.at} mode={row.timeStyle}/>:null;
+const newest=(a:WorkRow,b:WorkRow)=>(Date.parse(b.at||'')||0)-(Date.parse(a.at||'')||0)||a.key.localeCompare(b.key);
+
+function WorkSection({id,title,count,rows,preview,href,note,children}:{id:string;title:string;count?:string;rows:WorkRow[];
+  preview:boolean;href:string;note?:string;children?:ReactNode}){
+  const [heldOrder,setHeldOrder]=useState<string[]|null>(null);
+  const pointerInside=useRef(false);
+  if(!rows.length&&!children)return null;
+  // Keep existing rows in place while someone is reaching for an action.
+  // Results that leave this section still disappear, and new rows can still arrive.
+  const positions=heldOrder?new Map(heldOrder.map((key,index)=>[key,index])):null;
+  const ordered=positions?[...rows].sort((a,b)=>(positions.get(a.key)??positions.size)-(positions.get(b.key)??positions.size)):rows;
+  const shown=preview?ordered.slice(0,previewLimit):ordered;
+  const rememberOrder=()=>setHeldOrder(previous=>previous??shown.map(row=>row.key));
+  return <section className="work-section" aria-labelledby={`work-${id}-heading`}>
+    <header className="work-section-head">
+      <h2 id={`work-${id}-heading`}>{title}{count&&<span>{count}</span>}</h2>
+      {preview&&rows.length>0&&<Link href={href} prefetch={false} aria-label={`See all ${title.toLowerCase()}`}>See all</Link>}
+    </header>
+    {note&&<p className="work-section-note">{note}</p>}
+    {rows.length>0&&<ul className="work-rows" onFocus={rememberOrder} onBlur={event=>{
+      if(!pointerInside.current&&!event.currentTarget.contains(event.relatedTarget))setHeldOrder(null);
+    }} onPointerEnter={()=>{pointerInside.current=true;rememberOrder();}} onPointerLeave={event=>{
+      pointerInside.current=false;
+      if(!event.currentTarget.contains(document.activeElement))setHeldOrder(null);
+    }}>{shown.map(row=><li key={row.key}>
+      <WorkItemRow {...row} urgent={id==='needs'} when={rowTime(row)}/>
+    </li>)}</ul>}
+    {children}
+  </section>;
+}
+
+export function WorkList({view,needs,queue,names,reviewDetails,warning,productions,loadingNeeds=false,loadingReview=false,loadingProductions=false}:{
   view:WorkView;needs:NeedsYou;queue:ReviewQueue;names:Record<string,string>;reviewDetails:Record<string,string>;warning:string|null;
-  delivered?:ReactNode;productions?:ReactNode;loadingNeeds?:boolean;loadingReview?:boolean;
+  productions?:OutcomeProductionListLoad;loadingNeeds?:boolean;loadingReview?:boolean;loadingProductions?:boolean;
 }){
   const router=useRouter();
   const [revision,setRevision]=useState(0);
-  const judgeIds=new Set(needs.homeAttention.flatMap(item=>item.runId?[item.runId]:[]));
-  const requiresApproval=(item:ReviewQueue['items'][number])=>item.reason==='approval'||item.holdKind==='approval_before_action';
-  const renderReview=(item:ReviewQueue['items'][number], live?:LiveWorkRow)=><div key={item.rootRunId}><WorkItemRow agentSlug={item.slug||undefined}
-    title={(item.slug&&names[item.slug])||(item.slug?humanize(item.slug):'Agent result')}
-    detail={<>{reviewDetails[item.rootRunId]}{item.judgeVerdict ? ` · Judge: ${item.judgeVerdict}` : ''}</>}
-    state={requiresApproval(item)?'Needs approval':'Ready for review'}
-    when={item.latestAt ? <LocalTime iso={item.latestAt}/> : null}
-    primary={<Link href={`/runs/${encodeURIComponent(item.latestRunId)}`} prefetch={false} className="btn-outline work-row-action">{requiresApproval(item)?'Review approval':'Open run'}</Link>}
-    secondary={live?.actions}/>{live?.details}</div>;
+  const overview=view==='activity';
+  const delivered=useDeliveredRuns(overview||view==='delivered',revision);
   const displayNames={...names,...needs.agentNames};
-  return <WorkDisplayNames names={displayNames}><RunningAgents bare agentNames={displayNames} onFinished={()=>setRevision(value=>value+1)} renderList={(rows,status,retryRead)=>{
-    // Keep the source-specific review action unless the exact result has a
-    // fresh interruption. A pending review snapshot must not hide that failure.
-    const byRun=new Map(rows.filter(item=>item.runId).map(item=>[item.runId!,item]));
-    const reviews=queue.items.filter(item=>!judgeIds.has(item.rootRunId)&&!judgeIds.has(item.latestRunId)&&!byRun.get(item.latestRunId)?.interrupted);
-    const reviewedIds=new Set(reviews.flatMap(item=>[item.rootRunId,item.latestRunId]));
-    const approvals=reviews.filter(requiresApproval);
-    const results=reviews.filter(item=>!requiresApproval(item));
-    const reviewLive=(item:ReviewQueue['items'][number])=>{
-      const row=byRun.get(item.latestRunId)||byRun.get(item.rootRunId);
-      return row?.interrupted?undefined:row;
-    };
-    const live=rows.filter(item=>!item.runId||!judgeIds.has(item.runId)&&(item.interrupted||!reviewedIds.has(item.runId)));
-    const urgent=live.filter(item=>item.needsYou);
-    const ready=live.filter(item=>!item.needsYou&&item.status==='built');
-    const running=rows.filter(item=>LIVE_IN_FLIGHT_STATUSES.has(item.status)&&(!item.runId||!judgeIds.has(item.runId)))
-      .sort((a,b)=>a.orderAt-b.orderAt||a.key.localeCompare(b.key));
-    const runningIds=new Set(running.flatMap(item=>item.runId?[item.runId]:[]));
+  const agentName=(slug:string|null,fallback='Agent')=>slug?(displayNames[slug]||humanize(slug)):fallback;
+
+  function handleFinished(){
+    setRevision(value=>value+1);
+    router.refresh();
+  }
+
+  return <RunningAgents bare agentNames={displayNames} onFinished={handleFinished} renderList={(rows,status,retryRead)=>{
+    const byRun=new Map(rows.flatMap(row=>row.runId?[[row.runId,row] as const]:[]));
+    const titleFor=(id:string,slug:string|null)=>byRun.get(id)?.title??agentName(slug,'Agent result');
     const knownLive=status==='ready';
-    const needsComplete=!loadingNeeds&&!loadingReview&&!needs.partial&&!needs.truncated&&knownLive&&!warning;
-    // The live feed owns current lifecycle and exact supersession. Raw server
-    // snapshots are useful only while the live read is unavailable.
-    const stalled=knownLive?[]:needs.stalled.filter(item=>!judgeIds.has(item.id)&&!reviewedIds.has(item.id)&&!byRun.has(item.id));
-    type DatedRow={key:string;at:string|null|undefined;node:ReactNode};
-    const dated=(key:string,at:string|null|undefined,node:ReactNode):DatedRow=>({key,at,node});
-    const newest=(items:DatedRow[])=>items.sort((a,b)=>(Date.parse(b.at||'')||0)-(Date.parse(a.at||'')||0));
-    const needRows=newest([
-      ...needs.homeAttention.map(item=>dated(`judge:${item.attentionId}`,item.createdAt,<JudgeReviewCard item={item} workRow extraActions={item.runId?byRun.get(item.runId)?.actions:undefined} extraDetails={item.runId?byRun.get(item.runId)?.details:undefined}/>)),
-      ...needs.needGrant.map(item=>dated(`grant:${item.slug}`,null,<WorkItemRow agentSlug={item.slug} title={item.name===item.slug?humanize(item.slug):item.name} detail="Approve the access this agent needs before it can run." state="Needs approval" primary={<Link href={`/workflows/${encodeURIComponent(item.slug)}/activate`} className="btn-outline work-row-action">Grant access</Link>}/>)),
-      ...needs.signIns.map(item=>dated(`signin:${item.domain}`,null,<WorkItemRow title={`${item.label||item.domain} needs a sign-in`} detail={`${item.who} ${item.count===1?'needs':'need'} this account. Sign in on the agent’s setup.`} state="Needs input" primary={<Link href={`/workflows/${encodeURIComponent(item.fixSlug)}/activate`} className="btn-outline work-row-action">Sign in to {item.label||item.domain}</Link>}/>)),
-      ...needs.missed.map(item=>dated(`schedule:${item.id}`,null,<WorkItemRow agentSlug={item.slug} title={item.name===item.slug?humanize(item.slug):item.name} detail={item.neverArmed?`Scheduled for ${item.when}, but not started yet.`:item.failed?'Its schedule failed. Fix it to try again.':`Missed its schedule (${item.when}).`} state="Needs input" primary={<FixNowButton slug={item.slug} name={item.name} claudeTaskId={item.claudeTaskId} neverArmed={item.neverArmed}/>}/>)),
-      ...stalled.map(item=>dated(`stalled:${item.id}`,item.at,<WorkItemRow agentSlug={item.slug} title={item.name===item.slug?humanize(item.slug):item.name} detail="Last recorded as stalled. Live status is being checked." state="Stalled" when={item.at?<LocalTime iso={item.at}/>:null} primary={<Link href={`/runs/${encodeURIComponent(item.id)}`} className="btn-outline work-row-action">Check run</Link>}/>)),
-      ...urgent.map(item=>dated(item.key,item.at,item.node)),
-      ...approvals.map(item=>dated(`review:${item.rootRunId}`,item.latestAt,renderReview(item,reviewLive(item)))),
-    ]);
-    const reviewRows=newest([...results.map(item=>dated(item.rootRunId,item.latestAt,renderReview(item,reviewLive(item)))),...ready.map(item=>dated(item.key,item.at,item.node))]);
-    const needsCount=needRows.length;
-    const reviewCount=reviewRows.length;
-    const runningReviewRoots=new Set(results.filter(item=>runningIds.has(item.latestRunId)).map(item=>item.rootRunId));
-    const activeReviewRows=reviewRows.filter(item=>!runningReviewRoots.has(item.key));
-    const activeCount=needsCount+activeReviewRows.length+running.length;
-    const runningCount=running.length;
-    const confirmedRunning=running.filter(item=>item.freshness==='fresh');
-    const workingNow=knownLive&&confirmedRunning.some(item=>item.executing);
-    const fullRunning=view==='running';
-    const previewRunning=running.slice(0,runningPreviewLimit);
-    const sourceNeeds={count:needsCount,complete:needsComplete};
-    const counts={
-      needs:sourceNeeds,
-      review:{count:reviewCount,complete:!loadingReview&&!warning&&knownLive},
-      running:{count:runningCount,complete:knownLive&&runningCount===confirmedRunning.length},
-      activity:{count:activeCount,complete:needsComplete},
-    };
-    const reviewUnavailable=!loadingReview && (!queue.live || Object.values(queue.sources).includes('unavailable'));
-    const needsUnavailable=!loadingNeeds && needs.partial;
-    const unread=status==='unavailable'||reviewUnavailable||needsUnavailable;
-    const capped=(!loadingReview&&queue.truncated)||(!loadingNeeds&&needs.truncated);
-    const showNeeds=view==='activity'||view==='needs',showReview=view==='activity'||view==='review';
-    const shownNeeds=showNeeds?needRows:[];
-    const shownReviews=showReview?(view==='activity'?activeReviewRows:reviewRows):[];
-    const viewKnown=view==='running'?knownLive:view==='review'?knownLive&&!loadingReview&&!warning&&!queue.truncated:needsComplete;
-    const visibleCount=view==='needs'?needsCount:view==='review'?reviewCount:view==='running'?running.length:activeCount;
+    const reviewUnavailable=!loadingReview&&(!queue.live||Object.values(queue.sources).includes('unavailable'));
+    const needsUnavailable=!loadingNeeds&&needs.partial;
+    const productionsUnavailable=productions?.status==='unavailable';
+    const unread=status==='unavailable'||reviewUnavailable||needsUnavailable||productionsUnavailable||delivered.failed;
+    const capped=(!loadingReview&&queue.truncated)||(!loadingNeeds&&needs.truncated)||(productions?.status==='ready'&&productions.truncated);
+    const loading=status==='loading'||loadingNeeds||loadingReview||loadingProductions;
+    const setupHref=(slug:string)=>`/workflows/${encodeURIComponent(slug)}/activate`;
+
+    // Prefer the exact typed decision or fresh interruption to a cached result.
+    const approvals=queue.items.filter(item=>item.reason==='approval'||item.holdKind==='approval_before_action');
+    const attentionByRun=new Map<string,AttentionItem>();
+    for(const item of [...needs.homeAttention,...needs.attentionItems]){
+      if(!item.runId||item.resolvedAt||attentionByRun.has(item.runId))continue;
+      const current=byRun.get(item.runId);
+      if(item.sourceType==='stalled_run'&&current?.freshness==='fresh'&&!current.needsYou)continue;
+      if(item.sourceType==='held_run'&&item.requiredAction==='review_result'
+          && !approvals.some(review=>review.latestRunId===item.runId)
+          && !current?.needsYou)continue;
+      attentionByRun.set(item.runId,item);
+    }
+    const needByKey=new Map<string,WorkRow>();
+    function addNeed(row:WorkRow){if(!needByKey.has(row.key))needByKey.set(row.key,{...row,timeStyle:'waiting'});}
+    for(const [id,item] of attentionByRun){
+      const copy=actionCopy[item.requiredAction]??{label:'View',detail:'This run needs your attention.'};
+      const href=item.sourceType==='judge_block'?`${runHref(id)}?keep=1&attention=1#run-attention-${id}`
+        :runDecisionHref(id,item.sourceType==='stalled_run'?'recovery':'decision');
+      addNeed({key:id,title:titleFor(id,item.agentSlug),detail:`${agentName(item.agentSlug,item.agentName||'Agent')} · ${copy.detail}`,
+        at:item.createdAt,href,action:copy.label});
+    }
+    for(const item of approvals){
+      const id=item.latestRunId;
+      if(byRun.get(id)?.interrupted)continue;
+      addNeed({key:id,title:titleFor(id,item.slug),detail:`${agentName(item.slug)} · Waiting for approval`,at:item.latestAt,
+        href:runDecisionHref(id,'decision'),action:'Approve'});
+    }
+    for(const row of rows.filter(item=>item.needsYou)){
+      const href=row.runId&&row.status==='action_available'?`${runHref(row.runId)}?keep=1&action=1#run-action-${row.runId}`
+        :row.runId?runDecisionHref(row.runId,row.interrupted?'recovery':'decision'):row.href;
+      addNeed({key:row.runId??row.key,title:row.title,detail:[row.agentName,row.detail].filter(Boolean).join(' · '),at:row.at,href,
+        action:!row.runId?'Agent runs':row.interrupted?'Retry':row.status==='waiting_approval'||row.status==='action_available'?'Approve':'View'});
+    }
+    if(!knownLive)for(const item of needs.stalled){
+      addNeed({key:item.id,title:titleFor(item.id,item.slug),detail:'Last recorded as stalled.',at:item.at,href:runDecisionHref(item.id,'recovery'),action:'Retry'});
+    }
+    for(const item of needs.needGrant)addNeed({key:`grant:${item.slug}`,title:agentName(item.slug,item.name),detail:'Approve the access this agent needs.',href:setupHref(item.slug),action:'Approve'});
+    for(const item of needs.signIns)addNeed({key:`signin:${item.domain}`,title:`${item.label||item.domain} needs a sign-in`,detail:item.who,href:setupHref(item.fixSlug),action:'Sign in'});
+    for(const item of needs.missed)addNeed({key:`schedule:${item.id}`,title:agentName(item.slug,item.name),detail:item.failed?'Its schedule didn’t run.':`Check the schedule for ${item.when}.`,href:setupHref(item.slug),action:'View'});
+
+    const inFlight=rows.filter(row=>LIVE_IN_FLIGHT_STATUSES.has(row.status)&&!needByKey.has(row.runId??row.key))
+      .sort((a,b)=>Number(a.status==='queued')-Number(b.status==='queued')||a.orderAt-b.orderAt||a.key.localeCompare(b.key));
+    const runningRows:WorkRow[]=inFlight.map((row:LiveWorkRow)=>({
+      key:row.key,title:row.title,detail:[row.title!==row.agentName?row.agentName:null,row.detail].filter(Boolean).join(' · '),
+      href:row.runId?row.href:null,action:'View',progress:row.progress,at:row.at,
+      queued:row.status==='queued',timeStyle:row.freshness==='fresh'?(row.status==='running'?'started':row.status==='queued'?'queued':undefined):undefined,
+    }));
+    const runningIds=new Set(inFlight.map(row=>row.runId??row.key));
+    const reviewById=new Map<string,WorkRow>();
+    const reviewAliases=new Set<string>();
+    for(const item of queue.items){
+      const id=item.latestRunId;
+      if(approvals.includes(item)||needByKey.has(id)||needByKey.has(item.rootRunId)||runningIds.has(id))continue;
+      reviewAliases.add(item.rootRunId);reviewAliases.add(id);
+      reviewById.set(id,{key:id,title:titleFor(id,item.slug),detail:[agentName(item.slug),reviewDetails[item.rootRunId]].filter(Boolean).join(' · '),
+        at:item.latestAt,href:runHref(id),action:'Review',toReview:true,timeStyle:'delivered'});
+    }
+    for(const row of rows){
+      const id=row.runId;
+      if(row.status==='built'&&id&&!reviewAliases.has(id)&&!needByKey.has(id)){
+        reviewById.set(id,{key:id,title:row.title,detail:'Agent update ready to review',at:row.at,href:runHref(id),action:'Review',toReview:true,timeStyle:'delivered'});
+      }
+    }
+    const recent:WorkRow[]=delivered.rows.filter(row=>!reviewAliases.has(row.id)&&!reviewById.has(row.id)&&!needByKey.has(row.id)&&!runningIds.has(row.id)).map(row=>{
+      const title=titleFor(row.id,row.skill_slug);
+      const agent=agentName(row.skill_slug);
+      return {
+        key:row.id,title,detail:[title!==agent?agent:null,row.outputName,row.review_status==='approved'?'Accepted':row.status==='partial'?'Partly delivered':null].filter(Boolean).join(' · '),
+        at:row.ran_at,href:runHref(row.id),action:'Open',timeStyle:'delivered',
+      };
+    });
+
+    for(const production of productions?.status==='ready'?coalesceUnstartedDrafts(productions.productions):[]){
+      const row={key:`production:${production.id}`,title:production.goal,href:`/runs/productions/${encodeURIComponent(production.id)}`};
+      const choice=production.blockers.some(block=>block.reasonCode==='document_choice_required');
+      if(choice)addNeed({...row,detail:'Choose a file to continue',action:'Choose'});
+      else if(production.state==='running'&&!production.settled)runningRows.push({...row,detail:'Multi-agent work',action:'View',
+        progress:{value:production.progress.completedNodes,total:production.progress.totalNodes}});
+      else if(production.settled&&['succeeded','partial'].includes(production.state))
+        recent.push({...row,detail:production.state==='partial'?'Partly delivered · Multi-agent work':'Multi-agent work',action:'Open'});
+      else if(production.state==='failed')addNeed({...row,detail:'Multi-agent work stopped before delivery.',action:'View'});
+    }
+    // Stable within each phase, with every queued request after active work.
+    runningRows.sort((a,b)=>Number(!!a.queued)-Number(!!b.queued));
+
+    const needRows=[...needByKey.values()].sort(newest);
+    const reviewRows=[...reviewById.values()].sort(newest);
+    const deliveredRows=view==='review'?reviewRows:[...reviewRows,...recent.sort(newest)];
+    const needsComplete=!loadingNeeds&&!loadingReview&&!loadingProductions&&!needs.partial&&!needs.truncated&&knownLive&&!warning&&!reviewUnavailable
+      && !productionsUnavailable&&!(productions?.status==='ready'&&productions.truncated);
+    const knownRunning=inFlight.filter(row=>row.freshness==='fresh');
+    const hasRows=overview?needRows.length+runningRows.length+deliveredRows.length
+      :view==='needs'?needRows.length:view==='running'?runningRows.length:deliveredRows.length;
+    const emptyCopy=overview?'No work yet. Pick an agent to start.':view==='needs'?'Nothing needs you right now.'
+      :view==='running'?'No work running right now.':view==='review'?'Nothing is waiting for review.':'No delivered work yet.';
+    const waitingOnHistory=(overview||view==='delivered')&&delivered.loading;
+    const bellLive=liveWorkNotifications(rows.filter(row=>row.freshness==='fresh'&&
+      (row.status==='finished'||row.status==='built')&&!needByKey.has(row.runId??row.key))
+      .map(row=>({status:row.status,runId:row.runId,continuityId:row.key,headline:row.title,finishedAt:row.at})),
+      LIVE_NEEDS_YOU_STATUSES,LIVE_IN_FLIGHT_STATUSES,Date.now());
+    const notices:ShellNotification[]=[
+      ...needRows.map(row=>({id:`work:${row.key}`,section:'needs' as const,phase:'needs' as const,label:`${row.title} · Needs you`,href:row.href||workViewHref('needs')})),
+      ...runningRows.filter(row=>!inFlight.some(item=>item.key===row.key&&item.freshness!=='fresh')).map(row=>({
+        id:`work:${row.key}`,section:'activity' as const,phase:row.queued?'queued' as const:'running' as const,
+        label:`${row.title} · ${row.queued?'Queued':'In progress'}`,href:row.href||workViewHref('running'),
+      })),
+      ...bellLive,
+    ];
     return <>
-      <WorkAttentionSync badge={!loadingNeeds?sourceNeeds:undefined} running={status==='loading'?undefined:knownLive?confirmedRunning.length:null}/>
-      {knownLive&&<PublishWorkActivity rows={liveWorkNotifications(rows.filter(row=>row.freshness==='fresh'
-        &&(!LIVE_IN_FLIGHT_STATUSES.has(row.status)||!row.runId||!judgeIds.has(row.runId))).map(row=>({
-        status:row.status,runId:row.runId,continuityId:row.key,headline:row.title,finishedAt:row.at,
-      })),LIVE_NEEDS_YOU_STATUSES,LIVE_IN_FLIGHT_STATUSES,Date.now())}/>}
-      <WorkFilterTabs current={view} counts={counts}/>
-      {(status==='loading'||loadingNeeds||loadingReview)&&<p role="status" className="work-list-notice">{status==='loading'?'Checking active runs…':loadingNeeds&&loadingReview?'Checking actions and reviews…':loadingNeeds?'Checking actions…':'Checking reviews…'}</p>}
-      {(unread || capped)&&<div role="status" className="work-read-warning">
+      <WorkAttentionSync badge={!loadingNeeds?{count:needRows.length,complete:needsComplete}:undefined} running={status==='loading'?undefined:knownLive?knownRunning.length:null}/>
+      {knownLive&&!loadingNeeds&&<PublishWorkActivity rows={notices}/>}
+      {!overview&&<Link href="/work" className="work-back">← All work</Link>}
+      {(loading||waitingOnHistory)&&<p role="status" className="work-list-notice">Checking work…</p>}
+      {(unread||capped)&&<div role="status" className="work-read-warning">
         <svg aria-hidden="true"><use href="/brand/tukido-icons.svg#alert"/></svg>
-        <div><strong>{unread?'Some work couldn’t be checked.':'Showing the most recent work.'}</strong><p>
-          {status==='unavailable'?'Live status is unavailable. ':''}
-          {needsUnavailable?'Some actions may be missing. ':''}
-          {reviewUnavailable?'Some reviews couldn’t be checked. ':''}
-          {capped?'The full list is longer. ':''}
-          {unread?'Known work stays visible.':''}</p></div>
-        {unread && <button type="button" className="btn-outline work-row-action" onClick={()=>{
+        <div><strong>{unread?'Some work couldn’t be checked.':'Showing the most recent work.'}</strong>
+          <p>{status==='unavailable'?'Live status is unavailable. ':''}{unread?'Known work stays visible.':'The full list is longer.'}</p></div>
+        {unread&&<button type="button" className="btn-outline work-row-action" onClick={()=>{
           if(status==='unavailable')retryRead();
-          if(needsUnavailable||reviewUnavailable)router.refresh();
+          if(delivered.failed)void delivered.retry();
+          if(needsUnavailable||reviewUnavailable||productionsUnavailable)router.refresh();
         }}>Try again</button>}
       </div>}
-      {runningCount>0 && <section id={fullRunning?'running-work':undefined} aria-labelledby="work-running-heading" className="work-running-summary">
-        <header className="work-running-head">
-          <div className="work-running-lead">
-            {workingNow&&<span className="work-agent-at-desk" aria-hidden="true">
-              <span className="work-agent-face"><span/><span/></span><span className="work-agent-paper"/>
-            </span>}
-            <div>
-              <h2 id="work-running-heading">Running agents</h2>
-              {(!knownLive||!confirmedRunning.length)&&<p>Last seen in progress</p>}
-            </div>
-          </div>
-          {!fullRunning&&runningCount>previewRunning.length&&<Link href={WORK_RUNNING_HREF} prefetch={false} className="work-running-link">
-            {`${runningCount-previewRunning.length} more`} <span aria-hidden="true">→</span>
-          </Link>}
-        </header>
-        {fullRunning?<ul className="work-running-list work-running-list-full">{running.map(item=><li key={item.key}>{item.node}</li>)}</ul>
-          :<ul className="work-running-list">{previewRunning.map(item=>{
-            const summary=<>
-              <div>
-                <span className="work-running-name">{item.title}</span>
-                {item.agentName!==item.title&&<p>{item.agentName}</p>}
-              </div>
-              {item.step&&<span className="work-running-step">{item.step}</span>}
-              <div className="work-running-phase">
-                <span>{item.flightLabel}</span>
-                {item.at&&<LocalTime iso={item.at}/>}
-              </div>
-            </>;
-            return <li key={item.key}>{item.runId&&item.href?<Link href={item.href} prefetch={false} className="work-running-preview">{summary}</Link>
-              :<div className="work-running-preview">{summary}</div>}</li>;
-          })}</ul>}
-      </section>}
-      {view==='delivered' ? delivered : <>
-        {(shownNeeds.length>0||shownReviews.length>0)&&<div className="work-rows" aria-label="Work items">
-          {[...shownNeeds,...shownReviews].map(item=><div key={item.key}>{item.node}</div>)}
-        </div>}
-        {visibleCount===0&&viewKnown&&<div className="work-empty"><h2>{view==='needs'?'Nothing needs you right now':view==='review'?'Nothing is waiting for review':view==='running'?'No work running right now':'No active agent runs right now'}</h2><p>{view==='needs'?'Anything that needs a decision will appear here.':'Start a run from one of your agents. Its progress will appear here.'}</p><Link href="/workflows" className="btn-outline">Go to agents</Link></div>}
-      </>}
-      {view==='review'&&<div className="mt-4 text-right"><Link href="/review/new" className="text-secondary underline">New review</Link></div>}
-      {view==='activity'&&<CompletedRunResults revision={revision} names={displayNames}/>}
-      {productions}
-      <div className="work-history-link"><Link href="/runs">Full run history →</Link></div>
+      {(overview||view==='needs')&&<WorkSection id="needs" title="Needs you" count={needRows.length?`${needRows.length}${needsComplete?'':'+'}`:undefined}
+        rows={needRows} preview={overview} href={workViewHref('needs')}/>}
+      {(overview||view==='running')&&<WorkSection id="running" title="Running" count={runningRows.length?`${runningRows.length}${knownLive&&knownRunning.length===inFlight.length?'':'+'}`:undefined}
+        rows={runningRows} preview={overview} href={workViewHref('running')}
+        note={inFlight.length>0&&(!knownLive||knownRunning.length===0)?'Last seen in progress':undefined}/>}
+      {(overview||view==='review'||view==='delivered')&&<WorkSection id="delivered" title="Delivered"
+        count={reviewRows.length?`${reviewRows.length}${reviewUnavailable||queue.truncated?'+':''} to review`:undefined}
+        rows={deliveredRows} preview={overview} href={workViewHref('delivered')}>
+        {view==='delivered'&&delivered.loadMore&&<button type="button" className="btn-outline work-load-more" disabled={delivered.loading} onClick={delivered.loadMore}>Load older results</button>}
+      </WorkSection>}
+      {!hasRows&&!loading&&!waitingOnHistory&&!unread&&!capped&&<p className="work-empty-line">{emptyCopy}</p>}
     </>;
-  }}/></WorkDisplayNames>;
+  }}/>;
 }
