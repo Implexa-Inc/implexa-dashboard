@@ -84,6 +84,22 @@ test('empty and single-section states keep the page quiet',async()=>{
  finally{running.cleanup();}
 });
 
+test('Running shows its empty state even when unrelated history is limited or unread',async()=>{
+ const props={...base,view:'running',needs:{...needs,truncated:true},queue:{...queue,truncated:true}};
+ const r=await render(feedFile,props,{exportName:'WorkList',backend:()=>({items:[]})});
+ try{
+  await flush(r);
+  assert.match(r.text(),/No work running right now/);
+  assert.doesNotMatch(r.text(),/The full list is longer/);
+  await r.rerender({...props,loadingNeeds:true,loadingReview:true});
+  assert.match(r.text(),/No work running right now/);
+  assert.doesNotMatch(r.text(),/Checking work/);
+  await r.rerender({...props,productions:{status:'unavailable'}});
+  assert.doesNotMatch(r.text(),/No work running right now/);
+  assert.match(r.text(),/Some work couldn’t be checked/);
+ }finally{r.cleanup();}
+});
+
 test('multi-agent work has a row in the same sections and opens its existing monitor',async()=>{
  const production=parseProductionResponse({ok:true,production:outcomeCapture.productions.running});
  assert.ok(production);

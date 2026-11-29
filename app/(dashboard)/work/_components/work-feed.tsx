@@ -99,6 +99,7 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
   const router=useRouter();
   const [revision,setRevision]=useState(0);
   const overview=view==='activity';
+  const runningOnly=view==='running';
   const delivered=useDeliveredRuns(overview||view==='delivered',revision);
   const displayNames={...names,...needs.agentNames};
   const agentName=(slug:string|null,fallback='Agent')=>slug?(displayNames[slug]||humanize(slug)):fallback;
@@ -115,9 +116,13 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
     const reviewUnavailable=!loadingReview&&(!queue.live||Object.values(queue.sources).includes('unavailable'));
     const needsUnavailable=!loadingNeeds&&needs.partial;
     const productionsUnavailable=productions?.status==='unavailable';
-    const unread=status==='unavailable'||reviewUnavailable||needsUnavailable||productionsUnavailable||delivered.failed;
-    const capped=(!loadingReview&&queue.truncated)||(!loadingNeeds&&needs.truncated)||(productions?.status==='ready'&&productions.truncated);
-    const loading=status==='loading'||loadingNeeds||loadingReview||loadingProductions;
+    const attentionUnavailable=!runningOnly&&(reviewUnavailable||needsUnavailable);
+    const historyUnavailable=!runningOnly&&delivered.failed;
+    const unread=status==='unavailable'||productionsUnavailable||attentionUnavailable||historyUnavailable;
+    // Running's empty state depends on live and multi-agent work, independently of older review history.
+    const capped=(productions?.status==='ready'&&productions.truncated)
+      ||(!runningOnly&&((!loadingReview&&queue.truncated)||(!loadingNeeds&&needs.truncated)));
+    const loading=status==='loading'||loadingProductions||(!runningOnly&&(loadingNeeds||loadingReview));
     const setupHref=(slug:string)=>`/workflows/${encodeURIComponent(slug)}/activate`;
 
     // Prefer the exact typed decision or fresh interruption to a cached result.
@@ -239,8 +244,8 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
           <p>{status==='unavailable'?'Live status is unavailable. ':''}{unread?'Known work stays visible.':'The full list is longer.'}</p></div>
         {unread&&<button type="button" className="btn-outline work-row-action" onClick={()=>{
           if(status==='unavailable')retryRead();
-          if(delivered.failed)void delivered.retry();
-          if(needsUnavailable||reviewUnavailable||productionsUnavailable)router.refresh();
+          if(historyUnavailable)void delivered.retry();
+          if(attentionUnavailable||productionsUnavailable)router.refresh();
         }}>Try again</button>}
       </div>}
       {(overview||view==='needs')&&<WorkSection id="needs" title="Needs you" count={needRows.length?`${needRows.length}${needsComplete?'':'+'}`:undefined}
