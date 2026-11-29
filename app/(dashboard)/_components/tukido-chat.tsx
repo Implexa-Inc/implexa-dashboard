@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode} from 'react';
+import {createPortal} from 'react-dom';
 import {workViewHref} from '@/lib/navigation';
 import BuildingAgents from './building-agents';
 import {useShellWorkAttention} from './sidebar';
@@ -44,6 +45,8 @@ export default function TukidoChat({ownerId, connected, children}: {
   const focusPanel = useRef(false);
   const restoreLauncher = useRef(false);
   const storageKey = `tukido.chat-layout:${ownerId}`;
+  const currentView = useRef({path, opened, section, otherBuild: !!subjects.Build});
+  currentView.current = {path, opened, section, otherBuild: !!subjects.Build};
 
   useEffect(() => {
     try {
@@ -73,9 +76,24 @@ export default function TukidoChat({ownerId, connected, children}: {
   }, []);
 
   useEffect(() => {
-    if (path === '/create') open('Build');
-    if (path === '/work/start') open('Work');
-  }, [open, path]);
+    if (path === '/create') setBuildVisited(true);
+  }, [path]);
+
+  const openBuildDraft = () => {
+    setSubjects(previous => {
+      if (!previous.Build) return previous;
+      const next = {...previous};
+      delete next.Build;
+      return next;
+    });
+    open('Build');
+  };
+  const revealBuildReply = () => {
+    const view = currentView.current;
+    if (view.opened && view.section === 'Build' && !view.otherBuild) return;
+    if (view.path === '/create' && !view.opened && !view.otherBuild) open('Build');
+    else setBuildUpdate(true);
+  };
 
   useEffect(() => {
     if (!opened && restoreLauncher.current) {
@@ -131,7 +149,7 @@ export default function TukidoChat({ownerId, connected, children}: {
       <button ref={launcher} type="button" className="tukido-chat-launcher" aria-controls="tukido-chat-panel"
         hidden={opened} aria-expanded={opened} onClick={() => opened ? close() : open(sectionForPath(path))}>
         Chat {pendingCount > 0 && <span className="tukido-chat-count" aria-label={workLabel}>{pendingCount}{workComplete ? '' : '+'}</span>}
-        {buildUpdate && pendingCount === 0 && <span className="tukido-chat-dot" role="img" aria-label="Build update"/>}
+        {buildUpdate && <span className="tukido-chat-dot" role="img" aria-label="Build update"/>}
       </button>
       <aside id="tukido-chat-panel" ref={panel} className="tukido-chat-panel" aria-label="Tukido chat" hidden={!opened}
         onKeyDown={event => {
@@ -194,9 +212,12 @@ export default function TukidoChat({ownerId, connected, children}: {
           {tab === 'Build' && <>
             <BuildingAgents embedded onUpdate={() => { if (!opened || section !== 'Build') setBuildUpdate(true); }}/>
             <div ref={setBuildTarget}/>
-            {buildVisited && <div hidden={!!subjects.Build}><Suspense fallback={<p role="status">Opening the builder…</p>}>
+            {(buildVisited || path === '/create') && <div hidden={!!subjects.Build}><Suspense fallback={canvas
+              ? createPortal(<p role="status">Loading your agent draft…</p>, canvas)
+              : <p role="status">Opening the builder…</p>}>
               <GuidedAgentCreation ownerId={ownerId} connected={connected} chatLayout canvasTarget={canvas}
-                chatVisible={opened && section === 'Build' && !subjects.Build} onEditPlan={() => open('Build', false)} onViewPlan={viewBuildPlan}
+                chatVisible={opened && section === 'Build' && !subjects.Build} onEditPlan={openBuildDraft} onViewPlan={viewBuildPlan}
+                onDraftReply={revealBuildReply}
                 offeredIdea={buildIdea} dismissIdea={() => setBuildIdea(null)}/>
             </Suspense></div>}
           </>}
@@ -205,7 +226,7 @@ export default function TukidoChat({ownerId, connected, children}: {
               {pendingCount > 0 ? <>
                 <p>Open a run to answer a question or review the result here.</p>
                 <Link href={workViewHref('needs')} className="btn-primary">View work that needs you</Link>
-              </> : <>
+              </> : path === '/work/start' ? <p>The planner is on the Start work page.</p> : <>
                 <p>Plan a job with your agents, or open an existing run to review it here.</p>
                 <Link href="/work/start" prefetch={false} className="btn-primary">Start work</Link>
               </>}

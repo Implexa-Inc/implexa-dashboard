@@ -104,12 +104,14 @@ test('the create page and the dock share one saved builder and one build action'
     },
   });
   t.after(() => r.cleanup());
-  assert.equal(panel(r).hidden, false);
-  assert.equal(tab(r, 'Build').getAttribute('aria-selected'), 'true');
+  assert.equal(panel(r).hidden, true);
   const canvas = element(r, '[aria-label="Agent plan"]');
   assert.match(canvas.textContent!, /Video editor/);
-  assert.equal(r.document.querySelectorAll('#tukido-chat-content-Build textarea').length, 1);
+  assert.match(canvas.querySelector('button.btn-primary')?.textContent ?? '', /Build this agent/);
   assert.equal(Array.from(r.document.querySelectorAll('button')).filter(b => b.textContent === 'Build this agent').length, 1);
+  await r.click(r.getByText('Open Build chat'));
+  assert.equal(tab(r, 'Build').getAttribute('aria-selected'), 'true');
+  assert.equal(r.document.querySelectorAll('#tukido-chat-content-Build textarea').length, 1);
   await r.click(r.getByText(/^Float$/));
   await r.click(r.getByText(/^View plan$/));
   assert.equal(panel(r).hidden, true);
@@ -159,7 +161,8 @@ test('a returning signup idea uses the shared builder without sending or queuein
     },
   });
   t.after(()=>r.cleanup());
-  const composer = element<HTMLTextAreaElement>(r,'#tukido-chat-content-Build textarea');
+  const composer = element<HTMLTextAreaElement>(r,'[aria-label="Agent plan"] textarea');
+  assert.equal(panel(r).hidden,true);
   assert.equal(composer.value,'');
   assert.match(element(r,'[aria-label="Build idea"]').textContent!, /weekly interviews/);
   await r.click(r.getByText(/^Use this idea$/));
@@ -168,6 +171,83 @@ test('a returning signup idea uses the shared builder without sending or queuein
   assert.equal(r.window.localStorage.getItem(key),null);
   assert.ok(reads.every(request=>request.startsWith('GET ')));
   assert.ok(reads.includes('GET /api/agents/creation-draft'));
+});
+
+test('Start work owns the planner and keeps its input in place when chat opens', async t => {
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', {path:'/work/start', sent:()=>{}});
+  t.after(() => r.cleanup());
+  const planner = element<HTMLTextAreaElement>(r,'#outcome-goal');
+  assert.equal(panel(r).hidden,true);
+  assert.ok(planner.closest('.tukido-chat-page'));
+  assert.equal(panel(r).querySelector('#outcome-goal'),null);
+  assert.equal(element<HTMLDetailsElement>(r,'.tukido-chat-page details').open,false);
+  await r.click(launcher(r));
+  assert.equal(tab(r,'Work').getAttribute('aria-selected'),'true');
+  assert.equal(element(r,'#outcome-goal'),planner);
+  assert.equal(panel(r).querySelector('a[href="/work/start"]'),null);
+  assert.equal(r.document.querySelectorAll('#outcome-goal').length,1);
+});
+
+for (const leaveWorkspace of [false,true]) test(leaveWorkspace
+  ? 'a late Build reply adds a badge alongside pending work without opening chat on the next page'
+  : 'a new agent starts in the workspace and the first saved reply opens the same draft in Build chat', async t => {
+  const writes: string[] = [];
+  let returnReply: (()=>void)|undefined;
+  const identity = (n:number) => `00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+  const draftReply = (draftId:string, turns:unknown[]) => ({
+    ok:true, contractVersion:'agent-creation-brief.v1', draftId, turns,
+    totalTurns:turns.length,buildRequestId:null,
+    recentDrafts:[{draft_id:identity(7),updated_at:'2026-11-28T12:00:00Z',withdrawn:false}],
+  });
+  const goal = 'Edit my weekly interviews';
+  const props = {path:'/create', owner:identity(1), count:3, sent:()=>{}};
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', props, {
+    fetch:async raw => {
+      const url = new URL(String(raw),'https://dashboard.test');
+      return Response.json(draftReply(url.searchParams.get('draftId') ?? '',[]));
+    },
+    bridge:{
+      creationPlannerOptions:async () => ({ok:true, defaultEngine:'codex',engines:[{engine:'codex',connected:true,defaultModel:null}]}),
+      prepareCreationTurn:async ({turn}:{turn:{draftId:string;turnId:string;message:string}}) => {
+        writes.push(turn.message);
+        await new Promise<void>(resolve=>{returnReply=resolve;});
+        return draftReply(turn.draftId,[{turnId:turn.turnId,message:turn.message,baseReplyId:null,createdAt:'2026-11-28T12:00:00Z',
+          status:'answered',replyId:identity(3),replyDigest:'a'.repeat(64),reply:'Which output do you want?',
+          brief:null,trainingNotes:[],questions:['Which output do you want?'],toolPreferences:[],tools:[],model:'codex:gpt-6.2-sol',reason:null}]);
+      },
+    },
+  });
+  t.after(() => r.cleanup());
+  const workspace = element(r,'[aria-label="Agent plan"]');
+  const input = element<HTMLTextAreaElement>(r,'[aria-label="Agent plan"] textarea');
+  assert.equal(panel(r).hidden,true);
+  assert.ok(workspace.querySelector('select[aria-label="Saved drafts"]'));
+  assert.equal(panel(r).querySelector('textarea'),null);
+  await r.click(launcher(r));
+  assert.equal(workspace.querySelector('textarea'),input);
+  assert.equal(panel(r).querySelector('textarea'),null);
+  await r.click(ctl(r,'Close chat'));
+  await r.act(() => {
+    Object.getOwnPropertyDescriptor(r.window.HTMLTextAreaElement.prototype,'value')!.set!.call(input,goal);
+    input.dispatchEvent(new r.window.Event('input',{bubbles:true}));
+  });
+  await r.click(element(r,'[aria-label="Agent plan"] button[aria-label="Send message"]'));
+  assert.deepEqual(writes,[goal]);
+  if (leaveWorkspace) await r.rerender({...props,path:'/work'});
+  await r.act(()=>returnReply?.());
+  assert.equal(panel(r).hidden,leaveWorkspace);
+  if (leaveWorkspace) {
+    assert.ok(launcher(r).querySelector('[aria-label="Build update"]'));
+    assert.ok(launcher(r).querySelector('[aria-label="3 items need attention"]'));
+    await r.click(launcher(r));
+    assert.equal(tab(r,'Work').getAttribute('aria-selected'),'true');
+    assert.ok(tab(r,'Build').querySelector('[aria-label="New build update"]'));
+    await r.click(tab(r,'Build'));
+  } else {
+    assert.equal(workspace.querySelector('textarea'),null);
+  }
+  assert.match(element(r,'#tukido-chat-content-Build').textContent ?? '',/Which output do you want\?/);
+  assert.equal(r.document.querySelectorAll('textarea').length,1);
 });
 
 test('a recommended build asks its actual question in Build and carries the existing schedule', async t => {

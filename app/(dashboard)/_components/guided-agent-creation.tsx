@@ -83,8 +83,8 @@ function AttachmentMenu({children,disabled}:{children:React.ReactNode;disabled:b
 
 /** Prepared cards over the existing plan/build gate. This component grants no
  * tools, starts no runs and stores no private conversation in a definition. */
-export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=false,canvasTarget=null,chatVisible=true,onEditPlan,onViewPlan,offeredIdea,dismissIdea}:{
- ownerId:string;connected?:boolean;chatLayout?:boolean;canvasTarget?:HTMLElement|null;chatVisible?:boolean;onEditPlan?:()=>void;onViewPlan?:()=>void;offeredIdea?:string|null;dismissIdea?:()=>void;
+export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=false,canvasTarget=null,chatVisible=true,onEditPlan,onViewPlan,onDraftReply,offeredIdea,dismissIdea}:{
+ ownerId:string;connected?:boolean;chatLayout?:boolean;canvasTarget?:HTMLElement|null;chatVisible?:boolean;onEditPlan?:()=>void;onViewPlan?:()=>void;onDraftReply?:()=>void;offeredIdea?:string|null;dismissIdea?:()=>void;
 }){
  const [draftId,setDraftId]=useState(''),[data,setData]=useState<CreationDraftRead|null>(null),[selectedId,setSelectedId]=useState<string|null>(null);
  const [text,setText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -130,6 +130,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const isPending=!!pendingTurn;
  const isBuilt=queued||!!data?.buildRequestId||data?.withdrawn===true;
  const starting=!data?.turns.length&&!isBuilt;
+ const inlineComposer=!!canvasTarget&&starting;
  const focusedDraft=useRef('');
  useEffect(()=>{
   const area=composer.current;
@@ -170,6 +171,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    if(active.current!==identity)return;
    if(!isCreationDraftRead(v,identity))throw Error((v as {reason?:string}|null)?.reason||'creation_brief_unconfirmed');
    apply(v);const answer=v.turns.find(t=>t.turnId===turn.turnId);
+   if(inlineComposer&&answer)onDraftReply?.();
    if(answer?.status==='answered'&&answer.replyId){choose(answer);setNotice(answer.brief?'Draft updated. Review it or keep chatting.':'');}
    if(fromComposer){setText('');setDocuments([]);setOfferReference(false);}pending.current=null;seed.current=null;
   }catch(e){if(active.current===identity)setError(`${e instanceof Error?e.message:'creation_brief_unconfirmed'}. Refresh the saved draft before sending again; no automatic retry is made.`);}
@@ -208,12 +210,13 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   }catch(e){if(active.current===identity)setError(e instanceof Error?e.message:'Build unconfirmed. Refresh before trying again.');}
   finally{if(active.current===identity)setBusy(false);}
  };
+ const draftHistory=!!data?.recentDrafts?.length&&<label className="block text-ui text-ink-200">Saved drafts<select aria-label="Saved drafts" className="mt-1 w-full rounded border border-ink-700 bg-ink-950 p-2" disabled={busy} value={draftId} onChange={e=>{active.current=e.target.value;setDraftId(e.target.value);setData(null);setSelectedId(null);setQueued(false);setText('');setDocuments([]);setOfferReference(false);pending.current=null;seed.current=null;resetFiles();try{sessionStorage.setItem(storageKey,e.target.value);}catch{}}}>
+    {!data.recentDrafts.some(d=>d.draft_id===draftId)&&<option value={draftId}>Current draft</option>}{data.recentDrafts.map(d=><option key={d.draft_id} value={d.draft_id}>{new Date(d.updated_at).toLocaleString()}{d.withdrawn?' · Withdrawn':''}</option>)}
+   </select></label>;
  const draftDetails=<div className="space-y-3">
    <p className="text-reading">Your connected Claude or Codex account prepares the plan and uses that account’s included usage. Text files can inform the plan. Reference files and folders stay on this computer for the build.</p>
    <button type="button" className="underline" disabled={!draftId||busy} onClick={()=>load(draftId)}>Refresh saved draft</button>
-   {!!data?.recentDrafts?.length&&<label className="block">Private draft history<select aria-label="Private draft history" className="mt-1 w-full rounded border border-ink-700 bg-ink-950 p-2" disabled={busy} value={draftId} onChange={e=>{active.current=e.target.value;setDraftId(e.target.value);setData(null);setSelectedId(null);setQueued(false);setText('');setDocuments([]);setOfferReference(false);pending.current=null;seed.current=null;resetFiles();try{sessionStorage.setItem(storageKey,e.target.value);}catch{}}}>
-    {!data.recentDrafts.some(d=>d.draft_id===draftId)&&<option value={draftId}>Current draft</option>}{data.recentDrafts.map(d=><option key={d.draft_id} value={d.draft_id}>{new Date(d.updated_at).toLocaleString()}{d.withdrawn?' · Withdrawn':''}</option>)}
-   </select></label>}
+   {!canvasTarget&&draftHistory}
    <p className="text-reading">Messages stay in your private history. Withdrawal stops further preparation and builds from this draft; it does not cancel queued work.</p><button type="button" className="underline" disabled={busy||data?.withdrawn||!data?.turns.length} onClick={withdraw}>Withdraw this draft from further use</button>
   </div>;
  const attachmentsDisabled=busy||isBuilt||isPending;
@@ -256,18 +259,16 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   {attachError&&<p role="alert" className="text-secondary text-state-needs">{attachError}</p>}
  </>;
  const buildLabel=selected?.brief?.plan?'Approve plan and build':'Build this agent';
- // The plan cards sit in a second column that scrolls away from the chat, so the
- // person finishing the conversation never saw the way forward. This keeps the
- // same build action where they are looking. It builds the SELECTED saved draft,
- // exactly like the button under the cards, and says so when that is not the
- // newest one or when a question is still open.
+ // The workspace owns approval when its plan is visible. Elsewhere the same
+ // action stays with the conversation and still uses the selected saved draft.
  const openQuestion=!!selected?.questions?.[0];
  const earlierDraft=!!selected?.replyId&&prepared.length>0&&prepared[prepared.length-1].replyId!==selected.replyId;
+ const buildButton=<button type="button" className="btn-primary shrink-0" disabled={busy||isPending} onClick={buildAgent}>{buildLabel}</button>;
  const buildCue=selected?.brief&&!isBuilt?<div role="status" data-testid="chat-build-cue" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-700 bg-ink-950 px-4 py-3">
   <p className="min-w-[14rem] flex-1 text-ui text-ink-200"><strong className="font-medium">{isPending?'Preparing your reply…':openQuestion?'You can build now, or answer first.':'Your plan is ready.'}</strong>{' '}
    <span className="text-ink-400">{isPending?'Build is available once the reply is saved.':earlierDraft?'This builds the earlier saved draft you selected.':openQuestion?'Building now uses the plan as it stands.':'Review the plan, or keep chatting to change it.'}</span></p>
-  <button type="button" className="btn-primary shrink-0" disabled={busy||isPending} onClick={buildAgent}>{buildLabel}</button>
- {onViewPlan&&<button type="button" className="text-ui underline" onClick={onViewPlan}>View plan</button>}</div>:null;
+  {onViewPlan ? <button type="button" className="btn-primary shrink-0" onClick={onViewPlan}>View plan</button> : buildButton}
+ </div>:null;
  const defaultModel=engines?.find(item=>item.engine===engine)?.defaultModel;
  const modelChoices=engines?.find(item=>item.engine===engine)?.models||[];
  const plannerControls=!isBuilt&&<div className="mb-2 flex flex-wrap items-end gap-3 px-1 text-secondary">
@@ -298,7 +299,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    <button type="button" className="underline" onClick={dismissIdea}>Dismiss</button>
   </div>
  </section>;
- const chatComposer=<>{ideaCard}{plannerControls}<ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'} attachments={attachmentControls}/></>;
+ const chatComposer=<>{!canvasTarget&&ideaCard}{plannerControls}<ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'} attachments={attachmentControls}/></>;
  const conversation = <aside className={!chatLayout&&!starting?"min-w-0 lg:sticky lg:top-6":"min-w-0"}>{starting?chatComposer:<ChatFrame hideHeader={chatLayout} contentSized scrollKey={data?.turns.at(-1)?.turnId+':'+data?.turns.at(-1)?.status} title="Chat with AI" subtitle="Build your agent" details={draftDetails} composer={<>{buildCue}{chatComposer}</>}>
    {data&&!data.withdrawn&&data.totalTurns>data.turns.length&&<p className="text-secondary text-ink-500">Showing recent exchanges. Earlier messages are saved in this draft.</p>}
    <ol aria-label="Agent creation conversation" className="space-y-6">{data?.turns.map(t=><li key={t.turnId} className="space-y-3">
@@ -344,7 +345,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
      <ul className="mt-3 list-disc pl-4 space-y-2 text-ink-300">{selected.trainingNotes.map((s,i)=><li key={i}>{s}</li>)}</ul><p className="mt-3 text-reading text-ink-500">Private notes are preserved with this creation draft. They are excluded from the agent’s build instructions and have not been admitted as learnings.</p></section>}
 
     <details className="text-secondary text-ink-400"><summary className="cursor-pointer">Exact build request</summary><pre className="mt-3 whitespace-pre-wrap break-words rounded-lg border border-ink-800 p-4">{composeNoteWithFiles(selected.buildIntent||'',files,ATTACH_BUILD_MARKER)}</pre></details>
-    {!isBuilt&&<div className="flex flex-wrap items-center gap-4">{!chatLayout&&<button type="button" className="btn-primary" disabled={busy||isPending} onClick={buildAgent}>{buildLabel}</button>}
+    {!isBuilt&&<div className="flex flex-wrap items-center gap-4">{canvasTarget&&buildButton}
      <button type="button" className="text-ui text-ink-400 underline disabled:opacity-40" disabled={busy||!previousPrepared} onClick={undo}>Undo last change</button>
 </div>}
    </>}
@@ -356,10 +357,26 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    }}>Retry build</button>}{!connected&&<Link className="mr-5 mt-3 inline-block underline" href="/install">Connect Claude or Codex</Link>}</div>}
   </div>;
 
- return <section className={chatLayout||starting?"space-y-4":"grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"}>
-  {conversation}
+ const status=<>
   {notice&&<p role="status" className="text-reading text-ink-400">{notice}</p>}
   {error&&<p role="alert" className="rounded-lg border border-amber-700 p-3 text-reading">{error.replaceAll('_',' ')}</p>}
-  {canvasTarget ? createPortal(plan,canvasTarget) : plan}
+ </>;
+ const statusInWorkspace=!!canvasTarget&&(inlineComposer||!chatVisible);
+
+ return <section className={chatLayout||starting?"space-y-4":"grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"}>
+  {inlineComposer ? <button type="button" className="btn-outline" onClick={onViewPlan}>Go to your draft</button> : conversation}
+  {!statusInWorkspace&&status}
+  {canvasTarget ? createPortal(
+   <div className="flex flex-wrap items-start gap-6">
+    <div className="min-w-0 flex-[2_1_24rem] space-y-4">
+     {ideaCard}
+     {inlineComposer ? conversation : <>
+      {plan}
+      {!chatVisible&&<button type="button" className="btn-outline" onClick={onEditPlan}>Open Build chat</button>}
+     </>}
+     {statusInWorkspace&&status}
+    </div>
+    {draftHistory&&<div className="w-full max-w-sm flex-[1_1_15rem] rounded-xl border border-ink-800 p-4">{draftHistory}</div>}
+   </div>, canvasTarget) : plan}
  </section>;
 }

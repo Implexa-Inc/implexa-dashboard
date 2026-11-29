@@ -1,5 +1,6 @@
 import TrainingSource from '../../app/(dashboard)/training/[slug]/training-source';
 import OutcomeProductionMonitor from '../../app/(dashboard)/_components/outcome-production-monitor';
+import OutcomeEntry from '../../app/(dashboard)/_components/outcome-entry';
 import type {Production} from '../../lib/outcome-production';
 import type {ProductionDocumentChoice} from '../../lib/outcome-production-detail';
 import NextAgentCards, {type Recommendation} from '../../app/(dashboard)/_components/next-agent-cards';
@@ -27,6 +28,7 @@ export default function ChatFixture({path, owner = 'owner', coach, run, extraRun
       {documentDecision && <OutcomeProductionMonitor production={documentDecision.production} documentChoice={documentDecision.choice}/>}
       {recommendations&&<NextAgentCards runId="source-run" recommendations={recommendations}/>}
       {path==='/create' && <><ChatBuildIdea token={ideaToken} text={idea}/><ChatBuildCanvas/></>}
+      {path==='/work/start' && <OutcomeEntry/>}
       {run && <ChatPageAction section="Work" label={run} action="Open run in chat">
         <Note subject={run} initial="Suggested edit" sent={note => sent(run, note)}/>
       </ChatPageAction>}
