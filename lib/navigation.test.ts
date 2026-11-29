@@ -170,7 +170,7 @@ test('a carried build intent still reaches the ONE surface that consumes it', ()
 test('the redesign unifies exactly the existing domains; every deep link retains one owner',()=>{
  const nav=primaryNavigation(true);
  assert.deepEqual(nav.map(n=>n.label),['Agents','Work','Coach']);
- assert.deepEqual(primaryNavigation(false),PRIMARY_NAV);
+ assert.deepEqual(primaryNavigation(),PRIMARY_NAV);
  for(const path of ['/workflows','/workflows/a','/create','/work','/runs/a','/review/a','/training','/training/a']){
   assert.equal(nav.filter(n=>isNavItemActive(n,path)).length,1,path);
  }

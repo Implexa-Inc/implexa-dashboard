@@ -944,12 +944,14 @@ export default async function RunDetailPage({
   const canReviseRecoveredExport = recoveredFeedbackReady && packetRun?.recoveredRevisionAvailable === true;
   const runHref = `/runs/${encodeURIComponent(r.id)}`;
   if (showRecoveredResult && searchParams?.feedback === '1') {
-    return <main className="app-page"><div className="app-content">
+    return <main className="app-page workspace-page"><div className="app-content">
       <Link href={runHref} className="text-secondary text-ink-500">← Run result</Link>
       <h1 className="mt-4 text-2xl font-semibold text-ink-50">Feedback on saved video</h1>
       {recoveredFeedbackReady && recoveredArtifact
-        ? <RecoveredExportFeedback artifact={recoveredArtifact} agentName={name} agentSlug={packetRun?.slug}
-          session={feedbackSession} canRevise={canReviseRecoveredExport} issues={recoveredIssues} />
+        ? <WorkPageAction anchor={`recovered-feedback-${r.id}`} label={name} action="Open video feedback">
+          <RecoveredExportFeedback artifact={recoveredArtifact} agentName={name} agentSlug={packetRun?.slug}
+            session={feedbackSession} canRevise={canReviseRecoveredExport} issues={recoveredIssues} />
+        </WorkPageAction>
         : <p role="alert">We couldn’t verify the saved video or load its feedback. Refresh to try again.</p>}
     </div></main>;
   }
@@ -1159,7 +1161,7 @@ export default async function RunDetailPage({
         )}
 
   </>;
-  const cancellation = <RunStopControl key={r.id} runId={r.id} runState={r.run_state ?? null} cancelRequestedAt={run?.cancel_requested_at} />;
+  const cancellation = <RunStopControl key={r.id} runId={r.id} runState={r.run_state ?? null} cancelRequestedAt={run?.cancel_requested_at} compact />;
 
   const continueBox = followUp === null ? <p role="status">The inputs for this version could not be loaded. Refresh to continue.</p> : (<WorkPageAction key={`revision:${r.id}:${runWorkflowVersionId ?? 'historical'}`} anchor={`request-changes-${r.id}`} label={name} action="Ask for changes"><RunContinueBox presentation={showFinishedReview?'finished':undefined} runId={r.id}
               agentName={name}
@@ -1293,9 +1295,10 @@ export default async function RunDetailPage({
       afterResult:<VerifiedArtifacts artifacts={verifiedArtifacts} runId={r.id} finished/>}}/> : null;
   const recoveryWarning = artifactProvenanceAvailable && r.run_state === 'completed'
     ? recoveredResultWarning(closeReason, stepsState) : null;
+  const hasRunDecision = !!heldRunControls || showRunProblem;
 
   return (
-    <main className="app-page">
+    <main className="app-page workspace-page">
       <div className="app-content">
         <BackLink fallback="/work" label="Work" className="text-secondary text-ink-500 hover:text-ink-200 inline-flex items-center gap-1.5" />
         {requiredTrainingHold && <div role="status" className="mt-4 rounded-lg border border-amber-500/40 px-4 py-3 text-secondary text-ink-200">
@@ -1373,14 +1376,15 @@ export default async function RunDetailPage({
         {finishedView}
         {!showRecoveredResult&&<>
         <FinishedRunDetails collapsed={showFinishedReview}>
-        <div className={showProgressLayout?'run-detail-layout':undefined} data-priority={held||showRunProblem||info.state==='stalled'?'true':undefined}>
-        {showProgressLayout&&<aside className="run-detail-rail" aria-label="Run actions">
+        <div className={showProgressLayout&&hasRunDecision?'run-detail-layout':undefined} data-priority={held||showRunProblem||info.state==='stalled'?'true':undefined}>
+        {showProgressLayout&&hasRunDecision&&<aside className="run-detail-rail" aria-label="Run actions">
           {heldRunControls}
-          {runProblem}
-          <section className="run-control-panel"><h2>This run</h2><p>Follow progress here and review anything the agent needs from you.</p>{cancellation}</section>
+          {heldRunControls ? runProblem : <WorkPageAction anchor={`run-recovery-${r.id}`} label={name} action="View recovery options">{runProblem}</WorkPageAction>}
+          {cancellation}
         </aside>}
         <div className="run-detail-main">
-        {showProgressLayout&&runChecklist}
+        {showProgressLayout&&(hasRunDecision ? runChecklist : <WorkPageAction anchor={`run-progress-${r.id}`} label={name} action="View run progress">{runChecklist}</WorkPageAction>)}
+        {showProgressLayout&&!hasRunDecision&&cancellation}
         {!showFinishedReview && !showProgressLayout && !competencePacket.live && <p role="status" className="mb-3 text-reading text-state-needs">Review couldn’t be loaded. <Link href={`/review/${r.id}`} className="underline">Retry review</Link></p>}
         {!showFinishedReview&&competencePacket.live&&r.run_state==='completed'&&verifiedArtifacts.some(artifact=>artifact.role==='final_output')&&<div className="mb-6"><Link href={`/review/${r.id}`} className="btn-primary">Open result</Link></div>}
 

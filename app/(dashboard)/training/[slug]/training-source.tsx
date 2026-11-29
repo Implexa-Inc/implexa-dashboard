@@ -2450,9 +2450,27 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
       </>}
       <button disabled={!!busy} onClick={() => setReviewed(null)}>Close evidence review</button>
     </section>}</>;
-  if(annotationTarget)return <main id="main-content" tabIndex={-1} className="app-page training-annotation-page"><div className="app-content">
+  const coachingChat=<div id="training-companion" className={tukidoChat?undefined:'training-chat-rail'}>
+      {!tukidoChat&&<div className="training-chat-intro"><h2>Say it</h2><p>Tell Tukido in a sentence. Type or talk.</p><div><span>Small fixes</span><span>Adding a tool</span><span>Simple rules</span></div></div>}
+      <ChatPageAction key={`coach:${slug}:${currentVersion ?? 'unavailable'}:${session ?? 'new'}`} section="Coach" label={agentName} action="Coach in chat"
+        pending={coachAgent?.versionId===currentVersion?coachAgent?.decisions.length:undefined}
+        complete={coachAgent?.decisionsComplete}>
+      {tukidoChat && hasLocalCoaching === false ? <div className="space-y-3">
+        <p role="status">Continue in Tukido Desktop to coach this agent.</p>
+        <a className="btn-primary" href={desktopAppLive() ? appDeepLink(`/training/${encodeURIComponent(slug)}`) : '/get-app'}>
+          {desktopAppLive() ? 'Open in Tukido Desktop' : 'Get Tukido Desktop'}
+        </a>
+      </div> : session?<TrainingChat plain embedded fillDock={!!tukidoChat} active={!tukidoChat||tukidoChat.visibleSection==='Coach'} editUnavailable={runContext?.statusUnavailable===true||runContext?.revisePending===true} sessionId={session} versionId={currentVersion} slug={slug} sources={sources}
+        selectedSourceId={selected?.sourceId||null} disabled={!!busy||changesBusy||versionChanged} busy={!!busy} onAttach={()=>{requestTrainingUpload();}}
+        guided={!!changes} automaticInclusion={changes?.policy.enabled===true} request={chatRequest} onSaved={()=>{void loadChanges();setCoachRefresh(n=>n+1);}}
+        onSelectSource={id=>{const source=sources.find(s=>s.sourceId===id);if(source){chooseSource(source);}else{setSelected(null);setPreview(null);setReviewed(null);}}}
+        onAction={chatAction}/>:<div className="rounded-xl border border-ink-800 p-5 text-secondary text-ink-400"><div className="flex items-center justify-between"><p>What would you like your agent to learn?</p></div><button type="button" className="btn-outline mt-3" disabled={!!busy||!currentVersion||versionChanged} onClick={()=>void startPrivateTraining()}>Start private training</button></div>}
+      </ChatPageAction>
+    </div>;
+  if(annotationTarget)return <main id="main-content" tabIndex={-1} className="app-page workspace-page training-annotation-page"><div className="app-content">
     <Link className="training-breadcrumb" href={trainingAnnotationReturn(slug)}>← {annotationTarget.kind==='result'?'Coach':'Train'} {agentName}</Link>
-    {annotationTarget.kind!=='recording'&&<PageHeader title={annotationTarget.kind==='result'?'Coach from this result':'Show the agent what to change'}><p className="app-page-description">{agentName}</p></PageHeader>}
+    {annotationTarget.kind!=='recording'&&<PageHeader title={annotationTarget.kind==='result'?'Coach from this result':'Show the agent what to change'} actions={tukidoChat&&!installationId?coachingChat:undefined}><p className="app-page-description">{agentName}</p></PageHeader>}
+    {annotationTarget.kind==='recording'&&tukidoChat&&!installationId&&<div className="mb-4">{coachingChat}</div>}
     <AnnotationLeaveGuard onDiscard={()=>{setRunDirty(false);setRecordingDirty(false);setDirectVoiceDirty(false);setDirectNote('');setDemoText('');setChosen('');setWhy('');setProcess('');setBehavior('');}} dirty={(runDirty||recordingDirty||[directNote,demoText,chosen,why,process,behavior].some(value=>value.trim())||directVoiceDirty)||!!busy||suggesting||!!directScopeReview||!!runFeedbackRequest}/>
     {busy&&<p role="status" className="mb-4 text-reading text-ink-400">{busy}…</p>}
     {error&&<p role="alert" className="mb-4 text-reading text-state-needs">{reasonLabel(error)}</p>}
@@ -2470,33 +2488,25 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     {annotationTarget.kind==='image'&&questionAnswer&&<section className="my-5" aria-label="Your answer in progress">{preparedQuestionAnswer}</section>}
     {annotationTarget.kind==='image'&&<details className="mt-8" open={annotationTarget.details||undefined}><summary className="cursor-pointer text-ui text-ink-400">More options</summary>{manualEditor}{sourceHistory}</details>}
   </div></main>;
-  const coachingChat=<aside id="training-companion" className={tukidoChat?'mt-4':'training-chat-rail'} aria-label={tukidoChat?'Coaching chat':'Say it'}>
-      {!tukidoChat&&<div className="training-chat-intro"><h2>Say it</h2><p>Tell Tukido in a sentence. Type or talk.</p><div><span>Small fixes</span><span>Adding a tool</span><span>Simple rules</span></div></div>}
-      <ChatPageAction key={`coach:${slug}:${currentVersion ?? 'unavailable'}:${session ?? 'new'}`} section="Coach" label={agentName} action="Open coaching chat"
-        pending={coachAgent?.versionId===currentVersion?coachAgent?.decisions.length:undefined}
-        complete={coachAgent?.decisionsComplete}>
-      {tukidoChat && hasLocalCoaching === false ? <div className="space-y-3">
-        <p role="status">Continue in Tukido Desktop to coach this agent.</p>
-        <a className="btn-primary" href={desktopAppLive() ? appDeepLink(`/training/${encodeURIComponent(slug)}`) : '/get-app'}>
-          {desktopAppLive() ? 'Open in Tukido Desktop' : 'Get Tukido Desktop'}
-        </a>
-      </div> : session?<TrainingChat plain embedded editUnavailable={runContext?.statusUnavailable===true||runContext?.revisePending===true} sessionId={session} versionId={currentVersion} slug={slug} sources={sources}
-        selectedSourceId={selected?.sourceId||null} disabled={!!busy||changesBusy||versionChanged} busy={!!busy} onAttach={()=>{requestTrainingUpload();}}
-        guided={!!changes} automaticInclusion={changes?.policy.enabled===true} request={chatRequest} onSaved={()=>{void loadChanges();setCoachRefresh(n=>n+1);}}
-        onSelectSource={id=>{const source=sources.find(s=>s.sourceId===id);if(source){chooseSource(source);}else{setSelected(null);setPreview(null);setReviewed(null);}}}
-        onAction={chatAction}/>:<div className="rounded-xl border border-ink-800 p-5 text-secondary text-ink-400"><div className="flex items-center justify-between"><p>What would you like your agent to learn?</p></div><button type="button" className="btn-outline mt-3" disabled={!!busy||!currentVersion||versionChanged} onClick={()=>void startPrivateTraining()}>Start private training</button></div>}
-      </ChatPageAction>
-    </aside>;
-  return <main id="main-content" tabIndex={-1} className={installationId?'mx-auto max-w-3xl px-6 py-10 space-y-6':'app-page training-agent-page'}>
+  const showDecisions = !installationId && (!tukidoChat || coachBusy || coachError || (coachAgent && (!coachAgent.decisionsComplete || coachAgent.decisions.length > 0)));
+  const decisions = showDecisions ? <TrainingDecisions agent={coachAgent} loading={coachBusy} error={coachError} changes={changes} questions={questions}
+    onRetry={()=>{if(!familyId)router.refresh();else setCoachRefresh(n=>n+1);}} onReview={(item,all)=>void openDecision(item,all===true)}/> : null;
+  return <main id="main-content" tabIndex={-1} className={installationId?'mx-auto max-w-3xl px-6 py-10 space-y-6':'app-page workspace-page training-agent-page'}>
     <div className={installationId?'':'app-content'}>
     <Link className="training-breadcrumb" href={installationId?`/workflows/${encodeURIComponent(slug)}`:"/training"}>{installationId?'Agent':'Coach'} / {agentName}</Link>
-    <PageHeader title={installationId?`Private preferences for ${agentName}`:`Train ${agentName}`} actions={!installationId?<><Link className="btn-outline" href={`/workflows/${encodeURIComponent(slug)}?source=generated`}>View agent page</Link><AgentEditButton label="Edit steps" className="btn-outline" slug={slug} statusUnavailable={!runContext||runContext.statusUnavailable===true} revisePending={runContext?.revisePending===true}/></>:undefined}>
+    <PageHeader title={installationId?`Private preferences for ${agentName}`:`Train ${agentName}`} actions={!installationId?<>
+      {tukidoChat&&coachingChat}
+      <details className="finished-more"><summary aria-label="More agent actions">More</summary><div>
+        <Link href={`/workflows/${encodeURIComponent(slug)}?source=generated`}>View agent page</Link>
+        <AgentEditButton label="Edit steps" className="btn-outline mt-3" slug={slug} statusUnavailable={!runContext||runContext.statusUnavailable===true} revisePending={runContext?.revisePending===true}/>
+      </div></details>
+    </>:undefined}>
       {!installationId&&<p className="text-reading app-page-description">{coachAgent?.description}{runContext?.activeVersionNumber?` · version ${runContext.activeVersionNumber}`:''}{coachAgent?.liveLessons!==null&&coachAgent?.liveLessons!==undefined?` · ${coachAgent.liveLessons} learning${coachAgent.liveLessons===1?'':'s'} for your runs`:''}{coachAgent?.lastTaughtAt&&<> · last taught <LocalTime iso={coachAgent.lastTaughtAt}/></>}</p>}
     </PageHeader>
-    <div className={installationId||tukidoChat?'':'training-agent-columns'}>
+    <div className={installationId?'':tukidoChat?'workspace-columns':'training-agent-columns'} data-actions={!installationId&&tukidoChat?showDecisions||false:undefined}>
+    {!installationId&&tukidoChat&&decisions&&<aside className="workspace-actions coaching-actions" aria-label="Coaching actions">{decisions}</aside>}
     <div className={`min-w-0 space-y-7 ${installationId?legacyControls:''}`}>
-    {!installationId&&tukidoChat&&coachingChat}
-    {!installationId&&<TrainingDecisions agent={coachAgent} loading={coachBusy} error={coachError} changes={changes} questions={questions} onRetry={()=>{if(!familyId)router.refresh();else setCoachRefresh(n=>n+1);}} onReview={(item,all)=>void openDecision(item,all===true)}/>}
+    {!tukidoChat&&decisions}
     {!installationId&&(attentionCards.length>0||unappliedCount>0||session)&&<details className="training-recovery-details"><summary>Saved work and setup</summary>{unappliedCount>0&&<button type="button" className="btn-outline mt-4" onClick={()=>selectTrainingStep(2)}>Review training →</button>}<TrainingAttention key={`${ownerId}:${slug}:${currentVersion}`} cards={attentionCards}/>{operatingChanges}</details>}
     {!installationId&&questionsError&&<div role="alert" className="flex flex-wrap items-center gap-3 text-secondary text-ink-400"><p>Training suggestions couldn’t load.</p><button type="button" disabled={questionsBusy||!!busy} onClick={()=>void loadQuestions()} className="underline">Retry training suggestions</button></div>}
     {!installationId&&changes?.publication.unpublishedActiveCount!==undefined&&changes.publication.unpublishedActiveCount!==null&&changes.publication.unpublishedActiveCount>0&&<aside className="training-publication-status"><p><strong>{changes.publication.unpublishedActiveCount} learning{changes.publication.unpublishedActiveCount===1?'':'s'}</strong> {changes.publication.unpublishedActiveCount===1?'applies':'apply'} to your runs and {changes.publication.unpublishedActiveCount===1?'is':'are'} not in the published training.</p><button type="button" className="btn-outline" disabled={!!busy||changesBusy||!changes.publication.canPrepare} onClick={()=>setPublicationReviewOpen(true)}>Publish to customers</button></aside>}

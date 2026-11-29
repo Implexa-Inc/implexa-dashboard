@@ -5,6 +5,7 @@ import {
   type NoEligible, type OutcomeIntent, type OutcomePlan, type PlanOutcome,
 } from '@/lib/outcome-production';
 import type { RunInputProgress } from './run-attachments';
+import {WorkPageAction} from './tukido-chat-context';
 import RunInputVerificationProgress from './run-input-verification-progress';
 
 function NoEligiblePanel({ noEligible }: { noEligible: NoEligible }) {
@@ -52,7 +53,7 @@ function inputSummary(node: OutcomePlan['nodes'][number], plan: OutcomePlan) {
   }).join(', ');
 }
 
-function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingInput, startError, verificationProgress, cancelingVerification, onCancelVerification, runInstructions, onRunInstructionsChange, instructionsDirty, instructionsError, onApplyRunInstructions }: {
+function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingInput, startError, verificationProgress, cancelingVerification, onCancelVerification, runInstructions, onRunInstructionsChange, instructionsDirty, instructionsError, onApplyRunInstructions, savedPlanHref }: {
   intent: OutcomeIntent;
   plan: OutcomePlan;
   onStart: () => void;
@@ -68,11 +69,14 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
   instructionsDirty: boolean;
   instructionsError: string | null;
   onApplyRunInstructions: () => void;
+  savedPlanHref?: string;
 }) {
   const startable = canStartPlan(plan) && !instructionsDirty && !instructionsError;
   const ceiling = intent.consequential_action_ceiling;
+  const missingInputs = plan.unresolved_missing_assets.length > 0;
   return (
-    <section aria-label="Recommended plan" className="card p-5">
+    <section aria-label="Recommended plan" className="workspace-columns" data-actions="true">
+      <div className="card p-5">
       <div className="flex items-baseline justify-between gap-3">
         <div>
           <h3 className="text-ui font-semibold text-ink-50">Recommended {plan.nodes.length === 1 ? 'agent' : 'agent chain'}</h3>
@@ -80,9 +84,6 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
             {plan.nodes.length === 1 ? 'One agent can deliver this outcome.' : `${plan.nodes.length} agents will work in this order.`}
           </p>
         </div>
-        <span className="text-secondary text-ink-500" title="The immutable Backend plan identity echoed at Start.">
-          {plan.scorer_version} · plan {plan.digest.slice(0, 12)}
-        </span>
       </div>
 
       <ol className="mt-4 space-y-3" aria-label="Agent chain">
@@ -111,13 +112,16 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
       </ol>
 
       <div className="mt-4 rounded-lg border border-ink-800 p-4">
-        <p className="text-secondary uppercase tracking-wide text-ink-500">Ceilings</p>
+        <p className="text-secondary font-medium text-ink-200">Plan limits</p>
         <ul className="mt-2 space-y-1 text-secondary text-ink-300">
           <li>Planning budget: {plan.budget.max_budget_credits.toLocaleString()} credits</li>
           <li>Provider calls: {ceiling.max_provider_calls.toLocaleString()} maximum</li>
           <li>Consequential spend: {formatMinor(ceiling.max_spend_minor, ceiling.currency)} maximum</li>
-          <li>Chain length: {plan.stop_conditions.max_nodes} nodes maximum, sequential only</li>
+          <li>Up to {plan.stop_conditions.max_nodes} agents, one at a time</li>
         </ul>
+        <details className="mt-3 text-secondary text-ink-500"><summary>Plan details</summary>
+          {plan.scorer_version} · plan {plan.digest.slice(0, 12)}
+        </details>
       </div>
 
       <div className="mt-4 rounded-lg border border-ink-800 p-4">
@@ -147,8 +151,13 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
         {!instructionsDirty && runInstructions.trim() && <p className="mt-2 text-secondary text-state-ok">Included in this plan.</p>}
       </div>
 
-      {plan.unresolved_missing_assets.length > 0 && (
-        <div role="status" aria-label="Missing inputs" className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4">
+      </div>
+      <aside className="workspace-actions" aria-label="Plan actions">
+      <WorkPageAction anchor="outcome-plan-action" label="Work plan" action={missingInputs ? 'Add the required input' : 'View the plan'}>
+      <div className="card space-y-3 p-5">
+        <h3 className="text-xl font-medium">{missingInputs ? 'Before starting' : 'Start work'}</h3>
+      {missingInputs && (
+        <div role="status" aria-label="Missing inputs">
           <p className="text-reading font-medium text-state-needs">What you’ll provide before starting</p>
           <p className="text-secondary text-ink-400 mt-1">The recommendation is complete; these inputs only gate execution.</p>
           {plan.unresolved_missing_assets.map((item) => (
@@ -176,14 +185,18 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
           <button type="button" onClick={onStart} disabled={starting} className="rounded-lg bg-brand-500 text-ink-950 px-6 py-3 text-ui font-medium hover:bg-brand-400 transition-colors disabled:opacity-50">
             {starting ? 'Starting…' : 'Start production'}
           </button>
-          <p className="text-secondary text-ink-500 mt-2">Starts this Backend-prepared production with the plan digest shown above.</p>
         </div>
       )}
+      {!missingInputs && !startable && <p className="text-reading text-ink-400">{instructionsDirty ? 'Apply your updated instructions to the plan before starting.' : 'This plan cannot start yet.'}</p>}
+      {savedPlanHref && <a href={savedPlanHref} className="text-secondary underline">Open saved plan</a>}
+      </div>
+      </WorkPageAction>
+      </aside>
     </section>
   );
 }
 
-export default function OutcomePlanCard({ outcome, onStart, onProvideInput, starting, providingInput, startError, verificationProgress, cancelingVerification, onCancelVerification, runInstructions, onRunInstructionsChange, instructionsDirty, instructionsError, onApplyRunInstructions }: {
+export default function OutcomePlanCard({ outcome, onStart, onProvideInput, starting, providingInput, startError, verificationProgress, cancelingVerification, onCancelVerification, runInstructions, onRunInstructionsChange, instructionsDirty, instructionsError, onApplyRunInstructions, savedPlanHref }: {
   outcome: PlanOutcome;
   onStart: () => void;
   onProvideInput: (kind: string) => void;
@@ -198,6 +211,7 @@ export default function OutcomePlanCard({ outcome, onStart, onProvideInput, star
   instructionsDirty: boolean;
   instructionsError: string | null;
   onApplyRunInstructions: () => void;
+  savedPlanHref?: string;
 }) {
   if (outcome.kind === 'no_eligible') return <NoEligiblePanel noEligible={outcome.noEligible} />;
   if (outcome.kind === 'no_match') {
@@ -207,5 +221,5 @@ export default function OutcomePlanCard({ outcome, onStart, onProvideInput, star
     return <section role="status" aria-label="Input required" className="card p-5 border-amber-500/40"><h3 className="text-ui font-semibold text-state-needs">One input is still needed</h3><p className="text-reading text-ink-300 mt-1">{outcome.question}</p><p className="text-secondary text-ink-500 mt-3">Add a verified artifact above and label it as {outcome.missingInputTypes.join(' or ')}. Nothing was started.</p></section>;
   }
   if (outcome.kind !== 'plan') return null;
-  return <PlanBody intent={outcome.intent} plan={outcome.plan} onStart={onStart} onProvideInput={onProvideInput} starting={starting} providingInput={providingInput} startError={startError} verificationProgress={verificationProgress} cancelingVerification={cancelingVerification} onCancelVerification={onCancelVerification} runInstructions={runInstructions} onRunInstructionsChange={onRunInstructionsChange} instructionsDirty={instructionsDirty} instructionsError={instructionsError} onApplyRunInstructions={onApplyRunInstructions} />;
+  return <PlanBody intent={outcome.intent} plan={outcome.plan} onStart={onStart} onProvideInput={onProvideInput} starting={starting} providingInput={providingInput} startError={startError} verificationProgress={verificationProgress} cancelingVerification={cancelingVerification} onCancelVerification={onCancelVerification} runInstructions={runInstructions} onRunInstructionsChange={onRunInstructionsChange} instructionsDirty={instructionsDirty} instructionsError={instructionsError} onApplyRunInstructions={onApplyRunInstructions} savedPlanHref={savedPlanHref} />;
 }

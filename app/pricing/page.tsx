@@ -26,7 +26,7 @@ import { createClient } from '@/lib/supabase/server';
 import { readUserProfile } from '@/lib/profile-read';
 import { computeSetupStatus } from '@/lib/setup-status';
 import { Logo } from '@/components/logo';
-import Sidebar, { MobileTopBar } from '@/app/(dashboard)/_components/sidebar';
+import DashboardTopBar, { ShellNavigationProvider } from '@/app/(dashboard)/_components/sidebar';
 import PricingClient from './pricing-client';
 
 export const dynamic = 'force-dynamic';
@@ -148,18 +148,15 @@ export default async function PricingPage() {
     </div>
   );
 
-  // Logged-in users get the dashboard shell (Sidebar + MobileTopBar) so they
-  // don't lose their nav context when arriving here from /settings/billing.
-  // Logged-out users get a clean public-marketing layout.
-  if (userCtx) {
+  // Keep dashboard navigation when arriving from billing.
+  if (userCtx && session?.user) {
     return (
-      <div className="flex min-h-screen">
-        <Sidebar user={userCtx} />
-        <div className="flex-1 flex flex-col min-w-0">
-          <MobileTopBar user={userCtx} />
+      <ShellNavigationProvider userId={session.user.id}>
+        <div className="app-dashboard-shell flex min-h-screen">
+          <DashboardTopBar user={userCtx} />
           <main className="flex-1 px-4 py-16">{inner}</main>
         </div>
-      </div>
+      </ShellNavigationProvider>
     );
   }
 

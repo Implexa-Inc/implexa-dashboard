@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {render} from '../lib/test/render.ts';
+import {hasUsedSetupKey} from '../lib/setup-status.ts';
 
 const fixture='../../../test/fixtures/get-app-platform.tsx';
 
@@ -14,8 +15,23 @@ test('Mac setup has one download button and advances to opening the app after th
   download!.addEventListener('click',event=>event.preventDefault());
   await view.click(download!);
   assert.equal(view.document.querySelector('a.btn-primary')?.getAttribute('href'),'implexa://start');
-  assert.match(view.text(),/continues automatically when Tukido connects/);
+  assert.match(view.text(),/open your workspace when this computer connects/);
  }finally{view.cleanup();}
+});
+
+test('setup recognizes only a used active key for this account and treats read failure as unconfirmed',async()=>{
+ const calls:unknown[][]=[];
+ function db(data:unknown,error:unknown=null) {
+  const query={select:(...args:unknown[])=>{calls.push(['select',...args]);return query;},
+   eq:(...args:unknown[])=>{calls.push(['eq',...args]);return query;},
+   not:(...args:unknown[])=>{calls.push(['not',...args]);return query;},
+   limit:(...args:unknown[])=>{calls.push(['limit',...args]);return Promise.resolve({data,error});}};
+  return {from:(...args:unknown[])=>{calls.push(['from',...args]);return query;}} as unknown as Parameters<typeof hasUsedSetupKey>[0];
+ }
+ assert.equal(await hasUsedSetupKey(db([{last_used_at:'2026-11-01T00:00:00Z'}]),'owner'),true);
+ assert.deepEqual(calls,[['from','api_keys'],['select','last_used_at'],['eq','user_id','owner'],['eq','status','active'],['not','last_used_at','is',null],['limit',1]]);
+ assert.equal(await hasUsedSetupKey(db([]),'owner'),false);
+ assert.equal(await hasUsedSetupKey(db([{last_used_at:'2026-11-01T00:00:00Z'}],{code:'unavailable'}),'owner'),false);
 });
 
 test('an iPad presenting as a Mac gets the computer handoff and no installer',async()=>{

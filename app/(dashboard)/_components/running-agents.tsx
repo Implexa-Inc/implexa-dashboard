@@ -357,12 +357,6 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
   const notified = useRef<Set<string>>(new Set());
   const seeded = useRef(false);
 
-  useEffect(() => {
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => {});
-    }
-  }, []);
-
   function maybeNotify(items: RenderedCard[]) {
     if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
     const first = !seeded.current;

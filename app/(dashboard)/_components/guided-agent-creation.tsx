@@ -97,7 +97,9 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   try{
    const options=await plannerBridge()?.creationPlannerOptions?.(ownerId);
    setEngines(options?.ok&&options.engines?options.engines:[]);
-   setEngine(old=>options?.engines?.some(item=>item.engine===old&&item.connected)?old:options?.defaultEngine||null);
+   const available=options?.ok ? options.engines?.filter(item=>item.connected) ?? [] : [];
+   setEngine(old=>available.some(item=>item.engine===old)?old:
+    available.find(item=>item.engine===options?.defaultEngine)?.engine ?? (available.length===1?available[0].engine:null));
   }catch{setEngines([]);setEngine(null);}
  };
  useEffect(()=>{setEngine(null);setModel('');void loadPlanner();},[ownerId]);
@@ -267,7 +269,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const buildCue=selected?.brief&&!isBuilt?<div role="status" data-testid="chat-build-cue" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-700 bg-ink-950 px-4 py-3">
   <p className="min-w-[14rem] flex-1 text-ui text-ink-200"><strong className="font-medium">{isPending?'Preparing your reply…':openQuestion?'You can build now, or answer first.':'Your plan is ready.'}</strong>{' '}
    <span className="text-ink-400">{isPending?'Build is available once the reply is saved.':earlierDraft?'This builds the earlier saved draft you selected.':openQuestion?'Building now uses the plan as it stands.':'Review the plan, or keep chatting to change it.'}</span></p>
-  {onViewPlan ? <button type="button" className="btn-primary shrink-0" onClick={onViewPlan}>View plan</button> : buildButton}
+  {onViewPlan ? <button type="button" className="btn-outline shrink-0" onClick={onViewPlan}>View plan</button> : buildButton}
  </div>:null;
  const defaultModel=engines?.find(item=>item.engine===engine)?.defaultModel;
  const modelChoices=engines?.find(item=>item.engine===engine)?.models||[];
@@ -276,6 +278,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    <label className="flex flex-col gap-1">Engine
     <select aria-label="Planning engine" className="rounded-lg border border-ink-700 bg-ink-950 px-2 py-1" disabled={busy||isPending} value={engine||''}
      onChange={e=>{setEngine(e.target.value as CreationEngine);setModel('');}}>
+     {!engine&&<option value="" disabled>Choose an engine</option>}
      {engines.map(item=><option key={item.engine} value={item.engine} disabled={!item.connected}>{engineName[item.engine]}</option>)}
     </select>
    </label>
@@ -287,6 +290,9 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   </>:engines!==null&&<p className="text-ink-400">Open this draft in Tukido Desktop with Claude or Codex connected. {!connected&&<Link href="/install" className="underline">Set up Tukido</Link>}{' '}<button type="button" className="underline" onClick={()=>void loadPlanner()}>Check connection</button></p>}
   {pendingTurn?.planner&&!busy&&<button type="button" className="underline" onClick={()=>void send({resume:pendingTurn})}>Resume this reply</button>}
  </div>;
+ const plannerOptions=chatLayout&&engine&&!isPending&&!isBuilt
+  ? <details className="mb-2 text-secondary text-ink-400"><summary className="cursor-pointer">Planning engine and model</summary>{plannerControls}</details>
+  : plannerControls;
  const ideaCard=offeredIdea&&<section className="mb-3 rounded-lg border border-ink-700 bg-ink-900 p-3 text-ui" aria-label="Build idea">
   <p className="mb-2 whitespace-pre-wrap break-words">{offeredIdea}</p>
   <div className="flex flex-wrap items-center gap-3">
@@ -299,7 +305,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    <button type="button" className="underline" onClick={dismissIdea}>Dismiss</button>
   </div>
  </section>;
- const chatComposer=<>{!canvasTarget&&ideaCard}{plannerControls}<ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'} attachments={attachmentControls}/></>;
+ const chatComposer=<>{!canvasTarget&&ideaCard}{plannerOptions}<ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'} attachments={attachmentControls}/></>;
  const conversation = <aside className={!chatLayout&&!starting?"min-w-0 lg:sticky lg:top-6":"min-w-0"}>{starting?chatComposer:<ChatFrame hideHeader={chatLayout} contentSized scrollKey={data?.turns.at(-1)?.turnId+':'+data?.turns.at(-1)?.status} title="Chat with AI" subtitle="Build your agent" details={draftDetails} composer={<>{buildCue}{chatComposer}</>}>
    {data&&!data.withdrawn&&data.totalTurns>data.turns.length&&<p className="text-secondary text-ink-500">Showing recent exchanges. Earlier messages are saved in this draft.</p>}
    <ol aria-label="Agent creation conversation" className="space-y-6">{data?.turns.map(t=><li key={t.turnId} className="space-y-3">
@@ -327,9 +333,9 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
        {!selected.tools.length&&!selected.brief.plan?.sources.length&&<p>No specific tool requested.</p>}
        {!!selected.brief.plan?.operations?.length&&<p className="mt-3">{selected.brief.plan.operations.join(' · ')}</p>}
      </>]] as const).map(([title,field,content])=><section key={field} className="rounded-xl border border-ink-800 p-5 text-secondary leading-6 text-ink-300">
-      <div className="mb-3 flex justify-between gap-3"><h3 className="text-ui font-medium uppercase tracking-wide text-ink-500">{title}</h3><button type="button" disabled={busy||isBuilt} className="text-ui text-ink-400 underline" onClick={()=>change(field)}>Change in chat</button></div>{content}</section>)}
+      <div className="mb-3 flex justify-between gap-3"><h3 className="text-ui font-medium uppercase tracking-wide text-ink-500">{title}</h3>{!canvasTarget&&<button type="button" disabled={busy||isBuilt} className="text-ui text-ink-400 underline" onClick={()=>change(field)}>Change in chat</button>}</div>{content}</section>)}
     {selected.brief.plan&&<section className="space-y-3 rounded-xl border border-ink-800 p-5">
-     <div className="flex justify-between"><h3>Execution plan</h3><button type="button" className="underline" disabled={busy||isBuilt} onClick={()=>change('the plan or allowed access methods')}>Change in chat</button></div>
+     <div className="flex justify-between"><h3>Execution plan</h3>{!canvasTarget&&<button type="button" className="underline" disabled={busy||isBuilt} onClick={()=>change('the plan or allowed access methods')}>Change in chat</button>}</div>
      <ol className="list-decimal space-y-2 pl-5">{selected.brief.plan.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
      {selected.brief.plan.runInputs && (['start','after_review'] as const).map(stage=>{
        const inputs=selected.brief!.plan!.runInputs!.filter(field=>field.collection===stage);
@@ -345,7 +351,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
      <ul className="mt-3 list-disc pl-4 space-y-2 text-ink-300">{selected.trainingNotes.map((s,i)=><li key={i}>{s}</li>)}</ul><p className="mt-3 text-reading text-ink-500">Private notes are preserved with this creation draft. They are excluded from the agent’s build instructions and have not been admitted as learnings.</p></section>}
 
     <details className="text-secondary text-ink-400"><summary className="cursor-pointer">Exact build request</summary><pre className="mt-3 whitespace-pre-wrap break-words rounded-lg border border-ink-800 p-4">{composeNoteWithFiles(selected.buildIntent||'',files,ATTACH_BUILD_MARKER)}</pre></details>
-    {!isBuilt&&<div className="flex flex-wrap items-center gap-4">{(canvasTarget||!chatLayout)&&buildButton}
+    {!isBuilt&&!canvasTarget&&<div className="flex flex-wrap items-center gap-4">{!chatLayout&&buildButton}
      <button type="button" className="text-ui text-ink-400 underline disabled:opacity-40" disabled={busy||!previousPrepared} onClick={undo}>Undo last change</button>
 </div>}
    </>}
@@ -362,21 +368,31 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   {error&&<p role="alert" className="rounded-lg border border-amber-700 p-3 text-reading">{error.replaceAll('_',' ')}</p>}
  </>;
  const statusInWorkspace=!!canvasTarget&&(inlineComposer||!chatVisible);
+ const workspaceActions=!!selected?.brief&&!isBuilt;
 
  return <section className={chatLayout||starting?"space-y-4":"grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"}>
   {inlineComposer ? <button type="button" className="btn-outline" onClick={onViewPlan}>Go to your draft</button> : conversation}
   {!statusInWorkspace&&status}
   {canvasTarget ? createPortal(
-   <div className="flex flex-wrap items-start gap-6">
-    <div className="min-w-0 flex-[2_1_24rem] space-y-4">
+   <div className="workspace-columns" data-actions={workspaceActions||!!draftHistory}>
+    <div className="min-w-0 space-y-4">
      {ideaCard}
      {inlineComposer ? conversation : <>
       {plan}
-      {!chatVisible&&<button type="button" className="btn-outline" onClick={onEditPlan}>Open Build chat</button>}
+      {!workspaceActions&&!chatVisible&&<button type="button" className="btn-outline" onClick={onEditPlan}>Open Build chat</button>}
      </>}
      {statusInWorkspace&&status}
     </div>
-    {draftHistory&&<div className="w-full max-w-sm flex-[1_1_15rem] rounded-xl border border-ink-800 p-4">{draftHistory}</div>}
+    {(workspaceActions||draftHistory)&&<aside className="workspace-actions" aria-label="Build actions">
+     {workspaceActions&&<section className="card space-y-3 p-5">
+      <h2 className="text-xl font-medium">Review your plan</h2>
+      <p className="text-reading text-ink-400">{isPending?'Waiting for the saved reply.':openQuestion?'You can answer the open question in chat or build with the plan as it is.':'Approve this plan when it’s ready to build.'}</p>
+      {buildButton}
+      {!chatVisible&&<button type="button" className="btn-outline" onClick={onEditPlan}>Open Build chat</button>}
+      {previousPrepared&&<button type="button" className="block text-secondary underline" disabled={busy} onClick={undo}>Undo last change</button>}
+     </section>}
+     {draftHistory&&<div className="rounded-xl border border-ink-800 p-4">{draftHistory}</div>}
+    </aside>}
    </div>, canvasTarget) : plan}
  </section>;
 }

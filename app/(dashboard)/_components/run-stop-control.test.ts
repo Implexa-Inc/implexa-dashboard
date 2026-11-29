@@ -51,6 +51,19 @@ test('existing persisted Stop survives reload without sending it again', async (
   } finally { r.cleanup(); }
 });
 
+test('the compact run workspace puts Stop behind a disclosure and shows the requested status immediately', async () => {
+  const r = await render('run-stop-control.tsx', { ...props, compact:true });
+  try {
+    assert.equal(r.document.querySelector('details')?.open, false);
+    assert.ok(button(r, 'Stop run').closest('details'));
+    assert.equal(r.calls.backend.length, 0);
+    await r.rerender({ ...props, compact:true, cancelRequestedAt:'2026-09-04T22:10:00Z' });
+    assert.equal(r.document.querySelector('details'), null);
+    assert.match(r.text(), /Stop requested/);
+    assert.equal(r.calls.backend.length, 0);
+  } finally { r.cleanup(); }
+});
+
 test('Keep open cancels the confirmation without a request', async () => {
   const r = await render('run-stop-control.tsx', props);
   try {
@@ -120,6 +133,6 @@ test('terminal refresh while confirmation is open removes the action without pos
 test('detail page wires actual row identity/state independent of fresh-card or heartbeat gates', () => {
   const page = readFileSync(new URL('../runs/[id]/page.tsx', import.meta.url), 'utf8');
   assert.match(page, /import RunStopControl from '..\/..\/_components\/run-stop-control'/);
-  assert.match(page, /<RunStopControl key=\{r.id\} runId=\{r.id\} runState=\{r.run_state \?\? null\} cancelRequestedAt=\{run\?\.cancel_requested_at\} \/>/);
+  assert.match(page, /<RunStopControl key=\{r.id\} runId=\{r.id\} runState=\{r.run_state \?\? null\} cancelRequestedAt=\{run\?\.cancel_requested_at\} compact \/>/);
   assert.match(page, /stalled_at, cancel_requested_at'/);
 });

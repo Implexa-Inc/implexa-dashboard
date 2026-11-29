@@ -10,7 +10,7 @@ import { desktopBridge, type RunInputProgress } from './run-attachments';
 import { resolvePickerResult, type ArtifactBinding, type WorkflowInputField } from '@/lib/workflow-input-contract';
 import OutcomePlanCard from './outcome-plan-card';
 import RunInputVerificationProgress from './run-input-verification-progress';
-import {useTukidoChatDraft} from './tukido-chat-context';
+import {useTukidoChatDraft, WorkPageAction} from './tukido-chat-context';
 
 type VerifiedArtifact = ArtifactBinding & {
   inputSessionId: string;
@@ -56,7 +56,6 @@ export default function OutcomeEntry() {
   const [plan, setPlan] = useState<PlanPhase>({ phase: 'idle' });
   const [starting, setStarting] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [inDesktop, setInDesktop] = useState(false);
   const [pickerError, setPickerError] = useState<string | null>(null);
   const [verificationProgress, setVerificationProgress] = useState<RunInputProgress | null>(null);
   const [cancelingVerification, setCancelingVerification] = useState(false);
@@ -73,7 +72,6 @@ export default function OutcomeEntry() {
 
   useEffect(() => {
     const bridge = desktopBridge();
-    setInDesktop(!!bridge?.pickRunInput);
     if (!bridge?.onRunInputProgress) return;
     const unsubscribe = bridge.onRunInputProgress((progress) => {
       if (!pickerInFlight.current || progress.inputKey !== pendingInputKey.current) return;
@@ -318,8 +316,14 @@ export default function OutcomeEntry() {
         </div>
   </>;
 
+  const clarification = plan.phase === 'plan' && plan.outcome.kind === 'clarification_required' ? plan.outcome.clarification : null;
+  const resultReady = !!clarification || plan.phase === 'plan' && plan.outcome.kind === 'plan';
   return (
-    <div className="card p-6 sm:p-8">
+    <div>
+      <div className="workspace-columns" data-actions={!!clarification}>
+      <details className="card max-w-3xl p-6 sm:p-8" open={!resultReady || undefined}>
+      <summary hidden={!resultReady} className="cursor-pointer text-ui font-medium">Edit work brief</summary>
+      <section aria-label="Work brief" className={resultReady ? 'pt-4' : undefined}>
       <h2 className="text-xl font-semibold tracking-tight text-ink-50">State the outcome</h2>
       <p className="text-reading text-ink-400 mt-1.5">Describe the result you need. Tukido can suggest a plan using your installed agents.</p>
 
@@ -354,7 +358,6 @@ export default function OutcomeEntry() {
           {verificationSurface === 'inputs' && verificationProgress && (
             <RunInputVerificationProgress progress={verificationProgress} canceling={cancelingVerification} onCancel={cancelVerification} />
           )}
-          {!inDesktop && <p role="status" className="mt-2 text-secondary text-state-needs">Open Implexa Desktop to add verified artifacts. Browser filenames cannot be used.</p>}
           {pickerError && <p role="status" className="mt-2 text-secondary text-state-fail">{pickerError}</p>}
         </div>
 
@@ -362,21 +365,22 @@ export default function OutcomeEntry() {
           <div className="mt-3 space-y-3">{options}</div>
         </details>
 
-        <button type="button" onClick={() => requestPlan()} disabled={!requestReady || plan.phase === 'planning'} className="rounded-lg bg-brand-500 text-ink-950 px-6 py-3 text-ui font-medium hover:bg-brand-400 transition-colors disabled:opacity-50">{plan.phase === 'planning' ? 'Planning…' : 'Plan this outcome'}</button>
-        <p className="text-secondary text-ink-500">Review the plan before starting.</p>
+        {!resultReady && <button type="button" onClick={() => requestPlan()} disabled={!requestReady || plan.phase === 'planning'} className="btn-primary">{plan.phase === 'planning' ? 'Planning…' : 'Plan this outcome'}</button>}
+      </div>
+      </section>
+      </details>
+      {clarification && <aside className="workspace-actions" aria-label="Planning decision">
+        <WorkPageAction anchor="outcome-clarification" label="Start work" action="Answer the planning question"><section aria-label="Outcome clarification" className="card p-5">
+          <h3 className="text-xl font-medium">One question</h3>
+          <p className="text-reading text-ink-300 mt-1">{clarification.question}</p>
+          <div className="mt-3 flex flex-wrap gap-2">{clarification.choices.map((choice) => <button key={choice.taskKey} type="button" onClick={() => requestPlan(choice.taskKey)} className="btn-outline">{choice.label}</button>)}</div>
+        </section></WorkPageAction>
+      </aside>}
       </div>
 
       {plan.phase === 'invalid' && <p role="status" className="mt-4 text-reading text-state-fail">{plan.message}</p>}
       {plan.phase === 'unavailable' && <div role="status" aria-label="Planning unavailable" className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4"><p className="text-reading text-state-needs">{plan.message}</p></div>}
-      {plan.phase === 'plan' && plan.outcome.kind === 'clarification_required' && (
-        <section aria-label="Outcome clarification" className="mt-5 card p-5">
-          <h3 className="text-ui font-semibold text-ink-50">One question</h3>
-          <p className="text-reading text-ink-300 mt-1">{plan.outcome.clarification.question}</p>
-          <div className="mt-3 flex flex-wrap gap-2">{plan.outcome.clarification.choices.map((choice) => <button key={choice.taskKey} type="button" onClick={() => requestPlan(choice.taskKey)} className="rounded-lg border border-ink-700 px-3 py-2 text-ui text-ink-200 hover:border-ink-500">{choice.label}</button>)}</div>
-        </section>
-      )}
-      {plan.phase==='plan' && plan.outcome.kind==='plan' && <a href={`/runs/productions/${plan.outcome.productionId}`} className="mt-4 inline-block text-ui underline">Open saved plan</a>}
-      {plan.phase === 'plan' && plan.outcome.kind !== 'clarification_required' && <div className="mt-5"><OutcomePlanCard outcome={plan.outcome} onStart={startProduction} onProvideInput={provideMissingInput} starting={starting} providingInput={picking} startError={startError} verificationProgress={verificationSurface === 'plan' ? verificationProgress : null} cancelingVerification={cancelingVerification} onCancelVerification={cancelVerification} runInstructions={runInstructions} onRunInstructionsChange={updateRunInstructions} instructionsDirty={instructionsDirty} instructionsError={runInstructionsError} onApplyRunInstructions={applyRunInstructions} /></div>}
+      {plan.phase === 'plan' && plan.outcome.kind !== 'clarification_required' && <div className="mt-5"><OutcomePlanCard outcome={plan.outcome} onStart={startProduction} onProvideInput={provideMissingInput} starting={starting} providingInput={picking} startError={startError} verificationProgress={verificationSurface === 'plan' ? verificationProgress : null} cancelingVerification={cancelingVerification} onCancelVerification={cancelVerification} runInstructions={runInstructions} onRunInstructionsChange={updateRunInstructions} instructionsDirty={instructionsDirty} instructionsError={runInstructionsError} onApplyRunInstructions={applyRunInstructions} savedPlanHref={plan.outcome.kind==='plan'?`/runs/productions/${plan.outcome.productionId}`:undefined} /></div>}
     </div>
   );
 }

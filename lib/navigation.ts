@@ -18,16 +18,9 @@ import { continuityKey } from './live-lifecycle-continuity.ts';
  * Marketplace discovery lives INSIDE Agents and Review lives INSIDE Work, so
  * `Marketplace`, `Discover`, `Home` and `Review` must never appear as primary
  * entries (IMMEDIATE_MARKETPLACE_EXECUTION_ROADMAP_2026-08-11 §1, Lane D).
- * The owner-approved two-account rental pilot relabels these same three domains
- * through primaryNavigation; it does not add a marketplace domain. Remove that
- * pilot exception when the sample projection is replaced (ARCHITECTURE.md).
  *
- * WHY THIS IS A MODULE AND NOT A CONST IN sidebar.tsx. Three surfaces have to
- * agree about the same facts — the desktop sidebar, the narrow-viewport top bar,
- * and the legacy-route redirects — and they used to agree only by hand. Nav
- * items, the "which domain owns this URL" rule, and the redirect table are all
- * pure data/functions here so they can be tested directly and so a fourth
- * surface cannot drift.
+ * The responsive top bar, shared chat and legacy redirects use the same
+ * route ownership rules. They are kept as pure data and functions here.
  *
  * Nothing in this file reads backend state. `resolveDefaultLanding` takes an
  * already-loaded snapshot precisely so the rule stays testable and so no new
@@ -79,8 +72,8 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   },
 ];
 
-/** The same three product domains in the web app and Desktop, including the pilot. */
-export function primaryNavigation(_marketplacePilot = false, canTrain = true): readonly NavItem[] {
+/** The same product domains in the web app and Desktop. */
+export function primaryNavigation(canTrain = true): readonly NavItem[] {
   return canTrain ? PRIMARY_NAV : PRIMARY_NAV.filter((item) => item.id !== 'training');
 }
 
