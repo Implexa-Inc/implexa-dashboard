@@ -18,15 +18,32 @@ export function ChatMessage({role,children}:{role:'user'|'assistant';children:Re
  return <div className={role==='user'?'ml-6 rounded-xl bg-ink-800/60 px-4 py-3':'mr-2 space-y-3'}><span className="sr-only">{role==='user'?'You':'AI'}: </span>{children}</div>;
 }
 
-export function ChatNotesBlock({label,count,editing=false,children}:{label:string;count:number;editing?:boolean;children:ReactNode}){
+export type ChatNoteLocation={id:string;at:number;caption:string;body:string;onOpen:()=>void};
+
+export function ChatNotesBlock({label,count,editing=false,emptyLabel='Notes',playhead,locations=[],children}:{
+ label:string;count:number;editing?:boolean;emptyLabel?:string;playhead?:number|null;locations?:readonly ChatNoteLocation[];children:ReactNode;
+}){
  const [open,setOpen]=useState<boolean|null>(null);
+ const compact=useRef<HTMLUListElement>(null);
  const expanded=editing||(open??count<4);
- return <details className="chat-notes-disclosure" open={expanded}>
-  <summary onClick={event=>{event.preventDefault();if(!editing)setOpen(!expanded);}}>
-    {count ? `${count} ${count===1?'note':'notes'} · ${label}` : 'Coaching notes'}
-  </summary>
-  {children}
- </details>;
+ const nearby=playhead==null?[]:[...locations].sort((a,b)=>Math.abs(a.at-playhead)-Math.abs(b.at-playhead)).slice(0,3).sort((a,b)=>a.at-b.at);
+ return <div className="chat-notes-group" data-nearby={nearby.length>0} data-full-notes={editing||open===true}>
+  <details className="chat-notes-disclosure" open={expanded}>
+   <summary onClick={event=>{
+     event.preventDefault();
+     if(!editing)setOpen(compact.current?.getClientRects().length?true:!expanded);
+   }}>
+    {count ? `${count} ${count===1?'note':'notes'} · ${label}` : emptyLabel}
+   </summary>
+   <div className="chat-notes-full">{children}</div>
+  </details>
+  {nearby.length>0&&<ul ref={compact} className="chat-notes-nearby" aria-label="Notes near the playhead">
+   {nearby.map(note=><li key={note.id}><button type="button" onClick={note.onOpen} title={note.body}>
+    <span>{note.caption}</span><span>{note.body}</span>
+   </button></li>)}
+   {count>nearby.length&&<li><button type="button" onClick={()=>setOpen(true)}>{count-nearby.length} more</button></li>}
+  </ul>}
+ </div>;
 }
 export type ChatChoice={label:string;value:string};
 export function ChatChoices({question,choices,onChoose,disabled=false}:{question:string;choices:ChatChoice[];onChoose:(value:string)=>void;disabled?:boolean}){

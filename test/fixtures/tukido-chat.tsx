@@ -6,7 +6,7 @@ import type {Production} from '../../lib/outcome-production';
 import type {ProductionDocumentChoice} from '../../lib/outcome-production-detail';
 import NextAgentCards, {type Recommendation} from '../../app/(dashboard)/_components/next-agent-cards';
 import TukidoChat from '../../app/(dashboard)/_components/tukido-chat';
-import {ChatBuildCanvas, ChatBuildIdea, ChatPageAction, useTukidoChatDraft, WorkPageAction} from '../../app/(dashboard)/_components/tukido-chat-context';
+import {ChatBuildCanvas, ChatBuildIdea, ChatPageAction, CoachThreadBlocks, useTukidoChatDraft, WorkPageAction} from '../../app/(dashboard)/_components/tukido-chat-context';
 import {ShellNavigationProvider, WorkAttentionSync} from '../../app/(dashboard)/_components/sidebar';
 
 function Note({subject, initial, sent}: {subject: string; initial: string; sent: (note: string) => void}) {
@@ -27,7 +27,9 @@ export default function ChatFixture({path, owner = 'owner', coach, run, extraRun
       <h1>Product page</h1>
       {coachBrowserAgent && <TrainingSource slug={coachBrowserAgent} ownerId={owner}/>}
       {documentDecision && <OutcomeProductionMonitor production={documentDecision.production} documentChoice={documentDecision.choice}/>}
-      {revisionPilot && <ReviewRoom {...revisionPilot}/>}
+      {revisionPilot && <><ReviewRoom {...revisionPilot}/>{revisionPilot.onApplyCoaching&&<ChatPageAction section="Coach" label={revisionPilot.agentName}>
+        <CoachThreadBlocks/>
+      </ChatPageAction>}</>}
       {recommendations&&<NextAgentCards runId="source-run" recommendations={recommendations}/>}
       {path==='/create' && <><ChatBuildIdea token={ideaToken} text={idea}/><ChatBuildCanvas/></>}
       {path==='/work/start' && <OutcomeEntry/>}

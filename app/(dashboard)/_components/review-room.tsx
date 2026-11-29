@@ -2043,7 +2043,13 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           On narrow/stacked layouts the rail is capped in viewport units rather than by
           the grid row, so issue scrolling stays bounded there too. */}
       <ChatPageBlock section={coachNotesInChat?'Coach':undefined}>
-      {((panel)=>coachNotesInChat?<ChatNotesBlock label="not applied yet" count={visible.length} editing={!!draft}>{panel}</ChatNotesBlock>:panel)(
+      {((panel)=>coachNotesInChat?<ChatNotesBlock label="not applied yet" emptyLabel="Coaching notes" count={visible.length} editing={!!draft} playhead={playheadMs}
+        locations={visible.flatMap(issue=>{
+          if(issue.artifactId!==selectedId)return [];
+          const anchor=issue.anchor;
+          const at=isSpatialAnchorV2(anchor)?anchor.temporal?.startMs:anchor?.type==='media_time'?anchor.timeStartMs:null;
+          return typeof at==='number'&&Number.isFinite(at)?[{id:issue.id,at,caption:noteTimeLabel(anchor),body:issue.body,onOpen:()=>goToIssue(issue)}]:[];
+        })}>{panel}</ChatNotesBlock>:panel)(
       <aside className={coachNotesInChat?'chat-notes-block chat-action-block':'flex max-h-[70vh] min-h-0 flex-col rounded-lg border border-ink-800 bg-ink-900/40 lg:max-h-none'}>
         <div className="shrink-0 border-b border-ink-800 px-4 py-3">
           <div className="flex items-baseline justify-between gap-2">

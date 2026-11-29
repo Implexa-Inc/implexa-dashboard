@@ -586,7 +586,11 @@ export default function RecordingPlayer({ recordingId,ownerId,trainingSlug,embed
 
       </div>
       <ChatPageBlock section={coachingNotesInChat?'Coach':undefined}>
-      {((panel)=>coachingNotesInChat?<ChatNotesBlock label="not sent" count={noteCount} editing={!!selectedId}>{panel}</ChatNotesBlock>:panel)(
+      {((panel)=>coachingNotesInChat?<ChatNotesBlock label="not sent" emptyLabel="Coaching notes" count={noteCount} editing={!!selectedId} playhead={playheadMs}
+        locations={moments.flatMap(moment=>{
+          const body=CARD_FIELDS.map(field=>moment.card[field].trim()).find(Boolean);
+          return body?[{id:moment.momentId,at:moment.startMs,caption:formatMs(moment.startMs),body,onOpen:()=>selectMoment(moment)}]:[];
+        })}>{panel}</ChatNotesBlock>:panel)(
       <section aria-label="Moments" className={coachingNotesInChat?'chat-notes-block chat-action-block':'recording-moments'}>
         <div className="mb-1 flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="text-lg font-medium text-ink-100">Moments <span className="text-secondary font-normal text-ink-500">{moments.length} marked</span></h2>

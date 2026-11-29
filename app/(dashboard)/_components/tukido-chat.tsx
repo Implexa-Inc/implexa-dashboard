@@ -174,7 +174,7 @@ export default function TukidoChat({ownerId, connected, children}: {
         const target=event.target;
         if(target.closest('.tukido-chat-page')&&target.closest('video,.recording-timeline,[data-chat-source-mark]')){
           requestAnimationFrame(markSource);
-        }else if(target.closest('.tukido-chat-content')&&!target.closest('.chat-notes-block')
+        }else if(target.closest('.tukido-chat-content')&&!target.closest('.chat-notes-group')
           &&!panel.current?.querySelector('.chat-anchor-chip,[data-chat-note-draft]')){
           requestAnimationFrame(()=>setAttention('talking'));
         }

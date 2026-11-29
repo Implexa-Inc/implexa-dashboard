@@ -419,6 +419,38 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
   assert.equal((runButton as HTMLButtonElement).disabled,false);
 });
 
+test('the compact Coach notes select nearby markers on the current file and can open the full notes',async t=>{
+  const runId='11111111-1111-4111-8111-111111111111', artifactId='22222222-2222-4222-8222-222222222222';
+  const sessionId='33333333-3333-4333-8333-333333333333';
+  const issues=[0,3,8,10,12,14,30].map(second=>({
+    id:`note-${second}`,sessionId,runId,artifactId:second===10?'other-file':artifactId,
+    purpose:'training' as const,kind:'timing',anchor:{type:'media_time',timeStartMs:second*1000,sha256:'a'.repeat(64)},
+    body:`Example at ${second} seconds`,status:'draft',submittedRequestId:null,createdAt:null,reviewerResolution:null,
+  }));
+  const r=await render('../../../test/fixtures/tukido-chat.tsx',{path:'/training/video/review/sample',sent:()=>{},revisionPilot:{
+    trainingMode:true,runId,agentName:'Video Studio',session:null,production:null,issues,reviewArtifacts:[],isApprovalHold:false,initialArtifactId:artifactId,
+    sources:{issues:'ready',artifacts:'ready',session:'ready',evidence:'ready',reviewer_resolutions:'ready',review_artifacts:'ready'},
+    artifacts:[{id:artifactId,runId,relativePath:'out/review.mp4',role:'final_output',status:'validated',sha256:'a'.repeat(64),sizeBytes:100,validatedAt:'2026-11-28T12:00:00Z'}],
+    onApplyCoaching:()=>assert.fail('Opening notes must never apply coaching'),
+  }},{bridge:{createArtifactPreview:async()=>({ok:true,url:`implexa-artifact://preview/${'a'.repeat(32)}`}),revokeArtifactPreview:async()=>{}}});
+  t.after(()=>r.cleanup());
+  const video=element<HTMLVideoElement>(r,'video');
+  await r.act(()=>{
+    video.currentTime=11;
+    video.dispatchEvent(new r.window.Event('timeupdate',{bubbles:true}));
+  });
+  const nearby=element(r,'[aria-label="Notes near the playhead"]');
+  const times=Array.from(nearby.querySelectorAll('li button span:first-child'),node=>node.textContent);
+  assert.deepEqual(times,['0:08','0:12','0:14']);
+  const full=element<HTMLDetailsElement>(r,'.chat-notes-disclosure');
+  assert.equal(full.open,false);
+  const more=nearby.querySelector<HTMLButtonElement>('li:last-child button');
+  assert.match(more?.textContent??'',/more/);
+  assert.ok(more);
+  await r.click(more);
+  assert.equal(full.open,true);
+});
+
 test('delivered results keep the decision in chat until acceptance or a submitted revision',async t=>{
   const runId='11111111-1111-4111-8111-111111111111', sessionId='22222222-2222-4222-8222-222222222222';
   const result={runId,agentName:'Video Studio',production:null,issues:[],reviewArtifacts:[],artifacts:[],isApprovalHold:false,
