@@ -6,11 +6,12 @@ import {takeWebsiteBuildIdea, websiteBuildIdeaText} from '@/lib/website-build-id
 
 export const CHAT_SECTIONS = ['Build', 'Work', 'Coach'] as const;
 export type ChatSection = typeof CHAT_SECTIONS[number];
-export type ChatSubject = {id: string; label: string; pending?: number; complete?: boolean};
+type ChatPortal = Exclude<ChatSection, 'Work'>;
+export type ChatSubject = {id: string; label: string; pending?: number; complete?: boolean; pageAction?: {anchor: string; label: string}};
 
 export const TukidoChatContext = createContext<{
   open: (section: ChatSection, focus?: boolean) => void;
-  targets: Record<ChatSection, HTMLElement | null>;
+  targets: Record<ChatPortal, HTMLElement | null>;
   subjects: Partial<Record<ChatSection, ChatSubject>>;
   announceSubject: (section: ChatSection, subject: ChatSubject) => () => void;
   selectSubject: (section: ChatSection, subject: ChatSubject) => void;
@@ -46,7 +47,7 @@ export function ChatBuildIdea({token, text}: {token?: string; text?: string}) {
 
 /** The page keeps its authenticated action and supplies its existing controls. */
 export function ChatPageAction({section, label, action, pending, complete, children}: {
-  section: ChatSection; label: string; action?: string; children: ReactNode; pending?: number; complete?: boolean;
+  section: ChatPortal; label: string; action?: string; children: ReactNode; pending?: number; complete?: boolean;
 }) {
   const chat = useTukidoChat();
   const id = useId();
@@ -62,6 +63,16 @@ export function ChatPageAction({section, label, action, pending, complete, child
     }}>{action}</button>}
     {target && chat.subjects[section]?.id === id && createPortal(children, target)}
   </>;
+}
+
+/** Work chat points to the action beside its run, files, and progress. */
+export function WorkPageAction({anchor, label, action, pending, children}: {
+  anchor: string; label: string; action: string; pending?: number; children: ReactNode;
+}) {
+  const announce = useTukidoChat()?.announceSubject;
+  const subject = useMemo(() => ({id: anchor, label, pending, pageAction: {anchor, label: action}}), [anchor, label, pending, action]);
+  useEffect(() => announce?.('Work', subject), [announce, subject]);
+  return <section id={anchor} tabIndex={-1} className="scroll-mt-6" aria-label={action}>{children}</section>;
 }
 
 /** Unsaved private text is held in this signed-in shell, keyed to its exact subject. */

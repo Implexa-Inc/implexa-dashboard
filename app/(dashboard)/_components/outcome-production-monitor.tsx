@@ -20,7 +20,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Modal from './modal';
-import { ChatPageAction } from './tukido-chat-context';
+import { WorkPageAction } from './tukido-chat-context';
 import { shouldPollProduction, startOutcomePlan, type Production } from '@/lib/outcome-production';
 import type { FinalDeliverable, ProductionDocumentChoice, SavedOutcomePlan } from '@/lib/outcome-production-detail';
 import VerifiedArtifacts, { type VerifiedArtifact } from './verified-artifacts';
@@ -218,9 +218,8 @@ export default function OutcomeProductionMonitor({
       {documentChoice && (
         <section className="mt-5 space-y-3 rounded-lg border border-ink-700 p-4" aria-labelledby="production-document-choice">
           <h3 id="production-document-choice" className="text-ui font-semibold">Choose a file to continue</h3>
-          <ChatPageAction section="Work" label={production.goal} action={choiceRecorded ? undefined : "Open file choice in Work chat"}
-            pending={choiceRecorded ? 0 : 1} complete>
-          {choiceRecorded ? <p role="status">Choice saved.</p> : <>
+          {choiceRecorded ? <p role="status">Choice saved.</p> : <WorkPageAction anchor={`production-file-choice-${production.id}`}
+            label={production.goal} action="Choose a file" pending={1}>
             <label className="block space-y-1">
               <span className="text-secondary">File for the next step</span>
               <select className="input" value={selectedDocumentId} disabled={savingChoice}
@@ -237,8 +236,7 @@ export default function OutcomeProductionMonitor({
                 : `/runs/${documentChoice.runId}`}>View {selectedDocument ? 'selected file' : 'files'}</Link>
             </div>
             {choiceError && <p role="alert" className="text-state-fail">{choiceError}</p>}
-          </>}
-          </ChatPageAction>
+          </WorkPageAction>}
         </section>
       )}
       <dl className="mt-5 grid sm:grid-cols-3 gap-4">
