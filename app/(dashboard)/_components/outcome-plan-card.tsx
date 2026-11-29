@@ -74,8 +74,11 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
   const startable = canStartPlan(plan) && !instructionsDirty && !instructionsError;
   const ceiling = intent.consequential_action_ceiling;
   const missingInputs = plan.unresolved_missing_assets.length > 0;
+  const canApplyInstructions = !instructionsError && instructionsDirty && !missingInputs;
+  const hasAction = missingInputs || startable || canApplyInstructions;
+  const savedPlanLink = savedPlanHref && <a href={savedPlanHref} className="workspace-decision-link">Open saved plan</a>;
   return (
-    <section aria-label="Recommended plan" className="workspace-columns" data-actions="true">
+    <section aria-label="Recommended plan" className="workspace-columns" data-actions={hasAction}>
       <div className="card p-5">
       <div className="flex items-baseline justify-between gap-3">
         <div>
@@ -143,19 +146,19 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
         {!instructionsError && instructionsDirty && plan.unresolved_missing_assets.length > 0 && (
           <p className="mt-2 text-secondary text-state-needs">These instructions will be bound when you add the required input.</p>
         )}
-        {!instructionsError && instructionsDirty && plan.unresolved_missing_assets.length === 0 && (
-          <button type="button" onClick={onApplyRunInstructions} className="mt-2 rounded-lg border border-ink-600 px-3 py-2 text-ui font-medium text-ink-200 hover:border-ink-400">
-            Apply instructions to plan
-          </button>
-        )}
         {!instructionsDirty && runInstructions.trim() && <p className="mt-2 text-secondary text-state-ok">Included in this plan.</p>}
       </div>
 
+      {!hasAction && <div className="mt-4 text-secondary text-ink-400">
+        <p>This plan cannot start yet.</p>
+        {startError && <p role="status" className="text-state-fail">{startError}</p>}
+        {savedPlanLink}
+      </div>}
       </div>
-      <aside className="workspace-actions" aria-label="Plan actions">
-      <WorkPageAction anchor="outcome-plan-action" label="Work plan" action={missingInputs ? 'Add the required input' : 'View the plan'}>
-      <div className="workspace-decision" data-tone={missingInputs||instructionsDirty?'needs':undefined}>
-        <h3 className="workspace-decision-heading">{missingInputs ? 'Add the required inputs' : startable ? 'Ready to start' : 'Before starting'}</h3>
+      {hasAction && <aside className="workspace-actions" aria-label="Plan actions">
+      <WorkPageAction anchor="outcome-plan-action" label="Work plan" action={missingInputs ? 'Add the required input' : canApplyInstructions ? 'Apply instructions to plan' : 'View the plan'}>
+      <div className="workspace-decision" data-tone={missingInputs?'needs':undefined}>
+        <h3 className="workspace-decision-heading">{missingInputs ? 'Add the required inputs' : startable ? 'Ready to start' : 'Update the plan'}</h3>
       {missingInputs && (
         <div role="status" aria-label="Missing inputs">
           <p className="workspace-decision-copy">Add these files before the plan can start.</p>
@@ -180,11 +183,11 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
 
       {startError && <p role="status" className="mt-3 text-reading text-state-fail">{startError}</p>}
       {startable && <button type="button" onClick={onStart} disabled={starting} className="btn-primary">{starting ? 'Starting…' : 'Start production'}</button>}
-      {!missingInputs && !startable && <p className="workspace-decision-copy">{instructionsDirty ? 'Apply your updated instructions to the plan before starting.' : 'This plan cannot start yet.'}</p>}
-      {savedPlanHref && <a href={savedPlanHref} className="workspace-decision-link">Open saved plan</a>}
+      {canApplyInstructions && <button type="button" onClick={onApplyRunInstructions} className="btn-primary">Apply instructions to plan</button>}
+      {savedPlanLink}
       </div>
       </WorkPageAction>
-      </aside>
+      </aside>}
     </section>
   );
 }

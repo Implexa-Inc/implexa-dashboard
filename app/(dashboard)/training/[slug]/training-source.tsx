@@ -2488,7 +2488,8 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     {annotationTarget.kind==='image'&&questionAnswer&&<section className="my-5" aria-label="Your answer in progress">{preparedQuestionAnswer}</section>}
     {annotationTarget.kind==='image'&&<details className="mt-8" open={annotationTarget.details||undefined}><summary className="cursor-pointer text-ui text-ink-400">More options</summary>{manualEditor}{sourceHistory}</details>}
   </div></main>;
-  const showDecisions = !installationId && (!tukidoChat || coachBusy || coachError || (coachAgent && (!coachAgent.decisionsComplete || coachAgent.decisions.length > 0)));
+  const hasCoachActions = !coachError && !!coachAgent?.decisions.length;
+  const showDecisions = !installationId && (!tukidoChat || coachBusy || coachError || hasCoachActions || coachAgent?.decisionsComplete === false);
   const decisions = showDecisions ? <TrainingDecisions agent={coachAgent} loading={coachBusy} error={coachError} changes={changes} questions={questions}
     onRetry={()=>{if(!familyId)router.refresh();else setCoachRefresh(n=>n+1);}} onReview={(item,all)=>void openDecision(item,all===true)}/> : null;
   return <main id="main-content" tabIndex={-1} className={installationId?'mx-auto max-w-3xl px-6 py-10 space-y-6':'app-page workspace-page training-agent-page'}>
@@ -2503,10 +2504,10 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     </>:undefined}>
       {!installationId&&<p className="text-reading app-page-description">{coachAgent?.description}{runContext?.activeVersionNumber?` · version ${runContext.activeVersionNumber}`:''}{coachAgent?.liveLessons!==null&&coachAgent?.liveLessons!==undefined?` · ${coachAgent.liveLessons} learning${coachAgent.liveLessons===1?'':'s'} for your runs`:''}{coachAgent?.lastTaughtAt&&<> · last taught <LocalTime iso={coachAgent.lastTaughtAt}/></>}</p>}
     </PageHeader>
-    <div className={installationId?'':tukidoChat?'workspace-columns':'training-agent-columns'} data-actions={!installationId&&tukidoChat?showDecisions||false:undefined}>
-    {!installationId&&tukidoChat&&decisions&&<aside className="workspace-actions coaching-actions" aria-label="Coaching actions">{decisions}</aside>}
+    <div className={installationId?'':tukidoChat?'workspace-columns':'training-agent-columns'} data-actions={!installationId&&tukidoChat?hasCoachActions:undefined}>
+    {tukidoChat&&hasCoachActions&&decisions&&<aside className="workspace-actions workspace-decision coaching-actions" aria-label="Coaching actions">{decisions}</aside>}
     <div className={`min-w-0 space-y-7 ${installationId?legacyControls:''}`}>
-    {!tukidoChat&&decisions}
+    {(!tukidoChat||!hasCoachActions)&&decisions}
     {!installationId&&(attentionCards.length>0||unappliedCount>0||session)&&<details className="training-recovery-details"><summary>Saved work and setup</summary>{unappliedCount>0&&<button type="button" className="btn-outline mt-4" onClick={()=>selectTrainingStep(2)}>Review training →</button>}<TrainingAttention key={`${ownerId}:${slug}:${currentVersion}`} cards={attentionCards}/>{operatingChanges}</details>}
     {!installationId&&questionsError&&<div role="alert" className="flex flex-wrap items-center gap-3 text-secondary text-ink-400"><p>Training suggestions couldn’t load.</p><button type="button" disabled={questionsBusy||!!busy} onClick={()=>void loadQuestions()} className="underline">Retry training suggestions</button></div>}
     {!installationId&&changes?.publication.unpublishedActiveCount!==undefined&&changes.publication.unpublishedActiveCount!==null&&changes.publication.unpublishedActiveCount>0&&<aside className="training-publication-status"><p><strong>{changes.publication.unpublishedActiveCount} learning{changes.publication.unpublishedActiveCount===1?'':'s'}</strong> {changes.publication.unpublishedActiveCount===1?'applies':'apply'} to your runs and {changes.publication.unpublishedActiveCount===1?'is':'are'} not in the published training.</p><button type="button" className="btn-outline" disabled={!!busy||changesBusy||!changes.publication.canPrepare} onClick={()=>setPublicationReviewOpen(true)}>Publish to customers</button></aside>}

@@ -116,7 +116,7 @@ test('the create page and the dock share one saved builder and one build action'
       requests.push(url.pathname);
       if (url.pathname === '/api/agents/creation-draft') return Response.json({
         ok:true, contractVersion:'agent-creation-brief.v1', draftId:url.searchParams.get('draftId'), turns:[turn],
-        totalTurns:1, buildRequestId:null,
+        totalTurns:1, buildRequestId:null, recentDrafts:[{draft_id:id(4),updated_at:'2026-11-28T12:00:00Z',withdrawn:false}],
       });
       return Response.json({ok:true, work:null, canTrain:true});
     },
@@ -125,7 +125,11 @@ test('the create page and the dock share one saved builder and one build action'
   assert.equal(panel(r).hidden, true);
   const canvas = element(r, '[aria-label="Agent plan"]');
   assert.match(canvas.textContent!, /Video editor/);
-  assert.match(canvas.querySelector('[aria-label="Build actions"] button.btn-primary')?.textContent ?? '', /Build this agent/);
+  const buildCard=element(r,'[aria-label="Build actions"]');
+  assert.ok(canvas.contains(buildCard));
+  assert.match(buildCard.querySelector('button.btn-primary')?.textContent ?? '', /Build this agent/);
+  assert.ok(buildCard.contains(r.getByText('Copy to a new draft')));
+  assert.ok(buildCard.contains(r.getByText('Draft history')));
   assert.equal(Array.from(r.document.querySelectorAll('button')).filter(b => b.textContent === 'Build this agent').length, 1);
   await r.click(r.getByText('Open Build chat'));
   assert.equal(tab(r, 'Build').getAttribute('aria-selected'), 'true');
@@ -139,6 +143,24 @@ test('the create page and the dock share one saved builder and one build action'
   assert.match(element(r, '#tukido-chat-content-Build').textContent!, /Video editor/);
   assert.equal(requests.filter(path => path === '/api/agents/creation-draft').length, 1);
   assert.ok(!requests.includes('/api/agents/create'));
+});
+
+test('a completed build keeps saved drafts accessible without a middle card', async t => {
+  const draftId='11111111-1111-4111-8111-111111111111';
+  const r=await render('../../../test/fixtures/tukido-chat.tsx',{path:'/create',sent:()=>{}},{
+    fetch:async(raw)=>{
+      const url=new URL(String(raw),'https://dashboard.test');
+      if(url.pathname!=='/api/agents/creation-draft')return Response.json({ok:true});
+      return Response.json({ok:true,contractVersion:'agent-creation-brief.v1',draftId:url.searchParams.get('draftId'),
+        turns:[],totalTurns:0,buildRequestId:draftId,recentDrafts:[{draft_id:draftId,updated_at:'2026-11-28T12:00:00Z',withdrawn:false}]});
+    },
+  });
+  t.after(()=>r.cleanup());
+  const canvas=element(r,'[aria-label="Agent plan"]');
+  assert.equal(canvas.querySelector('.workspace-columns')?.getAttribute('data-actions'),'false');
+  assert.equal(canvas.querySelector('[aria-label="Build actions"]'),null);
+  await r.click(r.getByText('Open Build chat'));
+  assert.ok(panel(r).querySelector('select[aria-label="Saved drafts"]'));
 });
 
 test('Work chat follows the current run and its link focuses the existing action on that page', async t => {
@@ -410,6 +432,26 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
   assert.ok(preview.contains(runButton) && !work.contains(runButton));
   assert.equal(r.queryAllByText(/^Run revision$/).length,1);
   assert.equal((runButton as HTMLButtonElement).disabled,false);
+});
+
+test('delivered results use a decision card until acceptance or a submitted revision',async t=>{
+  const runId='11111111-1111-4111-8111-111111111111', sessionId='22222222-2222-4222-8222-222222222222';
+  const result={runId,agentName:'Video Studio',production:null,issues:[],reviewArtifacts:[],artifacts:[],isApprovalHold:false,
+    sources:{issues:'ready',artifacts:'ready',session:'ready',evidence:'ready',reviewer_resolutions:'ready'},
+    finishedView:{reviewHref:'/review/video'}};
+  const props={path:'/runs/video',sent:()=>{}};
+  for(const state of ['draft','accepted','submitted']){
+    const r=await render('../../../test/fixtures/tukido-chat.tsx',{...props,revisionPilot:{...result,session:{id:sessionId,runId,state}}});
+    t.after(()=>r.cleanup());
+    const layout=element(r,'.finished-run-layout');
+    const card=layout.querySelector('.finished-decision');
+    assert.equal(layout.getAttribute('data-actions'),String(state==='draft'));
+    assert.equal(!!card,state==='draft');
+    const link=element(r,'.finished-markup');
+    assert.equal(link.getAttribute('href'),'/review/video');
+    assert.ok((card||element(r,'.finished-after-result')).contains(link));
+    assert.ok(element(r,'.finished-after-result').contains(r.getByText('Versions')));
+  }
 });
 
 test('Coach explains the Desktop requirement when the browser cannot open a local coaching session', async (t) => {

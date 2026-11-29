@@ -1378,13 +1378,12 @@ export default async function RunDetailPage({
         <FinishedRunDetails collapsed={showFinishedReview}>
         <div className={showProgressLayout&&hasRunDecision?'run-detail-layout':undefined} data-priority={held||showRunProblem||info.state==='stalled'?'true':undefined}>
         {showProgressLayout&&hasRunDecision&&<aside className="run-detail-rail" aria-label="Run actions">
-          {heldRunControls}
-          {heldRunControls ? runProblem : <WorkPageAction anchor={`run-recovery-${r.id}`} label={name} action="View recovery options">{runProblem}</WorkPageAction>}
-          {cancellation}
+          {heldRunControls || <WorkPageAction anchor={`run-recovery-${r.id}`} label={name} action="View recovery options">{runProblem}</WorkPageAction>}
         </aside>}
         <div className="run-detail-main">
         {showProgressLayout&&(hasRunDecision ? runChecklist : <WorkPageAction anchor={`run-progress-${r.id}`} label={name} action="View run progress">{runChecklist}</WorkPageAction>)}
-        {showProgressLayout&&!hasRunDecision&&cancellation}
+        {showProgressLayout&&heldRunControls&&runProblem}
+        {showProgressLayout&&cancellation}
         {!showFinishedReview && !showProgressLayout && !competencePacket.live && <p role="status" className="mb-3 text-reading text-state-needs">Review couldn’t be loaded. <Link href={`/review/${r.id}`} className="underline">Retry review</Link></p>}
         {!showFinishedReview&&competencePacket.live&&r.run_state==='completed'&&verifiedArtifacts.some(artifact=>artifact.role==='final_output')&&<div className="mb-6"><Link href={`/review/${r.id}`} className="btn-primary">Open result</Link></div>}
 

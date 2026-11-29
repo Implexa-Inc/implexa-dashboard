@@ -131,6 +131,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const pendingTurn=data?.turns.find(t=>t.status==='pending');
  const isPending=!!pendingTurn;
  const isBuilt=queued||!!data?.buildRequestId||data?.withdrawn===true;
+ const workspaceActions=!!selected?.brief&&!isBuilt&&!isPending;
  const starting=!data?.turns.length&&!isBuilt;
  const inlineComposer=!!canvasTarget&&starting;
  const focusedDraft=useRef('');
@@ -215,10 +216,11 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const draftHistory=!!data?.recentDrafts?.length&&<label className="block text-ui text-ink-200">Saved drafts<select aria-label="Saved drafts" className="mt-1 w-full rounded border border-ink-700 bg-ink-950 p-2" disabled={busy} value={draftId} onChange={e=>{active.current=e.target.value;setDraftId(e.target.value);setData(null);setSelectedId(null);setQueued(false);setText('');setDocuments([]);setOfferReference(false);pending.current=null;seed.current=null;resetFiles();try{sessionStorage.setItem(storageKey,e.target.value);}catch{}}}>
     {!data.recentDrafts.some(d=>d.draft_id===draftId)&&<option value={draftId}>Current draft</option>}{data.recentDrafts.map(d=><option key={d.draft_id} value={d.draft_id}>{new Date(d.updated_at).toLocaleString()}{d.withdrawn?' · Withdrawn':''}</option>)}
    </select></label>;
+ const newDraftButton=<button type="button" className="workspace-decision-link" disabled={busy||isPending} onClick={()=>startNew()}>{selected?'Copy to a new draft':'New draft'}</button>;
  const draftDetails=<div className="space-y-3">
    <p className="text-reading">Your connected Claude or Codex account prepares the plan and uses that account’s included usage. Text files can inform the plan. Reference files and folders stay on this computer for the build.</p>
    <button type="button" className="underline" disabled={!draftId||busy} onClick={()=>load(draftId)}>Refresh saved draft</button>
-   {!canvasTarget&&draftHistory}
+   {(!canvasTarget||!workspaceActions)&&draftHistory}
    <p className="text-reading">Messages stay in your private history. Withdrawal stops further preparation and builds from this draft; it does not cancel queued work.</p><button type="button" className="underline" disabled={busy||data?.withdrawn||!data?.turns.length} onClick={withdraw}>Withdraw this draft from further use</button>
   </div>;
  const attachmentsDisabled=busy||isBuilt||isPending;
@@ -318,7 +320,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   </ChatFrame>}</aside>;
  const plan = <div className="min-w-0 space-y-5">
    {!starting&&<div className="flex items-center justify-between gap-4"><p className="text-reading uppercase tracking-[.18em] text-ink-500">Your agent, prepared with you{selected?.brief&&!isBuilt&&<span className="ml-3 rounded border border-ink-700 px-2 py-1 normal-case tracking-normal">Draft</span>}</p>
-    <button type="button" className="text-ui text-ink-400 underline" disabled={busy||isPending} onClick={()=>startNew()}>{selected?'Copy to a new draft':'New draft'}</button></div>}
+    {(!canvasTarget||!workspaceActions&&!isPending)&&newDraftButton}</div>}
    {!starting&&!selected?.brief&&<div className="rounded-xl border border-ink-800 p-6"><h2 className="text-xl font-medium">{data?.withdrawn?'This draft is withdrawn.':selected?'A few details, then your agent is ready.':'Start with the job you want done.'}</h2>
     <p className="mt-3 text-reading text-ink-400">{data?.withdrawn?'Choose New draft to start again. This draft can no longer prepare replies or queue a build.':selected?'Answer the next question in chat. Your goal, tools, input and output will appear here.':'Explain it in chat. Tukido will prepare the goal, tools, input and output for you. Nothing is built until you choose Build.'}</p></div>}
    {selected?.brief&&<>
@@ -368,13 +370,12 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   {error&&<p role="alert" className="rounded-lg border border-amber-700 p-3 text-reading">{error.replaceAll('_',' ')}</p>}
  </>;
  const statusInWorkspace=!!canvasTarget&&(inlineComposer||!chatVisible);
- const workspaceActions=!!selected?.brief&&!isBuilt;
 
  return <section className={chatLayout||starting?"space-y-4":"grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"}>
   {inlineComposer ? <button type="button" className="btn-outline" onClick={onViewPlan}>Go to your draft</button> : conversation}
   {!statusInWorkspace&&status}
   {canvasTarget ? createPortal(
-   <div className="workspace-columns" data-actions={workspaceActions||!!draftHistory}>
+   <div className="workspace-columns" data-actions={workspaceActions}>
     <div className="min-w-0 space-y-4">
      {ideaCard}
      {inlineComposer ? conversation : <>
@@ -383,15 +384,16 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
      </>}
      {statusInWorkspace&&status}
     </div>
-    {(workspaceActions||draftHistory)&&<aside className="workspace-actions" aria-label="Build actions">
-     {workspaceActions&&<section className="workspace-decision" data-tone={isPending?'quiet':undefined}>
+    {workspaceActions&&<aside className="workspace-actions workspace-decision" aria-label="Build actions">
       <h2 className="workspace-decision-heading">Review your plan</h2>
-      {(isPending||openQuestion)&&<p className="workspace-decision-copy">{isPending?'Waiting for the saved reply.':'You can answer the open question in chat or build with the plan as it is.'}</p>}
+      {openQuestion&&<p className="workspace-decision-copy">You can answer the open question in chat or build with the plan as it is.</p>}
       {buildButton}
-      {!chatVisible&&<button type="button" className="workspace-decision-link" onClick={onEditPlan}>Open Build chat</button>}
-      {previousPrepared&&<button type="button" className="workspace-decision-link" disabled={busy} onClick={undo}>Undo last change</button>}
-     </section>}
-     {draftHistory&&<div className="workspace-decision-options">{draftHistory}</div>}
+      <div className="workspace-decision-links">
+        {!chatVisible&&<button type="button" className="workspace-decision-link" onClick={onEditPlan}>Open Build chat</button>}
+        {newDraftButton}
+        {previousPrepared&&<button type="button" className="workspace-decision-link" disabled={busy} onClick={undo}>Undo last change</button>}
+      </div>
+      {draftHistory&&<details className="workspace-decision-options text-secondary"><summary className="cursor-pointer">Draft history</summary><div className="mt-2">{draftHistory}</div></details>}
     </aside>}
    </div>, canvasTarget) : plan}
  </section>;

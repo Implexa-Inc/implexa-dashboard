@@ -1533,46 +1533,51 @@ export default function ReviewRoom(props: ReviewRoomProps) {
 
   if(props.finishedView){
     const view=props.finishedView;
-    const revisionRequested = submission.phase === 'revision_queued';
+    const revisionRequested = submission.phase === 'revision_queued' || session?.state === 'submitted';
     const canAccept=!historicalProvenanceUnavailable&&!issuesUnavailable&&!resolutionsUnavailable&&!proxyPreview
       &&acts.canAccept&&submitView.mode==='accept_result'&&submitView.primaryEnabled;
     const canRequestChanges=!historicalProvenanceUnavailable&&!issuesUnavailable&&!resolutionsUnavailable&&activeIssues.length===0&&!['submitting','submitted'].includes(session?.state||'');
     const resultFiles=validated.filter(item=>item.role==='final_output');
     const viewableResults=(resultFiles.length?resultFiles:validated).filter(item=>['video','audio','image','text','pdf'].includes(previewKind(item.relativePath)));
-    return <div className="finished-run-layout">
+    const showActionCard=!revisionRequested && (view.kind==='recovered' ? !!view.reviewHref : !accepted);
+    const reviewControls = view.kind === 'recovered' ? (
+      view.reviewHref ? <>
+          <h2 className="workspace-decision-heading">{revisionRequested ? 'Feedback and revision' : 'Edit this result'}</h2>
+          <a className="finished-markup" href={view.reviewHref}>
+            <strong>{revisionRequested ? 'View feedback and revision' : 'Mark up the result'}</strong>
+            <span>{revisionRequested ? 'See the saved notes and revision status →'
+              : activeIssues.length ? `${noteCountLabel(activeIssues.length)} saved on this video →`
+              : props.canReviseRecoveredExport ? 'Mark exact moments and run a revision from this video →'
+              : 'Add timestamped notes or mark a frame →'}</span>
+          </a>
+        </> : <p role="status">Feedback and revision details could not be loaded. Refresh to try again.</p>
+    ) : <>
+          <h2 className="workspace-decision-heading">{accepted?'Accepted':revisionRequested?'Changes requested':activeIssues.length?`You have ${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'}`:!canAccept?'Review this result':'Happy with it?'}</h2>
+          {!accepted && !revisionRequested && canAccept && <p className="workspace-decision-copy">Accepting marks your review complete. Nothing is published anywhere.</p>}
+          {error&&<p role="alert" className="text-state-fail">{error}</p>}
+          {notice&&<p role="status">{notice}</p>}
+          {accepted?<p className="text-state-ok">You accepted this result.</p>:revisionRequested?null:canAccept?<button type="button" className="btn-primary" disabled={busy} onClick={()=>void onPrimary()}>{busy?'Accepting…':'Accept result'}</button>:<p role="status">{historicalProvenanceUnavailable||issuesUnavailable||resolutionsUnavailable?'Review details could not be verified. Open the review before accepting.':proxyPreview?'The final result is not ready for acceptance.':'Open the review to check what is needed before accepting.'}</p>}
+          {confirmDiscard&&<p role="alert">Your saved notes are unchanged. Open the review to decide what to keep before accepting.</p>}
+          {canRequestChanges && view.changes && <details className="finished-changes">
+            <summary>Request changes</summary>
+            {view.changes}
+          </details>}
+          <a className="finished-markup" href={view.reviewHref}><strong>{revisionRequested?'View feedback and revision':canRequestChanges?'Mark up the result':'Continue editing this result'}</strong><span>{revisionRequested?'See the saved notes and revision status →':!canRequestChanges&&activeIssues.length?`${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'} on this result →`:'Mark exact moments and run again with your changes →'}</span></a>
+        </>;
+    return <div className="finished-run-layout" data-actions={showActionCard}>
       <section className="finished-result" aria-label="Your result">
         <HistoricalReviewCandidateNotice candidate={historicalCandidate} unavailable={historicalProvenanceUnavailable} carriedIssueCount={session?.carriedIssueIds?.length??0}/>
         {viewableResults.length>1&&<label className="finished-file-picker">Result file<select aria-label="Result file" value={selectedId??''} onChange={event=>setSelectedId(event.target.value)}>{viewableResults.map(a=><option key={a.id} value={a.id}>{artifactOptionLabel(a,a.role==='review_input'?'Attached review file':(currentVersion?.label||props.currentVersionLabel||null))}</option>)}</select></label>}
         {artifact?resultSurface:view.fallbackResult||resultSurface}
         {proxyPreview&&<p className="finished-result-name">Review proxy</p>}
       </section>
-      <aside className="finished-run-rail" aria-label="Review this result">
-        {view.kind === 'recovered' ? <section className="finished-decision workspace-decision">
-          <h2 className="workspace-decision-heading">{revisionRequested ? 'Feedback and revision' : 'Edit this result'}</h2>
-          {view.reviewHref ? <a className="finished-markup" href={view.reviewHref}>
-            <strong>{revisionRequested ? 'View feedback and revision' : 'Mark up the result'}</strong>
-            <span>{revisionRequested ? 'See the saved notes and revision status →'
-              : activeIssues.length ? `${noteCountLabel(activeIssues.length)} saved on this video →`
-              : props.canReviseRecoveredExport ? 'Mark exact moments and run a revision from this video →'
-              : 'Add timestamped notes or mark a frame →'}</span>
-          </a> : <p role="status">Feedback and revision details could not be loaded. Refresh to try again.</p>}
-        </section> : <section className="finished-decision workspace-decision" data-tone={accepted?'quiet':undefined}>
-          <h2 className="workspace-decision-heading">{accepted?'Accepted':activeIssues.length?`You have ${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'}`:!canAccept?'Review this result':'Happy with it?'}</h2>
-          {!accepted && canAccept && <p className="workspace-decision-copy">Accepting marks your review complete. Nothing is published anywhere.</p>}
-          {error&&<p role="alert" className="text-state-fail">{error}</p>}
-          {notice&&<p role="status">{notice}</p>}
-          {accepted?<p className="text-state-ok">You accepted this result.</p>:canAccept?<button type="button" className="btn-primary" disabled={busy} onClick={()=>void onPrimary()}>{busy?'Accepting…':'Accept result'}</button>:<p role="status">{historicalProvenanceUnavailable||issuesUnavailable||resolutionsUnavailable?'Review details could not be verified. Open the review before accepting.':proxyPreview?'The final result is not ready for acceptance.':'Open the review to check what is needed before accepting.'}</p>}
-          {confirmDiscard&&<p role="alert">Your saved notes are unchanged. Open the review to decide what to keep before accepting.</p>}
-          {canRequestChanges && view.changes && <details className="finished-changes">
-            <summary>Request changes</summary>
-            {view.changes}
-          </details>}
-          <a className="finished-markup" href={view.reviewHref}><strong>{canRequestChanges?'Mark up the result':'Continue editing this result'}</strong><span>{!canRequestChanges&&activeIssues.length?`${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'} on this result →`:'Mark exact moments and run again with your changes →'}</span></a>
-        </section>}
+      {showActionCard&&<aside className="workspace-actions workspace-decision finished-decision" aria-label="Review this result">{reviewControls}</aside>}
+      <section className="finished-after-result" aria-label="Result files">
+        {!showActionCard&&<div className="finished-review-status">{reviewControls}</div>}
+        {view.afterResult}
         {view.checks}
-        <section className="finished-versions"><h2>Versions</h2>{sources.lineage==='unavailable'?<p>Version history unavailable.</p>:(props.versions?.length?props.versions:[{runId,label:'This result'}]).map(version=><a key={version.runId} aria-current={version.runId===runId?'page':undefined} href={version.runId===runId?`/runs/${encodeURIComponent(runId)}?keep=1`:`/runs/${encodeURIComponent(version.runId)}`}><span>{version.label}</span>{version.runId===runId&&<small>This one</small>}</a>)}</section>
-      </aside>
-      <section className="finished-after-result" aria-label="Result files">{view.afterResult}</section>
+        <details className="finished-versions"><summary>Versions</summary>{sources.lineage==='unavailable'?<p>Version history unavailable.</p>:(props.versions?.length?props.versions:[{runId,label:'This result'}]).map(version=><a key={version.runId} aria-current={version.runId===runId?'page':undefined} href={version.runId===runId?`/runs/${encodeURIComponent(runId)}?keep=1`:`/runs/${encodeURIComponent(version.runId)}`}><span>{version.label}</span>{version.runId===runId&&<small>This one</small>}</a>)}</details>
+      </section>
       {cleanupDialog}
     </div>;
   }
@@ -1998,7 +2003,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         </div>}
       </section>
 
-      {pilotReview && <section aria-label="Revision preview" className="revision-pilot-action workspace-decision" data-tone={pilotRunDisabled?'quiet':undefined}>
+      {pilotReview && <section aria-label="Revision preview" className="revision-pilot-action workspace-decision">
         <h2 className="workspace-decision-heading">Revision preview</h2>
         <p className="workspace-decision-copy">From {currentVersion?.label || props.currentVersionLabel || 'this delivered version'}</p>
         <ul aria-label="Included feedback" className="revision-pilot-included workspace-decision-list text-reading">
