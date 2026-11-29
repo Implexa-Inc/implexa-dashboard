@@ -376,6 +376,6 @@ export function postAuthDestination(o: {
 /** Target of the skip link; the layout's <main> carries this id. */
 export const MAIN_CONTENT_ID = 'main-content';
 
-/** Stable return after an agent action; the default Agents page may be the rental gallery. */
-export const AGENTS_RUNNING_HREF='/workflows?tab=running';
+/** Stable return after starting or resuming work. */
+export const WORK_RUNNING_HREF=workViewHref('running');
 export const AGENTS_MANAGE_HREF='/workflows?tab=manage';

@@ -71,6 +71,8 @@ export type ContinuityEntry<T extends ContinuityCard = ContinuityCard> = {
   card: T;
   rank: number;
   terminal: boolean;
+  /** Stable across a request's preparation, queue and live run timestamps. */
+  firstRecordedAt: number;
   /** When this state was last confirmed by a readable response. */
   confirmedAt: number;
   /**
@@ -265,6 +267,7 @@ export function reduceLiveFeed<T extends ContinuityCard>(
 
     entries.set(key, {
       key, card, rank: heldRank, terminal: heldTerminal,
+      firstRecordedAt: prior?.firstRecordedAt ?? (Date.parse(item.since ?? '') || nowMs),
       confirmedAt: nowMs, regressionCount, index: ordered.length,
     });
     // A HELD CARD IS NOT A CONFIRMED ONE, whichever way it came to be held.

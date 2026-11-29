@@ -7,7 +7,7 @@ import {useShellActivityPublisher,WorkAttentionSync} from '../../_components/sid
 import {humanize} from '@/lib/inbox-items';
 import type { NeedsYou } from '@/lib/needs-you';
 import type { ReviewQueue } from '@/lib/review';
-import {liveWorkNotifications,workViewHref, type WorkView, type ShellNotification} from '@/lib/navigation';
+import {liveWorkNotifications,WORK_RUNNING_HREF, type WorkView, type ShellNotification} from '@/lib/navigation';
 import {LIVE_IN_FLIGHT_STATUSES,LIVE_NEEDS_YOU_STATUSES} from '@/lib/live-lifecycle-continuity';
 import RunningAgents, { type LiveWorkRow } from '../../_components/running-agents';
 import WorkItemRow,{WorkDisplayNames} from '../../_components/work-item-row';
@@ -22,6 +22,7 @@ type WorkSourceData={kind:'needs';value:NeedsYou}|{kind:'review';value:WorkRevie
 const SourceContext=createContext<Dispatch<SetStateAction<SourceState>>|null>(null);
 const unreadNeeds:NeedsYou={needGrant:[],missed:[],signIns:[],stalled:[],attentionItems:[],homeAttention:[],pendingReviews:0,homeCount:0,total:0,partial:true,truncated:false,unavailableSources:[]};
 const unreadQueue:ReviewQueue={items:[],truncated:false,total:null,visibleCount:0,sources:{},live:false};
+const runningPreviewLimit=3;
 
 function PublishWorkActivity({rows}:{rows:ShellNotification[]}){
   const publish=useShellActivityPublisher();
@@ -77,7 +78,8 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,delivered
     const live=rows.filter(item=>!item.runId||!judgeIds.has(item.runId)&&(item.interrupted||!reviewedIds.has(item.runId)));
     const urgent=live.filter(item=>item.needsYou);
     const ready=live.filter(item=>!item.needsYou&&item.status==='built');
-    const running=rows.filter(item=>LIVE_IN_FLIGHT_STATUSES.has(item.status));
+    const running=rows.filter(item=>LIVE_IN_FLIGHT_STATUSES.has(item.status)&&(!item.runId||!judgeIds.has(item.runId)))
+      .sort((a,b)=>a.orderAt-b.orderAt||a.key.localeCompare(b.key));
     const runningIds=new Set(running.flatMap(item=>item.runId?[item.runId]:[]));
     const knownLive=status==='ready';
     const needsComplete=!loadingNeeds&&!loadingReview&&!needs.partial&&!needs.truncated&&knownLive&&!warning;
@@ -101,45 +103,34 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,delivered
     const reviewCount=reviewRows.length;
     const runningReviewRoots=new Set(results.filter(item=>runningIds.has(item.latestRunId)).map(item=>item.rootRunId));
     const activeReviewRows=reviewRows.filter(item=>!runningReviewRoots.has(item.key));
-    const activeRunning=running.filter(item=>!item.runId || !judgeIds.has(item.runId));
-    const activeCount=needsCount+activeReviewRows.length+activeRunning.length;
+    const activeCount=needsCount+activeReviewRows.length+running.length;
     const runningCount=running.length;
     const confirmedRunning=running.filter(item=>item.freshness==='fresh');
-    const workingNow=knownLive&&confirmedRunning.some(item=>item.executing&&(!item.runId||!judgeIds.has(item.runId)));
-    const runningHref=runningCount===1 && running[0].href
-      ? running[0].href
-      : view==='running' ? '#running-work' : workViewHref('running');
+    const workingNow=knownLive&&confirmedRunning.some(item=>item.executing);
+    const fullRunning=view==='running';
+    const previewRunning=running.slice(0,runningPreviewLimit);
     const sourceNeeds={count:needsCount,complete:needsComplete};
     const counts={
       needs:sourceNeeds,
       review:{count:reviewCount,complete:!loadingReview&&!warning&&knownLive},
-      running:{count:running.length,complete:knownLive},
+      running:{count:runningCount,complete:knownLive&&runningCount===confirmedRunning.length},
       activity:{count:activeCount,complete:needsComplete},
     };
     const reviewUnavailable=!loadingReview && (!queue.live || Object.values(queue.sources).includes('unavailable'));
     const needsUnavailable=!loadingNeeds && needs.partial;
     const unread=status==='unavailable'||reviewUnavailable||needsUnavailable;
     const capped=(!loadingReview&&queue.truncated)||(!loadingNeeds&&needs.truncated);
-    const showNeeds=view==='activity'||view==='needs',showReview=view==='activity'||view==='review',showRunning=view==='activity'||view==='running';
+    const showNeeds=view==='activity'||view==='needs',showReview=view==='activity'||view==='review';
+    const shownNeeds=showNeeds?needRows:[];
+    const shownReviews=showReview?(view==='activity'?activeReviewRows:reviewRows):[];
     const viewKnown=view==='running'?knownLive:view==='review'?knownLive&&!loadingReview&&!warning&&!queue.truncated:needsComplete;
     const visibleCount=view==='needs'?needsCount:view==='review'?reviewCount:view==='running'?running.length:activeCount;
     return <>
       <WorkAttentionSync badge={!loadingNeeds?sourceNeeds:undefined} running={status==='loading'?undefined:knownLive?confirmedRunning.length:null}/>
-      {knownLive&&<PublishWorkActivity rows={liveWorkNotifications(rows.filter(row=>row.freshness==='fresh').map(row=>({
+      {knownLive&&<PublishWorkActivity rows={liveWorkNotifications(rows.filter(row=>row.freshness==='fresh'
+        &&(!LIVE_IN_FLIGHT_STATUSES.has(row.status)||!row.runId||!judgeIds.has(row.runId))).map(row=>({
         status:row.status,runId:row.runId,continuityId:row.key,headline:row.title,finishedAt:row.at,
       })),LIVE_NEEDS_YOU_STATUSES,LIVE_IN_FLIGHT_STATUSES,Date.now())}/>}
-      {runningCount>0 && <section aria-label="Running work" className="work-running-summary">
-        <div className="work-running-lead">
-          {workingNow&&<span className="work-agent-at-desk" aria-hidden="true">
-            <span className="work-agent-face"><span/><span/></span><span className="work-agent-paper"/>
-          </span>}
-          <div>
-            <h2>{!knownLive||!confirmedRunning.length?'Last seen in progress':workingNow?'Running now':'Work in progress'}</h2>
-            <p>{runningCount===1 ? running[0].title : `${runningCount} runs`}</p>
-          </div>
-        </div>
-        <Link href={runningHref} prefetch={false} className="work-running-link">{runningCount===1 && running[0].href ? 'View progress' : 'See running work'} <span aria-hidden="true">→</span></Link>
-      </section>}
       <WorkFilterTabs current={view} counts={counts}/>
       {(status==='loading'||loadingNeeds||loadingReview)&&<p role="status" className="work-list-notice">{status==='loading'?'Checking active runs…':loadingNeeds&&loadingReview?'Checking actions and reviews…':loadingNeeds?'Checking actions…':'Checking reviews…'}</p>}
       {(unread || capped)&&<div role="status" className="work-read-warning">
@@ -155,11 +146,41 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,delivered
           if(needsUnavailable||reviewUnavailable)router.refresh();
         }}>Try again</button>}
       </div>}
+      {runningCount>0 && <section id={fullRunning?'running-work':undefined} aria-labelledby="work-running-heading" className="work-running-summary">
+        <header className="work-running-head">
+          <div className="work-running-lead">
+            {workingNow&&<span className="work-agent-at-desk" aria-hidden="true">
+              <span className="work-agent-face"><span/><span/></span><span className="work-agent-paper"/>
+            </span>}
+            <div>
+              <h2 id="work-running-heading">Running agents</h2>
+              {(!knownLive||!confirmedRunning.length)&&<p>Last seen in progress</p>}
+            </div>
+          </div>
+          {!fullRunning&&runningCount>previewRunning.length&&<Link href={WORK_RUNNING_HREF} prefetch={false} className="work-running-link">
+            {`${runningCount-previewRunning.length} more`} <span aria-hidden="true">→</span>
+          </Link>}
+        </header>
+        {fullRunning?<ul className="work-running-list work-running-list-full">{running.map(item=><li key={item.key}>{item.node}</li>)}</ul>
+          :<ul className="work-running-list">{previewRunning.map(item=>{
+            const summary=<>
+              <div>
+                <span className="work-running-name">{item.title}</span>
+                {item.agentName!==item.title&&<p>{item.agentName}</p>}
+              </div>
+              {item.step&&<span className="work-running-step">{item.step}</span>}
+              <div className="work-running-phase">
+                <span>{item.flightLabel}</span>
+                {item.at&&<LocalTime iso={item.at}/>}
+              </div>
+            </>;
+            return <li key={item.key}>{item.runId&&item.href?<Link href={item.href} prefetch={false} className="work-running-preview">{summary}</Link>
+              :<div className="work-running-preview">{summary}</div>}</li>;
+          })}</ul>}
+      </section>}
       {view==='delivered' ? delivered : <>
-        {visibleCount>0&&<div id={view==='running'?'running-work':undefined} className="work-rows" aria-label="Work items">
-          {showNeeds&&needRows.map(item=><div key={item.key}>{item.node}</div>)}
-          {showRunning&&newest((view==='activity'?activeRunning:running).map(item=>dated(item.key,item.at,item.node))).map(item=>item.node)}
-          {showReview&&(view==='activity'?activeReviewRows:reviewRows).map(item=><div key={item.key}>{item.node}</div>)}
+        {(shownNeeds.length>0||shownReviews.length>0)&&<div className="work-rows" aria-label="Work items">
+          {[...shownNeeds,...shownReviews].map(item=><div key={item.key}>{item.node}</div>)}
         </div>}
         {visibleCount===0&&viewKnown&&<div className="work-empty"><h2>{view==='needs'?'Nothing needs you right now':view==='review'?'Nothing is waiting for review':view==='running'?'No work running right now':'No active agent runs right now'}</h2><p>{view==='needs'?'Anything that needs a decision will appear here.':'Start a run from one of your agents. Its progress will appear here.'}</p><Link href="/workflows" className="btn-outline">Go to agents</Link></div>}
       </>}

@@ -92,3 +92,15 @@ test('a ready agent whose schedule is off keeps a visible Run action',async()=>{
  const r=await render('agents-list.tsx',{agents:[agent('ready-clock-off',{scheduleOff:true})]});
  try{const row=r.document.querySelector('.agent-roster-row')!;assert.match(row.textContent||'',/Schedule off/);assert.equal(row.querySelector('a.agent-run')?.textContent,'Run');assert.match(row.querySelector('a.agent-run')?.getAttribute('href')||'',/run=1/);assert.equal(r.queryByText('Paused'),null);assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
 });
+
+test('a scheduled agent keeps its next-run time and points to the exact current run',async()=>{
+ const r=await render('agents-list.tsx',{agents:[agent('scheduled-studio',{section:'scheduled',
+  nextRunAt:'2026-11-29T18:00:00Z',lastRun:{id:'known-current-run',status:'running',runState:'running',ranAt:'2026-11-28T18:00:00Z'}})]});
+ try{
+  const row=r.document.querySelector('.agent-roster-row');
+  assert.match(row?.querySelector('.agent-when')?.textContent||'',/Next:.*On a schedule/);
+  assert.equal(row?.querySelector('a.agent-state')?.getAttribute('href'),'/runs/known-current-run');
+  assert.equal(row?.querySelector('a.agent-state')?.textContent,'Running');
+  assert.equal(row?.querySelector('.agent-last-run'),null);
+ }finally{r.cleanup();}
+});

@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * <RunningAgents /> — the live "Running" section atop the Agents tab.
+ * <RunningAgents /> — the shared live-work reader and run controls.
  *
- * Polls GET /api/v2/scheduled-skills/live (one card per agent, mapped to the 5
- * product statuses) and renders a pulsing-dot row per agent. Every card links to
+ * Polls GET /api/v2/scheduled-skills/live and keeps one row per run or request.
+ * When a run exists, its row links to
  * /runs/[id] — the run page already does the right thing per status (Approve &
  * continue when held, retry when failed, step-trace when running, view when done),
  * which keeps with our principle: status here, action on the run page.
@@ -25,6 +25,7 @@ import {
   cancellationTarget,
   resolveConfirmTarget,
   freshnessNotice,
+  LIVE_IN_FLIGHT_STATUSES,
   type ContinuityState,
   type Freshness,
 } from '@/lib/live-lifecycle-continuity';
@@ -209,7 +210,7 @@ function elapsedMs(iso: string | null): number {
  */
 export type LiveState = { status: 'loading' | 'ready' | 'unavailable'; count: number };
 
-export type LiveWorkRow = { key: string; href: string | null; title: string; runId: string | null; at: string | null; status: string; freshness: Freshness; needsYou: boolean; interrupted: boolean; executing: boolean; actions: ReactNode; details: ReactNode; node: ReactNode };
+export type LiveWorkRow = { key: string; href: string | null; title: string; agentName: string; flightLabel: string; step: string | null; runId: string | null; at: string | null; orderAt: number; status: string; freshness: Freshness; needsYou: boolean; interrupted: boolean; executing: boolean; actions: ReactNode; details: ReactNode; node: ReactNode };
 
 export default function RunningAgents({ alertsOnly = false, bare = false, onState, compact = false, onFinished, pollMs = POLL_MS, renderList, agentNames = {} }: {
   alertsOnly?: boolean;
@@ -729,7 +730,16 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
           // Runtime status prose is diagnostic detail, not the name of the work.
           const statusHeadline = !!c.headline && /^(?:needs? (?:you|attention|input|approval)|waiting (?:for|on)|(?:run |build |start )?failed|error|approval (?:needed|required))\s*[:—-]/i.test(c.headline);
           const workHeadline = statusHeadline ? null : c.headline;
-          const rowTitle = workHeadline || agentNames[c.skillSlug] || humanize(c.skillSlug) || 'Agent';
+          const agentName = agentNames[c.skillSlug] || humanize(c.skillSlug) || 'Agent';
+          const rowTitle = workHeadline || agentName;
+          const flightLabel = c.freshness === 'stale' ? 'Last seen'
+            : c.freshness === 'retained' ? 'Updating status'
+            : c.runId && stoppingRunIds.has(c.runId) ? 'Stopping'
+            : quietRun ? (c.liveness === 'unborn' ? 'Waiting for progress' : 'No recent progress reported')
+            : s.chip;
+          const inFlight = LIVE_IN_FLIGHT_STATUSES.has(c.status);
+          const step = c.freshness === 'fresh' && c.currentStepIndex != null && c.totalSteps
+            ? `Step ${Math.min(c.currentStepIndex || 1,c.totalSteps)} of ${c.totalSteps}${c.currentStepLabel ? ` · ${c.currentStepLabel}` : ''}` : null;
           const card = renderList ? (
             <WorkItemRow agentSlug={workHeadline?undefined:c.skillSlug} title={rowTitle}
               state={c.status === 'waiting_approval' || c.status === 'action_available' ? 'Needs approval'
@@ -737,16 +747,17 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
                 : c.status === 'needs_attention' || c.status === 'fallback_blocked' ? (c.attention?.blockerMessage ? 'Needs input' : 'Needs attention')
                 : NOTIFY.has(c.status) ? 'Failed'
                 : c.status === 'finished' ? 'Delivered' : c.status === 'built' ? 'Ready for review' : 'Running'}
-              detail={<>{workHeadline ? `${agentNames[c.skillSlug]||humanize(c.skillSlug)} · ` : ''}{c.freshness !== 'fresh' ? freshnessNotice(c.freshness)
+              stateLabel={inFlight ? flightLabel : undefined}
+              detail={<>{workHeadline && workHeadline !== agentName ? `${agentName} · ` : ''}{c.freshness !== 'fresh' ? freshnessNotice(c.freshness)
                 : c.runId && stoppingRunIds.has(c.runId) ? 'Stopping…' : plainStatus}
-                {c.currentStepIndex != null && c.totalSteps ? ` · Step ${Math.min(c.currentStepIndex || 1,c.totalSteps)} of ${c.totalSteps}${c.currentStepLabel ? ` · ${c.currentStepLabel}` : ''}` : ''}
-                {c.status === 'preparing_inputs' && c.bytesRead != null && c.totalBytes ? ` · ${Math.min(100,Math.floor(c.bytesRead / c.totalBytes * 100))}% verified` : ''}
+                {step ? ` · ${step}` : ''}
+                {c.freshness === 'fresh' && c.status === 'preparing_inputs' && c.bytesRead != null && c.totalBytes ? ` · ${Math.min(100,Math.floor(c.bytesRead / c.totalBytes * 100))}% verified` : ''}
                 {c.status === 'running' && c.typicalMs ? ` · ${elapsedMs(c.since)>c.typicalMs*1.5?'Longer than usual · ':''}~${fmtDur(c.typicalMs)} typical` : ''}
                 {c.status === 'resuming' && c.resumeStep != null ? ` · Resuming from step ${c.resumeStep}` : ''}
               </>}
-              progress={c.status === 'running' && c.currentStepIndex != null && c.totalSteps ? {value:Math.max(0,c.currentStepIndex-1),total:c.totalSteps} : undefined}
+              progress={c.freshness === 'fresh' && c.status === 'running' && c.currentStepIndex != null && c.totalSteps ? {value:Math.max(0,c.currentStepIndex-1),total:c.totalSteps} : undefined}
               when={c.finishedAt||c.since?<LocalTime iso={(c.finishedAt||c.since)!}/>:null}
-              primary={href && <Link href={href} prefetch={false} className="btn-outline work-row-action">{c.status === 'waiting_approval' || c.status === 'action_available' ? 'Review approval' : NOTIFY.has(c.status) ? 'Check run' : c.status === 'finished' || c.status === 'built' ? 'Open run' : 'View progress'}</Link>}
+              primary={href && <Link href={href} prefetch={false} className="btn-outline work-row-action">{c.status === 'waiting_approval' || c.status === 'action_available' ? 'Review approval' : NOTIFY.has(c.status) ? 'Check run' : !c.runId ? 'Agent runs' : c.status === 'finished' || c.status === 'built' ? 'Open run' : 'View progress'}</Link>}
               secondary={controls}/>
           ) : linkable ? (
             <Link href={href!} prefetch={compact ? false : undefined} className={`${cls} hover:border-ink-700 transition-colors`}>{body}</Link>
@@ -862,7 +873,8 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
               {details}
             </div>
           );
-          return { key, href, title:rowTitle, runId:c.runId, at:c.finishedAt||c.since, status:c.status, freshness:c.freshness, needsYou:NOTIFY.has(c.status),
+          return { key, href, title:rowTitle, agentName, flightLabel, step, runId:c.runId, at:c.finishedAt||c.since, status:c.status, freshness:c.freshness, needsYou:NOTIFY.has(c.status),
+            orderAt:continuity.current.entries.get(key)?.firstRecordedAt??(Date.parse(c.since??'')||0),
             executing:c.freshness==='fresh'&&c.status==='running'&&c.liveness==='alive'&&!c.stuck&&!(c.runId&&stoppingRunIds.has(c.runId)),
             interrupted:c.freshness==='fresh'&&(c.status==='failed'||hardStall), actions:controls, details, node };
   });

@@ -5,10 +5,11 @@ const WorkNames=createContext<Record<string,string>>({});
 export function WorkDisplayNames({names,children}:{names:Record<string,string>;children:ReactNode}){return <WorkNames.Provider value={names}>{children}</WorkNames.Provider>;}
 
 /** Shared Work presentation. Callers retain their existing identities and actions. */
-export default function WorkItemRow({title, detail, state, when, primary, secondary, progress, agentSlug}: {
+export default function WorkItemRow({title, detail, state, stateLabel, when, primary, secondary, progress, agentSlug}: {
   agentSlug?:string;
   title: string; detail?: ReactNode;
   state: 'Needs input' | 'Needs approval' | 'Needs attention' | 'Ready for review' | 'Running' | 'Revising' | 'Accepted' | 'Delivered' | 'Failed' | 'Stalled' | 'Partly delivered';
+  stateLabel?: string;
   when?: ReactNode; primary?: ReactNode; secondary?: ReactNode; progress?: {value:number;total:number};
 }) {
   const names=useContext(WorkNames);
@@ -23,7 +24,7 @@ export default function WorkItemRow({title, detail, state, when, primary, second
       {detail && <div className="work-row-sub">{detail}</div>}
       {progress && progress.total > 0 && <div className="work-row-progress" role="progressbar" aria-label="Steps completed" aria-valuenow={Math.min(progress.total, Math.max(0,progress.value))} aria-valuemin={0} aria-valuemax={progress.total}><i style={{width:`${Math.min(100, Math.max(0,progress.value / progress.total * 100))}%`}}/></div>}
     </div>
-    <span className={`work-row-state ${tone}`}>{state}</span>
+    <span className={`work-row-state ${tone}`}>{stateLabel ?? state}</span>
     <span className="work-row-when">{when}</span>
     <div className="work-row-actions">
       {primary}

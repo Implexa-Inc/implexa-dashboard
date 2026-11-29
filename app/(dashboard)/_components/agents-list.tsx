@@ -226,6 +226,8 @@ function Row({ a, onArchive, onDeactivate, onRename, onToggleFavorite, busy, car
   const detail = `/workflows/${encodeURIComponent(a.slug)}?source=${encodeURIComponent(a.source)}`;
   const titleHref = detail;
   const badge = a.section !== 'not_activated' ? stateBadge(a) : null;
+  const lastRunHref=a.lastRun?.id? `/runs/${encodeURIComponent(a.lastRun.id)}` : undefined;
+  const runningHref=badge?.label==='Running'?lastRunHref:undefined;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(a.name);
   const [saving, setSaving] = useState(false);
@@ -246,13 +248,14 @@ function Row({ a, onArchive, onDeactivate, onRename, onToggleFavorite, busy, car
       {editing?<input autoFocus value={draft} onChange={e=>setDraft(e.target.value)} onBlur={save} onKeyDown={e=>{if(e.key==='Enter')save();if(e.key==='Escape'){setDraft(a.name);setEditing(false);}}} maxLength={120} disabled={saving} aria-label={`Name for ${a.name}`} className="input"/>:
         <div className="agent-row-title"><Link href={titleHref}>{a.name}</Link><button type="button" onClick={()=>{setDraft(a.name);setEditing(true);}} aria-label={`Rename ${a.name}`} title="Rename (your view only)">✎</button></div>}
       {!card&&<p>{a.category.label}{a.canTrain?' · built by you':''}{(a.isChain??looksLikeChain(a.name))?' · Chain':''}</p>}
-      {a.lastRun?.id&&<Link className="agent-last-run" href={`/runs/${encodeURIComponent(a.lastRun.id)}`}>Last result{card&&a.lastRun.ranAt?<> · <LocalTime iso={a.lastRun.ranAt}/></>:' →'}</Link>}
+      {lastRunHref&&!runningHref&&<Link className="agent-last-run" href={lastRunHref}>Last result{card&&a.lastRun?.ranAt?<> · <LocalTime iso={a.lastRun.ranAt}/></>:' →'}</Link>}
     </div>
-    <span className={`agent-state ${isDraft?'border-ink-700 text-ink-400':badge?.cls||''}`}>{isDraft?'Draft':badge?.label}</span>
+    {runningHref?<Link href={runningHref} prefetch={false} className={`agent-state ${badge?.cls||''}`} aria-label={`Running: view ${a.name}’s run`}>Running</Link>
+      :<span className={`agent-state ${isDraft?'border-ink-700 text-ink-400':badge?.cls||''}`}>{isDraft?'Draft':badge?.label}</span>}
     {!card&&<div className="agent-when"><span>{isDraft?'Not turned on':a.section==='scheduled'&&a.nextRunAt?`Next: ${nextRunLabel(a.nextRunAt)}`:a.lastRun?.ranAt?<><span>Ran </span><LocalTime iso={a.lastRun.ranAt}/></>:'Not run yet'}</span><small>{a.section==='scheduled'?(a.scheduleNl||'On a schedule'):a.section==='paused'?'Schedule paused':isDraft?'Saved for later':a.scheduleOff?'Schedule off':'On demand'}</small></div>}
     {!card&&<div className="agent-row-grade">{a.grade?.hasGrade?<><span>{Math.round(a.grade.rate*100)}% delivered</span><small>of {a.grade.runs} runs</small></>:<span aria-label="No delivery history">—</span>}</div>}
     <Link href={isDraft||a.section==='paused'?detail:detail+'&run=1'} prefetch={false} className="btn-outline agent-run">{isDraft?'Turn on':a.section==='paused'?'Resume':'Run'}</Link>
-    <RowMenu onArchive={()=>onArchive(a)} onDeactivate={()=>onDeactivate(a)} canDeactivate={a.section==='scheduled'} busy={busy} trainingHref={a.canTrain?`/training/${encodeURIComponent(a.slug)}`:undefined} lastRunHref={a.lastRun?.id?`/runs/${encodeURIComponent(a.lastRun.id)}`:undefined}/>
+    <RowMenu onArchive={()=>onArchive(a)} onDeactivate={()=>onDeactivate(a)} canDeactivate={a.section==='scheduled'} busy={busy} trainingHref={a.canTrain?`/training/${encodeURIComponent(a.slug)}`:undefined} lastRunHref={runningHref?undefined:lastRunHref}/>
   </li>;
 }
 

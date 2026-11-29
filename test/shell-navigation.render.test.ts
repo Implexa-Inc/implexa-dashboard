@@ -100,11 +100,19 @@ test('the selected domain is ANNOUNCED with aria-current, not only tinted', () =
 test('a deep link still marks its owning domain as current', () => {
   // Inside a Review Room, the shell must say "you are in Work" — not "nowhere".
   for (const [pathname, expected] of [
+    ['/create', 'Agents'],
+    ['/browse', 'Agents'],
+    ['/workflows/daily-brief/activate', 'Agents'],
+    ['/work/start', 'Work'],
     ['/review/run-abc123', 'Work'],
+    ['/review/recordings/example', 'Work'],
     ['/inbox', 'Work'],
     ['/runs/9f2a', 'Work'],
+    ['/runs/productions/example', 'Work'],
     ['/overview', 'Work'],
     ['/workflows/daily-brief', 'Agents'],
+    ['/training/daily-brief/review/run-abc123', 'Coach'],
+    ['/training/daily-brief/annotate/recordings/example', 'Coach'],
     ['/settings/billing', 'Settings'],
   ] as const) {
     const current = anchors(renderShell(pathname)).filter((a) => a.attrs['aria-current'] === 'page');

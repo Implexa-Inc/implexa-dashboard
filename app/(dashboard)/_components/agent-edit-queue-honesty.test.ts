@@ -31,7 +31,7 @@ test('an edit is acknowledged only with the durable inserted request identity', 
   assert.ok(runFeedback.indexOf('confirmedAgentRevisionRequestId(response.ok, body)') < runFeedback.indexOf('setDone(true)'));
   assert.match(runFeedback, /permanent edit was not confirmed/);
   const continuation = runActions.slice(runActions.indexOf('async function continueWithChanges()'), runActions.indexOf('async function reconnectAndContinue()'));
-  assert.ok(continuation.indexOf('confirmedAgentRevisionRequestId(response.ok, body)') < continuation.indexOf("router.push(AGENTS_RUNNING_HREF)"));
+  assert.ok(continuation.indexOf('confirmedAgentRevisionRequestId(response.ok, body)') < continuation.indexOf("router.push(WORK_RUNNING_HREF)"));
   assert.match(continuation, /continuation was queued, but the permanent agent edit was not confirmed/);
 });
 
@@ -46,7 +46,7 @@ test('queued copy distinguishes the saved edit request from a not-yet-created ve
 test('an unreadable lifecycle blocks both Run and a duplicate Edit', () => {
   assert.match(page, /const lifecycleUnavailable = detail!\.isUnavailable\('lifecycle'\)/);
   assert.match(page, /const actionsBlocked = activationUnavailable \|\| connectionsUnavailable \|\| lifecycleUnavailable/);
-  assert.match(page, /<AgentEditButton slug=\{workflow\.slug\} statusUnavailable=\{lifecycleUnavailable\} revisePending=\{revisePending\} \/>/);
+  assert.match(page, /<AgentEditButton slug=\{workflow\.slug\} statusUnavailable=\{lifecycleUnavailable\} revisePending=\{revisePending\}(?=\s|\/>)/);
   assert.match(page, /a queued edit may still exist/);
   assert.match(editButton, /disabled=\{statusUnavailable \|\| revisePending\}/);
   assert.match(editButton, /<ImproveAgent slug=\{slug\} bare statusUnavailable=\{statusUnavailable\} revisePending=\{revisePending\} \/>/,
@@ -55,7 +55,7 @@ test('an unreadable lifecycle blocks both Run and a duplicate Edit', () => {
   assert.match(feedback, /canSubmitAgentRevision\(\{ statusUnavailable, revisionPending: revisePending, busy: sending, note: t \}\)/);
   assert.match(feedback, /disabled=\{!canSubmitAgentRevision\(\{ statusUnavailable, revisionPending: revisePending, busy: sending, note: text \}\)\}/);
   assert.match(feedback, /confirmedRunRequestId\(receipt\)/, 'the direct permanent-edit surface also needs a receipt');
-  assert.match(page, /<AgentFeedback slug=\{workflow\.slug\} name=\{workflow\.name\} statusUnavailable=\{lifecycleUnavailable\} revisePending=\{revisePending\} \/>/);
+  assert.match(page, /<AgentFeedback slug=\{workflow\.slug\} name=\{workflow\.name\} statusUnavailable=\{lifecycleUnavailable\} revisePending=\{revisePending\}\s*\/>/);
   assert.match(activation, /<AgentFeedback slug=\{checklist\.slug\} name=\{checklist\.name\} statusUnavailable=\{statusUnavailable\} revisePending=\{revisePending\} \/>/);
 });
 

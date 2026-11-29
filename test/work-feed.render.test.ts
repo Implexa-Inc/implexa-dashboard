@@ -68,12 +68,12 @@ test('live work renders while server sources are pending; later streamed actions
   await flush(r);
   assert.match(r.text(),/A real run title/,'live progress does not wait for a slow server action or review source');
   assert.match(r.text(),/Step 2 of 6 · Choosing visuals/);
-  assert.equal(r.document.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'),'1');
   assert.match(r.text(),/Checking actions and reviews/);
   assert.doesNotMatch(r.text(),/Some work couldn’t be checked|No active agent runs/,'loading is not a failed or empty read');
   const props={needs:{...emptyNeeds,needGrant:[{slug:'grant-agent',name:'Grant agent',reason:'Connect this account'}]},review:{queue,names:{},reviewDetails:{},warning:null}};
   await r.rerender(props);await flush(r);
-  assert.equal(r.document.querySelectorAll('[aria-label="Work items"] .work-item-row').length,2);
+  assert.equal(r.document.querySelectorAll('[aria-label="Work items"] .work-item-row').length,1);
+  assert.equal(r.document.querySelectorAll('.work-running-summary li').length,1);
   assert.match(r.text(),/A real run title/);
   assert.ok(r.document.querySelector('a[href="/workflows/grant-agent/activate"]'));
   assert.doesNotMatch(r.text(),/Checking actions and reviews/);
@@ -133,7 +133,7 @@ test('Work renders the producer’s distinct interruptions and refreshes status 
    assert.match(rows.find(row=>row.querySelector(`a[href="/runs/${id}"]`))?.textContent||'',/Stalled/);
   }
   assert.match(rows.find(row=>row.querySelector('a[href="/runs/failed-run"]'))?.textContent||'',/Failed/);
-  assert.match(rows.find(row=>row.querySelector('a[href="/runs/quiet-run"]'))?.textContent||'',/No recent progress reported/);
+  assert.match(r.document.querySelector('.work-running-summary a[href="/runs/quiet-run"]')?.textContent||'',/No recent progress reported/);
  }finally{r.cleanup();}
 });
 
@@ -171,10 +171,11 @@ test('the running highlight uses one live reader and stays visible on every Work
   await flush(r);
   for (const view of ['activity','running','needs','review','delivered']){
    await r.rerender({...base,view});
-   const summary=r.document.querySelector('[aria-label="Running work"]');
-   assert.match(summary?.textContent||'',/Running now.*A real run title/);
+   const summary=r.document.querySelector('section[aria-labelledby="work-running-heading"]');
+   assert.match(summary?.textContent||'',/Running agents.*A real run title.*Video Agent/);
    assert.equal(summary?.querySelector('a')?.getAttribute('href'),'/runs/running-id');
    assert.equal(summary?.querySelector('.work-agent-at-desk')?.getAttribute('aria-hidden'),'true');
+   assert.equal(summary?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')??null,view==='running'?'1':null);
   }
   assert.equal(r.calls.backend.filter(call=>call.path.startsWith('/api/v2/scheduled-skills/live')).length,1);
  } finally {r.cleanup();}
@@ -185,9 +186,57 @@ test('a queued request is visible without the working animation',async()=>{
   backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[{...live,status:'queued',runId:null,liveness:null}]}:{ok:true}});
  try{
   await flush(r);
-  const summary=r.document.querySelector('[aria-label="Running work"]');
-  assert.match(summary?.textContent||'',/Work in progress/);
+  const summary=r.document.querySelector('section[aria-labelledby="work-running-heading"]');
+  assert.match(summary?.textContent||'',/Queued/);
+  assert.equal(summary?.querySelector('li a'),null,'a request without a run page is announced without a misleading destination');
   assert.equal(summary?.querySelector('.work-agent-at-desk'),null);
+ }finally{r.cleanup();}
+});
+
+test('the Work preview keeps separate jobs for the same agent and Running lists every job',async()=>{
+ const jobs=Array.from({length:5},(_,i)=>({...live,requestId:`request-${i}`,runId:i===4?null:`run-${i}`,
+  status:i===4?'queued':'running',headline:`Video job ${i}`,since:`2026-11-21T12:0${i}:00Z`}));
+ const props={...base,names:{'video-agent':'My studio'}};
+ const r=await render('../work/_components/work-feed.tsx',props,{exportName:'WorkList',fetch:fetchSummary,
+  backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[...jobs].reverse()}:{ok:true}});
+ try{
+  await flush(r);
+  const summary=()=>r.document.querySelector('.work-running-summary');
+  const runLinks=()=>Array.from(summary()?.querySelectorAll('li a[href^="/runs/"]')||[],link=>link.getAttribute('href'));
+  assert.deepEqual(runLinks(),['/runs/run-0','/runs/run-1','/runs/run-2']);
+  assert.equal(summary()?.querySelector('.work-running-link')?.textContent?.trim(),'2 more →');
+  assert.equal(summary()?.querySelector('.work-running-link')?.getAttribute('href'),'/work?view=running');
+  assert.equal(r.document.querySelector('[aria-label="Work items"]'),null,'no second copy of running jobs on Active');
+  await r.rerender({...props,view:'running'});
+  assert.deepEqual(runLinks(),['/runs/run-0','/runs/run-1','/runs/run-2','/runs/run-3']);
+  assert.equal(summary()?.querySelectorAll('li').length,5);
+  assert.match(summary()?.querySelector('li:last-child .work-row-state')?.textContent||'',/Queued/);
+  assert.equal(summary()?.querySelector('li:last-child a')?.getAttribute('href'),'/workflows/video-agent?tab=runs');
+  assert.equal(summary()?.querySelector('button[aria-label="Stop this run"]')?.closest('details')?.open,false);
+  assert.equal(r.calls.backend.filter(call=>call.path.startsWith('/api/v2/scheduled-skills/live')).length,1);
+ }finally{r.cleanup();}
+});
+
+test('the real Work background poll keeps focused rows in place',async()=>{
+ let reads=0, complete=()=>{};
+ const nextPoll=new Promise<void>(resolve=>{complete=resolve;});
+ const first={...live,requestId:'first',runId:'first',since:'2026-11-21T12:00:00Z'};
+ const second={...live,requestId:'second',runId:'second',since:'2026-11-21T12:01:00Z'};
+ const r=await render('../work/_components/work-feed.tsx',base,{exportName:'WorkList',fetch:fetchSummary,backend:path=>{
+  if(!path.startsWith('/api/v2/scheduled-skills/live'))return {ok:true};
+  if(++reads===1)return {items:[first,second]};
+  complete();
+  return {items:[{...second,currentStepIndex:3},{...first,since:'2026-11-21T12:02:00Z'}]};
+ }});
+ try{
+  const links=()=>Array.from(r.document.querySelectorAll<HTMLAnchorElement>('.work-running-preview[href]'));
+  const before=links();
+  assert.deepEqual(before.map(link=>link.getAttribute('href')),['/runs/first','/runs/second']);
+  before[0].focus();
+  await r.act(async()=>{await nextPoll;});
+  assert.deepEqual(links(),before);
+  assert.equal(r.document.activeElement,before[0]);
+  assert.match(links()[1].textContent||'',/Step 3 of 6/);
  }finally{r.cleanup();}
 });
 

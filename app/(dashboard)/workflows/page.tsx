@@ -7,6 +7,7 @@ import {getMarketplaceSamples,getApprovedMarketplaceListings} from '@/lib/agent-
 import MarketplaceSampleGallery from '../_components/marketplace-sample-gallery';
 import {listAgentDiscovery} from '@/lib/agent-discovery';
 import {agentHomeView} from '@/lib/agent-marketplace-samples';
+import {WORK_RUNNING_HREF} from '@/lib/navigation';
 import {readMyWorkflows} from '@/lib/workflow-catalog';
 import CoachOwnership from '../_components/coach-ownership';
 
@@ -18,7 +19,7 @@ export default async function WorkflowsPage({searchParams}:{searchParams?:{tab?:
   if (!profile?.organization_id) redirect('/onboarding');
 
   const view=agentHomeView(searchParams?.tab);
-  if(view==='running') redirect('/work?view=activity');
+  if(view==='running') redirect(WORK_RUNNING_HREF);
   if(view==='training') redirect('/training');
   const owned = readMyWorkflows(session.access_token);
   const navigation = <Suspense fallback={null}><CoachOwnership owned={owned}/></Suspense>;

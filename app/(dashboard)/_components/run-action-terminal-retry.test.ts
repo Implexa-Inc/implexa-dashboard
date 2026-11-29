@@ -23,6 +23,7 @@ test('an active linked approval request remains queued and cannot be duplicated'
   try {
     assert.match(rendered.text(), /Queued/);
     assert.equal(rendered.queryByText(/^Retry approval$/), null);
+    assert.equal(rendered.getByText('View progress in Work →').getAttribute('href'),'/work?view=running');
   } finally { rendered.cleanup(); }
 });
 
@@ -35,7 +36,7 @@ test('a terminal fallback-blocked approval exposes the protected retry action', 
     backend: () => { calls += 1; return { ok: true, fulfillment: 'agent_run' }; },
   });
   try {
-    assert.doesNotMatch(rendered.text(), /runs hands-off\. Watch it in Active Agents/);
+    assert.equal(rendered.queryByText('View progress in Work →'),null);
     assert.ok(rendered.queryByText(/^Retry approval$/));
     assert.match(rendered.text(), /stopped safely before completing/i);
     await rendered.click(rendered.getByText(/^Retry approval$/));

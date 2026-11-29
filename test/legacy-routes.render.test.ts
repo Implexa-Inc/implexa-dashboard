@@ -10,6 +10,7 @@
 // instead of the result they were told about.
 
 import { test } from 'node:test';
+import { registerHooks } from 'node:module';
 import assert from 'node:assert/strict';
 import './support/tsx-register.mjs';
 import { anchors, navByLabel, textOf } from './support/dom.mjs';
@@ -22,6 +23,18 @@ const reviewPage = ((await import('@/app/(dashboard)/review/page.tsx')) as { def
 const inboxPage  = ((await import('@/app/(dashboard)/inbox/page.tsx')) as { default: PageFn }).default;
 const agentsPage = ((await import('@/app/(dashboard)/agents/page.tsx')) as { default: PageFn }).default;
 const tabsMod    = await import('@/app/(dashboard)/work/_components/work-filter-tabs.tsx') as unknown as { default: (p: unknown) => unknown };
+const unusedAgentsPageReads:Record<string,string>={
+  '../_components/installed-agents': 'export default function InstalledAgents(){};export function InstalledAgentCount(){};export function loadInstalledRoster(){throw Error("Running alias must not read the roster");}',
+  '@/lib/agent-marketplace-samples-server': 'export function getMarketplaceSamples(){};export function getApprovedMarketplaceListings(){};',
+  '@/lib/agent-discovery': 'export function listAgentDiscovery(){};',
+};
+registerHooks({resolve(specifier,context,next){
+  const source=context.parentURL?.endsWith('/workflows/page.tsx')&&unusedAgentsPageReads[specifier];
+  return source?{url:`data:text/javascript,${encodeURIComponent(source)}`,shortCircuit:true}:next(specifier,context);
+}});
+const {default:workflowsPage}=await import('@/app/(dashboard)/workflows/page.tsx');
+const {default:settingsPage}=await import('@/app/(dashboard)/settings/page.tsx');
+const account=await import('./support/stubs/supabase-server.ts');
 
 /**
  * Run a redirect page and return where it sent the user.
@@ -70,46 +83,53 @@ test('/agents is a live forward alias for the Agents page', () => {
   assert.equal(redirectTargetOf(agentsPage, { category: 'research' }), '/workflows?category=research');
 });
 
-// ── The filter that replaced the Review navigation entry ─────────────────────
+test('the Agents Running bookmark opens Work’s Running filter',async()=>{
+ account.__setSession({id:'test-owner'});
+ account.__setRow('users',{id:'test-owner',organization_id:'test-org'});
+ try {
+  await assert.rejects(workflowsPage({searchParams:{tab:'running'}}),{
+   digest:'NEXT_REDIRECT;replace;/work?view=running;307;',
+  });
+ }finally{account.__reset();}
+});
 
-function renderTabs(current: string, reviewCount: number | null) {
-  return renderToStaticMarkup(React.createElement(tabsMod.default as never, { current, reviewCount }));
+test('Settings keeps every account, connection, computer, and privacy destination reachable',async()=>{
+ account.__setSession({id:'test-owner'});
+ account.__setRow('users',{id:'test-owner',organization_id:'test-org',email:'fixture@example.test'});
+ account.__setRow('organizations',{name:'Test workspace',plan:'free'});
+ try {
+  const links=anchors(renderToStaticMarkup(await settingsPage())).map(link=>link.href);
+  assert.deepEqual(links,[
+   '/settings/account','/settings/billing','/settings/team','/settings/engines','/settings/local-vault',
+   '/settings/connections','/settings/api-keys','/settings/run-environment','/settings/updates','/settings/data',
+  ]);
+ }finally{account.__reset();}
+});
+
+function renderTabs(current: string, review?: {count:number;complete:boolean}) {
+  return renderToStaticMarkup(React.createElement(tabsMod.default as never, { current, counts:{review} }));
 }
 
-test('Work exposes its three filters as real, linkable URLs', () => {
-  const html = renderTabs('needs', 0);
+test('Work exposes its five filters as real, linkable URLs', () => {
+  const html = renderTabs('activity');
   const nav = navByLabel(html, 'Work filters');
   assert.ok(nav, 'the filters must be a labelled navigation region');
   const links = anchors(nav.inner);
-  assert.deepEqual(links.map((a) => a.href), ['/work', '/work?view=review', '/work?view=delivered']);
-  assert.deepEqual(links.map((a) => a.label), ['Needs you', 'Ready for review', 'Delivered']);
+  assert.deepEqual(links.map((a) => a.href), ['/work', '/work?view=needs', '/work?view=review', '/work?view=running', '/work?view=delivered']);
+  assert.deepEqual(links.map((a) => a.label), ['Active', 'Needs you', 'Ready for review', 'Running', 'Delivered']);
 });
 
 test('the selected filter is announced, and only one is', () => {
-  for (const [current, label] of [['needs', 'Needs you'], ['review', 'Ready for review'], ['delivered', 'Delivered']] as const) {
-    const current_ = anchors(renderTabs(current, null)).filter((a) => a.attrs['aria-current'] === 'page');
+  for (const [current, label] of [['activity','Active'],['needs', 'Needs you'], ['review', 'Ready for review'], ['running','Running'],['delivered', 'Delivered']] as const) {
+    const current_ = anchors(renderTabs(current)).filter((a) => a.attrs['aria-current'] === 'page');
     assert.equal(current_.length, 1);
     assert.equal(current_[0].label, label);
   }
 });
 
-test('the Ready-for-review count renders only when it is knowable', () => {
-  // A null count means a queue source was unavailable or the list was truncated.
-  // Rendering "0" there would claim an all-clear we cannot prove — the exact
-  // reason the old Review entry shipped with no badge at all.
-  assert.match(textOf(renderTabs('needs', 3)), /Ready for review 3/);
-  assert.doesNotMatch(textOf(renderTabs('needs', 0)), /\d/, 'zero renders no chip');
-  assert.doesNotMatch(textOf(renderTabs('needs', null)), /\d/, 'an unknown count renders no number');
-});
-
-test('the count is exposed to assistive tech as a decision count, not a bare number', () => {
-  const html = renderTabs('needs', 4);
-  assert.match(html, /aria-label="4 waiting for your decision"/);
-});
-
-test('pilot run filters add All runs while preserving approval/review and delivered destinations',()=>{
- const html=renderToStaticMarkup(React.createElement(tabsMod.default as never,{current:'activity',reviewCount:2,activity:true}));
- const links=anchors(navByLabel(html,'Work filters')!.inner);
- assert.deepEqual(links.map(a=>a.href),['/work?view=activity','/work?view=needs','/work?view=review','/work?view=delivered']);
- assert.equal(links.find(a=>a.attrs['aria-current']==='page')?.label,'All runs');
+test('the review filter distinguishes a known count, a partial count, and an unavailable count', () => {
+  assert.match(renderTabs('needs',{count:3,complete:true}),/aria-label="3 items"/);
+  assert.match(renderTabs('needs',{count:3,complete:false}),/aria-label="At least 3 items"/);
+  assert.match(renderTabs('needs',{count:0,complete:false}),/aria-label="Count unavailable"/);
+  assert.doesNotMatch(textOf(renderTabs('needs')),/\d/,'an unread count renders no number');
 });
