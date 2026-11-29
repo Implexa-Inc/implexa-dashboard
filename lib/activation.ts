@@ -161,6 +161,7 @@ export type ActivationChecklist = {
   optionalQuestions?: number;
   /** Required setup reads succeeded, with no required-answer or capability gap. */
   readyToRun?: boolean;
+  executionOutputReadiness?: 'needs_edit' | 'unavailable';
   /** Strict setup-schema and saved-answer reads succeeded; absent is unknown. */
   setupReadAvailable?: boolean;
   /**

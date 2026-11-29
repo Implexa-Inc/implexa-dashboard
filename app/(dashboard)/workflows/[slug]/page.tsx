@@ -275,6 +275,7 @@ export default async function WorkflowDetailPage({
   // (queues a run-request that Claude Code picks up). Null (agent not in the
   // user's library yet) falls back to the Activate path.
   const checklist = detail!.checklist;
+  const outputReadiness = checklist?.executionOutputReadiness;
   const isActive = checklist?.state === 'active';
   const pendingQuestions = checklist?.pendingQuestions ?? 0;
   // Required-only — the same predicate Run gates on, so Overview can never claim
@@ -428,7 +429,7 @@ export default async function WorkflowDetailPage({
         )}
       </div>
 </>:null}
-    needs={<>      <AgentReadiness
+    needs={!outputReadiness && <AgentReadiness
         slug={workflow.slug}
         setupHref={setupHref}
         isActive={isActive}
@@ -436,7 +437,7 @@ export default async function WorkflowDetailPage({
         optionalQuestions={optionalQuestions}
         requirementsSatisfied={missingServices.length === 0}
         missingServices={missingServices}
-      /></>}
+      />}
     limitations={workflow.caveat}
     trust={hasTrackRecord?trustDetails:undefined}
   >      {/* Changelog */}
@@ -658,9 +659,11 @@ export default async function WorkflowDetailPage({
           panel={activeTab === 'runs' ? runsPanel() : activeTab === 'setup' ? setupPanel() : overviewPanel()}
         />
         <div className="agent-action-bar" aria-label="Agent actions">
-          <div className="min-w-0"><p className="truncate text-reading font-medium text-ink-100">{actionsBlocked?'Setup status unavailable':blockingQuestions>0||missingServices.length?'Finish the required setup':isActive?'Ready for your next run':'Finish the required setup'}</p>{typeof workflow.version==='number'&&<p className="text-secondary text-ink-400">Version {workflow.version}{canTrain?' · built by you':''}</p>}</div>
+          <div className="min-w-0"><p className="truncate text-reading font-medium text-ink-100">{actionsBlocked || outputReadiness==='unavailable' ? 'Setup status unavailable' : outputReadiness==='needs_edit' ? 'Agent needs an edit before running' : blockingQuestions>0||missingServices.length?'Finish the required setup':isActive?'Ready for your next run':'Finish the required setup'}</p>{typeof workflow.version==='number'&&<p className="text-secondary text-ink-400">Version {workflow.version}{canTrain?' · built by you':''}</p>}</div>
           <div className="flex flex-wrap items-center justify-end gap-3">
-              {marketplaceAgent&&marketplaceAgent.readiness.state!=='Ready'?<AgentResume agent={marketplaceAgent} surface="action"/>:<AgentActions
+              {outputReadiness==='needs_edit' && !actionsBlocked
+                ? canTrain ? <AgentEditButton slug={workflow.slug} revisePending={revisePending} /> : null
+                : marketplaceAgent&&marketplaceAgent.readiness.state!=='Ready'&&!outputReadiness?<AgentResume agent={marketplaceAgent} surface="action"/>:<AgentActions
                 runLabel="Run" presentation="dock"
                 openOnArrival={searchParams.run==='1'}
                 trainingTest={trainingTest.state==='prepared'?trainingTest.binding:null}
@@ -675,7 +678,7 @@ export default async function WorkflowDetailPage({
                 claudeTaskId={pausableRoutine?.claude_task_id}
                 inFlight={inFlight}
                 revisePending={revisePending}
-                statusUnavailable={actionsBlocked}
+                statusUnavailable={actionsBlocked || !!outputReadiness}
                 workflowVersionId={workflow.workflow_version_id}
                 activeVersionNumber={workflow.version}
                 inputContract={workflow.input_contract}
