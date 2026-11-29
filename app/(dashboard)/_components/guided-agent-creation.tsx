@@ -345,7 +345,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
      <ul className="mt-3 list-disc pl-4 space-y-2 text-ink-300">{selected.trainingNotes.map((s,i)=><li key={i}>{s}</li>)}</ul><p className="mt-3 text-reading text-ink-500">Private notes are preserved with this creation draft. They are excluded from the agent’s build instructions and have not been admitted as learnings.</p></section>}
 
     <details className="text-secondary text-ink-400"><summary className="cursor-pointer">Exact build request</summary><pre className="mt-3 whitespace-pre-wrap break-words rounded-lg border border-ink-800 p-4">{composeNoteWithFiles(selected.buildIntent||'',files,ATTACH_BUILD_MARKER)}</pre></details>
-    {!isBuilt&&<div className="flex flex-wrap items-center gap-4">{canvasTarget&&buildButton}
+    {!isBuilt&&<div className="flex flex-wrap items-center gap-4">{(canvasTarget||!chatLayout)&&buildButton}
      <button type="button" className="text-ui text-ink-400 underline disabled:opacity-40" disabled={busy||!previousPrepared} onClick={undo}>Undo last change</button>
 </div>}
    </>}
