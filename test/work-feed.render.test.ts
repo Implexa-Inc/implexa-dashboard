@@ -103,14 +103,18 @@ test('Running shows its empty state even when unrelated history is limited or un
 test('multi-agent work has a row in the same sections and opens its existing monitor',async()=>{
  const production=parseProductionResponse({ok:true,production:outcomeCapture.productions.running});
  assert.ok(production);
- const blocked={...production,id:'blocked-production',blockers:[{reasonCode:'document_choice_required',detail:'Choose a file'}]};
- const props={...base,productions:{status:'ready',productions:[production,blocked]}};
+ const blocked={...production,id:'blocked-production',
+  children:production.children.map(child=>child.order===0?{...child,finishedAt:'2026-11-29T12:45:00Z'}:child),
+  blockers:[{reasonCode:'document_choice_required',detail:'Choose a file'}]};
+ const oldWork=Array.from({length:6},(_,i)=>({...attention,runId:`old-work-${i}`}));
+ const props={...base,needs:{...needs,homeAttention:oldWork},productions:{status:'ready',productions:[production,blocked]}};
  const r=await render(feedFile,props,{exportName:'WorkList',fetch:fetchRows([]),backend:()=>({items:[]})});
  try{
   await flush(r);
   assert.equal(r.document.querySelectorAll('.work-section').length,2);
   assert.equal(section(r,'needs')?.querySelector('li a')?.getAttribute('href'),'/runs/productions/blocked-production');
   assert.equal(section(r,'needs')?.querySelector('li a')?.textContent,'Choose');
+  assert.equal(list(r,'needs').length,5);
   assert.equal(section(r,'running')?.querySelector('li a')?.getAttribute('href'),`/runs/productions/${production.id}`);
  }finally{r.cleanup();}
 });

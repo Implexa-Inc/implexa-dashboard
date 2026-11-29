@@ -200,7 +200,8 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
     for(const production of productions?.status==='ready'?coalesceUnstartedDrafts(productions.productions):[]){
       const row={key:`production:${production.id}`,title:production.goal,href:`/runs/productions/${encodeURIComponent(production.id)}`};
       const choice=production.blockers.some(block=>block.reasonCode==='document_choice_required');
-      if(choice)addNeed({...row,detail:'Choose a file to continue',action:'Choose'});
+      if(choice)addNeed({...row,detail:'Choose a file to continue',action:'Choose',
+        at:production.children.find(child=>child.order===0)?.finishedAt});
       else if(production.state==='running'&&!production.settled)runningRows.push({...row,detail:'Multi-agent work',action:'View',
         progress:{value:production.progress.completedNodes,total:production.progress.totalNodes}});
       else if(production.settled&&['succeeded','partial'].includes(production.state))
