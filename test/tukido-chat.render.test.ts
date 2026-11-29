@@ -194,6 +194,7 @@ test('Build reopens a recording under its original draft and only explicit Send 
   await r.act(()=>recording.finish());
   assert.deepEqual(plannerMessages,[]);
   assert.equal(activeArea(r),'Work');
+  assert.match(element(r,'.chat-recording-saved-toast').textContent??'',/original Build draft/);
   assert.equal(element(r,'#tukido-chat-content-Work').querySelector('[aria-label="Recording context"]'),null);
   await r.rerender(props);
   await r.click(r.getByText('Use in this plan'));

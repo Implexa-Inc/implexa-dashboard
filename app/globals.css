@@ -1092,6 +1092,8 @@ html, body {
 .tukido-thread-blocks { flex:none; max-height:min(42dvh,360px); overflow:auto; }
 .chat-anchor-chip { display:inline-flex; align-items:center; gap:8px; border:1px solid var(--border-subtle); border-radius:var(--r-sm); padding:3px 7px; font-size:var(--fs-secondary); }
 .chat-anchor-chip button { line-height:1; }
+.chat-recording-saved-toast { padding:10px 14px; }
+.chat-build-recording-context { max-height:min(23dvh,220px); overflow-y:auto; overscroll-behavior:contain; }
 .coach-start-options { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .chat-notes-disclosure > summary { cursor:pointer; padding:8px 10px; border-radius:var(--r-sm); background:var(--bg-sunken); color:var(--text-body); font-size:var(--fs-secondary); }
 .chat-notes-disclosure[open] > summary { margin-bottom:8px; }

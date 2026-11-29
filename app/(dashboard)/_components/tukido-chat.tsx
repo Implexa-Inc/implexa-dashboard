@@ -52,8 +52,11 @@ export default function TukidoChat({ownerId, connected, children}: {
   const launcher = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const drafts = useRef(new Map<string, string>());
-  const capturing=useRef(new Map<string,{scope:string;recording:ChatRecording}>());
+  const activePath=useRef(path);
+  activePath.current=path;
+  const capturing=useRef(new Map<string,{scope:string;path:string;recording:ChatRecording}>());
   const [recordingDrafts,setRecordingDrafts]=useState<Record<string,ChatRecording>>({});
+  const [recordingNotice,setRecordingNotice]=useState<string|null>(null);
   const recorder=useMemo(()=>createReviewRecorderClient(undefined,ownerId),[ownerId]);
   const chooseRecording=useCallback((scope:string,recording:ChatRecording|null)=>{
     for(const [id,entry] of capturing.current)if(entry.scope===scope)capturing.current.delete(id);
@@ -68,20 +71,26 @@ export default function TukidoChat({ownerId, connected, children}: {
     if(!match)return;
     capturing.current.delete(id);
     chooseRecording(match.scope,match.recording);
+    if(activePath.current!==match.path){
+      setRecordingNotice(match.scope.startsWith('build:')?'Recording saved to your original Build draft.':'Recording saved to your original Work revision.');
+    }
   },[chooseRecording]);
   const watchRecording=useCallback((scope:string,recording:ChatRecording)=>{
-    capturing.current.set(recording.id,{scope,recording});
+    capturing.current.set(recording.id,{scope,path,recording});
     void recorder.get(recording.id).then(result=>{if(result.state==='ready')finishRecording(recording.id);}).catch(()=>{/* The native status event completes it. */});
-  },[recorder,finishRecording]);
+  },[path,recorder,finishRecording]);
   useEffect(()=>recorder.subscribe(change=>{
     if(change.state==='ready')finishRecording(change.recordingId);
     else if(['failed','interrupted','deleted','start_failed','cancelled'].includes(change.state))capturing.current.delete(change.recordingId);
   }),[recorder,finishRecording]);
+  useEffect(()=>{
+    if(!recordingNotice)return;
+    const timer=window.setTimeout(()=>setRecordingNotice(null),6500);
+    return()=>window.clearTimeout(timer);
+  },[recordingNotice]);
   const focusPanel = useRef(false);
   const restoreLauncher = useRef(false);
   const storageKey = `tukido.chat-layout:${ownerId}`;
-  const activePath=useRef(path);
-  activePath.current=path;
   const historyKey=`tukido.chat-recent:${ownerId}`;
 
   useEffect(() => {
@@ -306,5 +315,6 @@ export default function TukidoChat({ownerId, connected, children}: {
         </section>)}
       </aside>
     </div>
+    {recordingNotice&&<div className="app-notification-toast chat-recording-saved-toast" role="status">{recordingNotice}</div>}
   </TukidoChatContext.Provider>;
 }

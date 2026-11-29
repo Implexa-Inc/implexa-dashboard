@@ -275,6 +275,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const exactRequest=selected?.brief&&<details className="text-secondary text-ink-400"><summary className="cursor-pointer">Exact build request</summary><pre className="mt-3 whitespace-pre-wrap break-words">{composeNoteWithFiles(selected.buildIntent||'',files,ATTACH_BUILD_MARKER)}</pre></details>;
  const buildCue=selected?.brief&&!isBuilt&&!isPending?<section aria-label="Build approval" className="chat-action-block">
    <strong>Plan ready</strong>
+   {attachedRecording&&<p className="text-secondary text-ink-400">Your recording text is not in this plan yet. Send it first.</p>}
    {openQuestion&&<p className="text-secondary text-ink-400">Answer the open question or build with this plan.</p>}
    {earlierDraft&&<p className="text-secondary text-ink-400">This uses the earlier saved draft you selected.</p>}
    {buildButton}
@@ -321,13 +322,13 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  </section>;
  const chatComposerWithTools=(tools?:RecorderComposerTools)=><>{!canvasTarget&&ideaCard}{plannerOptions}
   {usedRecording?.scope===recordingScope&&<p className="text-secondary">Recording · {usedRecording.duration} · Text used in this plan</p>}
-  {recordingId&&<section className="chat-action-block" aria-label="Recording context">
+  {recordingId&&<section className="chat-action-block chat-build-recording-context" aria-label="Recording context" tabIndex={0}>
     <strong>Recording context</strong>
     {recordingReading&&<p role="status">Preparing recording context on this Mac…</p>}
     {recordingReadError&&<p role="alert">{recordingReadError}</p>}
     {recordingContext&&<>
       <p>{recordingContext.detail.title} · {formatRecordingDuration(recordingContext.detail.durationMs)} · {recordingContext.added?'Added to your next message':'Not added'}</p>
-      <Link href={recordingPlayerHref(recordingId)}>Open recording to add notes</Link>
+      <Link className="workspace-decision-link" href={recordingPlayerHref(recordingId)}>Open recording to add notes</Link>
       <button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>setRecordingReload(revision=>revision+1)}>Reload saved notes</button>
       <label className="block text-secondary">Text to use<textarea className="block w-full" rows={4} value={recordingContext.text} disabled={busy}
        onChange={event=>setRecordingContext({...recordingContext,text:event.target.value})}/></label>

@@ -1862,11 +1862,11 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     {recording&&<div className="chat-action-block" aria-label="Revision recording">
       <strong>Recording {recordingDetail?.recordingId===recording.id?` · ${formatRecordingDuration(recordingDetail.durationMs)}`:''}</strong>
       <p>{recordingMoved?'Recorded on the previous version':registeredRecording.current?.id===recording.id?'Attached to the revision draft':'Not sent'}</p>
-      <Link href={recordingPlayerHref(recording.id)}>Open to add notes</Link>
+      <Link className="workspace-decision-link" href={recordingPlayerHref(recording.id)}>Open to add notes</Link>
       {recordingMoved&&recordingVersion&&registeredRecording.current?.id!==recording.id&&<button type="button" className="btn-outline" disabled={busy||!pilotVideoSelected} onClick={()=>chat?.chooseRecording(recordingScope,{id:recording.id,version:recordingVersion})}>Keep for this version</button>}
       {registeredRecording.current?.id!==recording.id&&<button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>chat?.chooseRecording(recordingScope,null)}>Remove recording</button>}
       {!activeIssues.length&&<p>Add feedback before running the revision.</p>}
-      <p className="text-secondary">The recording stays on this Mac. Your saved notes go with the revision.</p>
+      <p className="text-secondary">The file stays on this Mac. Tukido sends its file details and fingerprint, along with your saved notes. The agent can open the file here.</p>
     </div>}
     <ChatComposer standalone inlineAttachments micIcon id="revision-chat-message"
       textareaRef={pilotComposerRef}
