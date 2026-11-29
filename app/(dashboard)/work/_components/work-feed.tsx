@@ -98,6 +98,7 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,delivered
     const activeCount=needsCount+activeReviewRows.length+activeRunning.length;
     const runningCount=running.length;
     const confirmedRunning=running.filter(item=>item.freshness==='fresh');
+    const workingNow=knownLive&&confirmedRunning.some(item=>item.executing&&(!item.runId||!judgeIds.has(item.runId)));
     const runningHref=runningCount===1 && running[0].href
       ? running[0].href
       : view==='running' ? '#running-work' : workViewHref('running');
@@ -118,9 +119,14 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,delivered
     return <>
       <WorkAttentionSync badge={!loadingNeeds?sourceNeeds:undefined} running={status==='loading'?undefined:knownLive?confirmedRunning.length:null}/>
       {runningCount>0 && <section aria-label="Running work" className="work-running-summary">
-        <div>
-          <h2>{!knownLive||!confirmedRunning.length?'Last seen in progress':confirmedRunning.some(item=>item.status==='running')?'Running now':'Work in progress'}</h2>
-          <p>{runningCount===1 ? running[0].title : `${runningCount} runs`}</p>
+        <div className="work-running-lead">
+          {workingNow&&<span className="work-agent-at-desk" aria-hidden="true">
+            <span className="work-agent-face"><span/><span/></span><span className="work-agent-paper"/>
+          </span>}
+          <div>
+            <h2>{!knownLive||!confirmedRunning.length?'Last seen in progress':workingNow?'Running now':'Work in progress'}</h2>
+            <p>{runningCount===1 ? running[0].title : `${runningCount} runs`}</p>
+          </div>
         </div>
         <Link href={runningHref} prefetch={false} className="work-running-link">{runningCount===1 && running[0].href ? 'View progress' : 'See running work'} <span aria-hidden="true">→</span></Link>
       </section>}

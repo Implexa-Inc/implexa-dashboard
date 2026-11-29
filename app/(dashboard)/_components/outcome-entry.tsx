@@ -370,10 +370,10 @@ export default function OutcomeEntry() {
       </section>
       </details>
       {clarification && <aside className="workspace-actions" aria-label="Planning decision">
-        <WorkPageAction anchor="outcome-clarification" label="Start work" action="Answer the planning question"><section aria-label="Outcome clarification" className="card p-5">
-          <h3 className="text-xl font-medium">One question</h3>
-          <p className="text-reading text-ink-300 mt-1">{clarification.question}</p>
-          <div className="mt-3 flex flex-wrap gap-2">{clarification.choices.map((choice) => <button key={choice.taskKey} type="button" onClick={() => requestPlan(choice.taskKey)} className="btn-outline">{choice.label}</button>)}</div>
+        <WorkPageAction anchor="outcome-clarification" label="Start work" action="Answer the planning question"><section aria-label="Outcome clarification" className="workspace-decision" data-tone="needs">
+          <h3 className="workspace-decision-heading">One question</h3>
+          <p className="workspace-decision-copy">{clarification.question}</p>
+          <div className="flex flex-wrap gap-2">{clarification.choices.map((choice) => <button key={choice.taskKey} type="button" onClick={() => requestPlan(choice.taskKey)} className="btn-outline">{choice.label}</button>)}</div>
         </section></WorkPageAction>
       </aside>}
       </div>

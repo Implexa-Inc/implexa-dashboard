@@ -1547,8 +1547,8 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         {proxyPreview&&<p className="finished-result-name">Review proxy</p>}
       </section>
       <aside className="finished-run-rail" aria-label="Review this result">
-        {view.kind === 'recovered' ? <section className="finished-decision">
-          <h2>{revisionRequested ? 'Feedback and revision' : 'Edit this result'}</h2>
+        {view.kind === 'recovered' ? <section className="finished-decision workspace-decision">
+          <h2 className="workspace-decision-heading">{revisionRequested ? 'Feedback and revision' : 'Edit this result'}</h2>
           {view.reviewHref ? <a className="finished-markup" href={view.reviewHref}>
             <strong>{revisionRequested ? 'View feedback and revision' : 'Mark up the result'}</strong>
             <span>{revisionRequested ? 'See the saved notes and revision status →'
@@ -1556,17 +1556,17 @@ export default function ReviewRoom(props: ReviewRoomProps) {
               : props.canReviseRecoveredExport ? 'Mark exact moments and run a revision from this video →'
               : 'Add timestamped notes or mark a frame →'}</span>
           </a> : <p role="status">Feedback and revision details could not be loaded. Refresh to try again.</p>}
-        </section> : <section className="finished-decision">
-          <h2>{accepted?'Accepted':activeIssues.length?`You have ${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'}`:!canAccept?'Review this result':'Happy with it?'}</h2>
-          {!accepted && canAccept && <p>Accepting marks your review complete. Nothing is published anywhere.</p>}
+        </section> : <section className="finished-decision workspace-decision" data-tone={accepted?'quiet':undefined}>
+          <h2 className="workspace-decision-heading">{accepted?'Accepted':activeIssues.length?`You have ${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'}`:!canAccept?'Review this result':'Happy with it?'}</h2>
+          {!accepted && canAccept && <p className="workspace-decision-copy">Accepting marks your review complete. Nothing is published anywhere.</p>}
           {error&&<p role="alert" className="text-state-fail">{error}</p>}
           {notice&&<p role="status">{notice}</p>}
           {accepted?<p className="text-state-ok">You accepted this result.</p>:canAccept?<button type="button" className="btn-primary" disabled={busy} onClick={()=>void onPrimary()}>{busy?'Accepting…':'Accept result'}</button>:<p role="status">{historicalProvenanceUnavailable||issuesUnavailable||resolutionsUnavailable?'Review details could not be verified. Open the review before accepting.':proxyPreview?'The final result is not ready for acceptance.':'Open the review to check what is needed before accepting.'}</p>}
           {confirmDiscard&&<p role="alert">Your saved notes are unchanged. Open the review to decide what to keep before accepting.</p>}
-          {canRequestChanges && view.changes && (inChatShell ? <div className="finished-changes">{view.changes}</div> : <details className="finished-changes">
+          {canRequestChanges && view.changes && <details className="finished-changes">
             <summary>Request changes</summary>
             {view.changes}
-          </details>)}
+          </details>}
           <a className="finished-markup" href={view.reviewHref}><strong>{canRequestChanges?'Mark up the result':'Continue editing this result'}</strong><span>{!canRequestChanges&&activeIssues.length?`${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'} on this result →`:'Mark exact moments and run again with your changes →'}</span></a>
         </section>}
         {view.checks}
@@ -1998,11 +1998,10 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         </div>}
       </section>
 
-      {pilotReview && <section aria-label="Revision preview" className="revision-pilot-action card p-5">
-        <h2 className="text-xl font-medium">Revision preview</h2>
-        <p className="mt-1 text-reading text-ink-400">From {currentVersion?.label || props.currentVersionLabel || 'this delivered version'}</p>
-        <p className="break-words text-secondary text-ink-500">{latestFinalOutput?.relativePath.split('/').at(-1)}</p>
-        <ul aria-label="Included feedback" className="revision-pilot-included mt-4 space-y-3 border-y border-ink-800 py-3 text-reading">
+      {pilotReview && <section aria-label="Revision preview" className="revision-pilot-action workspace-decision" data-tone={pilotRunDisabled?'quiet':undefined}>
+        <h2 className="workspace-decision-heading">Revision preview</h2>
+        <p className="workspace-decision-copy">From {currentVersion?.label || props.currentVersionLabel || 'this delivered version'}</p>
+        <ul aria-label="Included feedback" className="revision-pilot-included workspace-decision-list text-reading">
           {activeIssues.map(issue=><li key={issue.id}>
             <span className="block text-secondary text-ink-500">{anchorLabel(issue.anchor as Record<string, unknown>)}</span>
             <p className="break-words">{issue.body}</p>
@@ -2012,9 +2011,9 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           <summary className="cursor-pointer">{supportingReviewFiles.length} {supportingReviewFiles.length===1?'file':'files'} included</summary>
           <ul className="mt-2 space-y-1">{supportingReviewFiles.map(entry=><li key={entry.artifactId} className="break-words">{entry.displayName}</li>)}</ul>
         </details>}
-        <dl className="my-4 text-secondary">
-          <dt className="text-ink-500">New paid media budget</dt>
-          <dd className="font-medium">None requested</dd>
+        <dl className="workspace-decision-meta">
+          <dt>New paid media budget</dt>
+          <dd>None requested</dd>
         </dl>
         {submitView.errorLine && <p role="alert" className="mb-3 text-secondary text-state-fail">{submitView.errorLine}</p>}
         {screenshotStatus}
