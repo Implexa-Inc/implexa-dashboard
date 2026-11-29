@@ -1,3 +1,3 @@
 import ReviewRoomPage from '../../_components/review-room-page';
 export const dynamic='force-dynamic';
-export default function Page(props:{params:{runId:string};searchParams?:{artifact?:string}}){return ReviewRoomPage(props);}
+export default function Page(props:{params:{runId:string};searchParams?:{artifact?:string;revisionChat?:string}}){return ReviewRoomPage(props);}

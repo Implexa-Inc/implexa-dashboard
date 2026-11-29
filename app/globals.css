@@ -940,6 +940,15 @@ html, body {
   overscroll-behavior: contain;
   padding: 14px;
 }
+.tukido-chat-content[data-work-feedback="true"],
+.tukido-work-feedback-slot,
+.tukido-revision-feedback { display: flex; min-height: 0; flex-direction: column; }
+.tukido-chat-content[data-work-feedback="true"] { overflow: hidden; }
+.tukido-chat-content[data-work-feedback="true"] .tukido-work-feedback-slot,
+.tukido-revision-feedback,
+.tukido-revision-history { flex: 1; }
+.tukido-revision-feedback { gap: 12px; }
+.tukido-revision-history { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .tukido-chat-subject { margin-bottom: 14px; padding: 0 4px; font-weight: 500; overflow-wrap: anywhere; }
 .tukido-chat-empty { display: grid; justify-items: start; gap: 14px; padding: 10px 4px; color: var(--text-muted); font-size: var(--fs-reading); }
 .tukido-chat-builds { margin-bottom: 12px; }

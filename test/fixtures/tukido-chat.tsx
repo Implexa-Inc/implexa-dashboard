@@ -1,6 +1,7 @@
 import TrainingSource from '../../app/(dashboard)/training/[slug]/training-source';
 import OutcomeProductionMonitor from '../../app/(dashboard)/_components/outcome-production-monitor';
 import OutcomeEntry from '../../app/(dashboard)/_components/outcome-entry';
+import ReviewRoom, {type ReviewRoomProps} from '../../app/(dashboard)/_components/review-room';
 import type {Production} from '../../lib/outcome-production';
 import type {ProductionDocumentChoice} from '../../lib/outcome-production-detail';
 import NextAgentCards, {type Recommendation} from '../../app/(dashboard)/_components/next-agent-cards';
@@ -16,8 +17,8 @@ function Note({subject, initial, sent}: {subject: string; initial: string; sent:
   </>;
 }
 
-export default function ChatFixture({path, owner = 'owner', coach, run, extraRun, idea, ideaToken, recommendations, documentDecision, coachBrowserAgent, count = 0, sent}: {
-  path: string; owner?: string; coach?: string; run?: string; extraRun?: string; idea?:string; ideaToken?:string; recommendations?:Recommendation[]; coachBrowserAgent?: string; documentDecision?: { production: Production; choice: ProductionDocumentChoice }; count?: number; sent: (subject: string, note: string) => void;
+export default function ChatFixture({path, owner = 'owner', coach, run, extraRun, idea, ideaToken, recommendations, documentDecision, coachBrowserAgent, revisionPilot, count = 0, sent}: {
+  path: string; owner?: string; coach?: string; run?: string; extraRun?: string; idea?:string; ideaToken?:string; recommendations?:Recommendation[]; coachBrowserAgent?: string; documentDecision?: { production: Production; choice: ProductionDocumentChoice }; revisionPilot?: ReviewRoomProps; count?: number; sent: (subject: string, note: string) => void;
 }) {
   (globalThis as typeof globalThis & {__implexaTestPath?: string}).__implexaTestPath = path;
   return <ShellNavigationProvider key={owner} userId={owner}>
@@ -26,6 +27,7 @@ export default function ChatFixture({path, owner = 'owner', coach, run, extraRun
       <h1>Product page</h1>
       {coachBrowserAgent && <TrainingSource slug={coachBrowserAgent} ownerId={owner}/>}
       {documentDecision && <OutcomeProductionMonitor production={documentDecision.production} documentChoice={documentDecision.choice}/>}
+      {revisionPilot && <ReviewRoom {...revisionPilot}/>}
       {recommendations&&<NextAgentCards runId="source-run" recommendations={recommendations}/>}
       {path==='/create' && <><ChatBuildIdea token={ideaToken} text={idea}/><ChatBuildCanvas/></>}
       {path==='/work/start' && <OutcomeEntry/>}

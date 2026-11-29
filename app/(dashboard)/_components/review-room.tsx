@@ -22,7 +22,8 @@
  *    approval-before-action hold never renders Accept result.
  */
 
-import {useTukidoChat} from './tukido-chat-context';
+import {ChatPageAction, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
+import {ChatComposer, ChatMessage} from './agent-chat';
 import {trainingReviewHref} from '@/lib/training-review-routing';
 import { ReviewAudioEvidence } from './review-audio-evidence';
 import TrainerVoiceNote from './trainer-voice-note';
@@ -95,6 +96,7 @@ export type ReviewRoomProps = {
   trainingMode?: boolean;
   /** Work's revision surface can use the shared video timeline without teaching. */
   runMarkup?: boolean;
+  revisionChatPilot?: boolean;
   recoveredFeedback?: boolean;
   canReviseRecoveredExport?: boolean;
   trainingOwnerId?: string;
@@ -166,7 +168,9 @@ function formatSignedMs(ms: number): string {
 }
 
 export default function ReviewRoom(props: ReviewRoomProps) {
-  const inChatShell = !!useTukidoChat();
+  const chat = useTukidoChat();
+  const inChatShell = !!chat;
+  const pilot = props.revisionChatPilot === true && inChatShell;
   const router = useRouter();
   const { runId, artifacts, production, sources, isApprovalHold, recoveredFeedback } = props;
   const coachMarkup = !!props.onApplyCoaching;
@@ -394,6 +398,13 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const [revisionCompleted, setRevisionCompleted] =
     useState<{ runId: string | null; completedAt: string | null } | null>(null);
   const [revisionNote, setRevisionNote] = useState('');
+  const [chatFeedback, setChatFeedback] = useTukidoChatDraft(`review-feedback:${runId}:${latestFinalOutput?.id ?? ''}`);
+  const sendingChatFeedback = useRef(false);
+  const pilotComposerRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!pilot || !noteFocusTick || !draft || chat?.visibleSection !== 'Work') return;
+    pilotComposerRef.current?.focus({preventScroll:true});
+  }, [pilot, noteFocusTick, !!draft, chat?.visibleSection]);
   // Review is file-first by default. The exact reviewed/attached artifact set is a
   // complete immutable handoff even when the originating run predates input-context
   // capture. `inherit` remains an explicit advanced choice for a reviewer who knows
@@ -791,9 +802,8 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     } catch { /* the poll owns the outcome */ }
   }, [session]);
 
-  const submitIssue = useCallback(async () => {
+  const submitIssue = useCallback(async (d = draft) => {
     setError(null);
-    const d = draft;
     const anchor = buildAnchor(d);
     if (coachMarkup && recoveredFeedback && !isSpatialAnchorV2(anchor)) {
       setError('Wait for the video to load, then save your coaching note.');
@@ -834,7 +844,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         // An edit may have moved the pin, which revoked the old frame server-side.
         // Re-request so the issue does not sit blocked on a capture nobody re-asked for.
         if (anchor && isSpatialAnchorV2(anchor)) void requestEvidence(editingId);
-        return;
+        return true;
       }
 
       // THE FROZEN FILE, here too. A session opened for the live selection while this
@@ -849,7 +859,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         kind: d!.kind, anchor, body: d!.body.trim(),
         ...(coachMarkup ? { purpose: 'training' } : recoveredFeedback ? { purpose: 'recovered_feedback' } : props.trainingMode ? { purpose: 'training' } : {}),
       });
-      if (!body?.ok) {
+      if (!body?.ok || !body.issue?.id) {
         setError(body?.staleAnchor
           ? 'This file changed since you opened it, so the comment could not be anchored. Reload to review the current version.'
           : (body?.error || 'Could not save that issue.'));
@@ -860,6 +870,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       // A saved spatial issue starts its evidence capture NOW — waiting for submit to
       // ask would serialize every capture behind the reviewer's slowest comment.
       if (body.issue?.id && anchor && isSpatialAnchorV2(anchor)) void requestEvidence(body.issue.id);
+      return true;
     } finally { setBusy(false); }
     // NOT `artifact`: every identity this path writes now comes from the draft.
   }, [buildAnchor, draft, ensureSession, requestEvidence, props.trainingMode, recoveredFeedback, coachMarkup]);
@@ -989,6 +1000,25 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     relativePath: artifact?.relativePath ?? null,
     role: artifact?.role ?? null,
   }), [artifact]);
+  const pilotVideoSelected = !!latestFinalOutput?.sha256 && selectedId === latestFinalOutput.id
+    && (!session?.selectedArtifactId || session.selectedArtifactId === latestFinalOutput.id);
+  const pilotChatAvailable = pilot && !frozen && !accepted && sources.issues === 'ready' && sources.reviewer_resolutions === 'ready'
+    && submitView.mode !== 'queued' && acts.canEditIssues;
+
+  async function sendChatFeedback() {
+    const body = (draft?.body ?? chatFeedback).trim();
+    if (!pilotChatAvailable || !pilotVideoSelected || !body || busy || pendingRange || sendingChatFeedback.current
+      || (draft && draft.target.artifactId !== latestFinalOutput?.id)) return;
+    sendingChatFeedback.current = true;
+    try {
+      const saved = await submitIssue({...(draft ?? openDraft({target:targetIdentity,playheadMs:null})), body});
+      if (saved && !draft) setChatFeedback('');
+    } catch {
+      setError('Couldn’t save that feedback. Try again.');
+    } finally {
+      sendingChatFeedback.current = false;
+    }
+  }
 
   /**
    * THE SPATIAL FREEZE, invoked synchronously inside the overlay's pointer-down. For
@@ -1743,7 +1773,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
             </details>}
             <div className="mt-2 flex gap-2">
               <button
-                type="button" disabled={busy||voiceDirty} onClick={submitIssue}
+                type="button" disabled={busy||voiceDirty} onClick={()=>void submitIssue()}
                 className="rounded-md bg-ink-100 px-3 py-1.5 text-ui font-medium text-ink-950 disabled:opacity-50"
               >
                 {coachMarkup && !draft.editingIssueId ? 'Save coaching note' :
@@ -1761,6 +1791,12 @@ export default function ReviewRoom(props: ReviewRoomProps) {
             </div>
           </div>
   ) : null;
+  const primaryDisabled = historicalProvenanceUnavailable || !submitView.primaryEnabled
+    || (submitView.mode === 'accept_result' ? !acts.canAccept : !acts.canSubmit || gate.blocked)
+    || (submitView.mode === 'send_changes' && sources.review_artifacts !== 'ready');
+  const pilotReview = pilot && (submitView.mode === 'send_changes' || !activeIssues.length && pilotChatAvailable);
+  const pilotRunDisabled = primaryDisabled || !pilotChatAvailable || !pilotVideoSelected || !!draft
+    || !!pendingRange || !!chatFeedback.trim() || !!artifactPicker || voiceDirty;
   const Workspace=props.trainingMode?AnnotationWorkspace:'div';
   return (
     /* THE WORKSPACE IS VIEWPORT-BOUNDED, so feedback volume cannot push the actions
@@ -1772,7 +1808,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
        footer is also sticky. `minmax(0,1fr)` on both axes is what actually permits the
        children to be smaller than their content; without it a grid/flex item's
        automatic minimum size is its content and nothing scrolls internally. */
-    <Workspace className={props.trainingMode ? 'training-result-annotation' : 'grid gap-4 lg:h-[calc(100vh-13rem)] lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)]'}>
+    <Workspace className={props.trainingMode ? 'training-result-annotation' : pilot ? 'grid min-w-0 gap-4' : 'grid gap-4 lg:h-[calc(100vh-13rem)] lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)]'}>
       {/* ── artifact surface ─────────────────────────────────────────────── */}
       <section className="min-h-0 overflow-y-auto rounded-lg border border-ink-800 bg-ink-900/40 p-4">
         <HistoricalReviewCandidateNotice candidate={historicalCandidate} unavailable={historicalProvenanceUnavailable}
@@ -1921,8 +1957,57 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           </div>
         )}
 
-        {!props.trainingMode&&composer}
+        {!props.trainingMode&&!pilot&&composer}
+        {pilotChatAvailable && <div className="mt-4">
+          <ChatPageAction section="Work" label={props.agentName} action="Give feedback in chat" activate={noteFocusTick || undefined}>
+            <div className="tukido-revision-feedback" aria-label="Revision feedback in Work chat">
+              <div className="tukido-revision-history space-y-4">
+              <p className="text-reading text-ink-400">Describe what should change. Send saves feedback for this version.</p>
+              {!pilotVideoSelected && <p role="status" className="text-secondary">Select the delivered video to give feedback.</p>}
+              {activeIssues.length > 0 && <ol aria-label="Saved feedback" className="space-y-2">
+                {activeIssues.map(issue=><li key={issue.id}><ChatMessage role="user"><p className="text-secondary text-ink-500">{anchorLabel(issue.anchor as Record<string, unknown>)}</p>
+                  <p className="whitespace-pre-wrap break-words">{issue.body}</p></ChatMessage></li>)}
+              </ol>}
+              </div>
+              {draft && <div className="flex items-center justify-between gap-2 text-secondary text-ink-400">
+                <span>{composerHeaderLabel(draft)}</span>
+                <button type="button" disabled={busy} onClick={()=>{setDraft(null);setRangeAttempt(null);}}>Cancel mark</button>
+              </div>}
+              {error && <p role="alert" className="text-secondary text-state-fail">{error}</p>}
+              <ChatComposer standalone inlineAttachments micIcon id="revision-chat-message"
+                textareaRef={pilotComposerRef}
+                voiceScope={`review:${runId}:${latestFinalOutput?.id}:${noteFocusTick}`} maxLength={2000}
+                value={draft?.body ?? chatFeedback}
+                onChange={body=>draft ? setDraft({...draft,body}) : setChatFeedback(body)}
+                onVoiceBusy={setVoiceDirty}
+                onSend={()=>void sendChatFeedback()} sending={busy}
+                disabled={!pilotVideoSelected || !!pendingRange} sendDisabled={!!artifactPicker}
+                placeholder={draft ? 'What should change here?' : 'What should change in this video?'}
+                attachments={<details className="relative"><summary aria-label="Add attachments" className="cursor-pointer list-none p-2 text-lg">+</summary>
+                  <div className="absolute bottom-full z-10 min-w-32 rounded-lg border border-ink-700 bg-ink-950 p-2 shadow">
+                    <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={event=>{event.currentTarget.closest('details')!.open=false;void pickReviewArtifact('supporting','file');}}>Attach file</button>
+                    <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={event=>{event.currentTarget.closest('details')!.open=false;void pickReviewArtifact('supporting','directory');}}>Attach folder</button>
+                  </div>
+                </details>}
+                attachmentPreview={supportingReviewFiles.length > 0 ? <ul aria-label="Attached files" className="text-secondary text-ink-400">{supportingReviewFiles.map(entry=><li key={entry.artifactId}>{entry.displayName}</li>)}</ul> : undefined}
+              />
+            </div>
+          </ChatPageAction>
+        </div>}
       </section>
+
+      {pilotReview && <section aria-label="Revision preview" className="card p-5">
+        <h2 className="text-lg font-medium">Revision preview</h2>
+        <p className="mt-1 text-reading text-ink-400">From {currentVersion?.label || props.currentVersionLabel || 'this delivered version'} · {latestFinalOutput?.relativePath.split('/').at(-1)}</p>
+        {activeIssues.length ? <ul className="my-3 space-y-2 text-reading">
+          {activeIssues.map(issue=><li key={issue.id}><span className="mr-2 text-secondary text-ink-500">{anchorLabel(issue.anchor as Record<string, unknown>)}</span>{issue.body}</li>)}
+        </ul> : <p className="my-3 text-reading text-ink-400">Add feedback in chat or mark a moment on the video.</p>}
+        {supportingReviewFiles.length > 0 && <p className="mb-2 text-reading">Files included: {supportingReviewFiles.map(entry=>entry.displayName).join(', ')}</p>}
+        <p className="mb-3 text-secondary text-ink-500">New paid media budget · None requested</p>
+        {screenshotStatus}
+        {activeIssues.length > 0 && <button type="button" className="btn-primary" disabled={pilotRunDisabled}
+          onClick={()=>{if(!pilotRunDisabled&&!sendingChatFeedback.current)void onPrimary();}}>Run revision</button>}
+      </section>}
 
       {/* ── issue rail ───────────────────────────────────────────────────────
           A THREE-PART FLEX COLUMN: a header that never scrolls away, ONE internally
@@ -2270,7 +2355,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                   default. The issue chronology is the primary review surface; this
                   disclosure keeps instructions and supporting files close to the
                   send action without permanently shrinking that chronology. */}
-              {(submitView.showNote || submitView.mode === 'send_changes') && (
+              {!pilot && (submitView.showNote || submitView.mode === 'send_changes') && (
                 <details className="rounded border border-ink-800 bg-ink-950/60">
                   <summary className="cursor-pointer px-2 py-1.5 text-ui text-ink-300">
                     <span className="font-medium">Revision options</span>
@@ -2444,7 +2529,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
               )}
 
               {/* THE FROZEN SNAPSHOT, visible before it is sent. */}
-              {submitView.mode === 'send_changes' && (
+              {!pilot && submitView.mode === 'send_changes' && (
                 <p className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-1.5 text-secondary text-state-running">
                   {revisionCompositionLabel(unresolvedPrior.length, drafts.length)}
                 </p>
@@ -2461,11 +2546,11 @@ export default function ReviewRoom(props: ReviewRoomProps) {
               {/* THE EVIDENCE GATE (Wave 2). Sending only unlocks when every spatial
                   draft holds VALIDATED evidence — the backend refuses anyway; this is
                   the honest button over that rule, with a retry for failed captures. */}
-              {submitView.mode !== 'accept_result' && screenshotStatus}
+              {!pilot && submitView.mode !== 'accept_result' && screenshotStatus}
               {props.runMarkup && !props.customerOwnerId && submitView.mode === 'send_changes' &&
                 <p className="text-secondary text-ink-500">{workCoachingHint}</p>}
 
-              <button
+              {(!pilot || submitView.mode !== 'send_changes') && <button
                 type="button"
                 disabled={
                   historicalProvenanceUnavailable || !submitView.primaryEnabled
@@ -2483,7 +2568,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                 {submitView.mode === 'send_changes'
                   ? props.runMarkup ? 'Run again with these changes' : revisionCompositionLabel(unresolvedPrior.length, drafts.length)
                   : submitView.primaryLabel}
-              </button>
+              </button>}
 
               {submitView.secondaryLabel && (
                 <button

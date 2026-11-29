@@ -333,6 +333,61 @@ test('Work chat offers one next action when no run is open', async (t) => {
   assert.equal(work.querySelectorAll('a').length, 1);
 });
 
+test('revision chat saves an exact timestamp and leaves the only Run revision action beside the video', async t => {
+  const runId='11111111-1111-4111-8111-111111111111', artifactId='22222222-2222-4222-8222-222222222222';
+  const sessionId='33333333-3333-4333-8333-333333333333', issueId='44444444-4444-4444-8444-444444444444';
+  const requests:Record<string,unknown>[]=[];
+  const revisionPilot = {
+    revisionChatPilot:true, runMarkup:true, runId, agentName:'Video Studio', production:null,
+    session:null, issues:[], reviewArtifacts:[], isApprovalHold:false, initialArtifactId:artifactId, currentVersionLabel:'Original',
+    sources:{issues:'ready',artifacts:'ready',session:'ready',evidence:'ready',reviewer_resolutions:'ready',review_artifacts:'ready'},
+    artifacts:[{id:artifactId,runId,relativePath:'out/review.mp4',role:'final_output',status:'validated',sha256:'a'.repeat(64),sizeBytes:100,validatedAt:'2026-11-28T12:00:00Z'}],
+  };
+  const r = await render('../../../test/fixtures/tukido-chat.tsx',{path:'/review/video',revisionPilot,sent:()=>{}},{
+    bridge:{
+      createArtifactPreview:async()=>({ok:true,url:`implexa-artifact://preview/${'a'.repeat(32)}`}),
+      revokeArtifactPreview:async()=>{},
+    },
+    fetch:async(raw,init)=>{
+      if(!String(raw).endsWith('/api/review'))return Response.json({ok:true});
+      const payload=JSON.parse(String(init?.body));
+      requests.push(payload);
+      if(payload.action==='ensure_session')return Response.json({ok:true,session:{id:sessionId,runId,state:'draft',selectedArtifactId:artifactId}});
+      if(payload.action==='create_issue')return Response.json({ok:true,issue:{...payload,id:issueId,runId,status:'draft',createdAt:'2026-11-28T12:00:00Z'}});
+      return Response.json({ok:false});
+    },
+  });
+  t.after(()=>r.cleanup());
+  assert.equal(panel(r).hidden,true);
+  const video=element<HTMLVideoElement>(r,'video');
+  await r.act(()=>{
+    video.currentTime=514.125;
+    video.dispatchEvent(new r.window.Event('timeupdate',{bubbles:true}));
+  });
+  await r.click(r.getByText(/Point comment at 08:34/));
+  assert.equal(panel(r).hidden,false);
+  const work=element(r,'#tukido-chat-content-Work');
+  const composer=element<HTMLTextAreaElement>(r,'#revision-chat-message');
+  assert.ok(work.contains(composer));
+  assert.equal(r.document.querySelectorAll('textarea').length,1);
+  const feedback='Cover the webcam error and keep the dialogue.';
+  await r.act(()=>{
+    Object.getOwnPropertyDescriptor(r.window.HTMLTextAreaElement.prototype,'value')!.set!.call(composer,feedback);
+    composer.dispatchEvent(new r.window.Event('input',{bubbles:true}));
+  });
+  await r.click(ctl(r,'Send message'));
+  assert.deepEqual(requests.map(p=>p.action),['ensure_session','create_issue']);
+  assert.equal(requests[1].artifactId,artifactId);
+  assert.equal(requests[1].body,feedback);
+  assert.match(JSON.stringify(requests[1].anchor),/514125/);
+  const preview=element(r,'[aria-label="Revision preview"]');
+  assert.match(preview.textContent ?? '',/Original.*08:34.*Cover the webcam error.*None requested/);
+  const runButton=r.getByText(/^Run revision$/);
+  assert.ok(preview.contains(runButton) && !work.contains(runButton));
+  assert.equal(r.queryAllByText(/^Run revision$/).length,1);
+  assert.equal((runButton as HTMLButtonElement).disabled,false);
+});
+
 test('Coach explains the Desktop requirement when the browser cannot open a local coaching session', async (t) => {
   const props = { path: '/training/video-studio', sent: () => {} };
   const r = await render('../../../test/fixtures/tukido-chat.tsx', props);

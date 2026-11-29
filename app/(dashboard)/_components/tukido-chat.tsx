@@ -37,6 +37,7 @@ export default function TukidoChat({ownerId, connected, children}: {
   const [subjects, setSubjects] = useState<Partial<Record<ChatSection, ChatSubject>>>({});
   const [buildTarget, setBuildTarget] = useState<HTMLDivElement | null>(null);
   const [coachTarget, setCoachTarget] = useState<HTMLDivElement | null>(null);
+  const [workFeedbackTarget, setWorkFeedbackTarget] = useState<HTMLDivElement | null>(null);
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -128,11 +129,11 @@ export default function TukidoChat({ownerId, connected, children}: {
 
   const offerBuildIdea = useCallback((idea: string) => setBuildIdea(idea), []);
   const context = useMemo(() => ({
-    open, announceSubject, selectSubject, subjects, targets: {Build:buildTarget, Coach:coachTarget},
+    open, announceSubject, selectSubject, subjects, visibleSection:opened?section:null, targets: {Build:buildTarget, Work:workFeedbackTarget, Coach:coachTarget},
     buildCanvas: setCanvas, offerBuildIdea,
     readDraft: (scope: string) => drafts.current.get(scope),
     writeDraft: (scope: string, text: string) => { drafts.current.set(scope, text); },
-  }), [announceSubject, buildTarget, coachTarget, offerBuildIdea, open, selectSubject, subjects]);
+  }), [announceSubject, buildTarget, coachTarget, offerBuildIdea, open, opened, section, selectSubject, subjects, workFeedbackTarget]);
 
   // The parent production's file decision is outside the ordinary run feed.
   const pendingCount = (work?.count ?? 0) + (subjects.Work?.pending ?? 0);
@@ -208,7 +209,8 @@ export default function TukidoChat({ownerId, connected, children}: {
           </button>)}
         </div>
         {CHAT_SECTIONS.map(tab => <section key={tab} id={`tukido-chat-content-${tab}`} role="tabpanel"
-          aria-labelledby={`tukido-chat-tab-${tab}`} className="tukido-chat-content" hidden={section !== tab}>
+          aria-labelledby={`tukido-chat-tab-${tab}`} className="tukido-chat-content"
+          data-work-feedback={tab==='Work' && !!subjects.Work && !workPageAction} hidden={section !== tab}>
           {subjects[tab] && <p className="tukido-chat-subject">{subjects[tab]?.label}</p>}
           {tab === 'Build' && <>
             <BuildingAgents embedded onUpdate={() => { if (!opened || section !== 'Build') setBuildUpdate(true); }}/>
@@ -222,7 +224,8 @@ export default function TukidoChat({ownerId, connected, children}: {
                 offeredIdea={buildIdea} dismissIdea={() => setBuildIdea(null)}/>
             </Suspense></div>}
           </>}
-          {tab === 'Work' && <div className="tukido-chat-empty">
+          {tab === 'Work' && <>
+            {(!subjects.Work || workPageAction) && <div className="tukido-chat-empty">
               {workPageAction ? <a href={`#${workPageAction.anchor}`} className="btn-primary" onClick={event => {
                 const target = document.getElementById(workPageAction.anchor);
                 if (!target || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -235,6 +238,8 @@ export default function TukidoChat({ownerId, connected, children}: {
                 <Link href="/work/start" prefetch={false} className="btn-primary">Start work</Link>
               </>}
             </div>}
+            <div ref={setWorkFeedbackTarget} className="tukido-work-feedback-slot"/>
+          </>}
           {tab === 'Coach' && <>
             {!subjects.Coach && <div className="tukido-chat-empty">
               <p>Choose an agent to open its private coaching conversation.</p>
