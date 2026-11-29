@@ -16,7 +16,7 @@ import Modal from '../../_components/modal';
 import {TrainingInfo} from '../../training/[slug]/training-workspace';
 import {
   ACTIVE_STATE_LABELS, RECORD_NOTICE, RECORDING_STATE_LABELS, createReviewRecorderClient, failureMessage,
-  formatBytes, formatRecordingDuration, recordingPlayerHref as playerHref, recorderAvailability, recorderErrorMessage,
+  chatRecordingAvailability, formatBytes, formatRecordingDuration, recordingPlayerHref as playerHref, recorderAvailability, recorderErrorMessage,
   recoverAction, recorderStartFailureMessage,
   type ActiveRecording, type LibraryUsage, type RecorderAvailability, type RecordingSummary, type RecorderStartFailure,
 } from '@/lib/review-recorder';
@@ -33,7 +33,7 @@ const STATE_BADGE: Record<RecordingSummary['state'], string> = {
 
 export type RecorderComposerTools={recordScreen:React.ReactNode; recordingOptions:React.ReactNode; recordingStatus:React.ReactNode};
 
-export default function NewReview({ownerId,trainingSlug,presentation='review',onTrainingUpload,uploadDisabled=false,uploadStatus,onRecordingReady,renderTools,recordButtonRef}:{recordButtonRef?:React.RefObject<HTMLButtonElement>;renderTools?:(tools:RecorderComposerTools)=>React.ReactNode;ownerId:string;trainingSlug?:string;presentation?:'review'|'training';onTrainingUpload?:()=>void;onRecordingReady?:(recordingId:string)=>void;uploadDisabled?:boolean;uploadStatus?:string}) {
+export default function NewReview({ownerId,trainingSlug,presentation='review',onTrainingUpload,uploadDisabled=false,uploadStatus,onRecordingReady,onRecordingStarted,renderTools,recordButtonRef,chatPurpose='Coach'}:{recordButtonRef?:React.RefObject<HTMLButtonElement>;renderTools?:(tools:RecorderComposerTools)=>React.ReactNode;ownerId:string;trainingSlug?:string;presentation?:'review'|'training';onTrainingUpload?:()=>void;onRecordingReady?:(recordingId:string)=>void;onRecordingStarted?:(recordingId:string)=>void;uploadDisabled?:boolean;uploadStatus?:string;chatPurpose?:'Build'|'Work'|'Coach'}) {
   const router = useRouter();
   const onReadyRef=useRef(onRecordingReady);onReadyRef.current=onRecordingReady;
   const recordingHref=(id:string)=>playerHref(id)+(trainingSlug?`?trainingSlug=${encodeURIComponent(trainingSlug)}`:'');
@@ -76,7 +76,11 @@ export default function NewReview({ownerId,trainingSlug,presentation='review',on
       const result=started?listed.recordings.find(r=>r.recordingId===started):null;
       if(result&&presentation==='training'&&['ready','failed','interrupted'].includes(result.state)){
         startedRef.current=null;
-        if(result.state==='ready'){if(onReadyRef.current)onReadyRef.current(result.recordingId);else routerRef.current.push(recordingHref(result.recordingId));}
+        if(result.state==='ready'){
+          if(chatPurpose==='Coach'){
+            if(onReadyRef.current)onReadyRef.current(result.recordingId);else routerRef.current.push(recordingHref(result.recordingId));
+          }
+        }
         else setTrainingRecording(result);
       }else if(result?.state==='ready'){
         startedRef.current=null;routerRef.current.push(recordingHref(result.recordingId));
@@ -85,10 +89,10 @@ export default function NewReview({ownerId,trainingSlug,presentation='review',on
       if (seq !== refreshSeq.current) return;
       setLoadError(recorderErrorMessage(caught) ?? 'Your recordings library could not be read just now.');
     }
-  }, [client,trainingSlug,presentation]);
+  }, [client,trainingSlug,presentation,chatPurpose]);
 
   useEffect(() => {
-    const a = recorderAvailability();
+    const a = chatPurpose==='Coach'?recorderAvailability():chatRecordingAvailability();
     setAvailability(a);
     if (a.state !== 'ready') return;
     void refresh();
@@ -102,7 +106,7 @@ export default function NewReview({ownerId,trainingSlug,presentation='review',on
     const onFocus = () => { void refresh(); };
     window.addEventListener('focus', onFocus);
     return () => { off(); window.removeEventListener('focus', onFocus); };
-  }, [client, refresh]);
+  }, [client, refresh, chatPurpose]);
 
   async function work(key: string, fn: () => Promise<void>) {
     if (inFlightRef.current.has(key)) return;
@@ -118,12 +122,14 @@ export default function NewReview({ownerId,trainingSlug,presentation='review',on
     setTrainingRecording(null);
     const { recordingId } = await client.start(microphone);
     startedRef.current = recordingId;
+    onRecordingStarted?.(recordingId);
     await refresh();
   });
   const upload = () => work('upload', async () => {
+    const destination=onReadyRef.current;
     try {
       const { recordingId } = await client.importVideo();
-      if(presentation==='training'&&onReadyRef.current)onReadyRef.current(recordingId);
+      if(presentation==='training'&&destination)destination(recordingId);
       else router.push(recordingHref(recordingId));
     } finally {
       // A failed copy stays in the library (listed as failed), so show it.
@@ -153,15 +159,15 @@ export default function NewReview({ownerId,trainingSlug,presentation='review',on
     const recordingStatus=<>
       {startFailureDialog}
     {renderTools&&<p className="text-secondary text-ink-500">Screen recording includes your microphone and stays on this Mac.</p>}
-    <TrainingInfo label="About recording and uploads"><span data-testid="record-notice">{RECORD_NOTICE}</span> Recording includes your microphone. The source stays on this Mac; selected feedback and evidence are used to propose training for your review.</TrainingInfo>
+    {chatPurpose==='Coach'&&<TrainingInfo label="About recording and uploads"><span data-testid="record-notice">{RECORD_NOTICE}</span> Recording includes your microphone. The source stays on this Mac; selected feedback and evidence are used to propose training for your review.</TrainingInfo>}
     {availability&&availability.state!=='ready'&&<p className="basis-full text-secondary text-ink-400">{availability.message}</p>}
     {trainingRecording&&<div role="status" className="basis-full text-secondary text-ink-300"><p>{trainingRecording.state==='ready'?'Your recording is ready to annotate.':trainingRecording.state==='failed'?failureMessage(trainingRecording.failureReason):'Recording interrupted. Open it to recover the saved portion.'}</p><Link href={recordingHref(trainingRecording.recordingId)} className="mt-2 inline-block underline underline-offset-4">{trainingRecording.state==='ready'?'Annotate recording':'Open recording'}</Link></div>}
     {active&&<p role="status" className="basis-full text-secondary text-ink-400">{activeLabel}</p>}
     {error&&<p role="alert" className="basis-full text-reading text-state-fail">{error}</p>}
     </>;
     if(renderTools)return renderTools({
-      recordScreen:active?.state==='recording'?null:recordScreen,
-      recordingOptions:<>{uploadControl}{savedRecordings}</>,
+      recordScreen:active?.state==='recording'||(chatPurpose!=='Coach'&&!ready)?null:recordScreen,
+      recordingOptions:chatPurpose!=='Coach'&&!ready?null:<>{uploadControl}{savedRecordings}</>,
       recordingStatus,
     });
     return <section className="contents" aria-label="Record or upload training">

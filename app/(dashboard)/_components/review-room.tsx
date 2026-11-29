@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 /**
  * <ReviewRoom /> — the artifact surface + issue rail + actions.
  *
@@ -25,6 +27,9 @@
 import {ChatPageAction, ChatPageBlock, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
 import {ChatAttachmentMenu, ChatComposer, ChatMessage, ChatNotesBlock} from './agent-chat';
 import {trainingReviewHref} from '@/lib/training-review-routing';
+import {trainingAnnotationHref} from '@/lib/training-annotation-routing';
+import {createReviewRecorderClient,formatRecordingDuration,recorderErrorMessage,recordingMomentText,recordingPlayerHref,type RecordingDetail} from '@/lib/review-recorder';
+import NewReview,{type RecorderComposerTools} from '../review/new/new-review';
 import { ReviewAudioEvidence } from './review-audio-evidence';
 import TrainerVoiceNote from './trainer-voice-note';
 import CustomerFeedbackSharing from './customer-feedback-sharing';
@@ -201,6 +206,21 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   );
   const currentVersion = useMemo(() => versionForRun(runId, props.versions ?? []), [runId, props.versions]);
   const latestFinalOutput = useMemo(() => latestValidatedFinalOutput(artifacts), [artifacts]);
+  const recordingScope=`work:${runId}`;
+  const recording=chat?.recordingFor(recordingScope);
+  const recordingVersion=latestFinalOutput?.sha256?`${latestFinalOutput.id}:${latestFinalOutput.sha256}`:null;
+  const recordingMoved=!!recording&&recording.version!==recordingVersion;
+  const recorder=useMemo(()=>createReviewRecorderClient(undefined,chat?.ownerId),[chat?.ownerId]);
+  const [recordingDetail,setRecordingDetail]=useState<RecordingDetail|null>(null);
+  const [recordingSent,setRecordingSent]=useState<string|null>(null);
+  const registeredRecording=useRef<{id:string;sessionId:string}|null>(null);
+  useEffect(()=>{
+    setRecordingDetail(null);
+    if(!recording?.id)return;
+    let current=true;
+    void recorder.get(recording.id).then(detail=>{if(current)setRecordingDetail(detail);}).catch(()=>{/* Submit reports a typed refusal if it cannot be opened. */});
+    return()=>{current=false;};
+  },[recorder,recording?.id]);
   const [selectedId, setSelectedId] = useState<string | null>(() => {
     return resolveInitialArtifact(
       props.initialArtifactId ?? null,
@@ -1232,6 +1252,32 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         setError('Nothing to submit yet.');
         return { ok: false, reason: 'refused', message: 'Nothing to submit yet.' };
       }
+      let nextRevisionNote=revisionNote;
+      if(recording){
+        if(recordingMoved||!latestFinalOutput){
+          const message='Choose which video version to use for the recording before submitting.';
+          setError(message);return {ok:false,reason:'refused',message};
+        }
+        try{
+          const detail=await recorder.get(recording.id);
+          const notes=recordingMomentText(detail);
+          if(notes){
+            nextRevisionNote=[revisionNote.trim(),`Notes from the attached screen recording:\n${notes}`].filter(Boolean).join('\n\n');
+            if(nextRevisionNote.length>REVISION_NOTE_MAX){
+              const message='The recording notes and revision instructions are too long. Shorten them before submitting.';
+              setError(message);return {ok:false,reason:'refused',message};
+            }
+          }
+          const already=registeredRecording.current;
+          if(already?.id!==recording.id||already.sessionId!==sid){
+            await recorder.attachReviewRecording(recording.id,runId,sid,latestFinalOutput.id);
+            registeredRecording.current={id:recording.id,sessionId:sid};
+          }
+        }catch(caught){
+          const message=recorderErrorMessage(caught)||'Could not attach the recording.';
+          setError(message);return {ok:false,reason:'refused',message};
+        }
+      }
       const confirmedPattern = patternCandidate?.confirmedByUser
         && patternCandidateEvidenceKey === patternEvidenceKey
         ? patternCandidate
@@ -1241,7 +1287,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         // The composer's live text. `resolveReviewAction` trims it and refuses an
         // over-long note before anything leaves the browser.
         ...(recoveredFeedback ? { recoveredExport: true } : {
-          revisionNote, revisionMode: effectiveRevisionMode,
+          revisionNote:nextRevisionNote, revisionMode: effectiveRevisionMode,
           ...(confirmedPattern ? { patternApplication: confirmedPattern } : {}),
         }),
       });
@@ -1251,6 +1297,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         setError(submitRefusalCopy(outcome));
         return outcome;
       }
+      if(recording){setRecordingSent(recording.id);chat?.chooseRecording(recordingScope,null);}
       setNotice(outcome.idempotent
         ? 'These fixes were already requested — showing the existing revision.'
         : outcome.recovered
@@ -1269,7 +1316,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       setError(submitRefusalCopy(outcome));
       return outcome;
     } finally { setBusy(false); }
-  }, [session, router, revisionNote, effectiveRevisionMode, patternCandidate, patternCandidateEvidenceKey, patternEvidenceKey, recoveredFeedback]);
+  }, [session, router, revisionNote, effectiveRevisionMode, patternCandidate, patternCandidateEvidenceKey, patternEvidenceKey, recoveredFeedback,recording,recordingMoved,latestFinalOutput,recorder,runId,chat?.chooseRecording,recordingScope]);
 
   const togglePatternSource = useCallback((issueId: string, selected: boolean) => {
     setPatternSourceIssueIds((current) => selected
@@ -1809,7 +1856,35 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const pilotReview = pilot && activeIssues.length > 0
     && (submitView.mode === 'send_changes' || submitView.mode === 'in_flight');
   const pilotRunDisabled = primaryDisabled || !pilotChatAvailable || !pilotVideoSelected || !!draft
-    || !!pendingRange || !!chatFeedback.trim() || !!artifactPicker || voiceDirty;
+    || !!pendingRange || !!chatFeedback.trim() || !!artifactPicker || voiceDirty || recordingMoved;
+  const showRecordingTools=chat?.pageSection==='Work'&&pilotChatAvailable&&pilotVideoSelected&&canAttachReviewFiles&&!!recordingVersion&&!registeredRecording.current;
+  const revisionComposer=(tools?:RecorderComposerTools)=><>
+    {recording&&<div className="chat-action-block" aria-label="Revision recording">
+      <strong>Recording {recordingDetail?.recordingId===recording.id?` · ${formatRecordingDuration(recordingDetail.durationMs)}`:''}</strong>
+      <p>{recordingMoved?'Recorded on the previous version':registeredRecording.current?.id===recording.id?'Attached to the revision draft':'Not sent'}</p>
+      <Link href={recordingPlayerHref(recording.id)}>Open to add notes</Link>
+      {recordingMoved&&recordingVersion&&registeredRecording.current?.id!==recording.id&&<button type="button" className="btn-outline" disabled={busy||!pilotVideoSelected} onClick={()=>chat?.chooseRecording(recordingScope,{id:recording.id,version:recordingVersion})}>Keep for this version</button>}
+      {registeredRecording.current?.id!==recording.id&&<button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>chat?.chooseRecording(recordingScope,null)}>Remove recording</button>}
+      {!activeIssues.length&&<p>Add feedback before running the revision.</p>}
+      <p className="text-secondary">The recording stays on this Mac. Your saved notes go with the revision.</p>
+    </div>}
+    <ChatComposer standalone inlineAttachments micIcon id="revision-chat-message"
+      textareaRef={pilotComposerRef}
+      anchorChip={draft&&<div className="chat-anchor-chip"><span>{composerHeaderLabel(draft)}</span>
+        <button type="button" aria-label="Remove timestamp" disabled={busy} onClick={()=>{setChatFeedback(draft.body);setDraft(null);setRangeAttempt(null);}}>×</button></div>}
+      voiceScope={`review:${runId}:${latestFinalOutput?.id}:${noteFocusTick}`} maxLength={2000}
+      value={draft?.body ?? chatFeedback} onChange={body=>draft ? setDraft({...draft,body}) : setChatFeedback(body)}
+      onVoiceBusy={setVoiceDirty} onSend={()=>void sendChatFeedback()} sending={busy}
+      disabled={!pilotVideoSelected || !!pendingRange} sendDisabled={!!artifactPicker}
+      placeholder={draft ? 'What should change here?' : 'What should change in this video?'}
+      recordScreen={tools?.recordScreen} toolNotice={tools?.recordingStatus}
+      attachments={<ChatAttachmentMenu disabled={busy||!pilotVideoSelected}>
+        <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={()=>void pickReviewArtifact('supporting','file')}>Files</button>
+        <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={()=>void pickReviewArtifact('supporting','directory')}>Folder</button>
+        {tools?.recordingOptions}
+      </ChatAttachmentMenu>}
+      attachmentPreview={supportingReviewFiles.length > 0 ? <ul aria-label="Attached files" className="text-secondary text-ink-400">{supportingReviewFiles.map(entry=><li key={entry.artifactId}>{entry.displayName}</li>)}</ul> : undefined}/>
+  </>;
   const Workspace=props.trainingMode?AnnotationWorkspace:'div';
   const coachNotesInChat=coachMarkup&&chat?.pageSection==='Coach';
   const workRevisionInChat=pilot&&chat?.pageSection==='Work';
@@ -1986,27 +2061,16 @@ export default function ReviewRoom(props: ReviewRoomProps) {
               </ol>}
               </div>
               {error && <p role="alert" className="text-secondary text-state-fail">{error}</p>}
-              <ChatComposer standalone inlineAttachments micIcon id="revision-chat-message"
-                textareaRef={pilotComposerRef}
-                anchorChip={draft&&<div className="chat-anchor-chip"><span>{composerHeaderLabel(draft)}</span>
-                  <button type="button" aria-label="Remove timestamp" disabled={busy} onClick={()=>{setChatFeedback(draft.body);setDraft(null);setRangeAttempt(null);}}>×</button></div>}
-                voiceScope={`review:${runId}:${latestFinalOutput?.id}:${noteFocusTick}`} maxLength={2000}
-                value={draft?.body ?? chatFeedback}
-                onChange={body=>draft ? setDraft({...draft,body}) : setChatFeedback(body)}
-                onVoiceBusy={setVoiceDirty}
-                onSend={()=>void sendChatFeedback()} sending={busy}
-                disabled={!pilotVideoSelected || !!pendingRange} sendDisabled={!!artifactPicker}
-                placeholder={draft ? 'What should change here?' : 'What should change in this video?'}
-                attachments={<ChatAttachmentMenu disabled={busy||!pilotVideoSelected}>
-                    <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={()=>void pickReviewArtifact('supporting','file')}>Files</button>
-                    <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={()=>void pickReviewArtifact('supporting','directory')}>Folder</button>
-                </ChatAttachmentMenu>}
-                attachmentPreview={supportingReviewFiles.length > 0 ? <ul aria-label="Attached files" className="text-secondary text-ink-400">{supportingReviewFiles.map(entry=><li key={entry.artifactId}>{entry.displayName}</li>)}</ul> : undefined}
-              />
+              {showRecordingTools&&chat&&recordingVersion?<NewReview presentation="training" chatPurpose="Work" ownerId={chat.ownerId}
+                onRecordingReady={id=>chat.chooseRecording(recordingScope,{id,version:recordingVersion})}
+                onRecordingStarted={id=>chat.watchRecording(recordingScope,{id,version:recordingVersion})}
+                renderTools={revisionComposer}/>:revisionComposer()}
             </div>
           </ChatPageAction>
         </div>}
       </section>
+
+      {recordingSent&&props.agentSlug&&<ChatPageBlock section="Work"><Link className="workspace-decision-link" href={trainingAnnotationHref(props.agentSlug,{kind:'recording',recordingId:recordingSent})}>Also teach {props.agentName} this?</Link></ChatPageBlock>}
 
       {pilotReview && <ChatPageBlock section="Work"><section aria-label="Revision preview" className="revision-pilot-action chat-action-block">
         <h2 className="workspace-decision-heading">Revision preview</h2>

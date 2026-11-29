@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {render, type Rendered} from '../lib/test/render.ts';
+import {emptyCard} from '../lib/review-recorder.ts';
 
 const element = <T extends HTMLElement>(r: Rendered, selector: string) => {
   const result = r.document.querySelector<T>(selector);
@@ -150,6 +151,57 @@ test('Agents index Send prepares one fresh draft through the existing planner', 
   await r.rerender({...props,path:'/create'});
   assert.deepEqual(messages,['Prepare a weekly digest']);
   assert.equal(panel(r).querySelector('[aria-label="Build approval"]'),null);
+});
+
+const recordingOwner='11111111-1111-4111-8111-111111111111';
+const chatRecordingId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+function chatRecordingFixture(note?:string){
+  const calls:{operation:string;args:Record<string,unknown>}[]=[];
+  const callbacks=new Set<(event:unknown)=>void>();
+  let ready=false;
+  const summary={recordingId:chatRecordingId,title:'Demo',origin:'recorded',state:'ready',failureReason:null,
+    createdAt:'2026-11-28T12:00:00Z',durationMs:2000,sizeBytes:500,width:1280,height:720,hasMicrophone:true,hasPointerTrack:false,momentCount:note?1:0};
+  const moments=note?[{momentId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',createdAt:summary.createdAt,startMs:1000,endMs:2000,region:null,
+    card:{...emptyCard(),whatToDo:note}}]:[];
+  const bridge={reviewRecorderContractVersion:'2',chatRecordingContractVersion:'1',
+    onReviewRecorderChanged:(callback:(event:unknown)=>void)=>{callbacks.add(callback);return()=>callbacks.delete(callback);},
+    reviewRecorder:async(operation:string,args:Record<string,unknown>)=>{
+      calls.push({operation,args});
+      if(operation==='list')return {ok:true,recordings:ready?[summary]:[],library:{usedBytes:500,limitBytes:10000000000}};
+      if(operation==='status')return {ok:true,active:null};
+      if(operation==='start')return {ok:true,recordingId:chatRecordingId};
+      if(operation==='get')return {ok:true,recording:{...summary,state:ready?'ready':'recording',pointerTrack:null,moments}};
+      if(operation==='transcribeRecording')return {ok:true,recordingId:chatRecordingId,text:'Show the totals as a chart.'};
+      if(operation==='attachReviewRecording')return {ok:true,recordingId:chatRecordingId,artifact:{runId:args.runId,artifactId:chatRecordingId,purpose:'supporting',sha256:'b'.repeat(64)}};
+      throw Error(operation);
+    }};
+  return {bridge,calls,finish:()=>{ready=true;for(const callback of callbacks)callback({ownerId:recordingOwner,recordingId:chatRecordingId,state:'ready'});}};
+}
+
+test('Build reopens a recording under its original draft and only explicit Send forwards the accepted text',async t=>{
+  const recording=chatRecordingFixture();
+  const plannerMessages:string[]=[];
+  const draftResponse=(draftId:string|null)=>({ok:true,contractVersion:'agent-creation-brief.v1',draftId,turns:[],totalTurns:0,buildRequestId:null});
+  const props={path:'/create',owner:recordingOwner,sent:()=>{}};
+  const r=await render('../../../test/fixtures/tukido-chat.tsx',props,{
+    fetch:async raw=>Response.json(draftResponse(new URL(String(raw),'https://dashboard.test').searchParams.get('draftId'))),
+    bridge:{...recording.bridge,creationPlannerOptions:async()=>({ok:true,defaultEngine:'codex',engines:[{engine:'codex',connected:true,defaultModel:null}]}),
+      prepareCreationTurn:async({turn}:{turn:{draftId:string;message:string}})=>{plannerMessages.push(turn.message);return draftResponse(turn.draftId);}},
+  });
+  t.after(()=>r.cleanup());
+  await r.click(r.getByText('Record screen'));
+  await r.rerender({...props,path:'/work'});
+  await r.act(()=>recording.finish());
+  assert.deepEqual(plannerMessages,[]);
+  assert.equal(activeArea(r),'Work');
+  assert.equal(element(r,'#tukido-chat-content-Work').querySelector('[aria-label="Recording context"]'),null);
+  await r.rerender(props);
+  await r.click(r.getByText('Use in this plan'));
+  assert.deepEqual(plannerMessages,[]);
+  assert.match(element(r,'[aria-label="Recording context"]').textContent??'',/Added to your next message/);
+  await r.click(ctl(r,'Send message'));
+  assert.deepEqual(plannerMessages,['Recording notes and transcript for this plan (reference material):\nTranscript\nShow the totals as a chart.']);
+  assert.ok(recording.calls.every(call=>call.args.expectedOwnerId===recordingOwner));
 });
 
 test('a completed build keeps saved drafts accessible without a middle card', async t => {
@@ -361,14 +413,16 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
   const runId='11111111-1111-4111-8111-111111111111', artifactId='22222222-2222-4222-8222-222222222222';
   const sessionId='33333333-3333-4333-8333-333333333333', issueId='44444444-4444-4444-8444-444444444444';
   const requests:Record<string,unknown>[]=[];
+  const recording=chatRecordingFixture('Follow this camera framing.');
   const revisionPilot = {
     revisionChatPilot:true, runMarkup:true, runId, agentName:'Video Studio', production:null,
     session:null, issues:[], reviewArtifacts:[], isApprovalHold:false, initialArtifactId:artifactId, currentVersionLabel:'Original',
     sources:{issues:'ready',artifacts:'ready',session:'ready',evidence:'ready',reviewer_resolutions:'ready',review_artifacts:'ready'},
     artifacts:[{id:artifactId,runId,relativePath:'out/review.mp4',role:'final_output',status:'validated',sha256:'a'.repeat(64),sizeBytes:100,validatedAt:'2026-11-28T12:00:00Z'}],
   };
-  const r = await render('../../../test/fixtures/tukido-chat.tsx',{path:'/review/video',revisionPilot,sent:()=>{}},{
+  const r = await render('../../../test/fixtures/tukido-chat.tsx',{path:'/review/video',owner:recordingOwner,revisionPilot,sent:()=>{}},{
     bridge:{
+      ...recording.bridge,
       createArtifactPreview:async()=>({ok:true,url:`implexa-artifact://preview/${'a'.repeat(32)}`}),
       revokeArtifactPreview:async()=>{},
     },
@@ -378,6 +432,7 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
       requests.push(payload);
       if(payload.action==='ensure_session')return Response.json({ok:true,session:{id:sessionId,runId,state:'draft',selectedArtifactId:artifactId}});
       if(payload.action==='create_issue')return Response.json({ok:true,issue:{...payload,id:issueId,runId,status:'draft',createdAt:'2026-11-28T12:00:00Z'}});
+      if(payload.action==='submit')return Response.json({ok:true,requestId:issueId,issueCount:1});
       return Response.json({ok:false});
     },
   });
@@ -417,6 +472,21 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
   assert.ok(preview.contains(runButton) && work.contains(runButton));
   assert.equal(r.queryAllByText(/^Run revision$/).length,1);
   assert.equal((runButton as HTMLButtonElement).disabled,false);
+  await r.click(r.getByText('Record screen'));
+  await r.act(()=>recording.finish());
+  const pending=element(r,'[aria-label="Revision recording"]');
+  assert.match(pending.textContent??'',/Not sent/);
+  assert.ok(!recording.calls.some(call=>call.operation==='attachReviewRecording'));
+  await r.click(r.getByText('Remove recording'));
+  assert.equal(r.document.querySelector('[aria-label="Revision recording"]'),null);
+  assert.ok(!recording.calls.some(call=>call.operation==='attachReviewRecording'));
+  await r.click(r.getByText('Record screen'));
+  await r.click(r.getByText(/^Run revision$/));
+  assert.deepEqual(recording.calls.filter(call=>call.operation==='attachReviewRecording').map(call=>({...call.args})),[
+    {expectedOwnerId:recordingOwner,recordingId:chatRecordingId,runId,sessionId,targetArtifactId:artifactId},
+  ]);
+  assert.deepEqual(requests.map(p=>p.action),['ensure_session','create_issue','submit']);
+  assert.match(String(requests.at(-1)?.revisionNote),/0:01: Follow this camera framing/);
 });
 
 test('the compact Coach notes select nearby markers on the current file and can open the full notes',async t=>{

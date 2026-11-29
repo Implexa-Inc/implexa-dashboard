@@ -8,6 +8,9 @@ import Link from 'next/link';
 import {createAgentBuild,retrySavedBuild} from '@/lib/plan-review';
 import {fileName,MAX_RUN_FILES,composeNoteWithFiles,useRunAttachments,ATTACH_BUILD_MARKER} from './run-attachments';
 import {isCreationDraftRead,type CreationDraftRead,type CreationEngine,type CreationPlanner,type CreationTurn} from '@/lib/agent-creation-brief';
+import {createReviewRecorderClient, formatRecordingDuration, recorderErrorMessage, recordingMomentText, recordingPlayerHref, type RecordingDetail} from '@/lib/review-recorder';
+import NewReview,{type RecorderComposerTools} from '../review/new/new-review';
+import {useTukidoChat} from './tukido-chat-context';
 
 type PlannerEngine = {engine:CreationEngine;connected:boolean;defaultModel:string|null;models?:string[]};
 type DraftTurn = {draftId:string;turnId:string;message:string;baseReplyId:string|null;baseDraftId:string|null;consent:true;mode?:'playbook'};
@@ -21,6 +24,7 @@ function plannerBridge(): PlannerBridge | undefined {
 }
 
 const documentFormats = /\.(txt|md|markdown|csv|tsv)$/i;
+const recordingPlannerText=(text:string)=>`Recording notes and transcript for this plan (reference material):\n${text.trim()}`;
 
 async function readDraftDocument(file: File): Promise<string> {
  const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
@@ -42,6 +46,33 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  ownerId:string;connected?:boolean;chatLayout?:boolean;canvasTarget?:HTMLElement|null;chatVisible?:boolean;onEditPlan?:()=>void;newDraftText?:{text:string;submit:boolean}|null;onUseNewDraftText?:()=>void;offeredIdea?:string|null;dismissIdea?:()=>void;
 }){
  const [draftId,setDraftId]=useState(''),[data,setData]=useState<CreationDraftRead|null>(null),[selectedId,setSelectedId]=useState<string|null>(null);
+ const chat=useTukidoChat();
+ const recordingScope=`build:${draftId}`;
+ const recordingId=chat?.recordingFor(recordingScope)?.id;
+ const [recordingContext,setRecordingContext]=useState<{detail:RecordingDetail;text:string;added:boolean;notice:string}|null>(null);
+ const [recordingReadError,setRecordingReadError]=useState('');
+ const [recordingReading,setRecordingReading]=useState(false);
+ const [recordingReload,setRecordingReload]=useState(0);
+ const [usedRecording,setUsedRecording]=useState<{scope:string;duration:string}|null>(null);
+ useEffect(()=>{
+  setRecordingContext(null);setRecordingReadError('');setRecordingReading(!!recordingId);
+  if(!recordingId)return;
+  let current=true;
+  const recorder=createReviewRecorderClient(undefined,ownerId);
+  void (async()=>{
+   try{
+    const detail=await recorder.get(recordingId);
+    if(!current)return;
+    const notes=recordingMomentText(detail);
+    let transcript='',notice='';
+    if(detail.hasMicrophone){try{transcript=await recorder.transcribeRecording(recordingId);}catch(error){notice=recorderErrorMessage(error)||'';}}
+    if(current)setRecordingContext({detail,text:[notes&&`Notes\n${notes}`,transcript&&`Transcript\n${transcript}`].filter(Boolean).join('\n\n'),added:false,notice});
+   }catch(error){if(current)setRecordingReadError(recorderErrorMessage(error)||'Could not read this recording.');}
+   finally{if(current)setRecordingReading(false);}
+  })();
+  return()=>{current=false;};
+ },[recordingId,ownerId,recordingScope,recordingReload]);
+ const attachedRecording=recordingContext&&recordingContext.detail.recordingId===recordingId&&recordingContext.added&&recordingContext.text.trim()?recordingContext:null;
  const [indexSubmission,setIndexSubmission]=useState<string|null>(null);
  const [heldIndexMessage,setHeldIndexMessage]=useState<string|null>(null);
  const [text,setText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -98,7 +129,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const choose=(turn:CreationTurn)=>{setSelectedId(turn.replyId);try{sessionStorage.setItem(selectionKey(draftId),turn.replyId!);}catch{}};
  const send=async({retry,choice,resume}:{retry?:CreationTurn;choice?:string;resume?:CreationTurn}={})=>{
   const fromComposer=!retry&&!resume&&choice===undefined;
-  if(busy||isBuilt||(isPending&&!resume)||!draftId||(fromComposer&&!text.trim()&&!documents.length&&!files.length))return;
+  if(busy||isBuilt||(isPending&&!resume)||!draftId||(fromComposer&&!text.trim()&&!documents.length&&!files.length&&!attachedRecording))return;
   const run=plannerBridge()?.prepareCreationTurn;
   const selection=resume?.planner||(engine?{engine,model:model.trim()||null}:null);
   if(!run||!selection){setError('Open this draft in Tukido Desktop and connect Claude or Codex.');return;}
@@ -108,12 +139,13 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   let message=resume?.message??retry?.message??choice??text;
   setBusy(true);setError('');
   try {
-   if(fromComposer&&(documents.length||files.length)){
+   if(fromComposer&&(documents.length||files.length||attachedRecording)){
     const parts=await Promise.all(documents.map(async file=>({name:file.name,content:await readDraftDocument(file)})));
     const references=files.length
      ? `Attached references (names only; contents unavailable while drafting this plan): ${JSON.stringify(files.map(fileName))}`
      : '';
-    message=[text, ...parts.map(part=>`Attached document ${JSON.stringify(part.name)}\n${part.content}`),references]
+    message=[text, ...parts.map(part=>`Attached document ${JSON.stringify(part.name)}\n${part.content}`),references,
+      attachedRecording&&recordingPlannerText(attachedRecording.text)]
      .filter(Boolean).join('\n\n');
    }
    if(active.current!==identity)return;
@@ -130,7 +162,10 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    if(!isCreationDraftRead(v,identity))throw Error((v as {reason?:string}|null)?.reason||'creation_brief_unconfirmed');
    apply(v);const answer=v.turns.find(t=>t.turnId===turn.turnId);
    if(answer?.status==='answered'&&answer.replyId){choose(answer);setNotice(answer.brief?'Draft updated. Review it or keep chatting.':'');}
-   if(fromComposer){setText('');setDocuments([]);setOfferReference(false);}pending.current=null;seed.current=null;
+   if(fromComposer){
+    setText('');setDocuments([]);setOfferReference(false);
+    if(attachedRecording){setUsedRecording({scope:recordingScope,duration:formatRecordingDuration(attachedRecording.detail.durationMs)});chat?.chooseRecording(recordingScope,null);}
+   }pending.current=null;seed.current=null;
   }catch(e){if(active.current===identity)setError(`${e instanceof Error?e.message:'creation_brief_unconfirmed'}. Refresh the saved draft before sending again; no automatic retry is made.`);}
   finally{if(active.current===identity)setBusy(false);}
  };
@@ -193,7 +228,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   </div>;
  const attachmentsDisabled=busy||isBuilt||isPending;
  const menuRow="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-ui text-ink-100 hover:bg-ink-800 focus-visible:bg-ink-800 disabled:opacity-40";
- const attachmentControls=<>
+ const attachmentControls=(recordingOptions?:React.ReactNode)=><>
   <input hidden ref={documentPicker} type="file" multiple aria-label="Select files" onChange={event=>{
    const picked=Array.from(event.currentTarget.files||[]);event.currentTarget.value='';
    if(!picked.length)return;
@@ -214,6 +249,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    {canAttachFolder&&<button type="button" className={menuRow} disabled={attachmentsDisabled||files.length>=MAX_RUN_FILES} onClick={()=>void attachFolder()}>
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M3 6h6l2 2h10v12H3z"/></svg>Attach folder
    </button>}
+   {recordingOptions}
   </ChatAttachmentMenu>
  </>;
  const selections=[
@@ -283,7 +319,31 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    <button type="button" className="underline" onClick={dismissIdea}>Dismiss</button>
   </div>
  </section>;
- const chatComposer=<>{!canvasTarget&&ideaCard}{plannerOptions}<ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={!chatLayout&&starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'} attachments={attachmentControls}/></>;
+ const chatComposerWithTools=(tools?:RecorderComposerTools)=><>{!canvasTarget&&ideaCard}{plannerOptions}
+  {usedRecording?.scope===recordingScope&&<p className="text-secondary">Recording · {usedRecording.duration} · Text used in this plan</p>}
+  {recordingId&&<section className="chat-action-block" aria-label="Recording context">
+    <strong>Recording context</strong>
+    {recordingReading&&<p role="status">Preparing recording context on this Mac…</p>}
+    {recordingReadError&&<p role="alert">{recordingReadError}</p>}
+    {recordingContext&&<>
+      <p>{recordingContext.detail.title} · {formatRecordingDuration(recordingContext.detail.durationMs)} · {recordingContext.added?'Added to your next message':'Not added'}</p>
+      <Link href={recordingPlayerHref(recordingId)}>Open recording to add notes</Link>
+      <button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>setRecordingReload(revision=>revision+1)}>Reload saved notes</button>
+      <label className="block text-secondary">Text to use<textarea className="block w-full" rows={4} value={recordingContext.text} disabled={busy}
+       onChange={event=>setRecordingContext({...recordingContext,text:event.target.value})}/></label>
+      <p className="text-secondary">Check the wording before sending. Only this text goes to the planner. The recording stays on this Mac.</p>
+      {recordingContext.notice&&<p role="status" className="text-secondary">{recordingContext.notice}</p>}
+      {!recordingContext.text.trim()&&<p className="text-secondary">This recording has no notes or transcript yet.</p>}
+      {!recordingContext.added&&<button type="button" className="btn-outline" disabled={busy||!recordingContext.text.trim()} onClick={()=>setRecordingContext({...recordingContext,added:true})}>Use in this plan</button>}
+      {recordingContext.added&&<details><summary>Exact recording text to send</summary><pre className="whitespace-pre-wrap break-words">{recordingPlannerText(recordingContext.text)}</pre></details>}
+    </>}
+    <button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>chat?.chooseRecording(recordingScope,null)}>Remove recording</button>
+  </section>}
+  <ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0||!!attachedRecording?.text.trim()} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={!chatLayout&&starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'}
+    recordScreen={tools?.recordScreen} toolNotice={tools?.recordingStatus}
+    attachments={attachmentControls(tools?.recordingOptions)}/></>;
+ const chatComposer=chatLayout&&chatVisible&&draftId&&!isBuilt&&!isPending&&chat?<NewReview key={recordingScope} presentation="training" chatPurpose="Build" ownerId={ownerId}
+  onRecordingReady={id=>chat.chooseRecording(recordingScope,{id})} onRecordingStarted={id=>chat.watchRecording(recordingScope,{id})} renderTools={chatComposerWithTools}/>:chatComposerWithTools();
  const conversation = <aside className={!chatLayout&&!starting?"min-w-0 lg:sticky lg:top-6":"min-w-0"}>{!chatLayout&&starting?chatComposer:<ChatFrame hideHeader={chatLayout} fillDock={chatLayout} contentSized={!chatLayout} scrollKey={data?.turns.at(-1)?.turnId+':'+data?.turns.at(-1)?.status} title="Chat with AI" subtitle="Build your agent" details={chatLayout?undefined:draftDetails} composer={<>{buildCue}{chatComposer}</>}>
    {chatLayout&&history}
    {heldIndexMessage&&<div className="chat-action-block"><p className="whitespace-pre-wrap">{heldIndexMessage}</p><button type="button" className="btn-outline"

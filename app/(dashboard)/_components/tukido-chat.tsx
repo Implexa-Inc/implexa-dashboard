@@ -5,9 +5,10 @@ import {usePathname,useRouter} from 'next/navigation';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {isNavItemActive, PRIMARY_NAV} from '@/lib/navigation';
+import {createReviewRecorderClient} from '@/lib/review-recorder';
 import BuildingAgents from './building-agents';
 import {ChatComposer,ChatAttachmentMenu} from './agent-chat';
-import {TukidoChatContext, type ChatSection, type ChatSubject} from './tukido-chat-context';
+import {TukidoChatContext, type ChatSection, type ChatSubject, type ChatRecording} from './tukido-chat-context';
 
 const GuidedAgentCreation = lazy(() => import('./guided-agent-creation'));
 
@@ -51,6 +52,31 @@ export default function TukidoChat({ownerId, connected, children}: {
   const launcher = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const drafts = useRef(new Map<string, string>());
+  const capturing=useRef(new Map<string,{scope:string;recording:ChatRecording}>());
+  const [recordingDrafts,setRecordingDrafts]=useState<Record<string,ChatRecording>>({});
+  const recorder=useMemo(()=>createReviewRecorderClient(undefined,ownerId),[ownerId]);
+  const chooseRecording=useCallback((scope:string,recording:ChatRecording|null)=>{
+    for(const [id,entry] of capturing.current)if(entry.scope===scope)capturing.current.delete(id);
+    setRecordingDrafts(previous=>{
+      const next={...previous};
+      if(recording)next[scope]=recording;else delete next[scope];
+      return next;
+    });
+  },[]);
+  const finishRecording=useCallback((id:string)=>{
+    const match=capturing.current.get(id);
+    if(!match)return;
+    capturing.current.delete(id);
+    chooseRecording(match.scope,match.recording);
+  },[chooseRecording]);
+  const watchRecording=useCallback((scope:string,recording:ChatRecording)=>{
+    capturing.current.set(recording.id,{scope,recording});
+    void recorder.get(recording.id).then(result=>{if(result.state==='ready')finishRecording(recording.id);}).catch(()=>{/* The native status event completes it. */});
+  },[recorder,finishRecording]);
+  useEffect(()=>recorder.subscribe(change=>{
+    if(change.state==='ready')finishRecording(change.recordingId);
+    else if(['failed','interrupted','deleted','start_failed','cancelled'].includes(change.state))capturing.current.delete(change.recordingId);
+  }),[recorder,finishRecording]);
   const focusPanel = useRef(false);
   const restoreLauncher = useRef(false);
   const storageKey = `tukido.chat-layout:${ownerId}`;
@@ -149,12 +175,13 @@ export default function TukidoChat({ownerId, connected, children}: {
 
   const offerBuildIdea = useCallback((idea: string) => setBuildIdea(idea), []);
   const context = useMemo(() => ({
-    open, announceSubject, selectSubject, subjects, visibleSection:opened?section??null:null,pageSection:section,
+    ownerId,open, announceSubject, selectSubject, subjects, visibleSection:opened?section??null:null,pageSection:section,
     targets: {Build:buildTarget, Work:workFeedbackTarget, Coach:coachTarget},blocks:{Work:workBlocks,Coach:coachBlocks},coachBlockTarget:setCoachBlocks,
     buildCanvas: setCanvas, offerBuildIdea,
     readDraft: (scope: string) => drafts.current.get(scope),
     writeDraft: (scope: string, text: string) => { drafts.current.set(scope, text); },
-  }), [announceSubject, buildTarget, coachTarget, offerBuildIdea, open, opened, section, selectSubject, subjects, workFeedbackTarget,workBlocks,coachBlocks]);
+    recordingFor:(scope:string)=>recordingDrafts[scope],chooseRecording,watchRecording,
+  }), [ownerId,announceSubject, buildTarget, coachTarget, offerBuildIdea, open, opened, section, selectSubject, subjects, workFeedbackTarget,workBlocks,coachBlocks,recordingDrafts,chooseRecording,watchRecording]);
 
   const workPageAction = subjects.Work?.pageAction;
   const width = (size: number) => setManualWidth(clampWidth(size));
@@ -173,10 +200,10 @@ export default function TukidoChat({ownerId, connected, children}: {
         if(!opened || !(event.target instanceof Element))return;
         const target=event.target;
         if(target.closest('.tukido-chat-page')&&target.closest('video,.recording-timeline,[data-chat-source-mark]')){
-          requestAnimationFrame(markSource);
+          window.requestAnimationFrame(markSource);
         }else if(target.closest('.tukido-chat-content')&&!target.closest('.chat-notes-group')
           &&!panel.current?.querySelector('.chat-anchor-chip,[data-chat-note-draft]')){
-          requestAnimationFrame(()=>setAttention('talking'));
+          window.requestAnimationFrame(()=>setAttention('talking'));
         }
       }}>
       {opened&&<div className="tukido-narrow-switch" role="group" aria-label="Workspace view">

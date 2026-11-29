@@ -95,6 +95,14 @@ export type RecordingSummary = {
   momentCount: number;
 };
 export type RecordingDetail = RecordingSummary & { pointerTrack: PointerTrack | null; moments: Moment[] };
+
+/** Plain text explicitly forwarded to a planner or revision. The file remains local. */
+export function recordingMomentText(recording:RecordingDetail):string {
+  return recording.moments.map(moment=>{
+    const fields=CARD_FIELDS.map(field=>moment.card[field].trim()).filter(Boolean);
+    return fields.length?`${formatRecordingDuration(moment.startMs)}: ${fields.join('\n')}`:'';
+  }).filter(Boolean).join('\n\n');
+}
 export type ActiveRecording = { recordingId: string; state: ActiveState; origin?: 'voice_note' };
 export type LibraryUsage = { usedBytes: number; limitBytes: number };
 export type RecordingPreview = { url: string; mime: 'video/mp4'; token: string };
@@ -126,6 +134,8 @@ export const DESKTOP_REASONS = [
   'forbidden', 'not_linked', 'recorder_busy', 'library_full', 'disk_full', 'media_tools_unavailable',
   'recording_not_found', 'recording_not_ready', 'moments_invalid', 'selection_cancelled', 'delete_cancelled',
   'import_unsupported', 'import_too_long', 'import_too_large', 'recorder_failed', 'recorder_operation_invalid',
+  'asr_unavailable', 'no_speech', 'transcript_invalid', 'recording_narration_too_long',
+  'review_recording_destination_invalid', 'review_recording_attachment_failed',
 ] as const;
 /** Refusals this module raises itself, before or after the bridge. */
 export const CLIENT_REASONS = ['desktop_required', 'desktop_update_required', 'response_invalid', 'request_invalid'] as const;
@@ -148,6 +158,12 @@ export const REASON_MESSAGES: Record<RecorderReason, string> = {
   import_too_large: 'That video is too large to add to your recordings library.',
   recorder_failed: 'The recorder hit a problem. Your other recordings are unaffected. Try again.',
   recorder_operation_invalid: 'Implexa Desktop did not recognise that recorder request. Update Implexa Desktop, then reload this page.',
+  asr_unavailable: 'Local transcription is unavailable. You can still use your own notes.',
+  no_speech: 'No narration was detected in this recording.',
+  transcript_invalid: 'The transcript could not be verified or is too long. You can still use your own notes.',
+  recording_narration_too_long: 'Automatic transcription supports up to eight minutes. You can still add notes to the recording.',
+  review_recording_destination_invalid: 'The recording could not be bound to this revision.',
+  review_recording_attachment_failed: 'The recording could not be attached to this revision. It is still saved on this Mac.',
   desktop_required: 'Recording needs the Implexa desktop app. Open this page in Implexa Desktop to record, upload or play recordings.',
   desktop_update_required: `Recording needs the Implexa desktop app with review recorder version ${REVIEW_RECORDER_CONTRACT_VERSION}. Update Implexa Desktop, then reload this page.`,
   response_invalid: 'Implexa Desktop sent an answer this page could not verify, so nothing was changed here. Update Implexa Desktop and try again.',
@@ -406,6 +422,7 @@ export const parse = {
 
 type RecorderBridge = {
   reviewRecorderContractVersion?: unknown;
+  chatRecordingContractVersion?: unknown;
   trainerCommentaryContractVersion?: unknown;
   reviewRecorder?: unknown;
   onReviewRecorderChanged?: unknown;
@@ -438,6 +455,13 @@ export function recorderAvailability(win?: unknown): RecorderAvailability {
 
 function assertRecordingId(recordingId: unknown): asserts recordingId is string {
   if (!isRecordingId(recordingId)) throw new RecorderError('request_invalid');
+}
+
+const SUBJECT_UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+export function chatRecordingAvailability(win?:unknown):RecorderAvailability {
+  const availability=recorderAvailability(win);
+  return availability.state==='ready'&&bridgeOf(win)?.chatRecordingContractVersion!=='1'
+    ? {state:'desktop_update_required',message:'Update Tukido Desktop to use screen recordings in this chat.'}:availability;
 }
 
 export type ReviewRecorderClient = ReturnType<typeof createReviewRecorderClient>;
@@ -489,6 +513,27 @@ export function createReviewRecorderClient(win?: unknown, expectedOwnerId?: stri
     async get(recordingId: string) {
       assertRecordingId(recordingId);
       return parse.get(await call('get', { recordingId }), recordingId);
+    },
+    async transcribeRecording(recordingId:string) {
+      assertRecordingId(recordingId);
+      const ready=chatRecordingAvailability(win);
+      if(ready.state!=='ready')throw new RecorderError(ready.state);
+      const result=await call('transcribeRecording',{recordingId});
+      if(isObj(result)&&result.ok===false&&typeof result.reason==='string'&&DESKTOP_REASON_SET.has(result.reason))throw new RecorderError(result.reason as RecorderReason);
+      if(!isObj(result)||result.ok!==true||result.recordingId!==recordingId||typeof result.text!=='string'||!result.text.trim()||result.text.length>20800)throw new RecorderError('response_invalid');
+      return result.text;
+    },
+    async attachReviewRecording(recordingId:string,runId:string,sessionId:string,targetArtifactId:string) {
+      assertRecordingId(recordingId);
+      if(![runId,sessionId,targetArtifactId].every(value=>SUBJECT_UUID.test(value)))throw new RecorderError('request_invalid');
+      const ready=chatRecordingAvailability(win);
+      if(ready.state!=='ready')throw new RecorderError(ready.state);
+      const result=await call('attachReviewRecording',{recordingId,runId,sessionId,targetArtifactId});
+      if(isObj(result)&&result.ok===false&&typeof result.reason==='string'&&DESKTOP_REASON_SET.has(result.reason))throw new RecorderError(result.reason as RecorderReason);
+      if(!isObj(result)||result.ok!==true||result.recordingId!==recordingId||!isObj(result.artifact)
+        ||result.artifact.runId!==runId||result.artifact.purpose!=='supporting'||!SUBJECT_UUID.test(String(result.artifact.artifactId||''))
+        ||!/^[a-f0-9]{64}$/.test(String(result.artifact.sha256||'')))throw new RecorderError('response_invalid');
+      return {artifactId:String(result.artifact.artifactId)};
     },
     async preview(recordingId: string) {
       assertRecordingId(recordingId);

@@ -7,8 +7,10 @@ import {takeWebsiteBuildIdea, websiteBuildIdeaText} from '@/lib/website-build-id
 export const CHAT_SECTIONS = ['Build', 'Work', 'Coach'] as const;
 export type ChatSection = typeof CHAT_SECTIONS[number];
 export type ChatSubject = {id: string; label: string; pending?: number; complete?: boolean; pageAction?: {anchor: string; label: string}};
+export type ChatRecording = {id:string;version?:string};
 
 export const TukidoChatContext = createContext<{
+  ownerId:string;
   open: (section: ChatSection, focus?: boolean) => void;
   visibleSection: ChatSection | null;
   pageSection?: ChatSection;
@@ -22,6 +24,9 @@ export const TukidoChatContext = createContext<{
   offerBuildIdea: (idea: string) => void;
   readDraft: (scope: string) => string | undefined;
   writeDraft: (scope: string, text: string) => void;
+  recordingFor:(scope:string)=>ChatRecording|undefined;
+  chooseRecording:(scope:string,recording:ChatRecording|null)=>void;
+  watchRecording:(scope:string,recording:ChatRecording)=>void;
 } | null>(null);
 
 export function useTukidoChat() {
