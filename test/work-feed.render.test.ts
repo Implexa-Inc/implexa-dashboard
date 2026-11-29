@@ -7,7 +7,7 @@ const liveStatusCapture=JSON.parse(readFileSync(new URL('../lib/test/fixtures/wo
 const emptyNeeds={needGrant:[],missed:[],signIns:[],stalled:[],attentionItems:[],homeAttention:[],pendingReviews:0,homeCount:0,total:0,partial:false,truncated:false,unavailableSources:[]};
 const queue={items:[],truncated:false,total:0,visibleCount:0,sources:{review_endpoint:'ready'},live:true};
 const base={view:'activity',needs:emptyNeeds,queue,names:{},reviewDetails:{},warning:null};
-const live={runId:'running-id',requestId:'running-request',scheduledSkillId:null,skillSlug:'video-agent',source:'manual',status:'running',since:'2026-11-21T12:00:00Z',headline:'A real run title',currentStepIndex:2,totalSteps:6,currentStepLabel:'Choosing visuals'};
+const live={runId:'running-id',requestId:'running-request',scheduledSkillId:null,skillSlug:'video-agent',source:'manual',status:'running',liveness:'alive',since:'2026-11-21T12:00:00Z',headline:'A real run title',currentStepIndex:2,totalSteps:6,currentStepLabel:'Choosing visuals'};
 const fetchSummary=(async()=>Response.json({rows:[],nextCursor:null})) as typeof fetch;
 
 async function flush(r:Awaited<ReturnType<typeof render>>){await r.act(async()=>{await new Promise(resolve=>setTimeout(resolve,20));});}
@@ -21,6 +21,7 @@ test('Work composes one counted list with source-specific actions and the origin
   assert.equal(r.document.querySelectorAll('[aria-label="Work items"] .work-row-title').length,2);
   assert.ok(r.document.querySelector('a[href="/workflows/grant-agent/activate"]'));
   assert.ok(r.queryByText('Provide information'));
+  assert.equal(r.document.querySelector('.work-agent-at-desk'),null,'a pending decision suppresses motion for the same run');
   const stop=r.document.querySelector('button[aria-label="Stop this run"]');assert.ok(stop,'deduplication retains the live Stop control');
   await r.click(stop!);
   assert.ok(r.queryByText('Stop this run?'));
@@ -119,6 +120,7 @@ test('Work renders the producer’s distinct interruptions and refreshes status 
   await r.click(button);await flush(r);
   assert.equal(liveReads,2);
   assert.doesNotMatch(r.text(),/Live status is unavailable|Last recorded as stalled/);
+  assert.equal(r.document.querySelector('.work-agent-at-desk'),null,'the captured quiet run and interruptions are still');
   assert.equal(r.document.querySelector('.work-row-actions > a[href="/runs/failed-run"]')?.textContent,'Check run');
   for(const id of ['stalled-first','stalled-second','failed-run','quiet-run']){
    assert.ok(r.document.querySelector(`a[href="/runs/${id}"]`),id);
@@ -172,9 +174,21 @@ test('the running highlight uses one live reader and stays visible on every Work
    const summary=r.document.querySelector('[aria-label="Running work"]');
    assert.match(summary?.textContent||'',/Running now.*A real run title/);
    assert.equal(summary?.querySelector('a')?.getAttribute('href'),'/runs/running-id');
+   assert.equal(summary?.querySelector('.work-agent-at-desk')?.getAttribute('aria-hidden'),'true');
   }
   assert.equal(r.calls.backend.filter(call=>call.path.startsWith('/api/v2/scheduled-skills/live')).length,1);
  } finally {r.cleanup();}
+});
+
+test('a queued request is visible without the working animation',async()=>{
+ const r=await render('../work/_components/work-feed.tsx',base,{exportName:'WorkList',fetch:fetchSummary,
+  backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[{...live,status:'queued',runId:null,liveness:null}]}:{ok:true}});
+ try{
+  await flush(r);
+  const summary=r.document.querySelector('[aria-label="Running work"]');
+  assert.match(summary?.textContent||'',/Work in progress/);
+  assert.equal(summary?.querySelector('.work-agent-at-desk'),null);
+ }finally{r.cleanup();}
 });
 
 test('a long review queue is distinct from an unavailable read',async()=>{

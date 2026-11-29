@@ -209,7 +209,7 @@ function elapsedMs(iso: string | null): number {
  */
 export type LiveState = { status: 'loading' | 'ready' | 'unavailable'; count: number };
 
-export type LiveWorkRow = { key: string; href: string | null; title: string; runId: string | null; at: string | null; status: string; freshness: Freshness; needsYou: boolean; interrupted: boolean; actions: ReactNode; details: ReactNode; node: ReactNode };
+export type LiveWorkRow = { key: string; href: string | null; title: string; runId: string | null; at: string | null; status: string; freshness: Freshness; needsYou: boolean; interrupted: boolean; executing: boolean; actions: ReactNode; details: ReactNode; node: ReactNode };
 
 export default function RunningAgents({ alertsOnly = false, bare = false, onState, compact = false, onFinished, pollMs = POLL_MS, renderList, agentNames = {} }: {
   alertsOnly?: boolean;
@@ -863,6 +863,7 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
             </div>
           );
           return { key, href, title:rowTitle, runId:c.runId, at:c.finishedAt||c.since, status:c.status, freshness:c.freshness, needsYou:NOTIFY.has(c.status),
+            executing:c.freshness==='fresh'&&c.status==='running'&&c.liveness==='alive'&&!c.stuck&&!(c.runId&&stoppingRunIds.has(c.runId)),
             interrupted:c.freshness==='fresh'&&(c.status==='failed'||hardStall), actions:controls, details, node };
   });
 

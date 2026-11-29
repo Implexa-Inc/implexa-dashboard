@@ -384,14 +384,14 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
      {statusInWorkspace&&status}
     </div>
     {(workspaceActions||draftHistory)&&<aside className="workspace-actions" aria-label="Build actions">
-     {workspaceActions&&<section className="card space-y-3 p-5">
-      <h2 className="text-xl font-medium">Review your plan</h2>
-      <p className="text-reading text-ink-400">{isPending?'Waiting for the saved reply.':openQuestion?'You can answer the open question in chat or build with the plan as it is.':'Approve this plan when it’s ready to build.'}</p>
+     {workspaceActions&&<section className="workspace-decision" data-tone={isPending?'quiet':undefined}>
+      <h2 className="workspace-decision-heading">Review your plan</h2>
+      {(isPending||openQuestion)&&<p className="workspace-decision-copy">{isPending?'Waiting for the saved reply.':'You can answer the open question in chat or build with the plan as it is.'}</p>}
       {buildButton}
-      {!chatVisible&&<button type="button" className="btn-outline" onClick={onEditPlan}>Open Build chat</button>}
-      {previousPrepared&&<button type="button" className="block text-secondary underline" disabled={busy} onClick={undo}>Undo last change</button>}
+      {!chatVisible&&<button type="button" className="workspace-decision-link" onClick={onEditPlan}>Open Build chat</button>}
+      {previousPrepared&&<button type="button" className="workspace-decision-link" disabled={busy} onClick={undo}>Undo last change</button>}
      </section>}
-     {draftHistory&&<div className="rounded-xl border border-ink-800 p-4">{draftHistory}</div>}
+     {draftHistory&&<div className="workspace-decision-options">{draftHistory}</div>}
     </aside>}
    </div>, canvasTarget) : plan}
  </section>;

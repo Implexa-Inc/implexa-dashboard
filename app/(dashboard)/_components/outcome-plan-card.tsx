@@ -154,12 +154,11 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
       </div>
       <aside className="workspace-actions" aria-label="Plan actions">
       <WorkPageAction anchor="outcome-plan-action" label="Work plan" action={missingInputs ? 'Add the required input' : 'View the plan'}>
-      <div className="card space-y-3 p-5">
-        <h3 className="text-xl font-medium">{missingInputs ? 'Before starting' : 'Start work'}</h3>
+      <div className="workspace-decision" data-tone={missingInputs||instructionsDirty?'needs':undefined}>
+        <h3 className="workspace-decision-heading">{missingInputs ? 'Add the required inputs' : startable ? 'Ready to start' : 'Before starting'}</h3>
       {missingInputs && (
         <div role="status" aria-label="Missing inputs">
-          <p className="text-reading font-medium text-state-needs">What you’ll provide before starting</p>
-          <p className="text-secondary text-ink-400 mt-1">The recommendation is complete; these inputs only gate execution.</p>
+          <p className="workspace-decision-copy">Add these files before the plan can start.</p>
           {plan.unresolved_missing_assets.map((item) => (
             <div key={`${item.kind}-${item.description}`} className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <p className="text-secondary text-ink-300">{item.description}</p>
@@ -180,15 +179,9 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
       )}
 
       {startError && <p role="status" className="mt-3 text-reading text-state-fail">{startError}</p>}
-      {startable && (
-        <div className="mt-4">
-          <button type="button" onClick={onStart} disabled={starting} className="rounded-lg bg-brand-500 text-ink-950 px-6 py-3 text-ui font-medium hover:bg-brand-400 transition-colors disabled:opacity-50">
-            {starting ? 'Starting…' : 'Start production'}
-          </button>
-        </div>
-      )}
-      {!missingInputs && !startable && <p className="text-reading text-ink-400">{instructionsDirty ? 'Apply your updated instructions to the plan before starting.' : 'This plan cannot start yet.'}</p>}
-      {savedPlanHref && <a href={savedPlanHref} className="text-secondary underline">Open saved plan</a>}
+      {startable && <button type="button" onClick={onStart} disabled={starting} className="btn-primary">{starting ? 'Starting…' : 'Start production'}</button>}
+      {!missingInputs && !startable && <p className="workspace-decision-copy">{instructionsDirty ? 'Apply your updated instructions to the plan before starting.' : 'This plan cannot start yet.'}</p>}
+      {savedPlanHref && <a href={savedPlanHref} className="workspace-decision-link">Open saved plan</a>}
       </div>
       </WorkPageAction>
       </aside>

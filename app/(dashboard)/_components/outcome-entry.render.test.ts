@@ -115,8 +115,8 @@ test('planning shows the full agent chain before root inputs are supplied', asyn
     assert.match(rendered.text(), /Visual Evidence & Remotion Compositor/);
     assert.match(rendered.text(), /Presenter Video \(you provide\)/);
     assert.match(rendered.text(), /Project Bundle \(from step 1\)/);
-    assert.match(rendered.text(), /What you’ll provide before starting/);
-    assert.match(rendered.text(), /recommendation is complete; these inputs only gate execution/i);
+    assert.match(rendered.text(), /Add the required inputs/);
+    assert.match(rendered.text(), /Add these files before the plan can start/);
     assert.ok(rendered.queryByText('Add Presenter Video'));
     assert.equal(rendered.queryByText('Start production'), null);
     assert.equal(rendered.queryByText('One input is still needed'), null);
