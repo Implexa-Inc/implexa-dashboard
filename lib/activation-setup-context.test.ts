@@ -14,6 +14,17 @@ test('activation preserves version/account identity without inventing readiness'
   assert.equal(mapActivationChecklist({ ok: true }, 'video')?.setupContext, null);
 });
 
+test('Setup distinguishes a definition requiring an edit from a temporary read outage', () => {
+  for (const state of ['needs_edit', 'unavailable']) {
+    const mapped = mapActivationChecklist({ ok: true, readyToRun: false, executionOutputReadiness: state }, 'brief');
+    assert.equal(mapped?.readyToRun, false);
+    assert.equal(mapped?.executionOutputReadiness, state);
+  }
+  for (const state of [undefined, null, 'future_state']) {
+    assert.equal(mapActivationChecklist({ ok: true, executionOutputReadiness: state }, 'brief')?.executionOutputReadiness, undefined);
+  }
+});
+
 test('missing or inconsistent setup identity remains unavailable', () => {
   for (const value of [null, {}, { ...context, accountId: '' }, { ...context, versionId: '' },
     { ...context, requiredRouteClass: 'native' }, { ...context, needsComputerUse: false },
