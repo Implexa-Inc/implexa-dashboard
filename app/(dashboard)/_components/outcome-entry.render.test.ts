@@ -183,7 +183,7 @@ test('a startable plan must bind edited run instructions before production can s
     assert.ok(rendered.queryByText('Start production'));
     await type(rendered, rendered.document.getElementById('outcome-run-instructions')!, runInstructions);
     assert.equal(rendered.queryByText('Start production'), null, 'an edited instruction cannot ride an old plan digest');
-    assert.ok(rendered.queryByText('Apply instructions to plan'));
+    assert.ok(rendered.document.querySelector('[aria-label="Plan actions"]')?.contains(rendered.getByText('Apply instructions to plan')));
     await rendered.click(rendered.getByText('Apply instructions to plan'));
     assert.equal(calls[1].body.goal, intent.goal);
     assert.equal(calls[1].body.run_instructions, runInstructions);
