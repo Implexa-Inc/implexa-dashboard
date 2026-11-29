@@ -5,6 +5,8 @@ import { trainingReviewSlug } from '@/lib/training-review-routing';
 import { createClient } from '@/lib/supabase/server';
 import { getMyAgents } from '@/lib/agents-home';
 import { getReviewPacket, unavailableSources,reviewResultProvenance } from '@/lib/review';
+import { isValidatedVideoOutput } from '@/lib/generation-entry-eligibility';
+import { latestValidatedFinalOutput } from '@/lib/review-version-identity';
 import ReviewRoom from './review-room';
 import StageCompetenceProof from './stage-competence-proof';
 import StageManagerProof from './stage-manager-proof';
@@ -26,7 +28,7 @@ import TasteFitReviewCard from './taste-fit-review';
  */
 export default async function ReviewRoomPage({ params, searchParams,trainingSlug }: {
   params: { runId: string };
-  searchParams?: { artifact?: string };
+  searchParams?: { artifact?: string; revisionChat?: string };
   trainingSlug?:string;
 }) {
   const supabase = createClient();
@@ -79,6 +81,10 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
   const agentName = (packet.run.slug ? nameBySlug.get(packet.run.slug) : null) || packet.run.slug || 'Unnamed agent';
   const broken = unavailableSources(packet.sources);
   const isApprovalHold = packet.run.holdKind === 'approval_before_action';
+  const finalVideo = latestValidatedFinalOutput(packet.artifacts);
+  const revisionChatPilot = searchParams?.revisionChat === '1' && packet.run.runState === 'completed'
+    && !!ownerSlug && !isApprovalHold && !!finalVideo && finalVideo.runId === packet.run.id && isValidatedVideoOutput(finalVideo)
+    && (!searchParams.artifact || searchParams.artifact === finalVideo.id);
 
   const versions = packet.lineage?.versions || [];
   const currentLabel = versions.find((v) => v.runId === packet.run!.id)?.label ?? null;
@@ -104,6 +110,7 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
     <div className="app-page"><div className="app-content">
       <div className="mb-4">
         <Link href={runHref} className="text-secondary text-ink-500 hover:text-ink-300">← Run result</Link>
+        {revisionChatPilot && <Link href={reviewHref} className="ml-4 text-secondary text-ink-500 hover:underline">Use standard review</Link>}
       </div>
 
       <header className="app-page-head">
@@ -140,6 +147,7 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
 
       <ReviewRoom
         runMarkup={!isApprovalHold}
+        revisionChatPilot={revisionChatPilot}
         customerOwnerId={!ownerSlug?session.user.id:undefined}
         runId={packet.run.id}
         agentSlug={packet.run.slug}
@@ -154,7 +162,7 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
         isApprovalHold={isApprovalHold}
         // A generated-clip deep link (?artifact=) opens on that clip. The id is
         // honored only if the packet actually contains it.
-        initialArtifactId={typeof searchParams?.artifact === 'string' ? searchParams.artifact : null}
+        initialArtifactId={revisionChatPilot ? finalVideo!.id : typeof searchParams?.artifact === 'string' ? searchParams.artifact : null}
         versions={versions}
         currentVersionLabel={currentLabel}
       />

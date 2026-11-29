@@ -6,12 +6,12 @@ import {takeWebsiteBuildIdea, websiteBuildIdeaText} from '@/lib/website-build-id
 
 export const CHAT_SECTIONS = ['Build', 'Work', 'Coach'] as const;
 export type ChatSection = typeof CHAT_SECTIONS[number];
-type ChatPortal = Exclude<ChatSection, 'Work'>;
 export type ChatSubject = {id: string; label: string; pending?: number; complete?: boolean; pageAction?: {anchor: string; label: string}};
 
 export const TukidoChatContext = createContext<{
   open: (section: ChatSection, focus?: boolean) => void;
-  targets: Record<ChatPortal, HTMLElement | null>;
+  visibleSection: ChatSection | null;
+  targets: Record<ChatSection, HTMLElement | null>;
   subjects: Partial<Record<ChatSection, ChatSubject>>;
   announceSubject: (section: ChatSection, subject: ChatSubject) => () => void;
   selectSubject: (section: ChatSection, subject: ChatSubject) => void;
@@ -46,18 +46,25 @@ export function ChatBuildIdea({token, text}: {token?: string; text?: string}) {
 }
 
 /** The page keeps its authenticated action and supplies its existing controls. */
-export function ChatPageAction({section, label, action, pending, complete, children}: {
-  section: ChatPortal; label: string; action?: string; children: ReactNode; pending?: number; complete?: boolean;
+export function ChatPageAction({section, label, action, pending, complete, children, activate}: {
+  section: ChatSection; label: string; action?: string; children: ReactNode; pending?: number; complete?: boolean; activate?: number;
 }) {
   const chat = useTukidoChat();
   const id = useId();
   const announce = chat?.announceSubject;
+  const open = chat?.open;
+  const select = chat?.selectSubject;
   const subject = useMemo(() => ({id, label, pending, complete}), [id, label, pending, complete]);
   useEffect(() => announce?.(section, subject), [announce, section, subject]);
+  useEffect(() => {
+    if (activate === undefined) return;
+    select?.(section, subject);
+    open?.(section);
+  }, [activate, open, section, select, subject]);
   if (!chat) return children;
   const target = chat.targets[section];
   return <>
-    {action && <button type="button" className="btn-outline" onClick={() => {
+    {action && (section !== 'Work' || chat.visibleSection !== section || chat.subjects[section]?.id !== id) && <button type="button" className="btn-outline" onClick={() => {
       chat.selectSubject(section, subject);
       chat.open(section);
     }}>{action}</button>}
