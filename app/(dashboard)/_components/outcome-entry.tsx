@@ -43,7 +43,7 @@ function pickerField(inputType: OutcomeInputType): WorkflowInputField {
   };
 }
 
-export default function OutcomeEntry({embedded=false}:{embedded?:boolean}={}) {
+export default function OutcomeEntry() {
   const router = useRouter();
   const [goal, setGoal] = useTukidoChatDraft('outcome:new:goal');
   const [runInstructions, setRunInstructions] = useTukidoChatDraft('outcome:new:instructions');
@@ -319,7 +319,7 @@ export default function OutcomeEntry({embedded=false}:{embedded?:boolean}={}) {
   </>;
 
   return (
-    <div className={embedded?undefined:"card p-6 sm:p-8"}>
+    <div className="card p-6 sm:p-8">
       <h2 className="text-xl font-semibold tracking-tight text-ink-50">State the outcome</h2>
       <p className="text-reading text-ink-400 mt-1.5">Describe the result you need. Tukido can suggest a plan using your installed agents.</p>
 
@@ -358,11 +358,11 @@ export default function OutcomeEntry({embedded=false}:{embedded?:boolean}={}) {
           {pickerError && <p role="status" className="mt-2 text-secondary text-state-fail">{pickerError}</p>}
         </div>
 
-{embedded ? <details><summary className="cursor-pointer text-ui">Work options</summary>
+        <details><summary className="cursor-pointer text-ui">Work options</summary>
           <div className="mt-3 space-y-3">{options}</div>
-        </details> : options}
+        </details>
 
-        <button type="button" onClick={() => requestPlan()} disabled={!requestReady || plan.phase === 'planning'} className="rounded-lg bg-brand-500 text-ink-950 px-6 py-3 text-ui font-medium hover:bg-brand-400 transition-colors disabled:opacity-50">{plan.phase === 'planning' ? 'Planning…' : embedded ? 'Plan this work' : 'Plan this outcome'}</button>
+        <button type="button" onClick={() => requestPlan()} disabled={!requestReady || plan.phase === 'planning'} className="rounded-lg bg-brand-500 text-ink-950 px-6 py-3 text-ui font-medium hover:bg-brand-400 transition-colors disabled:opacity-50">{plan.phase === 'planning' ? 'Planning…' : 'Plan this outcome'}</button>
         <p className="text-secondary text-ink-500">Review the plan before starting.</p>
       </div>
 

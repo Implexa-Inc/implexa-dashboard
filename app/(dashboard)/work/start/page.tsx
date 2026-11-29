@@ -4,7 +4,6 @@ import PageHeader from '@/components/page-header';
 import {dashboardAccount} from '@/lib/dashboard-account';
 import {listOutcomeProductions} from '@/lib/outcome-production-load';
 import OutcomeEntry from '../../_components/outcome-entry';
-import {ChatPageAction} from '../../_components/tukido-chat-context';
 
 export default async function StartWorkPage() {
   const {session,profile}=await dashboardAccount();
@@ -19,7 +18,7 @@ export default async function StartWorkPage() {
       <p className="app-page-description">Plan a job with the agents you already have.</p>
     </PageHeader>
     {readiness.status==='ready'
-      ? <ChatPageAction section="Work" label="New work" action="Open work chat"><OutcomeEntry embedded/></ChatPageAction>
+      ? <div className="max-w-4xl"><OutcomeEntry/></div>
       : <p role="status">Couldn’t check whether planning is available. <Link href="/work/start" className="underline">Try again</Link></p>}
   </div></div>;
 }
