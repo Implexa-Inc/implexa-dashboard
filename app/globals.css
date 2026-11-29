@@ -942,8 +942,9 @@ html, body {
 .tukido-chat-subject { margin-bottom: 14px; padding: 0 4px; font-weight: 500; overflow-wrap: anywhere; }
 .tukido-chat-empty { display: grid; justify-items: start; gap: 14px; padding: 10px 4px; color: var(--text-muted); font-size: var(--fs-reading); }
 .tukido-chat-builds { margin-bottom: 12px; }
-.tukido-chat-resize { display: none; }
+.tukido-chat-resize, .tukido-chat-placement { display: none; }
 @media (min-width: 1120px) {
+  .tukido-chat-placement { display: inline-flex; }
   .tukido-chat-layout[data-chat-mode="dock"][data-chat-open="true"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--tukido-chat-column);
@@ -978,5 +979,4 @@ html, body {
   .tukido-chat-panel { inset: 0; width: 100%; height: 100dvh; border: 0; border-radius: 0; }
   .tukido-chat-heading { padding-top: max(8px, env(safe-area-inset-top)); }
   .tukido-chat-content { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
-  .tukido-chat-placement { display: none; }
 }

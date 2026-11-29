@@ -202,8 +202,13 @@ export default function TukidoChat({ownerId, connected, children}: {
           </>}
           {tab === 'Work' && <>
             {!subjects.Work && <div className="tukido-chat-empty">
-              <p>{pendingCount > 0 ? `Work needs your attention. Open a run to answer or review it here.` : 'Open a run to check progress, answer a question, or request changes.'}</p>
-              <Link href={workViewHref(pendingCount > 0 ? 'needs' : 'activity')} className="btn-outline">Open Work</Link>
+              {pendingCount > 0 ? <>
+                <p>Open a run to answer a question or review the result here.</p>
+                <Link href={workViewHref('needs')} className="btn-primary">View work that needs you</Link>
+              </> : <>
+                <p>Plan a job with your agents, or open an existing run to review it here.</p>
+                <Link href="/work/start" prefetch={false} className="btn-primary">Start work</Link>
+              </>}
             </div>}
             <div ref={setWorkTarget}/>
           </>}
