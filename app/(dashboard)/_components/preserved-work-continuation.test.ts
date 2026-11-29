@@ -22,9 +22,21 @@ test('the recovery intent preserves completed work and never claims completion',
   assert.doesNotMatch(source, /Mark as done|status:\s*'completed'|record_scheduled_run/);
 });
 
-test('success navigates to active work and a refusal stays actionable', () => {
-  assert.match(source, /router\.push\('\/workflows'\)/);
-  assert.match(source, /runRequestRefusalCopy/);
-  assert.match(source, /role="alert"/);
-  assert.match(source, /Continue preserved work/);
+test('success opens Running and a refusal keeps the continuation actionable', async () => {
+  const {render}=await import('../../../lib/test/render.ts');
+  let refused=true;
+  const page=await render('preserved-work-continuation.tsx',{runId:'parent-run'},{backend:()=>{
+    if(refused)throw new Error('Offline');
+    return {ok:true,request:{id:'new-request'}};
+  }});
+  try{
+    const button=page.getByText('Continue preserved work');
+    await page.click(button);
+    assert.equal(page.calls.push.length,0);
+    assert.match(page.document.querySelector('[role="alert"]')?.textContent||'',/Could not continue/);
+    assert.equal((button as HTMLButtonElement).disabled,false);
+    refused=false;
+    await page.click(button);
+    assert.deepEqual(page.calls.push,['/work?view=running']);
+  }finally{page.cleanup();}
 });

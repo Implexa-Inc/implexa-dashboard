@@ -20,7 +20,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Modal from './modal';
-import { WorkPageAction } from './tukido-chat-context';
+import { ChatPageAction } from './tukido-chat-context';
 import { shouldPollProduction, startOutcomePlan, type Production } from '@/lib/outcome-production';
 import type { FinalDeliverable, ProductionDocumentChoice, SavedOutcomePlan } from '@/lib/outcome-production-detail';
 import VerifiedArtifacts, { type VerifiedArtifact } from './verified-artifacts';
@@ -216,27 +216,37 @@ export default function OutcomeProductionMonitor({
         {startError&&<p role="alert" className="text-state-fail">{startError}</p>}
       </section>}
       {documentChoice && (
-        <section className="mt-5 space-y-3 rounded-lg border border-ink-700 p-4" aria-labelledby="production-document-choice">
-          <h3 id="production-document-choice" className="text-ui font-semibold">Choose a file to continue</h3>
-          {choiceRecorded ? <p role="status">Choice saved.</p> : <WorkPageAction anchor={`production-file-choice-${production.id}`}
-            label={production.goal} action="Choose a file" pending={1}>
-            <label className="block space-y-1">
-              <span className="text-secondary">File for the next step</span>
-              <select className="input" value={selectedDocumentId} disabled={savingChoice}
-                onChange={(event) => setSelectedDocumentId(event.target.value)}>
-                <option value="">Select a file</option>
-                {documentChoice.options.map((item) => <option key={item.artifactId} value={item.artifactId}>{item.name}</option>)}
-              </select>
-            </label>
-            <div className="flex flex-wrap items-center gap-3">
-              <button type="button" className="btn-primary" disabled={!selectedDocument || savingChoice || stopping || confirmStop}
-                onClick={() => void useDocument()}>{savingChoice ? 'Saving…' : 'Use this file'}</button>
-              <Link className="text-secondary underline" href={selectedDocument
-                ? `/review/${documentChoice.runId}?artifact=${encodeURIComponent(selectedDocument.artifactId)}`
-                : `/runs/${documentChoice.runId}`}>View {selectedDocument ? 'selected file' : 'files'}</Link>
-            </div>
-            {choiceError && <p role="alert" className="text-state-fail">{choiceError}</p>}
-          </WorkPageAction>}
+        <section className="mt-5 space-y-3" aria-labelledby="production-document-choice">
+          <h3 id="production-document-choice" className="text-ui font-semibold">{choiceRecorded?'Choice saved':selectedDocument?.name||'Choose a file to continue'}</h3>
+          {!choiceRecorded&&<>
+            {!selectedDocument&&<p className="text-secondary text-ink-400">Select a file in the run decision.</p>}
+            <Link className="text-secondary underline" href={selectedDocument
+              ? `/review/${documentChoice.runId}?artifact=${encodeURIComponent(selectedDocument.artifactId)}`
+              : `/runs/${documentChoice.runId}`}>{selectedDocument?'Open preview':'View files'}</Link>
+            <ChatPageAction section="Work" label={production.goal} action="Choose a file" pending={1}>
+              <section className="chat-action-block" aria-label="Choose a file to continue">
+                <strong>Choose a file to continue</strong>
+                {documentChoice.options.length<=6?<fieldset className="choice-options" disabled={savingChoice}>
+                  <legend className="sr-only">File for the next step</legend>
+                  {documentChoice.options.map(item=><label className="choice-option" key={item.artifactId}>
+                    <input type="radio" name={`production-choice-${production.id}`} value={item.artifactId}
+                      checked={selectedDocumentId===item.artifactId} onChange={()=>setSelectedDocumentId(item.artifactId)}/>
+                    {item.name}
+                  </label>)}
+                </fieldset>:<label className="block space-y-1">
+                  <span className="text-secondary">File for the next step</span>
+                  <select className="input" value={selectedDocumentId} disabled={savingChoice}
+                    onChange={(event) => setSelectedDocumentId(event.target.value)}>
+                    <option value="">Select a file</option>
+                    {documentChoice.options.map((item) => <option key={item.artifactId} value={item.artifactId}>{item.name}</option>)}
+                  </select>
+                </label>}
+                {selectedDocument&&<button type="button" className="btn-primary" disabled={savingChoice||stopping||confirmStop}
+                  onClick={()=>void useDocument()}>{savingChoice?'Saving…':'Use selected'}</button>}
+                {choiceError&&<p role="alert" className="text-state-fail">{choiceError}</p>}
+              </section>
+            </ChatPageAction>
+          </>}
         </section>
       )}
       <dl className="mt-5 grid sm:grid-cols-3 gap-4">

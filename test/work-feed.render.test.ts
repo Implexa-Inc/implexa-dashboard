@@ -1,203 +1,177 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {render} from '../lib/test/render.ts';
+import {render,type Rendered} from '../lib/test/render.ts';
+import {parseProductionResponse} from '../lib/outcome-production.ts';
 
-const liveStatusCapture=JSON.parse(readFileSync(new URL('../lib/test/fixtures/work-live-status.json',import.meta.url),'utf8'));
-const emptyNeeds={needGrant:[],missed:[],signIns:[],stalled:[],attentionItems:[],homeAttention:[],pendingReviews:0,homeCount:0,total:0,partial:false,truncated:false,unavailableSources:[]};
+const capture=JSON.parse(readFileSync(new URL('../lib/test/fixtures/work-live-status.json',import.meta.url),'utf8'));
+const outcomeCapture=JSON.parse(readFileSync(new URL('../test-fixtures/generated/outcome-orchestration.json',import.meta.url),'utf8'));
+const needs={needGrant:[],missed:[],signIns:[],stalled:[],attentionItems:[],homeAttention:[],pendingReviews:0,homeCount:0,total:0,partial:false,truncated:false,unavailableSources:[]};
 const queue={items:[],truncated:false,total:0,visibleCount:0,sources:{review_endpoint:'ready'},live:true};
-const base={view:'activity',needs:emptyNeeds,queue,names:{},reviewDetails:{},warning:null};
-const live={runId:'running-id',requestId:'running-request',scheduledSkillId:null,skillSlug:'video-agent',source:'manual',status:'running',liveness:'alive',since:'2026-11-21T12:00:00Z',headline:'A real run title',currentStepIndex:2,totalSteps:6,currentStepLabel:'Choosing visuals'};
-const fetchSummary=(async()=>Response.json({rows:[],nextCursor:null})) as typeof fetch;
+const base={view:'activity',needs,queue,names:{'video-agent':'Video Studio'},reviewDetails:{},warning:null};
+const live={runId:'run-1',requestId:'request-1',scheduledSkillId:null,skillSlug:'video-agent',source:'manual',status:'running',liveness:'alive',since:'2026-11-21T12:00:00Z',headline:'Editing the interview',currentStepIndex:2,totalSteps:6,currentStepLabel:'Choosing visuals'};
+const result={rootRunId:'root-2',latestRunId:'result-2',slug:'video-agent',reason:'new_result',holdKind:null,judgeVerdict:null,unresolvedIssueCount:2,versionCount:2,lineageAvailable:true,latestAt:'2026-11-20T12:00:00Z'};
+const approval={...result,rootRunId:'approval',latestRunId:'approval',reason:'approval',holdKind:'approval_before_action'};
+const attention={attentionId:'judge-id',sourceType:'judge_block',sourceId:'judgment',runId:'choice',agentSlug:'video-agent',agentName:'Video Studio',whatHappened:'Private diagnostic wording',requiredAction:'provide_information',actionDetail:'Private diagnostic wording',primaryAction:{kind:'provide_information',targetType:'judge_block',targetId:'judgment',label:'Provide information'},reasons:[],createdAt:'2026-11-21T12:00:00Z',seenAt:null,resolvedAt:null};
+const delivered={id:'result-1',skill_slug:'video-agent',status:'completed',ran_at:'2026-11-22T12:00:00Z',outputName:'interview.mp4'};
+const feedFile='../work/_components/work-feed.tsx';
+const flush=(r:Rendered)=>r.act(()=>new Promise(resolve=>setTimeout(resolve,20)));
+const section=(r:Rendered,id:string)=>r.document.querySelector(`section[aria-labelledby="work-${id}-heading"]`);
+const list=(r:Rendered,id:string)=>Array.from(section(r,id)?.querySelectorAll('li')||[]);
+const body=(r:Rendered,id:string)=>section(r,id)?.textContent||'';
+const fetchRows=(rows:unknown[]) => (async()=>Response.json({rows,nextCursor:null})) as typeof fetch;
 
-async function flush(r:Awaited<ReturnType<typeof render>>){await r.act(async()=>{await new Promise(resolve=>setTimeout(resolve,20));});}
-
-test('Work composes one counted list with source-specific actions and the original Stop confirmation',async()=>{
- const judge={attentionId:'judge-id',sourceType:'judge_block',sourceId:'judgment',runId:'running-id',agentSlug:'video-agent',agentName:'Video agent',whatHappened:'A decision is needed',requiredAction:'provide_information',actionDetail:'Choose the next treatment',primaryAction:{kind:'provide_information',targetType:'judge_block',targetId:'judgment',label:'Provide information'},reasons:[],createdAt:null,seenAt:null,resolvedAt:null};
- const r=await render('../work/_components/work-feed.tsx',{...base,needs:{...emptyNeeds,needGrant:[{slug:'grant-agent',name:'Grant agent',reason:'Connect this account'}],homeAttention:[judge]}},{exportName:'WorkList',fetch:fetchSummary,backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[live]}:{ok:true}});
+test('one overview composes all three sections and links to the exact decision without performing it',async()=>{
+ const r=await render(feedFile,{...base,needs:{...needs,homeAttention:[attention],attentionItems:[attention]},
+  queue:{...queue,items:[result,approval]},reviewDetails:{'root-2':'2 versions'}},
+ {exportName:'WorkList',fetch:fetchRows([delivered,{...delivered,id:'root-2'}]),backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?
+  {items:[live,{...live,runId:'choice',requestId:'choice-request',headline:'Choose an opening'},{...live,runId:'queued-with-id',requestId:'queued-request',headline:'Queued next',status:'queued'}]}:{ok:true}});
  try{
   await flush(r);
-  assert.equal(r.document.querySelectorAll('[aria-label="Work items"] .work-item-row').length,2,'Judge/live aliases are one row; setup remains a separate action');
-  assert.equal(r.document.querySelectorAll('[aria-label="Work items"] .work-row-title').length,2);
-  assert.ok(r.document.querySelector('a[href="/workflows/grant-agent/activate"]'));
-  assert.ok(r.queryByText('Provide information'));
-  assert.equal(r.document.querySelector('.work-agent-at-desk'),null,'a pending decision suppresses motion for the same run');
-  const stop=r.document.querySelector('button[aria-label="Stop this run"]');assert.ok(stop,'deduplication retains the live Stop control');
-  await r.click(stop!);
-  assert.ok(r.queryByText('Stop this run?'));
-  assert.equal(r.calls.backend.filter(call=>call.path.endsWith('/cancel')).length,0,'opening the dialog does not stop anything');
-  const active=r.document.querySelector('[aria-label="Work filters"] a[aria-current="page"]');
-  assert.match(active?.textContent||'',/Active\s*2/);
-  assert.ok(r.document.querySelector('a[href="/work?view=running"]'));
+  assert.deepEqual(Array.from(r.document.querySelectorAll('.work-section h2'),n=>n.textContent),['Needs you2','Running2','Delivered1 to review']);
+  assert.equal(r.document.querySelector('nav[aria-label="Work filters"]'),null);
+  assert.deepEqual(Array.from(r.document.querySelectorAll('.work-section-head a'),n=>n.getAttribute('href')),['/work?view=needs','/work?view=running','/work?view=delivered']);
+  const choose=section(r,'needs')?.querySelector('a[href^="/runs/choice"]');
+  assert.equal(choose?.getAttribute('href'),'/runs/choice?keep=1&attention=1#run-attention-choice');
+  assert.equal(choose?.textContent,'Choose');
+  assert.match(choose?.className||'',/work-action-primary/);
+  assert.equal(section(r,'needs')?.querySelector('a[href^="/runs/approval"]')?.textContent,'Approve');
+  assert.doesNotMatch(r.text(),/Private diagnostic wording/);
+  assert.equal(r.document.querySelectorAll('.work-item-row button,.work-item-row details,[role="dialog"]').length,0);
+  for(const id of ['needs','running','delivered'])for(const row of list(r,id)){
+   assert.equal(row.querySelectorAll('a').length,1);
+   assert.equal(row.querySelector('.work-row-title a'),null);
+  }
+  assert.match(body(r,'running'),/Video Studio · Step 2 of 6 · Choosing visuals/);
+  assert.doesNotMatch(body(r,'running'),/Working on your request/);
+  assert.equal(section(r,'running')?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'),'1');
+  assert.deepEqual(list(r,'delivered').map(row=>row.querySelector('a')?.getAttribute('href')),['/runs/result-2','/runs/result-1']);
+  assert.deepEqual(list(r,'delivered').map(row=>row.querySelector('a')?.textContent),['Review','Open']);
+  assert.equal(list(r,'delivered')[0].querySelector('.work-review-label')?.textContent,'To review');
+  assert.ok(r.calls.backend.every(call=>!call.path.includes('/cancel')&&!call.path.includes('/resolve')));
  }finally{r.cleanup();}
 });
 
-test('Work review rows deduplicate root/latest live aliases and preserve their controls',async()=>{
- const item={rootRunId:'root-id',latestRunId:'running-id',slug:'video-agent',reason:'new_result',holdKind:null,judgeVerdict:null,unresolvedIssueCount:2,versionCount:2,lineageAvailable:true,latestAt:null};
- const r=await render('../work/_components/work-feed.tsx',{...base,view:'review',queue:{...queue,items:[item]},names:{'video-agent':'Video agent'},reviewDetails:{'root-id':'2 versions · 2 open issues'}},{exportName:'WorkList',fetch:fetchSummary,backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[live]}:{ok:true}});
+test('five rows in each preview and compatibility deep links expose exactly the requested full section',async()=>{
+ const liveRows=Array.from({length:7},(_,i)=>({...live,runId:i===6?null:`run-${i}`,requestId:`request-${i}`,headline:`Run ${i}`,status:i===6?'queued':'running',since:`2026-11-21T12:0${i}:00Z`}));
+ const deliveredRows=Array.from({length:7},(_,i)=>({...delivered,id:`result-${10+i}`}));
+ const props={...base,needs:{...needs,needGrant:Array.from({length:7},(_,i)=>({slug:`setup-${i}`,name:`Setup ${i}`}))},queue:{...queue,items:[result]}};
+ const r=await render(feedFile,props,{exportName:'WorkList',fetch:fetchRows(deliveredRows),backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:liveRows}:{ok:true}});
  try{
   await flush(r);
-  assert.equal(r.document.querySelectorAll('[aria-label="Work items"] .work-item-row').length,1);
-  assert.ok(r.document.querySelector('.work-row-actions > a[href="/runs/running-id"]'));
-  assert.ok(r.document.querySelector('button[aria-label="Stop this run"]'));
-  assert.match(r.text(),/2 versions · 2 open issues/);
+  for(const id of ['needs','running','delivered'])assert.equal(list(r,id).length,5,id);
+  for(const view of ['needs','running','delivered','review']){
+   await r.rerender({...props,view});await flush(r);
+   assert.equal(r.document.querySelectorAll('.work-section').length,1);
+   assert.equal(r.document.querySelector('.work-back')?.getAttribute('href'),'/work');
+   assert.equal(r.document.querySelector('.work-section-head a'),null);
+   assert.equal(list(r,view==='review'?'delivered':view).length,{needs:7,running:7,delivered:8,review:1}[view]);
+  }
+  await r.rerender({...props,view:'running'});
+  assert.match(list(r,'running').at(-1)?.textContent||'',/Queued.*Starts next/);
+  assert.equal(list(r,'running').at(-1)?.querySelector('a'),null,'there is no exact run page before a run is created');
+  assert.equal(r.calls.backend.filter(call=>call.path.startsWith('/api/v2/scheduled-skills/live')).length,1);
  }finally{r.cleanup();}
 });
 
-test('Work never claims all-clear while live work is loading or unreadable',async()=>{
- let release:(value:unknown)=>void=()=>{};
- const pending=new Promise(resolve=>{release=resolve;});
- const r=await render('../work/_components/work-feed.tsx',base,{exportName:'WorkList',fetch:fetchSummary,backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?pending:{ok:true}});
- try{
-  assert.equal(!!r.queryByText('No active agent runs right now'),false);
-  await r.act(async()=>{release({items:[]});});await flush(r);
-  assert.ok(r.queryByText('No active agent runs right now'));
- }finally{r.cleanup();}
- const failed=await render('../work/_components/work-feed.tsx',{...base,view:'needs',needs:{...emptyNeeds,partial:true}},{exportName:'WorkList',fetch:fetchSummary,backend:()=>{throw new Error('offline');}});
- try{
-  await flush(failed);
-  assert.equal(!!failed.queryByText('Nothing needs you right now'),false);
-  assert.match(failed.text(),/Live status is unavailable/);
-  assert.match(failed.text(),/Some actions may be missing/);
- }finally{failed.cleanup();}
+test('empty and single-section states keep the page quiet',async()=>{
+ const settings={exportName:'WorkList',fetch:fetchRows([])};
+ const empty=await render(feedFile,base,{...settings,backend:()=>({items:[]})});
+ try{await flush(empty);assert.match(empty.text(),/No work yet\. Pick an agent to start\./);assert.equal(empty.document.querySelector('.work-section'),null);}
+ finally{empty.cleanup();}
+ const running=await render(feedFile,base,{...settings,backend:()=>({items:[live]})});
+ try{await flush(running);assert.deepEqual(Array.from(running.document.querySelectorAll('.work-section h2'),n=>n.id),['work-running-heading']);assert.doesNotMatch(running.text(),/No work yet/);}
+ finally{running.cleanup();}
 });
 
-test('live work renders while server sources are pending; later streamed actions fill the same list',async()=>{
- const r=await render('../../../test/fixtures/work-streaming.tsx',{}, {fetch:fetchSummary,backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[live]}:{ok:true}});
- try{
-  await flush(r);
-  assert.match(r.text(),/A real run title/,'live progress does not wait for a slow server action or review source');
-  assert.match(r.text(),/Step 2 of 6 · Choosing visuals/);
-  assert.equal(r.document.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'),'1');
-  assert.match(r.text(),/Checking actions and reviews/);
-  assert.doesNotMatch(r.text(),/Some work couldn’t be checked|No active agent runs/,'loading is not a failed or empty read');
-  const props={needs:{...emptyNeeds,needGrant:[{slug:'grant-agent',name:'Grant agent',reason:'Connect this account'}]},review:{queue,names:{},reviewDetails:{},warning:null}};
-  await r.rerender(props);await flush(r);
-  assert.equal(r.document.querySelectorAll('[aria-label="Work items"] .work-item-row').length,2);
-  assert.match(r.text(),/A real run title/);
-  assert.ok(r.document.querySelector('a[href="/workflows/grant-agent/activate"]'));
-  assert.doesNotMatch(r.text(),/Checking actions and reviews/);
-  assert.equal(r.calls.backend.filter(call=>call.path.startsWith('/api/v2/scheduled-skills/live')).length,1,'streaming a source does not mount another live poller');
- }finally{r.cleanup();}
-});
-
-test('Needs-you rows sort newest first and the live feed supersedes its startup snapshot',async()=>{
- const judge={attentionId:'old',sourceType:'judge_block',sourceId:'judgment',runId:'old-judge',agentSlug:'old-video-agent',agentName:'old-video-agent',whatHappened:'Internal verification detail with TOOL_KEY and frozen proof',requiredAction:'provide_information',actionDetail:'Raw internal detail',primaryAction:{kind:'provide_information',targetType:'judge_block',targetId:'judgment',label:'Provide information'},reasons:[],createdAt:'2026-11-20T12:00:00Z',seenAt:null,resolvedAt:null};
- const needs={...emptyNeeds,homeAttention:[judge],stalled:[{id:'new-stall',slug:'new-video-agent',name:'new-video-agent',at:'2026-11-21T12:00:00Z'},{id:'running-id',slug:'video-agent',name:'Video agent',at:'2026-11-21T12:00:00Z'}]};
- const r=await render('../work/_components/work-feed.tsx',{...base,view:'needs',needs},{exportName:'WorkList',fetch:fetchSummary,backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[{...live,status:'needs_attention',since:'2026-11-21T13:00:00Z'}]}:{ok:true}});
+test('multi-agent work has a row in the same sections and opens its existing monitor',async()=>{
+ const production=parseProductionResponse({ok:true,production:outcomeCapture.productions.running});
+ assert.ok(production);
+ const blocked={...production,id:'blocked-production',blockers:[{reasonCode:'document_choice_required',detail:'Choose a file'}]};
+ const props={...base,productions:{status:'ready',productions:[production,blocked]}};
+ const r=await render(feedFile,props,{exportName:'WorkList',fetch:fetchRows([]),backend:()=>({items:[]})});
  try{
   await flush(r);
-  const titles=Array.from(r.document.querySelectorAll('[aria-label="Work items"] .work-row-title')).map(node=>node.textContent);
-  assert.deepEqual(titles,['A real run title','Old Video Agent']);
-  assert.equal(r.document.querySelector('a[href="/runs/new-stall"]'),null);
-  const subs=Array.from(r.document.querySelectorAll('.work-row-sub')).map(node=>node.textContent).join(' ');
-  assert.doesNotMatch(subs,/TOOL_KEY|frozen proof|Raw internal detail/);
-  assert.match(subs,/needs information/);
-  assert.match(r.document.querySelector('.work-row-details')?.textContent||'',/Internal verification detail|This run stopped/);
-  const inputAction=Array.from(r.document.querySelectorAll('button')).find(node=>node.textContent==='Provide information');
-  assert.ok(inputAction?.className.includes('btn-outline'));
+  assert.equal(r.document.querySelectorAll('.work-section').length,2);
+  assert.equal(section(r,'needs')?.querySelector('li a')?.getAttribute('href'),'/runs/productions/blocked-production');
+  assert.equal(section(r,'needs')?.querySelector('li a')?.textContent,'Choose');
+  assert.equal(section(r,'running')?.querySelector('li a')?.getAttribute('href'),`/runs/productions/${production.id}`);
  }finally{r.cleanup();}
 });
 
-test('Work renders the producer’s distinct interruptions and refreshes status after an outage',async()=>{
- let liveReads=0;
- const needs={...emptyNeeds,stalled:[{id:'recovered-interruption',slug:'synthetic-video-agent',name:'Video agent',at:'2026-11-26T17:45:00Z'}]};
- // Synthetic server-component props model a review snapshot from before the
- // failure. The live status that overrides it comes from the actual producer.
- const outstanding={rootRunId:'failed-run',latestRunId:'failed-run',slug:'synthetic-video-agent',reason:'new_result',
-  holdKind:null,judgeVerdict:null,unresolvedIssueCount:0,versionCount:1,lineageAvailable:true,latestAt:null};
- const r=await render('../work/_components/work-feed.tsx',{...base,needs,queue:{...queue,items:[outstanding]}},{exportName:'WorkList',fetch:fetchSummary,backend:path=>{
-  if(!path.startsWith('/api/v2/scheduled-skills/live'))throw new Error('Unexpected read '+path);
-  if(++liveReads===1)throw new Error(liveStatusCapture.unavailable.body.error);
-  return liveStatusCapture.live.body;
+test('an unreadable source never claims empty, and a failing live read can be retried',async()=>{
+ let reads=0;
+ const r=await render(feedFile,{...base,needs:{...needs,stalled:[{id:'old',slug:'video-agent',name:'Video Studio',at:'2026-11-26T17:45:00Z'}]}},
+ {exportName:'WorkList',fetch:fetchRows([]),backend:path=>{
+  if(!path.startsWith('/api/v2/scheduled-skills/live'))return {ok:true};
+  if(++reads===1)throw new Error('offline');
+  return capture.live.body;
  }});
  try{
   await flush(r);
-  assert.match(r.text(),/Live status is unavailable/);
+  assert.match(r.text(),/Some work couldn’t be checked/);
   assert.match(r.text(),/Last recorded as stalled/);
-  assert.equal(r.document.querySelector('.work-row-actions > a[href="/runs/failed-run"]')?.textContent,'Open run');
-  const button=r.getByText('Try again');
-  await r.click(button);await flush(r);
-  assert.equal(liveReads,2);
-  assert.doesNotMatch(r.text(),/Live status is unavailable|Last recorded as stalled/);
-  assert.equal(r.document.querySelector('.work-agent-at-desk'),null,'the captured quiet run and interruptions are still');
-  assert.equal(r.document.querySelector('.work-row-actions > a[href="/runs/failed-run"]')?.textContent,'Check run');
-  for(const id of ['stalled-first','stalled-second','failed-run','quiet-run']){
-   assert.ok(r.document.querySelector(`a[href="/runs/${id}"]`),id);
-  }
-  for(const id of ['recovered-interruption','dismissed-interruption']){
-   assert.equal(r.document.querySelector(`a[href="/runs/${id}"]`),null,id);
-  }
-  const rows=Array.from(r.document.querySelectorAll('[aria-label="Work items"] .work-item-row'));
-  for(const id of ['stalled-first','stalled-second']){
-   assert.match(rows.find(row=>row.querySelector(`a[href="/runs/${id}"]`))?.textContent||'',/Stalled/);
-  }
-  assert.match(rows.find(row=>row.querySelector('a[href="/runs/failed-run"]'))?.textContent||'',/Failed/);
-  assert.match(rows.find(row=>row.querySelector('a[href="/runs/quiet-run"]'))?.textContent||'',/No recent progress reported/);
+  assert.doesNotMatch(r.text(),/No work yet/);
+  await r.click(r.getByText('Try again'));await flush(r);
+  assert.equal(reads,2);
+  assert.doesNotMatch(r.text(),/Some work couldn’t be checked|Last recorded as stalled/);
+  for(const id of ['stalled-first','stalled-second','failed-run'])assert.ok(section(r,'needs')?.querySelector(`a[href^="/runs/${id}?"]`),id);
+  assert.match(body(r,'running'),/No recent progress reported/);
  }finally{r.cleanup();}
 });
 
-test('row times are compact relative labels or short dates, with the precise timestamp retained',async()=>{
- const iso=new Date(Date.now()-10*60_000).toISOString();
- const r=await render('local-time.tsx',{iso});
+test('streamed sources preserve live rows and reuse the same poller',async()=>{
+ const r=await render('../../../test/fixtures/work-streaming.tsx',{}, {fetch:fetchRows([]),backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[live]}:{ok:true}});
  try{
-  await flush(r);assert.match(r.text(),/10 min ago/);assert.equal(r.document.querySelector('time')?.dateTime,iso);
-  await r.rerender({iso:'2025-04-03T12:00:00Z'});await flush(r);assert.equal(r.text(),'Apr 3');
- }finally{r.cleanup();}
-});
-
-test('the already-loaded caller names are shared with review and recent-result rows',async()=>{
- const r=await render('../work/_components/work-feed.tsx',{...base,needs:{...emptyNeeds,agentNames:{'private-video-agent':'My private studio'}}},{exportName:'WorkList',fetch:(async()=>Response.json({rows:[{id:'delivered',skill_slug:'private-video-agent',status:'completed',ran_at:'2026-11-21T12:00:00Z'}],nextCursor:null})) as typeof fetch,backend:()=>({items:[]})});
- try{
+  await flush(r);assert.match(body(r,'running'),/Editing the interview/);assert.match(r.text(),/Checking work/);
+  await r.rerender({needs:{...needs,needGrant:[{slug:'grant',name:'Grant agent'}]},review:{queue,names:{},reviewDetails:{},warning:null},
+   productions:{status:'absent'}});
   await flush(r);
-  const recent=r.document.querySelector('[aria-label="Recently delivered"] .work-row-title');assert.equal(recent?.textContent,'My private studio');
- }finally{r.cleanup();}
-});
-
-test('status headlines stay in folded details while Work titles identify the agent',async()=>{
- const headline='Needs you: semantic review at stage 5';
- const r=await render('../work/_components/work-feed.tsx',{...base,names:{'video-agent':'My Video Studio'}},{exportName:'WorkList',fetch:fetchSummary,backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[{...live,status:'needs_attention',headline}]}:{ok:true}});
- try{
-  await flush(r);
-  assert.equal(r.document.querySelector('.work-row-title')?.textContent,'My Video Studio');
-  assert.match(r.document.querySelector('.work-row-details')?.textContent||'',/Needs you: semantic review at stage 5/);
-  assert.equal(r.document.querySelector('[aria-label="Work items"] .btn-primary'),null);
- }finally{r.cleanup();}
-});
-
-test('the running highlight uses one live reader and stays visible on every Work filter',async()=>{
- const r=await render('../work/_components/work-feed.tsx',base,{exportName:'WorkList',fetch:fetchSummary,backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[live]}:{ok:true}});
- try {
-  await flush(r);
-  for (const view of ['activity','running','needs','review','delivered']){
-   await r.rerender({...base,view});
-   const summary=r.document.querySelector('[aria-label="Running work"]');
-   assert.match(summary?.textContent||'',/Running now.*A real run title/);
-   assert.equal(summary?.querySelector('a')?.getAttribute('href'),'/runs/running-id');
-   assert.equal(summary?.querySelector('.work-agent-at-desk')?.getAttribute('aria-hidden'),'true');
-  }
+  assert.match(body(r,'needs'),/Grant/);
+  assert.doesNotMatch(r.text(),/Checking work/);
   assert.equal(r.calls.backend.filter(call=>call.path.startsWith('/api/v2/scheduled-skills/live')).length,1);
- } finally {r.cleanup();}
-});
-
-test('a queued request is visible without the working animation',async()=>{
- const r=await render('../work/_components/work-feed.tsx',base,{exportName:'WorkList',fetch:fetchSummary,
-  backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[{...live,status:'queued',runId:null,liveness:null}]}:{ok:true}});
- try{
-  await flush(r);
-  const summary=r.document.querySelector('[aria-label="Running work"]');
-  assert.match(summary?.textContent||'',/Work in progress/);
-  assert.equal(summary?.querySelector('.work-agent-at-desk'),null);
  }finally{r.cleanup();}
 });
 
-test('a long review queue is distinct from an unavailable read',async()=>{
- const r=await render('../work/_components/work-feed.tsx',{...base,view:'review',warning:'List incomplete',queue:{...queue,truncated:true,total:null}},{exportName:'WorkList',fetch:fetchSummary,backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:[]}:{ok:true}});
- try {
-  await flush(r);
-  assert.match(r.text(),/Showing the most recent work/);
-  assert.doesNotMatch(r.text(),/Some work couldn’t be checked/);
-  assert.equal(r.queryByText('Try again'),null);
-  assert.equal(r.queryByText('Nothing is waiting for review'),null);
- } finally {r.cleanup();}
+test('real background polls keep a focused row and stable order, then show the last known state when offline',async()=>{
+ let reads=0, finishUpdate=()=>{},finishOutage=()=>{};
+ const update=new Promise<void>(resolve=>{finishUpdate=resolve;});
+ const outage=new Promise<void>(resolve=>{finishOutage=resolve;});
+ const other={...live,requestId:'request-2',runId:'run-2',since:'2026-11-21T12:01:00Z',headline:'Second run',status:'queued'};
+ const third={...live,requestId:'request-3',runId:'run-3',since:'2026-11-21T12:03:00Z',headline:'Third run',status:'queued'};
+ const r=await render(feedFile,base,{exportName:'WorkList',fetch:fetchRows([]),backend:path=>{
+  if(!path.startsWith('/api/v2/scheduled-skills/live'))return {ok:true};
+  if(++reads===1)return {items:[live,other,third]};
+  if(reads===2){finishUpdate();return {items:[{...third,status:'running',currentStepIndex:3},other,{...live,since:'2026-11-21T12:02:00Z'}]};}
+  finishOutage();throw new Error('offline');
+ }});
+ try{
+  const before=list(r,'running');
+  const link=before[0].querySelector('a')!;
+  await r.act(()=>link.focus());
+  await r.act(()=>update);
+  assert.deepEqual(list(r,'running'),before);
+  assert.equal(r.document.activeElement,link);
+  assert.match(body(r,'running'),/Step 3 of 6/);
+  await r.act(()=>outage);
+  assert.deepEqual(list(r,'running'),before);
+  assert.equal(r.document.activeElement,link);
+  assert.match(body(r,'running'),/Last seen in progress/);
+  assert.equal(section(r,'running')?.querySelector('[role="progressbar"]'),null);
+ }finally{r.cleanup();}
+});
+
+test('the picker prioritizes recently used agents, caps at six, and only opens normal start and setup links',async()=>{
+ const agents=Array.from({length:8},(_,i)=>({slug:`agent-${i}`,name:`Agent ${i}`,source:'generated',ready:i!==7,lastUsed:`2026-11-21T12:0${i}:00Z`}));
+ const r=await render('../work/_components/work-start-agents.tsx',{agents});
+ try{
+  const items=Array.from(r.document.querySelectorAll('.work-start-agents a'));
+  assert.deepEqual(items.map(link=>link.textContent),['Agent 7','Agent 6','Agent 5','Agent 4','Agent 3','Agent 2','All agents']);
+  assert.equal(items[0].getAttribute('href'),'/workflows/agent-7/activate?source=generated');
+  assert.equal(items[1].getAttribute('href'),'/workflows/agent-6?source=generated&run=1');
+  assert.equal(r.calls.backend.length,0);
+  await r.rerender({agents:[]});
+  assert.equal(r.document.querySelector('.work-start-agents'),null);
+  assert.deepEqual(Array.from(r.document.querySelectorAll('a'),link=>link.getAttribute('href')),['/create','/workflows?tab=rent']);
+ }finally{r.cleanup();}
 });

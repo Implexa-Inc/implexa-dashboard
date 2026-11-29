@@ -18,7 +18,7 @@
  */
 
 import {useTukidoChat} from './tukido-chat-context';
-import {AGENTS_RUNNING_HREF, workViewHref} from '@/lib/navigation';
+import {WORK_RUNNING_HREF, workViewHref} from '@/lib/navigation';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -340,7 +340,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const chat = useTukidoChat();
   const viewRunProgress = () => {
     chat?.open('Work', false);
-    router.push(AGENTS_RUNNING_HREF);
+    router.push(WORK_RUNNING_HREF);
   };
   const arrivalHandled=useRef(false);
   useEffect(()=>{
@@ -1491,7 +1491,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       {/* An on-demand run has its own lifecycle in Work, separate from the agent's schedule. */}
       {presentation!=='training' && (state === 'queued' || state === 'running') && (
         <Link
-          href={AGENTS_RUNNING_HREF}
+          href={WORK_RUNNING_HREF}
           className={`text-secondary text-action-accent hover:underline ${align === 'end' ? 'text-right' : 'text-left'}`}
         >
           View progress in Work →

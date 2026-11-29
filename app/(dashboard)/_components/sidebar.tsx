@@ -9,7 +9,7 @@ import { Logo } from '@/components/logo';
 import { STATUS_PRESENTATION, relativeFromNow, type SetupStatus } from '@/lib/setup-status';
 import {
   primaryNavigation, SECONDARY_NAV, isNavItemActive, mergeWorkCount, workViewHref,
-  type NavItem, type ShellNavigationState, type WorkAttentionBadge,
+  type NavItem, type ShellNavigationState, type WorkAttentionBadge, type ShellNotification,
 } from '@/lib/navigation';
 
 import ThemeControl from '@/components/theme-control';
@@ -44,9 +44,19 @@ const FOCUS_RING =
 const WorkAttentionUpdates = createContext<((value: WorkAttentionBadge | undefined, running?: number | null) => void) | null>(null);
 const CoachOwnershipUpdates = createContext<((canTrain: boolean) => void) | null>(null);
 const ShellState = createContext<ShellNavigationState | undefined>(undefined);
+const ActivityUpdates = createContext<((source:'work'|'build', rows: readonly ShellNotification[]) => void) | null>(null);
+const BuildActivity = createContext<readonly ShellNotification[]|null>(null);
+const CoachReply = createContext<{waiting:boolean; publish:()=>void}>({waiting:false,publish:()=>{}});
 
 export function useShellWorkAttention() {
   return useContext(ShellState)?.work;
+}
+
+export function useShellActivityPublisher() {
+  return useContext(ActivityUpdates);
+}
+export function useCoachReplyPublisher(){
+  return useContext(CoachReply).publish;
 }
 
 /** Work owns the current badge; both navigation surfaces use it. */
@@ -66,9 +76,20 @@ export function CoachOwnershipSync({ canTrain }: { canTrain: boolean | null }) {
 /** A shared persistent read for both menus. Pages can supply the data they already own. */
 export function ShellNavigationProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const [state, setState] = useState<ShellNavigationState>();
+  const [buildActivity,setBuildActivity]=useState<readonly ShellNotification[]|null>(null);
+  const [coachWaiting,setCoachWaiting]=useState(false);
+  const publishActivity=useCallback((source:'work'|'build',rows:readonly ShellNotification[])=>{
+    if(source==='build')setBuildActivity(rows);
+    else setState(previous=>({...previous,canTrain:previous?.canTrain ?? null,notifications:rows,notificationSource:'work'}));
+  },[]);
   const path = usePathname() || '';
   const currentPath = useRef(path);
   currentPath.current = path;
+  const onCoach=path==='/training'||path.startsWith('/training/');
+  const publishReply=useCallback(()=>{
+    if(!/^\/training(?:\/|$)/.test(currentPath.current))setCoachWaiting(true);
+  },[]);
+  useEffect(()=>{if(onCoach)setCoachWaiting(false);},[onCoach]);
   const pageWork = useRef<WorkAttentionBadge>();
   const workRunningRevision = useRef(0);
   const publishWork = useCallback((badge: WorkAttentionBadge | undefined, running?: number | null) => {
@@ -109,11 +130,13 @@ export function ShellNavigationProvider({ userId, children }: { userId: string; 
         setState(previous => typeof previous?.canTrain === 'boolean' ? previous : { ...previous, canTrain: known === 'true' });
       }
     } catch { /* Storage is optional. */ }
-    function publishBackgroundBadge(work: WorkAttentionBadge | null, running: number | null, revision: number) {
+    function publishBackgroundBadge(work: WorkAttentionBadge | null, running: number | null, revision: number, notifications?: readonly ShellNotification[]) {
       if (active && currentPath.current !== '/work') {
-        setState(previous => ({ canTrain: previous?.canTrain ?? null,
+        setState(previous => ({ ...previous, canTrain: previous?.canTrain ?? null,
           running: revision === workRunningRevision.current ? running : previous?.running,
-          work: pageWork.current ?? mergeWorkCount(previous?.work, work) }));
+          work: pageWork.current ?? mergeWorkCount(previous?.work, work),
+          notifications:notifications ?? previous?.notifications,
+          notificationSource:notifications?'shell':previous?.notificationSource }));
       }
     }
     async function refresh() {
@@ -134,7 +157,7 @@ export function ShellNavigationProvider({ userId, children }: { userId: string; 
         if (active && valid && typeof body.canTrain === 'boolean'
           && currentPath.current !== '/work' && currentPath.current !== '/workflows') publishCoach(body.canTrain);
         const running = valid && Number.isSafeInteger(body.running) && body.running>=0 ? body.running : null;
-        publishBackgroundBadge(valid ? work : null, running, revision);
+        publishBackgroundBadge(valid ? work : null, running, revision,valid&&Array.isArray(body.notifications)?body.notifications:undefined);
       } catch { publishBackgroundBadge(null, null, revision); }
       finally { inFlight = false; }
     }
@@ -161,7 +184,11 @@ export function ShellNavigationProvider({ userId, children }: { userId: string; 
     } catch { /* UI continuity only. */ }
   }, [userId, state?.work?.count, state?.work?.complete]);
   return <WorkAttentionUpdates.Provider value={publishWork}><CoachOwnershipUpdates.Provider value={publishCoach}>
-    <ShellState.Provider value={state}>{children}</ShellState.Provider>
+    <ActivityUpdates.Provider value={publishActivity}><BuildActivity.Provider value={buildActivity}>
+      <CoachReply.Provider value={{waiting:coachWaiting,publish:publishReply}}>
+        <ShellState.Provider value={state}>{children}</ShellState.Provider>
+      </CoachReply.Provider>
+    </BuildActivity.Provider></ActivityUpdates.Provider>
   </CoachOwnershipUpdates.Provider></WorkAttentionUpdates.Provider>;
 }
 
@@ -177,7 +204,10 @@ function useShellNav(user: UserCtx) {
 
 export default function DashboardTopBar({ user }: { user: UserCtx }) {
   const { pathname, items } = useShellNav(user);
-  const running = useContext(ShellState)?.running;
+  const work=useShellWorkAttention();
+  const activity=useContext(ShellState);
+  const builds=useContext(BuildActivity);
+  const coach=useContext(CoachReply);
 
   return <header className="app-topbar">
     <Link href="/start" aria-label="Tukido" className={`app-topbar-brand rounded-md ${FOCUS_RING}`}>
@@ -186,21 +216,109 @@ export default function DashboardTopBar({ user }: { user: UserCtx }) {
     <nav className="app-topbar-nav" aria-label="Primary">
       <ul>
         {items.map(item => <li key={item.id}>
-          <NavLink item={item} active={isNavItemActive(item, pathname)} />
+          <NavLink item={item} active={isNavItemActive(item, pathname)} badge={item.id==='work'?work:undefined}
+            dot={item.id==='training'&&coach.waiting} />
         </li>)}
       </ul>
     </nav>
     <div className="app-topbar-account">
-      {!!running && <Link href={workViewHref('running')} prefetch={false} className={`app-topbar-running ${FOCUS_RING}`}>
-        <span aria-hidden="true" />
-        <span>{running === 1 ? '1 run in progress' : `${running} runs in progress`}</span>
-      </Link>}
+      <NotificationsBell ownerId={user.id ?? user.email} work={work} workRows={activity?.notifications} workSource={activity?.notificationSource} buildRows={builds}/>
       <nav aria-label="Settings">
         {SECONDARY_NAV.map(item => <NavLink key={item.id} item={item} active={isNavItemActive(item, pathname)} />)}
       </nav>
       <AccountMenu user={user} />
     </div>
   </header>;
+}
+
+function NotificationsBell({ownerId,work,workRows,workSource,buildRows}:{
+  ownerId:string;work?:WorkAttentionBadge|null;workRows?:readonly ShellNotification[]|null;
+  workSource?:ShellNavigationState['notificationSource'];buildRows:readonly ShellNotification[]|null;
+}) {
+  const menu=useRef<HTMLDetailsElement>(null);
+  const button=useRef<HTMLElement>(null);
+  const [unseen,setUnseen]=useState(false);
+  const [toast,setToast]=useState<ShellNotification|null>(null);
+  const snapshot=useRef({work:false,build:false, storedAtStart:false, workSource:undefined as typeof workSource,
+    known:new Set<string>(), seen:new Set<string>()});
+  const storageKey=`tukido.notifications-seen:${ownerId}`;
+  const workNeeds=workRows?.filter(row=>row.section==='needs') ?? [];
+  const needs=[...(buildRows??[]).filter(row=>row.section==='needs'),...workNeeds];
+  if ((work?.count ?? 0)>workNeeds.length) {
+    needs.push({id:'work:needs-summary',section:'needs',phase:'needs',label:'More work needs your attention',href:workViewHref('needs')});
+  }
+  const activity=[...(workRows ?? []),...(buildRows??[])].filter(row=>row.section==='activity');
+  const keyFor=(row:ShellNotification)=>`${row.id}:${row.phase}`;
+  const remember=()=>{
+    const seen=snapshot.current.seen;
+    for(const row of [...needs,...activity])seen.add(keyFor(row));
+    setUnseen(false);
+    try{localStorage.setItem(storageKey,JSON.stringify(Array.from(seen).slice(-150)));}catch{/* Session state is sufficient. */}
+  };
+  useEffect(()=>{
+    try{
+      const stored:unknown=JSON.parse(localStorage.getItem(storageKey) ?? 'null');
+      if(Array.isArray(stored)){
+        snapshot.current.storedAtStart=true;
+        snapshot.current.seen=new Set(stored.filter((key):key is string=>typeof key==='string'));
+      }
+    }catch{/* Session state is sufficient. */}
+    const outside=(event:PointerEvent)=>{
+      if(menu.current?.open&&event.target instanceof Node&&!menu.current.contains(event.target))menu.current.open=false;
+    };
+    document.addEventListener('pointerdown',outside);
+    return ()=>document.removeEventListener('pointerdown',outside);
+  },[storageKey]);
+  useEffect(()=>{
+    const current=snapshot.current;
+    const inputs=[['work',workRows],['build',buildRows]] as const;
+    const changedWorkSource=current.work&&current.workSource!==workSource;
+    let latestToast:ShellNotification|null=null;
+    for(const [source,rows] of inputs){
+      if(!rows)continue;
+      for(const row of rows){
+        const key=keyFor(row);
+        const firstReport=!current[source];
+        const pageChange=source==='work'&&changedWorkSource;
+        if((firstReport&&!current.storedAtStart)||menu.current?.open||(pageChange&&!current.known.has(key)))current.seen.add(key);
+        else if(!firstReport&&!pageChange&&!document.hidden&&!current.known.has(key)&&!current.seen.has(key)
+          && (row.phase==='needs'||row.phase==='delivered'))latestToast=row;
+        current.known.add(key);
+      }
+      current[source]=true;
+    }
+    if(workRows)current.workSource=workSource;
+    setUnseen([...(workRows??[]),...(buildRows??[])].some(row=>!current.seen.has(keyFor(row))));
+    if(latestToast)setToast(latestToast);
+    if((workRows||buildRows)&&!current.storedAtStart)try{localStorage.setItem(storageKey,JSON.stringify(Array.from(current.seen).slice(-150)));}catch{/* Session state is sufficient. */}
+  },[workRows,workSource,buildRows,storageKey]);
+  useEffect(()=>{
+    if(!toast)return;
+    const timer=window.setTimeout(()=>setToast(null),6500);
+    return ()=>window.clearTimeout(timer);
+  },[toast]);
+  return <>
+    <details className="app-notifications" ref={menu} onToggle={event=>{if(event.currentTarget.open)remember();}}
+      onKeyDown={event=>{
+        if(event.key==='Escape'&&event.currentTarget.open){
+          event.preventDefault();event.currentTarget.open=false;button.current?.focus();
+        }
+      }}>
+      <summary ref={button} className={FOCUS_RING} aria-label={unseen?'Notifications, unseen activity':'Notifications'}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+        {unseen&&<span aria-hidden="true" className="app-notification-dot"/>}
+      </summary>
+      <div className="app-notification-menu">
+        {([['Needs you',needs],['Activity',activity]] as const).map(([title,rows])=><section aria-label={title} key={title}>
+          <h2>{title}</h2>
+          {rows.length>0?<ul>{rows.map(row=><li key={row.id}><Link prefetch={false} href={row.href} onClick={()=>{if(menu.current)menu.current.open=false;}}>
+            {row.label}<span aria-hidden="true"> →</span>
+          </Link></li>)}</ul>:<p>{title==='Activity'?'No current activity':'Nothing needs you right now'}</p>}
+        </section>)}
+      </div>
+    </details>
+    {toast&&<div className="app-notification-toast" role="status"><Link href={toast.href} onClick={()=>setToast(null)}>{toast.label}</Link></div>}
+  </>;
 }
 
 function AccountMenu({user}: {user:UserCtx}) {
@@ -270,8 +388,10 @@ function NavIcon({ icon }: { icon: string }) {
   return <span aria-hidden="true" className="app-nav-icon bg-current" style={{ maskImage: `url(/icons/${icon}.svg)`, WebkitMaskImage: `url(/icons/${icon}.svg)`, maskSize: 'contain', maskRepeat: 'no-repeat' }} />;
 }
 
-function NavLink({ item, active }: { item: NavItem; active: boolean }) {
+function NavLink({ item, active, badge, dot }: { item: NavItem; active: boolean; badge?: WorkAttentionBadge | null; dot?: boolean }) {
   return <Link href={item.href} aria-current={active ? 'page' : undefined} className={`app-nav-link ${FOCUS_RING}`}>
     <NavIcon icon={item.icon} /><span>{item.label}</span>
+    {!!badge?.count&&<span className="app-work-count" aria-label={`${badge.complete?'':'At least '}${badge.count} need you`}>{badge.count}{badge.complete?'':'+'}</span>}
+    {dot&&<span className="app-coach-dot" role="img" aria-label="New coaching reply"/>}
   </Link>;
 }

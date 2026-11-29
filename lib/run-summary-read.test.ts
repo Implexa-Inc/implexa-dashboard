@@ -15,7 +15,7 @@ test('thin result pages exclude bodies, scope the owner, and retain raw paginati
  const page=await selectRunSummaries(db,'owner');
  assert.deepEqual(page.rows,[]);
  assert.deepEqual(page.nextCursor,{ranAt:rows[4].ran_at,id:id(4)});
- assert.deepEqual(calls.find(c=>c[0]==='skill_runs'&&c[1]==='select'),['skill_runs','select','id,skill_slug,status,ran_at']);
+ assert.deepEqual(calls.find(c=>c[0]==='skill_runs'&&c[1]==='select'),['skill_runs','select','id,skill_slug,status,ran_at,review_status']);
  assert.ok(calls.some(c=>c[1]==='eq'&&c[2]==='user_id'&&c[3]==='owner'));
  assert.deepEqual(calls.find(c=>c[1]==='limit'),['skill_runs','limit',6]);
  assert.deepEqual(calls.filter(c=>c[1]==='order').map(c=>c[2]),['ran_at','id']);

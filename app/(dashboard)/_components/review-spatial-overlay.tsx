@@ -300,6 +300,7 @@ export default function ReviewSpatialOverlay(props: {
     <div
       ref={overlayRef}
       data-testid="spatial-overlay"
+      data-chat-source-mark=""
       role="button"
       tabIndex={enabled ? 0 : -1}
       aria-label={OVERLAY_ARIA_LABEL}

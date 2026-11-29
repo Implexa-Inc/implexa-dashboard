@@ -88,7 +88,40 @@ export type ShellNavigationState = {
   canTrain: boolean | null;
   work?: WorkAttentionBadge | null;
   running?: number | null;
+  notifications?: readonly ShellNotification[] | null;
+  notificationSource?:'shell'|'work';
 };
+
+export type ShellNotification = {
+  id: string;
+  section: 'needs' | 'activity';
+  label: string;
+  href: string;
+  phase: 'needs' | 'queued' | 'running' | 'delivered';
+};
+
+export function liveWorkNotifications(items: ReadonlyArray<{
+  status?: string | null; runId?: string | null; requestId?: string | null;
+  headline?: string | null; finishedAt?: string | null; continuityId?:string;
+}>, needsStatuses: ReadonlySet<string>, runningStatuses: ReadonlySet<string>, now: number): ShellNotification[] {
+  const result = new Map<string, ShellNotification>();
+  for (const item of items) {
+    const status = item.status ?? '';
+    const finished = status === 'finished' || status === 'built';
+    const finishedAge=typeof item.finishedAt==='string'?now-Date.parse(item.finishedAt):NaN;
+    const phase = needsStatuses.has(status) ? 'needs'
+      : runningStatuses.has(status) ? status === 'queued' ? 'queued' : 'running'
+      : finished && item.runId && finishedAge>=0 && finishedAge<30*60_000 ? 'delivered' : null;
+    const runId=typeof item.runId==='string' ? item.runId : null;
+    const key = item.continuityId || continuityKey({runId,requestId:typeof item.requestId==='string'?item.requestId:null});
+    if (!phase || !key) continue;
+    const headline=typeof item.headline==='string' ? item.headline.slice(0,110).trim() : '';
+    const label = headline || (phase === 'delivered' ? 'Result' : 'Agent run');
+    const href = runId ? `/runs/${encodeURIComponent(runId)}` : workViewHref(phase === 'needs' ? 'needs' : 'running');
+    result.set(`work:${key}`, {id:`work:${key}`,section:phase==='needs'?'needs':'activity',label:`${label} · ${phase==='needs'?'Needs you':phase==='queued'?'Queued':phase==='running'?'In progress':'Delivered'}${runId?'':' · Open Work'}`,href,phase});
+  }
+  return Array.from(result.values());
+}
 
 /**
  * Work's actionable sources: setup rows and Judge cards from TodayFeed, plus
@@ -181,23 +214,13 @@ export function activeNavItem(pathname: string): NavItem | null {
 
 // ── Work views ───────────────────────────────────────────────────────────────
 //
-// Work's five filters (approved Work mockup). `review` is the "Ready for review"
-// filter that replaces the old Review navigation entry — a filter changes entry
-// context, never destination ownership (§8.5).
+// Work overview and its full-list addresses. The older review address opens
+// Delivered limited to runs that are still waiting for review.
 
 export const WORK_VIEWS = ['activity', 'needs', 'review', 'running', 'delivered'] as const;
-export type WorkView = typeof WORK_VIEWS[number] | 'activity' | 'agents';
+export type WorkView = typeof WORK_VIEWS[number] | 'agents';
 
 export const DEFAULT_WORK_VIEW: WorkView = 'activity';
-
-export const WORK_VIEW_LABELS: Record<WorkView, string> = {
-  activity: 'Active',
-  running: 'Running',
-  agents: 'All agents',
-  needs:     'Needs you',
-  review:    'Ready for review',
-  delivered: 'Delivered',
-};
 
 /** Tolerant parse — an unknown or absent `?view=` falls back to the default. */
 export function parseWorkView(raw: string | string[] | undefined | null): WorkView {
@@ -205,7 +228,7 @@ export function parseWorkView(raw: string | string[] | undefined | null): WorkVi
   return (WORK_VIEWS as readonly string[]).includes(v ?? '') ? (v as WorkView) : DEFAULT_WORK_VIEW;
 }
 
-/** Active is the shared default; all legacy explicit filters keep their destination. */
+/** The overview is the shared default; legacy explicit views keep their destination. */
 export function resolveWorkView(raw: string | string[] | undefined | null, marketplacePilot = false): WorkView {
   const value=Array.isArray(raw)?raw[0]:raw;
   if (value === 'agents') return 'agents';
@@ -343,6 +366,6 @@ export function postAuthDestination(o: {
 /** Target of the skip link; the layout's <main> carries this id. */
 export const MAIN_CONTENT_ID = 'main-content';
 
-/** Stable return after an agent action; the default Agents page may be the rental gallery. */
-export const AGENTS_RUNNING_HREF='/workflows?tab=running';
+/** Stable return after starting or resuming work. */
+export const WORK_RUNNING_HREF=workViewHref('running');
 export const AGENTS_MANAGE_HREF='/workflows?tab=manage';

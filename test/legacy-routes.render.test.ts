@@ -10,9 +10,10 @@
 // instead of the result they were told about.
 
 import { test } from 'node:test';
+import { registerHooks } from 'node:module';
 import assert from 'node:assert/strict';
 import './support/tsx-register.mjs';
-import { anchors, navByLabel, textOf } from './support/dom.mjs';
+import { anchors } from './support/dom.mjs';
 
 const React = (await import('react')).default;
 const { renderToStaticMarkup } = await import('react-dom/server');
@@ -21,7 +22,28 @@ type PageFn = (props: { searchParams?: Record<string, string | string[] | undefi
 const reviewPage = ((await import('@/app/(dashboard)/review/page.tsx')) as { default: PageFn }).default;
 const inboxPage  = ((await import('@/app/(dashboard)/inbox/page.tsx')) as { default: PageFn }).default;
 const agentsPage = ((await import('@/app/(dashboard)/agents/page.tsx')) as { default: PageFn }).default;
-const tabsMod    = await import('@/app/(dashboard)/work/_components/work-filter-tabs.tsx') as unknown as { default: (p: unknown) => unknown };
+const unusedAgentsPageReads:Record<string,string>={
+  '../_components/installed-agents': 'export default function InstalledAgents(){};export function InstalledAgentCount(){};export function loadInstalledRoster(){throw Error("Running alias must not read the roster");}',
+  '@/lib/agent-marketplace-samples-server': 'export function getMarketplaceSamples(){};export function getApprovedMarketplaceListings(){};',
+  '@/lib/agent-discovery': 'export function listAgentDiscovery(){};',
+};
+const workPageReads:Record<string,string>={
+  '@/lib/agents-home':'export async function getMyAgents(){return {status:"ready",active:[],needsActivation:[]};}',
+  '@/lib/workflow-catalog':'export async function readMyWorkflows(){return {status:"ready",workflows:[]};} export async function listDismissedWorkflows(){return [];}',
+  '@/lib/outcome-production-load':'export async function listOutcomeProductions(){return {status:"absent"};}',
+  '@/lib/needs-you':'export async function loadNeedsYou(){}',
+  '@/lib/review':'export function getReviewQueue(){} export function reviewQueueWarning(){} export function versionSummary(){} export function unresolvedIssueLabel(){}',
+  '../_components/coach-ownership':'export default function CoachOwnership(){}',
+};
+registerHooks({resolve(specifier,context,next){
+  const source=context.parentURL?.endsWith('/workflows/page.tsx')?unusedAgentsPageReads[specifier]
+    :context.parentURL?.endsWith('/work/page.tsx')?workPageReads[specifier]:undefined;
+  return source?{url:`data:text/javascript,${encodeURIComponent(source)}`,shortCircuit:true}:next(specifier,context);
+}});
+const {default:workflowsPage}=await import('@/app/(dashboard)/workflows/page.tsx');
+const {default:settingsPage}=await import('@/app/(dashboard)/settings/page.tsx');
+const {default:workPage}=await import('@/app/(dashboard)/work/page.tsx');
+const account=await import('./support/stubs/supabase-server.ts');
 
 /**
  * Run a redirect page and return where it sent the user.
@@ -42,7 +64,7 @@ function redirectTargetOf(page: PageFn, searchParams?: Record<string, string | s
   throw new Error('the page returned instead of redirecting');
 }
 
-test('/review resolves into the Ready-for-review filter of Work', () => {
+test('/review resolves into the unreviewed Delivered list of Work', () => {
   assert.equal(redirectTargetOf(reviewPage), '/work?view=review');
 });
 
@@ -70,46 +92,42 @@ test('/agents is a live forward alias for the Agents page', () => {
   assert.equal(redirectTargetOf(agentsPage, { category: 'research' }), '/workflows?category=research');
 });
 
-// ── The filter that replaced the Review navigation entry ─────────────────────
-
-function renderTabs(current: string, reviewCount: number | null) {
-  return renderToStaticMarkup(React.createElement(tabsMod.default as never, { current, reviewCount }));
-}
-
-test('Work exposes its three filters as real, linkable URLs', () => {
-  const html = renderTabs('needs', 0);
-  const nav = navByLabel(html, 'Work filters');
-  assert.ok(nav, 'the filters must be a labelled navigation region');
-  const links = anchors(nav.inner);
-  assert.deepEqual(links.map((a) => a.href), ['/work', '/work?view=review', '/work?view=delivered']);
-  assert.deepEqual(links.map((a) => a.label), ['Needs you', 'Ready for review', 'Delivered']);
+test('the Agents Running bookmark opens Work’s Running filter',async()=>{
+ account.__setSession({id:'test-owner'});
+ account.__setRow('users',{id:'test-owner',organization_id:'test-org'});
+ try {
+  await assert.rejects(workflowsPage({searchParams:{tab:'running'}}),{
+   digest:'NEXT_REDIRECT;replace;/work?view=running;307;',
+  });
+ }finally{account.__reset();}
 });
 
-test('the selected filter is announced, and only one is', () => {
-  for (const [current, label] of [['needs', 'Needs you'], ['review', 'Ready for review'], ['delivered', 'Delivered']] as const) {
-    const current_ = anchors(renderTabs(current, null)).filter((a) => a.attrs['aria-current'] === 'page');
-    assert.equal(current_.length, 1);
-    assert.equal(current_[0].label, label);
+test('Settings keeps every account, connection, computer, and privacy destination reachable',async()=>{
+ account.__setSession({id:'test-owner'});
+ account.__setRow('users',{id:'test-owner',organization_id:'test-org',email:'fixture@example.test'});
+ account.__setRow('organizations',{name:'Test workspace',plan:'free'});
+ try {
+  const links=anchors(renderToStaticMarkup(await settingsPage())).map(link=>link.href);
+  assert.deepEqual(links,[
+   '/settings/account','/settings/billing','/settings/team','/settings/engines','/settings/local-vault',
+   '/settings/connections','/settings/api-keys','/settings/run-environment','/settings/updates','/settings/data',
+  ]);
+ }finally{account.__reset();}
+});
+test('the real Work entry preserves overview, full-list and exact old result addresses',async()=>{
+ account.__setSession({id:'test-owner'});
+ account.__setRow('users',{id:'test-owner',organization_id:'test-org'});
+ try {
+  function getView(node: unknown):string|undefined {
+   if(Array.isArray(node))return node.map(getView).find(Boolean);
+   if(!React.isValidElement<{view?:string;children?:unknown}>(node))return;
+   return node.props.view??getView(node.props.children);
   }
-});
-
-test('the Ready-for-review count renders only when it is knowable', () => {
-  // A null count means a queue source was unavailable or the list was truncated.
-  // Rendering "0" there would claim an all-clear we cannot prove — the exact
-  // reason the old Review entry shipped with no badge at all.
-  assert.match(textOf(renderTabs('needs', 3)), /Ready for review 3/);
-  assert.doesNotMatch(textOf(renderTabs('needs', 0)), /\d/, 'zero renders no chip');
-  assert.doesNotMatch(textOf(renderTabs('needs', null)), /\d/, 'an unknown count renders no number');
-});
-
-test('the count is exposed to assistive tech as a decision count, not a bare number', () => {
-  const html = renderTabs('needs', 4);
-  assert.match(html, /aria-label="4 waiting for your decision"/);
-});
-
-test('pilot run filters add All runs while preserving approval/review and delivered destinations',()=>{
- const html=renderToStaticMarkup(React.createElement(tabsMod.default as never,{current:'activity',reviewCount:2,activity:true}));
- const links=anchors(navByLabel(html,'Work filters')!.inner);
- assert.deepEqual(links.map(a=>a.href),['/work?view=activity','/work?view=needs','/work?view=review','/work?view=delivered']);
- assert.equal(links.find(a=>a.attrs['aria-current']==='page')?.label,'All runs');
+  for(const [input,view] of [[undefined,'activity'],['activity','activity'],['review','review'],['needs','needs'],['running','running'],['delivered','delivered']] as const){
+   assert.equal(getView(await workPage({searchParams:{view:input}})),view);
+  }
+  const id='aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  await assert.rejects(workPage({searchParams:{view:'delivered',run:id}}),{digest:`NEXT_REDIRECT;replace;/runs/${id};307;`});
+  await assert.rejects(workPage({searchParams:{view:'agents'}}),{digest:'NEXT_REDIRECT;replace;/workflows?tab=manage;307;'});
+ }finally{account.__reset();}
 });

@@ -135,7 +135,7 @@ test('the retained schedule/stall limits carry truncation — fetch limit+1, sli
 
 test('the Work and Connections all-clears require a complete read', () => {
   const work = read('app/(dashboard)/work/_components/work-feed.tsx');
-  assert.match(work, /visibleCount===0&&viewKnown/);
+  assert.match(work, /!hasRows\s*&&\s*!loading\s*&&\s*!waitingOnHistory\s*&&\s*!unread\s*&&\s*!capped/);
   const connections = read('app/(dashboard)/connections/page.tsx');
   assert.match(connections, /!\w+\.partial\s*&&\s*!\w+\.truncated|&& !warning/);
 });
@@ -151,7 +151,7 @@ test('the strip renders its warning even when it has NOTHING to list', () => {
 // ── 5. Judge blocks are reachable from the page the user lands on ────────────
 
 test('Judge blocks are included in Work attention', () => {
-  assert.match(read('app/(dashboard)/work/_components/work-feed.tsx'), /needs\.homeAttention\.map/);
+  assert.match(read('app/(dashboard)/work/_components/work-feed.tsx'), /for\s*\(const item of \[\.\.\.needs\.homeAttention,\s*\.\.\.needs\.attentionItems\]\)/);
   const src = read('lib/needs-you.ts');
   assert.match(src, /homeAttention/, 'home needs its own attention subset');
   assert.match(src, /sourceType === 'judge_block'/, 'and it is the Judge blocks specifically');

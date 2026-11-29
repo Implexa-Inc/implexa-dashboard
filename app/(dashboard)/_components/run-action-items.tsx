@@ -24,7 +24,7 @@
  * run-request + flips the action to 'acting'); dismiss calls .../dismiss.
  */
 
-import {AGENTS_RUNNING_HREF} from '@/lib/navigation';
+import {WORK_RUNNING_HREF} from '@/lib/navigation';
 import { useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
@@ -123,7 +123,7 @@ function ActionRow({
   const serverDone = a.status === 'done' && !retryableApproval;
   const human = isHumanAction(a);
   const confirmation = actedLine
-    || (serverQueued ? `Queued — “${a.label}” runs hands-off. Watch it in Active Agents; the result lands on Home.` : null);
+    || (serverQueued ? `Queued. Tukido will run “${a.label}” automatically.` : null);
   const ready = a.readiness === 'ready' || human;
   // A done action: show a quiet "done" pill, never a live button.
   if (serverDone && !actedLine) {
@@ -166,8 +166,8 @@ function ActionRow({
           <div className="mt-1.5">
             <p className="text-secondary text-state-ok">{confirmation}</p>
             {!human && (
-              <Link href={AGENTS_RUNNING_HREF} className="mt-1 inline-block text-secondary text-state-running hover:underline">
-                Watch in Active Agents →
+              <Link href={WORK_RUNNING_HREF} className="mt-1 inline-block text-secondary text-state-running hover:underline">
+                View progress in Work →
               </Link>
             )}
           </div>

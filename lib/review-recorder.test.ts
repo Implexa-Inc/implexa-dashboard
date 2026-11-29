@@ -207,7 +207,7 @@ test('the parsers accept what the real Desktop sends', () => {
 // ── reasons ─────────────────────────────────────────────────────────────────
 
 test('every contract reason and client reason has a plain-English message', () => {
-  assert.equal(DESKTOP_REASONS.length, 16);
+  assert.equal(DESKTOP_REASONS.length, 22);
   for (const reason of [...DESKTOP_REASONS, ...CLIENT_REASONS]) {
     const message = REASON_MESSAGES[reason];
     assert.ok(typeof message === 'string' && message.length > 10, reason);

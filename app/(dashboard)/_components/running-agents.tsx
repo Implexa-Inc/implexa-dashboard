@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * <RunningAgents /> — the live "Running" section atop the Agents tab.
+ * <RunningAgents /> — the shared live-work reader and run controls.
  *
- * Polls GET /api/v2/scheduled-skills/live (one card per agent, mapped to the 5
- * product statuses) and renders a pulsing-dot row per agent. Every card links to
+ * Polls GET /api/v2/scheduled-skills/live and keeps one row per run or request.
+ * When a run exists, its row links to
  * /runs/[id] — the run page already does the right thing per status (Approve &
  * continue when held, retry when failed, step-trace when running, view when done),
  * which keeps with our principle: status here, action on the run page.
@@ -13,8 +13,6 @@
  */
 
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
-import WorkItemRow from './work-item-row';
-import LocalTime from './local-time';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
@@ -209,7 +207,11 @@ function elapsedMs(iso: string | null): number {
  */
 export type LiveState = { status: 'loading' | 'ready' | 'unavailable'; count: number };
 
-export type LiveWorkRow = { key: string; href: string | null; title: string; runId: string | null; at: string | null; status: string; freshness: Freshness; needsYou: boolean; interrupted: boolean; executing: boolean; actions: ReactNode; details: ReactNode; node: ReactNode };
+export type LiveWorkRow = {
+  key:string; href:string|null; title:string; agentName:string; detail:string|null; runId:string|null;
+  at:string|null; orderAt:number; status:string; freshness:Freshness; needsYou:boolean; interrupted:boolean;
+  progress?:{value:number;total:number};
+};
 
 export default function RunningAgents({ alertsOnly = false, bare = false, onState, compact = false, onFinished, pollMs = POLL_MS, renderList, agentNames = {} }: {
   alertsOnly?: boolean;
@@ -526,7 +528,7 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
   const visibleLimit = compact ? 3 : 5;
   const shown = renderList || showAll ? list : list.slice(0, visibleLimit);
 
-  const renderedRows: LiveWorkRow[] = shown.map((c) => {
+  const renderedRows = shown.map((c): LiveWorkRow | ReactNode => {
 
           const s = STATUS[c.status] ?? STATUS.running;
           // Where the card opens. With a real run row -> the run page (status-aware
@@ -544,6 +546,28 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
           const href = c.runId
             ? `/runs/${encodeURIComponent(c.runId)}`
             : (c.skillSlug ? `/workflows/${encodeURIComponent(c.skillSlug)}?tab=runs` : null);
+          const key = c.continuityKey;
+          const hardStall = c.status==='needs_attention'&&c.runState==='stalled';
+          const quietRun = c.status==='running'&&c.stuck&&c.liveness!=='unknown';
+          if (renderList) {
+            const agentName=agentNames[c.skillSlug]||humanize(c.skillSlug)||'Agent';
+            const isStatusHeadline=!!c.headline&&/^(?:needs? (?:you|attention|input|approval)|waiting (?:for|on)|(?:run |build |start )?failed|error|approval (?:needed|required))\s*[:—-]/i.test(c.headline);
+            const progress=c.freshness==='fresh'&&c.status==='running'&&!quietRun&&c.currentStepIndex!=null&&c.totalSteps
+              ? {value:Math.max(0,c.currentStepIndex-1),total:c.totalSteps} : undefined;
+            const step=progress?`Step ${Math.min(c.currentStepIndex||1,progress.total)} of ${progress.total}${c.currentStepLabel?` · ${c.currentStepLabel}`:''}`:null;
+            const detail=freshnessNotice(c.freshness)
+              ?? (c.runId&&stoppingRunIds.has(c.runId)?'Stopping…'
+                : hardStall?'Stalled'
+                : quietRun?(c.liveness==='unborn'?'Waiting for the first progress update.':'No recent progress reported.')
+                : step
+                ?? (c.status==='running'?null:s.chip));
+            return {
+              key,href,title:(!isStatusHeadline&&c.headline)||agentName,agentName,detail,runId:c.runId,
+              at:c.finishedAt||c.since,orderAt:continuity.current.entries.get(key)?.firstRecordedAt??(Date.parse(c.since??'')||0),
+              status:c.status,freshness:c.freshness,needsYou:NOTIFY.has(c.status),
+              interrupted:c.freshness==='fresh'&&(c.status==='failed'||hardStall),progress,
+            };
+          }
           const linkable = !!href;
           const canDismiss = !!c.runId && ['finished', 'built', 'failed'].includes(c.status);
           const canDismissHeld = !!c.runId && ['needs_attention', 'waiting_approval'].includes(c.status);
@@ -558,9 +582,9 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); dismiss(c.runId!); }}
                   title="Dismiss from alerts"
                   aria-label="Dismiss this run from alerts"
-                  className={renderList ? 'btn-outline' : 'shrink-0 text-ink-500 hover:text-ink-200 opacity-0 group-hover:opacity-100 transition-opacity text-ui leading-none px-1'}
+                  className="shrink-0 text-ink-500 hover:text-ink-200 opacity-0 group-hover:opacity-100 transition-opacity text-ui leading-none px-1"
                 >
-                  {renderList ? 'Dismiss alert' : '✕'}
+                  ✕
                 </button>
               )}
               {/* STALLED / held alerts (incl. the "An Agent" permission-stall phantoms)
@@ -572,9 +596,9 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); dismissHeld(c.runId!); }}
                   title="Dismiss this alert"
                   aria-label="Dismiss this alert"
-                  className={renderList ? 'btn-outline' : 'shrink-0 text-ink-500 hover:text-ink-200 opacity-0 group-hover:opacity-100 transition-opacity text-ui leading-none px-1'}
+                  className="shrink-0 text-ink-500 hover:text-ink-200 opacity-0 group-hover:opacity-100 transition-opacity text-ui leading-none px-1"
                 >
-                  {renderList ? 'Dismiss alert' : '✕'}
+                  ✕
                 </button>
               )}
               {/* Cancel a QUEUED run before it's picked up (catch it before it
@@ -682,10 +706,7 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
           // to `skillSlug`, so two live requests for one agent shared a React
           // key — which is how one request could inherit the other's rendered
           // card, and with it the Cancel button bound to that card.
-          const key = c.continuityKey;
           const cls = compact ? 'group flex items-center gap-3 border-b border-ink-800 px-1 py-4' : 'group flex items-center gap-3 rounded-lg border border-ink-800 bg-ink-950/40 px-4 py-3';
-          const hardStall = c.status === 'needs_attention' && c.runState === 'stalled';
-          const quietRun = c.status === 'running' && c.stuck && c.liveness !== 'unknown';
           const showStuck = c.status === 'needs_attention' || quietRun;
           // A queued run that's sat unclaimed for a while isn't "broken" — but it is
           // ALSO not "waiting for Claude". This box used to say exactly that for every
@@ -714,41 +735,7 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
               || c.failureReason === 'run_enqueue_interrupted');
           const failureDetail = c.status === 'failed' && c.runId
             ? closeReasonMessage(c.failureReason) : visibleFailure(c.failureReason);
-          const plainStatus = hardStall
-            ? c.attention?.blockerMessage || 'The run stopped reporting progress. Open it to check recovery.'
-            : c.status==='needs_attention' ? 'Open this run to see what needs attention.'
-            : c.status==='waiting_approval' ? 'Approve the next action before your agent continues.'
-            : c.status==='action_available' ? c.actionLabel||'A prepared action is ready for your review.'
-            : c.status==='fallback_blocked' ? 'Check the previous attempt before your agent continues.'
-            : ['failed','start_failed','claim_expired'].includes(c.status) ? (failureDetail || 'This run could not finish. Open it to check recovery.')
-            : c.status==='built' ? 'Your updated agent is ready to review.'
-            : c.status==='finished' ? 'Delivered · open to review'
-            : c.status==='verifying' ? 'Checking the result.'
-            : quietRun ? (c.liveness === 'unborn' ? 'Waiting for the first progress update.' : 'No recent progress reported.')
-            : c.status==='running' ? 'Working on your request.' : 'Getting ready to start.';
-          // Runtime status prose is diagnostic detail, not the name of the work.
-          const statusHeadline = !!c.headline && /^(?:needs? (?:you|attention|input|approval)|waiting (?:for|on)|(?:run |build |start )?failed|error|approval (?:needed|required))\s*[:—-]/i.test(c.headline);
-          const workHeadline = statusHeadline ? null : c.headline;
-          const rowTitle = workHeadline || agentNames[c.skillSlug] || humanize(c.skillSlug) || 'Agent';
-          const card = renderList ? (
-            <WorkItemRow agentSlug={workHeadline?undefined:c.skillSlug} title={rowTitle}
-              state={c.status === 'waiting_approval' || c.status === 'action_available' ? 'Needs approval'
-                : hardStall ? 'Stalled'
-                : c.status === 'needs_attention' || c.status === 'fallback_blocked' ? (c.attention?.blockerMessage ? 'Needs input' : 'Needs attention')
-                : NOTIFY.has(c.status) ? 'Failed'
-                : c.status === 'finished' ? 'Delivered' : c.status === 'built' ? 'Ready for review' : 'Running'}
-              detail={<>{workHeadline ? `${agentNames[c.skillSlug]||humanize(c.skillSlug)} · ` : ''}{c.freshness !== 'fresh' ? freshnessNotice(c.freshness)
-                : c.runId && stoppingRunIds.has(c.runId) ? 'Stopping…' : plainStatus}
-                {c.currentStepIndex != null && c.totalSteps ? ` · Step ${Math.min(c.currentStepIndex || 1,c.totalSteps)} of ${c.totalSteps}${c.currentStepLabel ? ` · ${c.currentStepLabel}` : ''}` : ''}
-                {c.status === 'preparing_inputs' && c.bytesRead != null && c.totalBytes ? ` · ${Math.min(100,Math.floor(c.bytesRead / c.totalBytes * 100))}% verified` : ''}
-                {c.status === 'running' && c.typicalMs ? ` · ${elapsedMs(c.since)>c.typicalMs*1.5?'Longer than usual · ':''}~${fmtDur(c.typicalMs)} typical` : ''}
-                {c.status === 'resuming' && c.resumeStep != null ? ` · Resuming from step ${c.resumeStep}` : ''}
-              </>}
-              progress={c.status === 'running' && c.currentStepIndex != null && c.totalSteps ? {value:Math.max(0,c.currentStepIndex-1),total:c.totalSteps} : undefined}
-              when={c.finishedAt||c.since?<LocalTime iso={(c.finishedAt||c.since)!}/>:null}
-              primary={href && <Link href={href} prefetch={false} className="btn-outline work-row-action">{c.status === 'waiting_approval' || c.status === 'action_available' ? 'Review approval' : NOTIFY.has(c.status) ? 'Check run' : c.status === 'finished' || c.status === 'built' ? 'Open run' : 'View progress'}</Link>}
-              secondary={controls}/>
-          ) : linkable ? (
+          const card = linkable ? (
             <Link href={href!} prefetch={compact ? false : undefined} className={`${cls} hover:border-ink-700 transition-colors`}>{body}</Link>
           ) : (
             <div className={cls}>{body}</div>
@@ -844,27 +831,7 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
                 </div>
               )}
           </>);
-          const details = renderList ? (showRetry || showPreparationRetry || showStuck || queuedWait || c.failureReason || c.fallbackReason || statusHeadline
-            ? <details className="work-row-details"><summary>Run details & recovery</summary>
-                {statusHeadline && <p>{c.headline}</p>}
-                {failureDetail && <p>{failureDetail}</p>}
-                {c.fallbackReason && <p>{c.fallbackReason}{c.resumeStep != null ? ` · Resuming from step ${c.resumeStep}` : ''}</p>}
-                {recovery}
-              </details> : null) : recovery;
-          const node = (
-            // The continuity identity is both React's reconciliation key and a
-            // DOM attribute. The attribute is not decoration: a React key is
-            // invisible to a rendered test, so without it "this card belongs to
-            // THIS request" is a claim no test can grade — and card identity is
-            // exactly what the production defect got wrong.
-            <div key={key} data-continuity-key={key}>
-              {card}
-              {details}
-            </div>
-          );
-          return { key, href, title:rowTitle, runId:c.runId, at:c.finishedAt||c.since, status:c.status, freshness:c.freshness, needsYou:NOTIFY.has(c.status),
-            executing:c.freshness==='fresh'&&c.status==='running'&&c.liveness==='alive'&&!c.stuck&&!(c.runId&&stoppingRunIds.has(c.runId)),
-            interrupted:c.freshness==='fresh'&&(c.status==='failed'||hardStall), actions:controls, details, node };
+          return <div key={key} data-continuity-key={key}>{card}{recovery}</div>;
   });
 
   return (
@@ -880,8 +847,8 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
           <h2 className="text-ui font-semibold text-ink-300 uppercase tracking-wide">{alertsOnly ? 'Alerts' : 'Active Agents'} ({list.length})</h2>
         </div>
       )}
-      {renderList ? renderList(renderedRows, liveStatus, retryRead) : <div className="space-y-2">
-        {renderedRows.map(row => row.node)}
+      {renderList ? renderList(renderedRows as LiveWorkRow[], liveStatus, retryRead) : <div className="space-y-2">
+        {renderedRows as ReactNode[]}
       </div>}
       {!renderList && list.length > visibleLimit && (
         <button

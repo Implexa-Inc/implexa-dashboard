@@ -1,6 +1,6 @@
 'use client';
 
-import {ChatFrame,ChatMessage,ChatComposer,ChatChoices} from './agent-chat';
+import {ChatFrame,ChatMessage,ChatComposer,ChatChoices,ChatAttachmentMenu} from './agent-chat';
 import {creationQuestionChoices} from '@/lib/agent-creation-brief';
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -8,6 +8,9 @@ import Link from 'next/link';
 import {createAgentBuild,retrySavedBuild} from '@/lib/plan-review';
 import {fileName,MAX_RUN_FILES,composeNoteWithFiles,useRunAttachments,ATTACH_BUILD_MARKER} from './run-attachments';
 import {isCreationDraftRead,type CreationDraftRead,type CreationEngine,type CreationPlanner,type CreationTurn} from '@/lib/agent-creation-brief';
+import {createReviewRecorderClient, formatRecordingDuration, recorderErrorMessage, recordingMomentText, recordingPlayerHref, type RecordingDetail} from '@/lib/review-recorder';
+import NewReview,{type RecorderComposerTools} from '../review/new/new-review';
+import {useTukidoChat} from './tukido-chat-context';
 
 type PlannerEngine = {engine:CreationEngine;connected:boolean;defaultModel:string|null;models?:string[]};
 type DraftTurn = {draftId:string;turnId:string;message:string;baseReplyId:string|null;baseDraftId:string|null;consent:true;mode?:'playbook'};
@@ -21,6 +24,7 @@ function plannerBridge(): PlannerBridge | undefined {
 }
 
 const documentFormats = /\.(txt|md|markdown|csv|tsv)$/i;
+const recordingPlannerText=(text:string)=>`Recording notes and transcript for this plan (reference material):\n${text.trim()}`;
 
 async function readDraftDocument(file: File): Promise<string> {
  const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
@@ -36,57 +40,41 @@ async function readDraftDocument(file: File): Promise<string> {
  return content;
 }
 
-/** The composer can sit inside a clipped conversation. Position the disclosure
- * in the viewport and close it when its anchor moves. */
-function AttachmentMenu({children,disabled}:{children:React.ReactNode;disabled:boolean}){
- const trigger=useRef<HTMLButtonElement>(null), container=useRef<HTMLDivElement>(null);
- const [position,setPosition]=useState<React.CSSProperties|null>(null);
- const close=()=>setPosition(null);
- useEffect(()=>{
-  if(!position)return;
-  const outside=(event:Event)=>{if(!container.current?.contains(event.target as Node))close();};
-  const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){close();trigger.current?.focus();}};
-  const scroll=(event:Event)=>{if(!container.current?.contains(event.target as Node))close();};
-  document.addEventListener('pointerdown',outside);
-  document.addEventListener('focusin',outside);
-  document.addEventListener('keydown',escape);
-  window.addEventListener('resize',close);
-  window.addEventListener('scroll',scroll,true);
-  return ()=>{
-   document.removeEventListener('pointerdown',outside);
-   document.removeEventListener('focusin',outside);
-   document.removeEventListener('keydown',escape);
-   window.removeEventListener('resize',close);
-   window.removeEventListener('scroll',scroll,true);
-  };
- },[position]);
- return <div ref={container}>
-  <button ref={trigger} type="button" aria-label="Add attachments" title="Add attachments" aria-expanded={!!position} disabled={disabled}
-   className="flex h-10 w-10 items-center justify-center rounded-full text-ink-200 hover:bg-ink-800 focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-40"
-   onClick={event=>{
-    if(position){close();return;}
-    const rect=event.currentTarget.getBoundingClientRect();
-    const above=rect.top>=210||rect.top>window.innerHeight-rect.bottom;
-    const space=above?rect.top:window.innerHeight-rect.bottom;
-    setPosition({left:Math.max(8,Math.min(rect.left,window.innerWidth-264)),maxHeight:space-16,
-     ...(above?{bottom:window.innerHeight-rect.top+6}:{top:rect.bottom+6})});
-   }}>
-   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-  </button>
-  <div hidden={!position} role="group" aria-label="Attachment options" style={position??undefined}
-   className="fixed z-50 w-64 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl border border-ink-700 bg-ink-900 p-1.5 shadow-xl"
-   onClick={event=>{if((event.target as Element).closest('button')){close();trigger.current?.focus();}}}>
-   {children}
-  </div>
- </div>;
-}
-
 /** Prepared cards over the existing plan/build gate. This component grants no
  * tools, starts no runs and stores no private conversation in a definition. */
-export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=false,canvasTarget=null,chatVisible=true,onEditPlan,onViewPlan,onDraftReply,offeredIdea,dismissIdea}:{
- ownerId:string;connected?:boolean;chatLayout?:boolean;canvasTarget?:HTMLElement|null;chatVisible?:boolean;onEditPlan?:()=>void;onViewPlan?:()=>void;onDraftReply?:()=>void;offeredIdea?:string|null;dismissIdea?:()=>void;
+export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=false,canvasTarget=null,chatVisible=true,onEditPlan,offeredIdea,dismissIdea,newDraftText,onUseNewDraftText}:{
+ ownerId:string;connected?:boolean;chatLayout?:boolean;canvasTarget?:HTMLElement|null;chatVisible?:boolean;onEditPlan?:()=>void;newDraftText?:{text:string;submit:boolean}|null;onUseNewDraftText?:()=>void;offeredIdea?:string|null;dismissIdea?:()=>void;
 }){
  const [draftId,setDraftId]=useState(''),[data,setData]=useState<CreationDraftRead|null>(null),[selectedId,setSelectedId]=useState<string|null>(null);
+ const chat=useTukidoChat();
+ const recordingScope=`build:${draftId}`;
+ const recordingId=chat?.recordingFor(recordingScope)?.id;
+ const [recordingContext,setRecordingContext]=useState<{detail:RecordingDetail;text:string;added:boolean;notice:string}|null>(null);
+ const [recordingReadError,setRecordingReadError]=useState('');
+ const [recordingReading,setRecordingReading]=useState(false);
+ const [recordingReload,setRecordingReload]=useState(0);
+ const [usedRecording,setUsedRecording]=useState<{scope:string;duration:string}|null>(null);
+ useEffect(()=>{
+  setRecordingContext(null);setRecordingReadError('');setRecordingReading(!!recordingId);
+  if(!recordingId)return;
+  let current=true;
+  const recorder=createReviewRecorderClient(undefined,ownerId);
+  void (async()=>{
+   try{
+    const detail=await recorder.get(recordingId);
+    if(!current)return;
+    const notes=recordingMomentText(detail);
+    let transcript='',notice='';
+    if(detail.hasMicrophone){try{transcript=await recorder.transcribeRecording(recordingId);}catch(error){notice=recorderErrorMessage(error)||'';}}
+    if(current)setRecordingContext({detail,text:[notes&&`Notes\n${notes}`,transcript&&`Transcript\n${transcript}`].filter(Boolean).join('\n\n'),added:false,notice});
+   }catch(error){if(current)setRecordingReadError(recorderErrorMessage(error)||'Could not read this recording.');}
+   finally{if(current)setRecordingReading(false);}
+  })();
+  return()=>{current=false;};
+ },[recordingId,ownerId,recordingScope,recordingReload]);
+ const attachedRecording=recordingContext&&recordingContext.detail.recordingId===recordingId&&recordingContext.added&&recordingContext.text.trim()?recordingContext:null;
+ const [indexSubmission,setIndexSubmission]=useState<string|null>(null);
+ const [heldIndexMessage,setHeldIndexMessage]=useState<string|null>(null);
  const [text,setText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [queued,setQueued]=useState(false);
  const [documents,setDocuments]=useState<File[]>([]);
@@ -131,9 +119,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const pendingTurn=data?.turns.find(t=>t.status==='pending');
  const isPending=!!pendingTurn;
  const isBuilt=queued||!!data?.buildRequestId||data?.withdrawn===true;
- const workspaceActions=!!selected?.brief&&!isBuilt&&!isPending;
  const starting=!data?.turns.length&&!isBuilt;
- const inlineComposer=!!canvasTarget&&starting;
  const focusedDraft=useRef('');
  useEffect(()=>{
   const area=composer.current;
@@ -143,7 +129,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const choose=(turn:CreationTurn)=>{setSelectedId(turn.replyId);try{sessionStorage.setItem(selectionKey(draftId),turn.replyId!);}catch{}};
  const send=async({retry,choice,resume}:{retry?:CreationTurn;choice?:string;resume?:CreationTurn}={})=>{
   const fromComposer=!retry&&!resume&&choice===undefined;
-  if(busy||isBuilt||(isPending&&!resume)||!draftId||(fromComposer&&!text.trim()&&!documents.length&&!files.length))return;
+  if(busy||isBuilt||(isPending&&!resume)||!draftId||(fromComposer&&!text.trim()&&!documents.length&&!files.length&&!attachedRecording))return;
   const run=plannerBridge()?.prepareCreationTurn;
   const selection=resume?.planner||(engine?{engine,model:model.trim()||null}:null);
   if(!run||!selection){setError('Open this draft in Tukido Desktop and connect Claude or Codex.');return;}
@@ -153,12 +139,13 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   let message=resume?.message??retry?.message??choice??text;
   setBusy(true);setError('');
   try {
-   if(fromComposer&&(documents.length||files.length)){
+   if(fromComposer&&(documents.length||files.length||attachedRecording)){
     const parts=await Promise.all(documents.map(async file=>({name:file.name,content:await readDraftDocument(file)})));
     const references=files.length
      ? `Attached references (names only; contents unavailable while drafting this plan): ${JSON.stringify(files.map(fileName))}`
      : '';
-    message=[text, ...parts.map(part=>`Attached document ${JSON.stringify(part.name)}\n${part.content}`),references]
+    message=[text, ...parts.map(part=>`Attached document ${JSON.stringify(part.name)}\n${part.content}`),references,
+      attachedRecording&&recordingPlannerText(attachedRecording.text)]
      .filter(Boolean).join('\n\n');
    }
    if(active.current!==identity)return;
@@ -174,9 +161,11 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    if(active.current!==identity)return;
    if(!isCreationDraftRead(v,identity))throw Error((v as {reason?:string}|null)?.reason||'creation_brief_unconfirmed');
    apply(v);const answer=v.turns.find(t=>t.turnId===turn.turnId);
-   if(inlineComposer&&answer)onDraftReply?.();
    if(answer?.status==='answered'&&answer.replyId){choose(answer);setNotice(answer.brief?'Draft updated. Review it or keep chatting.':'');}
-   if(fromComposer){setText('');setDocuments([]);setOfferReference(false);}pending.current=null;seed.current=null;
+   if(fromComposer){
+    setText('');setDocuments([]);setOfferReference(false);
+    if(attachedRecording){setUsedRecording({scope:recordingScope,duration:formatRecordingDuration(attachedRecording.detail.durationMs)});chat?.chooseRecording(recordingScope,null);}
+   }pending.current=null;seed.current=null;
   }catch(e){if(active.current===identity)setError(`${e instanceof Error?e.message:'creation_brief_unconfirmed'}. Refresh the saved draft before sending again; no automatic retry is made.`);}
   finally{if(active.current===identity)setBusy(false);}
  };
@@ -203,6 +192,20 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   pending.current=null;
   try{sessionStorage.setItem(storageKey,id);}catch{}
  };
+ useEffect(()=>{
+  if(!newDraftText||busy||!draftId||data?.draftId!==draftId)return;
+  onUseNewDraftText?.();
+  if(text.trim())setHeldIndexMessage(newDraftText.text);
+  else {
+    setText(newDraftText.text);
+    if(newDraftText.submit&&!isBuilt&&!isPending&&!data.turns.length)setIndexSubmission(newDraftText.text);
+  }
+ },[newDraftText,busy,draftId,data?.draftId,isPending,isBuilt]);
+ useEffect(()=>{
+  if(!indexSubmission||busy||!engine||!canvasTarget||!chatVisible)return;
+  setIndexSubmission(null);
+  if(text===indexSubmission&&!isBuilt&&!isPending&&!data?.turns.length)void send();
+ },[indexSubmission,busy,engine,canvasTarget,chatVisible]);
  const buildAgent=async()=>{
   if(!selected?.brief||!selected.replyId||!selected.replyDigest||!selected.buildIntent||busy||isPending||isBuilt)return;
   const intent=composeNoteWithFiles(selected.buildIntent,files,ATTACH_BUILD_MARKER);
@@ -220,12 +223,12 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const draftDetails=<div className="space-y-3">
    <p className="text-reading">Your connected Claude or Codex account prepares the plan and uses that account’s included usage. Text files can inform the plan. Reference files and folders stay on this computer for the build.</p>
    <button type="button" className="underline" disabled={!draftId||busy} onClick={()=>load(draftId)}>Refresh saved draft</button>
-   {(!canvasTarget||!workspaceActions)&&draftHistory}
+   {!chatLayout&&draftHistory}
    <p className="text-reading">Messages stay in your private history. Withdrawal stops further preparation and builds from this draft; it does not cancel queued work.</p><button type="button" className="underline" disabled={busy||data?.withdrawn||!data?.turns.length} onClick={withdraw}>Withdraw this draft from further use</button>
   </div>;
  const attachmentsDisabled=busy||isBuilt||isPending;
  const menuRow="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-ui text-ink-100 hover:bg-ink-800 focus-visible:bg-ink-800 disabled:opacity-40";
- const attachmentControls=<>
+ const attachmentControls=(recordingOptions?:React.ReactNode)=><>
   <input hidden ref={documentPicker} type="file" multiple aria-label="Select files" onChange={event=>{
    const picked=Array.from(event.currentTarget.files||[]);event.currentTarget.value='';
    if(!picked.length)return;
@@ -238,7 +241,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    setOfferReference(canAttach);
    setError(canAttach?'Paste the relevant text, or choose this file as a reference for the builder.':'Paste the relevant text, or attach a text, Markdown, CSV or TSV file up to 24 KB.');
   }}/>
-  <AttachmentMenu key={draftId} disabled={attachmentsDisabled}>
+  <ChatAttachmentMenu key={draftId} disabled={attachmentsDisabled}>
    <button type="button" className={menuRow} disabled={attachmentsDisabled} onClick={()=>documentPicker.current?.click()}>
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 13.5l7-7a2.1 2.1 0 0 1 3 3l-9 9a4 4 0 1 1-5.7-5.6l9.3-9.3"/></svg>
     Attach file
@@ -246,7 +249,8 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    {canAttachFolder&&<button type="button" className={menuRow} disabled={attachmentsDisabled||files.length>=MAX_RUN_FILES} onClick={()=>void attachFolder()}>
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M3 6h6l2 2h10v12H3z"/></svg>Attach folder
    </button>}
-  </AttachmentMenu>
+   {recordingOptions}
+  </ChatAttachmentMenu>
  </>;
  const selections=[
   ...documents.map((file,i)=>({name:file.name,when:'',remove:()=>setDocuments(current=>current.filter((_,idx)=>idx!==i))})),
@@ -268,11 +272,14 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const openQuestion=!!selected?.questions?.[0];
  const earlierDraft=!!selected?.replyId&&prepared.length>0&&prepared[prepared.length-1].replyId!==selected.replyId;
  const buildButton=<button type="button" className="btn-primary shrink-0" disabled={busy||isPending} onClick={buildAgent}>{buildLabel}</button>;
- const buildCue=selected?.brief&&!isBuilt?<div role="status" data-testid="chat-build-cue" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-700 bg-ink-950 px-4 py-3">
-  <p className="min-w-[14rem] flex-1 text-ui text-ink-200"><strong className="font-medium">{isPending?'Preparing your reply…':openQuestion?'You can build now, or answer first.':'Your plan is ready.'}</strong>{' '}
-   <span className="text-ink-400">{isPending?'Build is available once the reply is saved.':earlierDraft?'This builds the earlier saved draft you selected.':openQuestion?'Building now uses the plan as it stands.':'Review the plan, or keep chatting to change it.'}</span></p>
-  {onViewPlan ? <button type="button" className="btn-outline shrink-0" onClick={onViewPlan}>View plan</button> : buildButton}
- </div>:null;
+ const exactRequest=selected?.brief&&<details className="text-secondary text-ink-400"><summary className="cursor-pointer">Exact build request</summary><pre className="mt-3 whitespace-pre-wrap break-words">{composeNoteWithFiles(selected.buildIntent||'',files,ATTACH_BUILD_MARKER)}</pre></details>;
+ const buildCue=selected?.brief&&!isBuilt&&!isPending?<section aria-label="Build approval" className="chat-action-block">
+   <strong>Plan ready</strong>
+   {attachedRecording&&<p className="text-secondary text-ink-400">Your recording text is not in this plan yet. Send it first.</p>}
+   {openQuestion&&<p className="text-secondary text-ink-400">Answer the open question or build with this plan.</p>}
+   {earlierDraft&&<p className="text-secondary text-ink-400">This uses the earlier saved draft you selected.</p>}
+   {buildButton}
+ </section>:null;
  const defaultModel=engines?.find(item=>item.engine===engine)?.defaultModel;
  const modelChoices=engines?.find(item=>item.engine===engine)?.models||[];
  const plannerControls=!isBuilt&&<div className="mb-2 flex flex-wrap items-end gap-3 px-1 text-secondary">
@@ -292,9 +299,15 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   </>:engines!==null&&<p className="text-ink-400">Open this draft in Tukido Desktop with Claude or Codex connected. {!connected&&<Link href="/install" className="underline">Set up Tukido</Link>}{' '}<button type="button" className="underline" onClick={()=>void loadPlanner()}>Check connection</button></p>}
   {pendingTurn?.planner&&!busy&&<button type="button" className="underline" onClick={()=>void send({resume:pendingTurn})}>Resume this reply</button>}
  </div>;
- const plannerOptions=chatLayout&&engine&&!isPending&&!isBuilt
-  ? <details className="mb-2 text-secondary text-ink-400"><summary className="cursor-pointer">Planning engine and model</summary>{plannerControls}</details>
-  : plannerControls;
+ const history=<details className="build-thread-history">
+  <summary>History</summary>
+  <div className="space-y-3">
+    {draftHistory}{newDraftButton}
+    {previousPrepared&&<button type="button" className="workspace-decision-link" disabled={busy} onClick={undo}>Undo last change</button>}
+    {exactRequest}{draftDetails}<details><summary>Planning engine and model</summary>{plannerControls}</details>
+  </div>
+ </details>;
+ const plannerOptions=chatLayout?null:plannerControls;
  const ideaCard=offeredIdea&&<section className="mb-3 rounded-lg border border-ink-700 bg-ink-900 p-3 text-ui" aria-label="Build idea">
   <p className="mb-2 whitespace-pre-wrap break-words">{offeredIdea}</p>
   <div className="flex flex-wrap items-center gap-3">
@@ -307,8 +320,37 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    <button type="button" className="underline" onClick={dismissIdea}>Dismiss</button>
   </div>
  </section>;
- const chatComposer=<>{!canvasTarget&&ideaCard}{plannerOptions}<ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'} attachments={attachmentControls}/></>;
- const conversation = <aside className={!chatLayout&&!starting?"min-w-0 lg:sticky lg:top-6":"min-w-0"}>{starting?chatComposer:<ChatFrame hideHeader={chatLayout} contentSized scrollKey={data?.turns.at(-1)?.turnId+':'+data?.turns.at(-1)?.status} title="Chat with AI" subtitle="Build your agent" details={draftDetails} composer={<>{buildCue}{chatComposer}</>}>
+ const chatComposerWithTools=(tools?:RecorderComposerTools)=><>{!canvasTarget&&ideaCard}{plannerOptions}
+  {usedRecording?.scope===recordingScope&&<p className="text-secondary">Recording · {usedRecording.duration} · Text used in this plan</p>}
+  {recordingId&&<section className="chat-action-block chat-build-recording-context" aria-label="Recording context" tabIndex={0}>
+    <strong>Recording context</strong>
+    {recordingReading&&<p role="status">Preparing recording context on this Mac…</p>}
+    {recordingReadError&&<p role="alert">{recordingReadError}</p>}
+    {recordingContext&&<>
+      <p>{recordingContext.detail.title} · {formatRecordingDuration(recordingContext.detail.durationMs)} · {recordingContext.added?'Added to your next message':'Not added'}</p>
+      <Link className="workspace-decision-link" href={recordingPlayerHref(recordingId)}>Open recording to add notes</Link>
+      <button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>setRecordingReload(revision=>revision+1)}>Reload saved notes</button>
+      <label className="block text-secondary">Text to use<textarea className="block w-full" rows={4} value={recordingContext.text} disabled={busy}
+       onChange={event=>setRecordingContext({...recordingContext,text:event.target.value})}/></label>
+      <p className="text-secondary">Check the wording before sending. Only this text goes to the planner. The recording stays on this Mac.</p>
+      {recordingContext.notice&&<p role="status" className="text-secondary">{recordingContext.notice}</p>}
+      {!recordingContext.text.trim()&&<p className="text-secondary">This recording has no notes or transcript yet.</p>}
+      {!recordingContext.added&&<button type="button" className="btn-outline" disabled={busy||!recordingContext.text.trim()} onClick={()=>setRecordingContext({...recordingContext,added:true})}>Use in this plan</button>}
+      {recordingContext.added&&<details><summary>Exact recording text to send</summary><pre className="whitespace-pre-wrap break-words">{recordingPlannerText(recordingContext.text)}</pre></details>}
+    </>}
+    <button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>chat?.chooseRecording(recordingScope,null)}>Remove recording</button>
+  </section>}
+  <ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0||!!attachedRecording?.text.trim()} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={!chatLayout&&starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'}
+    recordScreen={tools?.recordScreen} toolNotice={tools?.recordingStatus}
+    attachments={attachmentControls(tools?.recordingOptions)}/></>;
+ const chatComposer=chatLayout&&chatVisible&&draftId&&!isBuilt&&!isPending&&chat?<NewReview key={recordingScope} presentation="training" chatPurpose="Build" ownerId={ownerId}
+  onRecordingReady={id=>chat.chooseRecording(recordingScope,{id})} onRecordingStarted={id=>chat.watchRecording(recordingScope,{id})} renderTools={chatComposerWithTools}/>:chatComposerWithTools();
+ const conversation = <aside className={!chatLayout&&!starting?"min-w-0 lg:sticky lg:top-6":"min-w-0"}>{!chatLayout&&starting?chatComposer:<ChatFrame hideHeader={chatLayout} fillDock={chatLayout} contentSized={!chatLayout} scrollKey={data?.turns.at(-1)?.turnId+':'+data?.turns.at(-1)?.status} title="Chat with AI" subtitle="Build your agent" details={chatLayout?undefined:draftDetails} composer={<>{buildCue}{chatComposer}</>}>
+   {chatLayout&&history}
+   {heldIndexMessage&&<div className="chat-action-block"><p className="whitespace-pre-wrap">{heldIndexMessage}</p><button type="button" className="btn-outline"
+    onClick={()=>{setText(previous=>[previous,heldIndexMessage].filter(Boolean).join('\n\n'));setHeldIndexMessage(null);}}>Add to my draft message</button></div>}
+   {chatLayout&&starting&&<p className="mb-3 text-secondary text-ink-400">Describe the job or paste a playbook to start a plan.</p>}
+
    {data&&!data.withdrawn&&data.totalTurns>data.turns.length&&<p className="text-secondary text-ink-500">Showing recent exchanges. Earlier messages are saved in this draft.</p>}
    <ol aria-label="Agent creation conversation" className="space-y-6">{data?.turns.map(t=><li key={t.turnId} className="space-y-3">
     <ChatMessage role="user"><>{t.mode==='playbook'&&t.message.length>600?<details><summary>View full message</summary><p className="whitespace-pre-wrap">{t.message}</p></details>:<p className="text-reading whitespace-pre-wrap">{t.message}</p>}</></ChatMessage>{t.reply&&<ChatMessage role="assistant"><p className="text-reading whitespace-pre-wrap">{t.reply}</p></ChatMessage>}
@@ -318,10 +360,10 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    </li>)}</ol>
    {selected?.questions?.[0]&&!isBuilt&&<ChatChoices question={selected.questions[0]} choices={creationQuestionChoices(selected.answerOptions)} disabled={busy||isPending} onChoose={value=>{if(value)void send({choice:value});else composer.current?.focus();}}/>}
   </ChatFrame>}</aside>;
- const plan = <div className="min-w-0 space-y-5">
-   {!starting&&<div className="flex items-center justify-between gap-4"><p className="text-reading uppercase tracking-[.18em] text-ink-500">Your agent, prepared with you{selected?.brief&&!isBuilt&&<span className="ml-3 rounded border border-ink-700 px-2 py-1 normal-case tracking-normal">Draft</span>}</p>
-    {(!canvasTarget||!workspaceActions&&!isPending)&&newDraftButton}</div>}
-   {!starting&&!selected?.brief&&<div className="rounded-xl border border-ink-800 p-6"><h2 className="text-xl font-medium">{data?.withdrawn?'This draft is withdrawn.':selected?'A few details, then your agent is ready.':'Start with the job you want done.'}</h2>
+ const plan = <div className={chatLayout?"build-plan-document":"min-w-0 space-y-5"}>
+   {!chatLayout&&!starting&&<div className="flex items-center justify-between gap-4"><p className="text-reading uppercase tracking-[.18em] text-ink-500">Your agent, prepared with you{selected?.brief&&!isBuilt&&<span className="ml-3 rounded border border-ink-700 px-2 py-1 normal-case tracking-normal">Draft</span>}</p>
+    {newDraftButton}</div>}
+   {!selected?.brief&&<div className={chatLayout?"p-5":"rounded-xl border border-ink-800 p-6"}><h2 className="text-xl font-medium">{data?.withdrawn?'This draft is withdrawn.':selected?'A few details, then your agent is ready.':'Start with the job you want done.'}</h2>
     <p className="mt-3 text-reading text-ink-400">{data?.withdrawn?'Choose New draft to start again. This draft can no longer prepare replies or queue a build.':selected?'Answer the next question in chat. Your goal, tools, input and output will appear here.':'Explain it in chat. Tukido will prepare the goal, tools, input and output for you. Nothing is built until you choose Build.'}</p></div>}
    {selected?.brief&&<>
     {([['The goal','goal',<><h2 className="text-lg font-medium">{selected.brief.name}</h2><p className="mt-3">{selected.brief.goal}</p></>],
@@ -334,9 +376,9 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
        {t.method&&t.method!=='Provided file'&&t.method!=='Confirm in Setup'&&!t.routes?.includes(t.method)&&<p>Setup must verify this method.</p>}</li>)}</ul>
        {!selected.tools.length&&!selected.brief.plan?.sources.length&&<p>No specific tool requested.</p>}
        {!!selected.brief.plan?.operations?.length&&<p className="mt-3">{selected.brief.plan.operations.join(' · ')}</p>}
-     </>]] as const).map(([title,field,content])=><section key={field} className="rounded-xl border border-ink-800 p-5 text-secondary leading-6 text-ink-300">
+     </>]] as const).map(([title,field,content])=><section key={field} className={chatLayout?"build-plan-row":"rounded-xl border border-ink-800 p-5 text-secondary leading-6 text-ink-300"}>
       <div className="mb-3 flex justify-between gap-3"><h3 className="text-ui font-medium uppercase tracking-wide text-ink-500">{title}</h3>{!canvasTarget&&<button type="button" disabled={busy||isBuilt} className="text-ui text-ink-400 underline" onClick={()=>change(field)}>Change in chat</button>}</div>{content}</section>)}
-    {selected.brief.plan&&<section className="space-y-3 rounded-xl border border-ink-800 p-5">
+    {selected.brief.plan&&<section className={chatLayout?"build-plan-row space-y-3":"space-y-3 rounded-xl border border-ink-800 p-5"}>
      <div className="flex justify-between"><h3>Execution plan</h3>{!canvasTarget&&<button type="button" className="underline" disabled={busy||isBuilt} onClick={()=>change('the plan or allowed access methods')}>Change in chat</button>}</div>
      <ol className="list-decimal space-y-2 pl-5">{selected.brief.plan.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
      {selected.brief.plan.runInputs && (['start','after_review'] as const).map(stage=>{
@@ -352,8 +394,8 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
     {selected.trainingNotes.length>0&&<section className="rounded-xl border border-emerald-900/70 bg-emerald-950/10 p-5 text-secondary"><h3 className="font-medium">Keep for training</h3>
      <ul className="mt-3 list-disc pl-4 space-y-2 text-ink-300">{selected.trainingNotes.map((s,i)=><li key={i}>{s}</li>)}</ul><p className="mt-3 text-reading text-ink-500">Private notes are preserved with this creation draft. They are excluded from the agent’s build instructions and have not been admitted as learnings.</p></section>}
 
-    <details className="text-secondary text-ink-400"><summary className="cursor-pointer">Exact build request</summary><pre className="mt-3 whitespace-pre-wrap break-words rounded-lg border border-ink-800 p-4">{composeNoteWithFiles(selected.buildIntent||'',files,ATTACH_BUILD_MARKER)}</pre></details>
-    {!isBuilt&&!canvasTarget&&<div className="flex flex-wrap items-center gap-4">{!chatLayout&&buildButton}
+    {!chatLayout&&exactRequest}
+    {!isBuilt&&!canvasTarget&&<div className="flex flex-wrap items-center gap-4">
      <button type="button" className="text-ui text-ink-400 underline disabled:opacity-40" disabled={busy||!previousPrepared} onClick={undo}>Undo last change</button>
 </div>}
    </>}
@@ -369,32 +411,13 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   {notice&&<p role="status" className="text-reading text-ink-400">{notice}</p>}
   {error&&<p role="alert" className="rounded-lg border border-amber-700 p-3 text-reading">{error.replaceAll('_',' ')}</p>}
  </>;
- const statusInWorkspace=!!canvasTarget&&(inlineComposer||!chatVisible);
-
  return <section className={chatLayout||starting?"space-y-4":"grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"}>
-  {inlineComposer ? <button type="button" className="btn-outline" onClick={onViewPlan}>Go to your draft</button> : conversation}
-  {!statusInWorkspace&&status}
-  {canvasTarget ? createPortal(
-   <div className="workspace-columns" data-actions={workspaceActions}>
-    <div className="min-w-0 space-y-4">
-     {ideaCard}
-     {inlineComposer ? conversation : <>
-      {plan}
-      {!workspaceActions&&!chatVisible&&<button type="button" className="btn-outline" onClick={onEditPlan}>Open Build chat</button>}
-     </>}
-     {statusInWorkspace&&status}
-    </div>
-    {workspaceActions&&<aside className="workspace-actions workspace-decision" aria-label="Build actions">
-      <h2 className="workspace-decision-heading">Review your plan</h2>
-      {openQuestion&&<p className="workspace-decision-copy">You can answer the open question in chat or build with the plan as it is.</p>}
-      {buildButton}
-      <div className="workspace-decision-links">
-        {!chatVisible&&<button type="button" className="workspace-decision-link" onClick={onEditPlan}>Open Build chat</button>}
-        {newDraftButton}
-        {previousPrepared&&<button type="button" className="workspace-decision-link" disabled={busy} onClick={undo}>Undo last change</button>}
-      </div>
-      {draftHistory&&<details className="workspace-decision-options text-secondary"><summary className="cursor-pointer">Draft history</summary><div className="mt-2">{draftHistory}</div></details>}
-    </aside>}
-   </div>, canvasTarget) : plan}
+  {conversation}
+  {chatLayout&&chatVisible&&status}
+  {canvasTarget ? createPortal(<div className="space-y-4">
+    {ideaCard}{plan}
+    {!chatVisible&&<button type="button" className="btn-outline" onClick={onEditPlan}>Open Build chat</button>}
+    {!chatVisible&&status}
+  </div>,canvasTarget) : !chatLayout&&<>{plan}{status}</>}
  </section>;
 }

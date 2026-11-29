@@ -183,21 +183,19 @@ test('choosing a document requires an explicit selection and posts its exact run
   });
   try {
     const calls = stubFetch(rendered, { status: 200, body: { ok: true, documentChoiceRecorded: true } });
-    const button = rendered.getByText('Use this file') as HTMLButtonElement;
-    assert.equal(button.disabled, true);
+    assert.equal(rendered.queryByText('Use selected'),null);
     assert.deepEqual(calls, []);
-    const select = rendered.document.querySelector<HTMLSelectElement>('select')!;
-    await rendered.act(() => {
-      select.value = optionB.artifactId;
-      select.dispatchEvent(new rendered.window.Event('change', { bubbles: true }));
-    });
+    const optionBInput=rendered.document.querySelector<HTMLInputElement>(`input[value="${optionB.artifactId}"]`)!;
+    assert.equal(optionBInput.checked,false);
+    await rendered.click(optionBInput);
+    const button = rendered.getByText('Use selected') as HTMLButtonElement;
     assert.equal(button.disabled, false);
-    assert.equal(rendered.getByText('View selected file').getAttribute('href'),
+    assert.equal(rendered.getByText('Open preview').getAttribute('href'),
       `/review/${runId}?artifact=${optionB.artifactId}`);
     await rendered.click(button);
     assert.deepEqual(calls, [{ url: '/api/outcome-productions', body: {
       action: 'choose_document', productionId: production.id, runId, artifactId: optionB.artifactId, sha256: optionB.sha256,
     } }]);
-    assert.ok(rendered.getByText('Choice saved.'));
+    assert.ok(rendered.getByText('Choice saved'));
   } finally { rendered.cleanup(); }
 });

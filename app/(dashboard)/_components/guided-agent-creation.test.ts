@@ -52,7 +52,7 @@ test('explicit Build passes only the chosen private-source reference and public 
 });
 test('a pending durable reply prevents duplicate Send and Build, but can still be read',async t=>{
  const {r,calls}=await setup(t,[turn(2),turn(3,{status:'pending',replyId:null,replyDigest:null,reply:null,brief:null,model:null,trainingNotes:[],questions:[],buildIntent:null,tools:[],toolPreferences:[]})]);
- assert.equal((r.getByText('Build this agent') as HTMLButtonElement).disabled,true);assert.equal(r.document.querySelector('textarea')!.disabled,true);
+ assert.equal(r.queryByText('Build this agent'),null);assert.equal(r.document.querySelector('textarea')!.disabled,true);
  await r.click(r.getByText('Refresh saved draft'));assert.equal(calls.length,2);assert.equal(calls.some(c=>c.init.method==='POST'),false);
 });
 test('Undo from a new branch selects its actual base, not the abandoned preceding list item',async t=>{
@@ -136,12 +136,12 @@ test('a folder and a playbook use the same attachment menu and send only shareab
  assert.doesNotMatch(message,/\/example\/private/);
 });
 
-const cue=(r:Rendered)=>r.document.querySelector('section[aria-label="Chat with AI"] [data-testid="chat-build-cue"]');
+const cue=(r:Rendered)=>r.document.querySelector('section[aria-label="Chat with AI"] [aria-label="Build approval"]');
 test('the chat itself says the plan is ready and builds the same selected draft as the cards',async t=>{
  const {r,calls}=await setup(t,[turn(2)]);const box=cue(r)!;assert.ok(box,'the build cue sits inside the chat');
- assert.match(box.textContent||'',/Your plan is ready\./);assert.match(box.textContent||'',/Review the plan, or keep chatting/);
+ assert.match(box.textContent||'',/Plan ready/);
  const button=box.querySelector('button')!;assert.equal(button.textContent,'Build this agent');
- assert.equal([...r.document.querySelectorAll('button')].filter(b=>b.textContent==='Build this agent').length,2,'the button under the cards stays');
+ assert.equal([...r.document.querySelectorAll('button')].filter(b=>b.textContent==='Build this agent').length,1,'only the chat block owns Build');
  await r.click(button);await r.act(async()=>{await new Promise(resolve=>setImmediate(resolve));});
  const creates=calls.filter(c=>c.url==='/api/agents/create');assert.equal(creates.length,1);
  assert.deepEqual(JSON.parse(creates[0].init.body).creationDraftBinding,{draftId:new URL(calls[0].url,'https://test.invalid').searchParams.get('draftId'),replyId:id(102),replyDigest:H});
@@ -151,13 +151,13 @@ test('the chat cue never claims readiness without a prepared draft, while a repl
  const none=await setup(t,[turn(2,{brief:null,questions:['Which goal?'],answerOptions:['A','B'],buildIntent:null,trainingNotes:[],tools:[],toolPreferences:[]})]);
  assert.equal(cue(none.r),null);
  const open=await setup(t,[turn(2,{questions:['Which pitch should be scripted?'],answerOptions:['Pitch 1','Pitch 2']})]);
- assert.match(cue(open.r)!.textContent||'',/You can build now, or answer first\..*uses the plan as it stands/);assert.doesNotMatch(cue(open.r)!.textContent||'',/plan is ready/);
+ assert.match(cue(open.r)!.textContent||'',/Answer the open question or build with this plan/);
  const pending=await setup(t,[turn(2),turn(3,{status:'pending',replyId:null,replyDigest:null,reply:null,brief:null,model:null,trainingNotes:[],questions:[],buildIntent:null,tools:[],toolPreferences:[]})]);
- assert.match(cue(pending.r)!.textContent||'',/Preparing your reply/);assert.equal(cue(pending.r)!.querySelector('button')!.disabled,true);
+ assert.equal(cue(pending.r),null);
  const older=await setup(t,[turn(2),turn(3,{baseReplyId:id(102),message:'Make it shorter'})]);
- assert.match(cue(older.r)!.textContent||'',/Your plan is ready/);
+ assert.match(cue(older.r)!.textContent||'',/Plan ready/);
  await older.r.click(older.r.getByText('Undo last change'));
- assert.match(cue(older.r)!.textContent||'',/This builds the earlier saved draft you selected\./);
+ assert.match(cue(older.r)!.textContent||'',/This uses the earlier saved draft you selected\./);
 });
 
 

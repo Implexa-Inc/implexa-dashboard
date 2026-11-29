@@ -4,6 +4,7 @@ import PageHeader from '@/components/page-header';
 import {dashboardAccount} from '@/lib/dashboard-account';
 import {listOutcomeProductions} from '@/lib/outcome-production-load';
 import OutcomeEntry from '../../_components/outcome-entry';
+import OutcomeProductionsList from '../_components/outcome-productions-list';
 
 export default async function StartWorkPage() {
   const {session,profile}=await dashboardAccount();
@@ -18,7 +19,7 @@ export default async function StartWorkPage() {
       <p className="app-page-description">Plan a job with the agents you already have.</p>
     </PageHeader>
     {readiness.status==='ready'
-      ? <OutcomeEntry/>
+      ? <><OutcomeEntry/><OutcomeProductionsList load={readiness}/></>
       : <p role="status">Couldn’t check whether planning is available. <Link href="/work/start" className="underline">Try again</Link></p>}
   </div></div>;
 }

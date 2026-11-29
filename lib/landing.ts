@@ -34,24 +34,13 @@
  */
 
 import { anySignal, type LandingSnapshot, type Signal } from './navigation';
-import { LIVE_IN_FLIGHT_STATUSES } from './live-lifecycle-continuity';
+import { LIVE_IN_FLIGHT_STATUSES, LIVE_NEEDS_YOU_STATUSES } from './live-lifecycle-continuity';
 import { reviewQueueWarning, type ReviewQueue } from './review';
 // TYPE-ONLY: erased at runtime by the type stripper, so this module never loads
 // needs-you.ts (and therefore never touches `server-only`) during tests.
 import type { NeedsYou } from './needs-you';
 
-export { LIVE_IN_FLIGHT_STATUSES } from './live-lifecycle-continuity';
-
-/**
- * Live statuses that mean a job is WAITING ON THE HUMAN. These belong to rule 1,
- * not rule 2 — and they are read here as well as from Needs-you deliberately:
- * the feeds refresh independently, and the only cost of both seeing the same
- * fact is landing on Work, which is the safe direction.
- */
-export const LIVE_NEEDS_YOU_STATUSES: ReadonlySet<string> = new Set([
-  'waiting_approval', 'needs_attention', 'fallback_blocked', 'start_failed',
-  'claim_expired', 'failed', 'action_available',
-]);
+export { LIVE_IN_FLIGHT_STATUSES, LIVE_NEEDS_YOU_STATUSES } from './live-lifecycle-continuity';
 
 /** The narrow slices of each model the rule actually reads. */
 export type NeedsYouSummary    = Pick<NeedsYou, 'total' | 'partial' | 'truncated'>;

@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 /**
  * <ReviewRoom /> — the artifact surface + issue rail + actions.
  *
@@ -22,9 +24,12 @@
  *    approval-before-action hold never renders Accept result.
  */
 
-import {ChatPageAction, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
-import {ChatComposer, ChatMessage} from './agent-chat';
+import {ChatPageAction, ChatPageBlock, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
+import {ChatAttachmentMenu, ChatComposer, ChatMessage, ChatNotesBlock} from './agent-chat';
 import {trainingReviewHref} from '@/lib/training-review-routing';
+import {trainingAnnotationHref} from '@/lib/training-annotation-routing';
+import {createReviewRecorderClient,formatRecordingDuration,recorderErrorMessage,recordingMomentText,recordingPlayerHref,type RecordingDetail} from '@/lib/review-recorder';
+import NewReview,{type RecorderComposerTools} from '../review/new/new-review';
 import { ReviewAudioEvidence } from './review-audio-evidence';
 import TrainerVoiceNote from './trainer-voice-note';
 import CustomerFeedbackSharing from './customer-feedback-sharing';
@@ -201,6 +206,21 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   );
   const currentVersion = useMemo(() => versionForRun(runId, props.versions ?? []), [runId, props.versions]);
   const latestFinalOutput = useMemo(() => latestValidatedFinalOutput(artifacts), [artifacts]);
+  const recordingScope=`work:${runId}`;
+  const recording=chat?.recordingFor(recordingScope);
+  const recordingVersion=latestFinalOutput?.sha256?`${latestFinalOutput.id}:${latestFinalOutput.sha256}`:null;
+  const recordingMoved=!!recording&&recording.version!==recordingVersion;
+  const recorder=useMemo(()=>createReviewRecorderClient(undefined,chat?.ownerId),[chat?.ownerId]);
+  const [recordingDetail,setRecordingDetail]=useState<RecordingDetail|null>(null);
+  const [recordingSent,setRecordingSent]=useState<string|null>(null);
+  const registeredRecording=useRef<{id:string;sessionId:string}|null>(null);
+  useEffect(()=>{
+    setRecordingDetail(null);
+    if(!recording?.id)return;
+    let current=true;
+    void recorder.get(recording.id).then(detail=>{if(current)setRecordingDetail(detail);}).catch(()=>{/* Submit reports a typed refusal if it cannot be opened. */});
+    return()=>{current=false;};
+  },[recorder,recording?.id]);
   const [selectedId, setSelectedId] = useState<string | null>(() => {
     return resolveInitialArtifact(
       props.initialArtifactId ?? null,
@@ -1232,6 +1252,32 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         setError('Nothing to submit yet.');
         return { ok: false, reason: 'refused', message: 'Nothing to submit yet.' };
       }
+      let nextRevisionNote=revisionNote;
+      if(recording){
+        if(recordingMoved||!latestFinalOutput){
+          const message='Choose which video version to use for the recording before submitting.';
+          setError(message);return {ok:false,reason:'refused',message};
+        }
+        try{
+          const detail=await recorder.get(recording.id);
+          const notes=recordingMomentText(detail);
+          if(notes){
+            nextRevisionNote=[revisionNote.trim(),`Notes from the attached screen recording:\n${notes}`].filter(Boolean).join('\n\n');
+            if(nextRevisionNote.length>REVISION_NOTE_MAX){
+              const message='The recording notes and revision instructions are too long. Shorten them before submitting.';
+              setError(message);return {ok:false,reason:'refused',message};
+            }
+          }
+          const already=registeredRecording.current;
+          if(already?.id!==recording.id||already.sessionId!==sid){
+            await recorder.attachReviewRecording(recording.id,runId,sid,latestFinalOutput.id);
+            registeredRecording.current={id:recording.id,sessionId:sid};
+          }
+        }catch(caught){
+          const message=recorderErrorMessage(caught)||'Could not attach the recording.';
+          setError(message);return {ok:false,reason:'refused',message};
+        }
+      }
       const confirmedPattern = patternCandidate?.confirmedByUser
         && patternCandidateEvidenceKey === patternEvidenceKey
         ? patternCandidate
@@ -1241,7 +1287,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         // The composer's live text. `resolveReviewAction` trims it and refuses an
         // over-long note before anything leaves the browser.
         ...(recoveredFeedback ? { recoveredExport: true } : {
-          revisionNote, revisionMode: effectiveRevisionMode,
+          revisionNote:nextRevisionNote, revisionMode: effectiveRevisionMode,
           ...(confirmedPattern ? { patternApplication: confirmedPattern } : {}),
         }),
       });
@@ -1251,6 +1297,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         setError(submitRefusalCopy(outcome));
         return outcome;
       }
+      if(recording){setRecordingSent(recording.id);chat?.chooseRecording(recordingScope,null);}
       setNotice(outcome.idempotent
         ? 'These fixes were already requested — showing the existing revision.'
         : outcome.recovered
@@ -1269,7 +1316,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       setError(submitRefusalCopy(outcome));
       return outcome;
     } finally { setBusy(false); }
-  }, [session, router, revisionNote, effectiveRevisionMode, patternCandidate, patternCandidateEvidenceKey, patternEvidenceKey, recoveredFeedback]);
+  }, [session, router, revisionNote, effectiveRevisionMode, patternCandidate, patternCandidateEvidenceKey, patternEvidenceKey, recoveredFeedback,recording,recordingMoved,latestFinalOutput,recorder,runId,chat?.chooseRecording,recordingScope]);
 
   const togglePatternSource = useCallback((issueId: string, selected: boolean) => {
     setPatternSourceIssueIds((current) => selected
@@ -1402,11 +1449,15 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const noteFocusKey=props.trainingMode&&draft?`${draftGeneration.current}:${draft.editingIssueId||'new'}:${draft.target.artifactId}:${noteFocusTick}`:null;
   useEffect(()=>{
     if(!noteFocusKey)return;
+    if(coachMarkup&&chat?.pageSection==='Coach'&&chat.visibleSection!=='Coach'){
+      chat.open('Coach',false);
+      return;
+    }
     setNoteMoreOpen(false);
     noteFieldRef.current?.focus({preventScroll:true});
     const timer=window.setTimeout(()=>{const note=teachingNoteRef.current;if(note&&note.dataset.floating!=='true')note.scrollIntoView?.({block:'nearest'});},0);
     return()=>window.clearTimeout(timer);
-  },[noteFocusKey]);
+  },[noteFocusKey,coachMarkup,chat?.pageSection,chat?.visibleSection]);
   const timelineEnabled=props.trainingMode||props.runMarkup;
   const canMarkNow=!props.finishedView&&!frozen&&!accepted&&artifact?.status==='validated'
     && (!recoveredFeedback || (preview?.artifactId===selectedId && playheadMs!==null));
@@ -1564,14 +1615,17 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           </details>}
           <a className="finished-markup" href={view.reviewHref}><strong>{revisionRequested?'View feedback and revision':canRequestChanges?'Mark up the result':'Continue editing this result'}</strong><span>{revisionRequested?'See the saved notes and revision status →':!canRequestChanges&&activeIssues.length?`${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'} on this result →`:'Mark exact moments and run again with your changes →'}</span></a>
         </>;
-    return <div className="finished-run-layout" data-actions={showActionCard}>
+    return <div className="finished-run-layout" data-actions={showActionCard&&chat?.pageSection!=='Work'}>
       <section className="finished-result" aria-label="Your result">
         <HistoricalReviewCandidateNotice candidate={historicalCandidate} unavailable={historicalProvenanceUnavailable} carriedIssueCount={session?.carriedIssueIds?.length??0}/>
         {viewableResults.length>1&&<label className="finished-file-picker">Result file<select aria-label="Result file" value={selectedId??''} onChange={event=>setSelectedId(event.target.value)}>{viewableResults.map(a=><option key={a.id} value={a.id}>{artifactOptionLabel(a,a.role==='review_input'?'Attached review file':(currentVersion?.label||props.currentVersionLabel||null))}</option>)}</select></label>}
         {artifact?resultSurface:view.fallbackResult||resultSurface}
         {proxyPreview&&<p className="finished-result-name">Review proxy</p>}
       </section>
-      {showActionCard&&<aside className="workspace-actions workspace-decision finished-decision" aria-label="Review this result">{reviewControls}</aside>}
+      {showActionCard&&<ChatPageBlock section={chat?.pageSection==='Work'?'Work':undefined}>
+        <aside className={chat?.pageSection==='Work'?'chat-action-block finished-decision':'workspace-actions workspace-decision finished-decision'} aria-label="Review this result">{reviewControls}</aside>
+      </ChatPageBlock>}
+      {showActionCard&&chat?.pageSection==='Work'&&chat.visibleSection!=='Work'&&<button type="button" className="btn-outline" onClick={()=>chat.open('Work')}>Open result actions</button>}
       <section className="finished-after-result" aria-label="Result files">
         {!showActionCard&&<div className="finished-review-status">{reviewControls}</div>}
         {view.afterResult}
@@ -1717,7 +1771,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
             )}
   </>) : null;
   const composer = draft && !frozen && !accepted ? (
-          <div ref={teachingNoteRef} className={props.trainingMode?'recording-note result-note':'mt-3 rounded-md border border-ink-700 bg-ink-950 p-3'} data-floating={props.trainingMode&&!!teachingNotePosition} style={props.trainingMode&&teachingNotePosition?teachingNotePosition:undefined}>
+          <div ref={teachingNoteRef} className={props.trainingMode?'recording-note result-note':'mt-3 rounded-md border border-ink-700 bg-ink-950 p-3'} data-chat-note-draft={coachMarkup&&chat?.pageSection==='Coach'?'':undefined} data-floating={props.trainingMode&&chat?.pageSection!=='Coach'&&!!teachingNotePosition} style={props.trainingMode&&chat?.pageSection!=='Coach'&&teachingNotePosition?teachingNotePosition:undefined}>
             <div className="mb-2 flex items-center gap-2 text-secondary text-ink-400">
               {/* The FROZEN position. It does not move while the clip keeps playing. */}
               <span title={draft.anchorMs === null ? undefined : `Exact position ${formatMs(draft.anchorMs)}`}>
@@ -1802,8 +1856,38 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const pilotReview = pilot && activeIssues.length > 0
     && (submitView.mode === 'send_changes' || submitView.mode === 'in_flight');
   const pilotRunDisabled = primaryDisabled || !pilotChatAvailable || !pilotVideoSelected || !!draft
-    || !!pendingRange || !!chatFeedback.trim() || !!artifactPicker || voiceDirty;
+    || !!pendingRange || !!chatFeedback.trim() || !!artifactPicker || voiceDirty || recordingMoved;
+  const showRecordingTools=chat?.pageSection==='Work'&&pilotChatAvailable&&pilotVideoSelected&&canAttachReviewFiles&&!!recordingVersion&&!registeredRecording.current;
+  const revisionComposer=(tools?:RecorderComposerTools)=><>
+    {recording&&<div className="chat-action-block" aria-label="Revision recording">
+      <strong>Recording {recordingDetail?.recordingId===recording.id?` · ${formatRecordingDuration(recordingDetail.durationMs)}`:''}</strong>
+      <p>{recordingMoved?'Recorded on the previous version':registeredRecording.current?.id===recording.id?'Attached to the revision draft':'Not sent'}</p>
+      <Link className="workspace-decision-link" href={recordingPlayerHref(recording.id)}>Open to add notes</Link>
+      {recordingMoved&&recordingVersion&&registeredRecording.current?.id!==recording.id&&<button type="button" className="btn-outline" disabled={busy||!pilotVideoSelected} onClick={()=>chat?.chooseRecording(recordingScope,{id:recording.id,version:recordingVersion})}>Keep for this version</button>}
+      {registeredRecording.current?.id!==recording.id&&<button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>chat?.chooseRecording(recordingScope,null)}>Remove recording</button>}
+      {!activeIssues.length&&<p>Add feedback before running the revision.</p>}
+      <p className="text-secondary">The file stays on this Mac. Tukido sends its file details and fingerprint, along with your saved notes. The agent can open the file here.</p>
+    </div>}
+    <ChatComposer standalone inlineAttachments micIcon id="revision-chat-message"
+      textareaRef={pilotComposerRef}
+      anchorChip={draft&&<div className="chat-anchor-chip"><span>{composerHeaderLabel(draft)}</span>
+        <button type="button" aria-label="Remove timestamp" disabled={busy} onClick={()=>{setChatFeedback(draft.body);setDraft(null);setRangeAttempt(null);}}>×</button></div>}
+      voiceScope={`review:${runId}:${latestFinalOutput?.id}:${noteFocusTick}`} maxLength={2000}
+      value={draft?.body ?? chatFeedback} onChange={body=>draft ? setDraft({...draft,body}) : setChatFeedback(body)}
+      onVoiceBusy={setVoiceDirty} onSend={()=>void sendChatFeedback()} sending={busy}
+      disabled={!pilotVideoSelected || !!pendingRange} sendDisabled={!!artifactPicker}
+      placeholder={draft ? 'What should change here?' : 'What should change in this video?'}
+      recordScreen={tools?.recordScreen} toolNotice={tools?.recordingStatus}
+      attachments={<ChatAttachmentMenu disabled={busy||!pilotVideoSelected}>
+        <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={()=>void pickReviewArtifact('supporting','file')}>Files</button>
+        <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={()=>void pickReviewArtifact('supporting','directory')}>Folder</button>
+        {tools?.recordingOptions}
+      </ChatAttachmentMenu>}
+      attachmentPreview={supportingReviewFiles.length > 0 ? <ul aria-label="Attached files" className="text-secondary text-ink-400">{supportingReviewFiles.map(entry=><li key={entry.artifactId}>{entry.displayName}</li>)}</ul> : undefined}/>
+  </>;
   const Workspace=props.trainingMode?AnnotationWorkspace:'div';
+  const coachNotesInChat=coachMarkup&&chat?.pageSection==='Coach';
+  const workRevisionInChat=pilot&&chat?.pageSection==='Work';
   return (
     /* THE WORKSPACE IS VIEWPORT-BOUNDED, so feedback volume cannot push the actions
        off screen. Every new issue used to grow the rail, which grew the page: at 100
@@ -1815,7 +1899,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
        children to be smaller than their content; without it a grid/flex item's
        automatic minimum size is its content and nothing scrolls internally. */
     <Workspace className={props.trainingMode ? 'training-result-annotation' : pilot ? 'revision-pilot-grid' : 'grid gap-4 lg:h-[calc(100vh-13rem)] lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)]'}
-      data-revision-action={pilotReview ? '' : undefined}>
+      data-revision-action={pilotReview&&!workRevisionInChat ? '' : undefined} data-chat-notes={coachNotesInChat?'':undefined}>
       {/* ── artifact surface ─────────────────────────────────────────────── */}
       <section className="min-h-0 overflow-y-auto rounded-lg border border-ink-800 bg-ink-900/40 p-4">
         <HistoricalReviewCandidateNotice candidate={historicalCandidate} unavailable={historicalProvenanceUnavailable}
@@ -1976,34 +2060,19 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                   <p className="whitespace-pre-wrap break-words">{issue.body}</p></ChatMessage></li>)}
               </ol>}
               </div>
-              {draft && <div className="flex items-center justify-between gap-2 text-secondary text-ink-400">
-                <span>{composerHeaderLabel(draft)}</span>
-                <button type="button" disabled={busy} onClick={()=>{setDraft(null);setRangeAttempt(null);}}>Cancel mark</button>
-              </div>}
               {error && <p role="alert" className="text-secondary text-state-fail">{error}</p>}
-              <ChatComposer standalone inlineAttachments micIcon id="revision-chat-message"
-                textareaRef={pilotComposerRef}
-                voiceScope={`review:${runId}:${latestFinalOutput?.id}:${noteFocusTick}`} maxLength={2000}
-                value={draft?.body ?? chatFeedback}
-                onChange={body=>draft ? setDraft({...draft,body}) : setChatFeedback(body)}
-                onVoiceBusy={setVoiceDirty}
-                onSend={()=>void sendChatFeedback()} sending={busy}
-                disabled={!pilotVideoSelected || !!pendingRange} sendDisabled={!!artifactPicker}
-                placeholder={draft ? 'What should change here?' : 'What should change in this video?'}
-                attachments={<details className="relative"><summary aria-label="Add attachments" className="cursor-pointer list-none p-2 text-lg">+</summary>
-                  <div className="absolute bottom-full z-10 min-w-32 rounded-lg border border-ink-700 bg-ink-950 p-2 shadow">
-                    <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={event=>{event.currentTarget.closest('details')!.open=false;void pickReviewArtifact('supporting','file');}}>Attach file</button>
-                    <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={event=>{event.currentTarget.closest('details')!.open=false;void pickReviewArtifact('supporting','directory');}}>Attach folder</button>
-                  </div>
-                </details>}
-                attachmentPreview={supportingReviewFiles.length > 0 ? <ul aria-label="Attached files" className="text-secondary text-ink-400">{supportingReviewFiles.map(entry=><li key={entry.artifactId}>{entry.displayName}</li>)}</ul> : undefined}
-              />
+              {showRecordingTools&&chat&&recordingVersion?<NewReview presentation="training" chatPurpose="Work" ownerId={chat.ownerId}
+                onRecordingReady={id=>chat.chooseRecording(recordingScope,{id,version:recordingVersion})}
+                onRecordingStarted={id=>chat.watchRecording(recordingScope,{id,version:recordingVersion})}
+                renderTools={revisionComposer}/>:revisionComposer()}
             </div>
           </ChatPageAction>
         </div>}
       </section>
 
-      {pilotReview && <section aria-label="Revision preview" className="revision-pilot-action workspace-decision">
+      {recordingSent&&props.agentSlug&&<ChatPageBlock section="Work"><Link className="workspace-decision-link" href={trainingAnnotationHref(props.agentSlug,{kind:'recording',recordingId:recordingSent})}>Also teach {props.agentName} this?</Link></ChatPageBlock>}
+
+      {pilotReview && <ChatPageBlock section="Work"><section aria-label="Revision preview" className="revision-pilot-action chat-action-block">
         <h2 className="workspace-decision-heading">Revision preview</h2>
         <p className="workspace-decision-copy">From {currentVersion?.label || props.currentVersionLabel || 'this delivered version'}</p>
         <ul aria-label="Included feedback" className="revision-pilot-included workspace-decision-list text-reading">
@@ -2026,7 +2095,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           onClick={()=>{if(!pilotRunDisabled&&!sendingChatFeedback.current)void onPrimary();}}>
           {submitView.mode==='in_flight' ? submitView.primaryLabel : 'Run revision'}
         </button>
-      </section>}
+      </section></ChatPageBlock>}
 
       {/* ── issue rail ───────────────────────────────────────────────────────
           A THREE-PART FLEX COLUMN: a header that never scrolls away, ONE internally
@@ -2037,7 +2106,15 @@ export default function ReviewRoom(props: ReviewRoomProps) {
 
           On narrow/stacked layouts the rail is capped in viewport units rather than by
           the grid row, so issue scrolling stays bounded there too. */}
-      <aside className="flex max-h-[70vh] min-h-0 flex-col rounded-lg border border-ink-800 bg-ink-900/40 lg:max-h-none">
+      <ChatPageBlock section={coachNotesInChat?'Coach':undefined}>
+      {((panel)=>coachNotesInChat?<ChatNotesBlock label="not applied yet" emptyLabel="Coaching notes" count={visible.length} editing={!!draft} playhead={playheadMs}
+        locations={visible.flatMap(issue=>{
+          if(issue.artifactId!==selectedId)return [];
+          const anchor=issue.anchor;
+          const at=isSpatialAnchorV2(anchor)?anchor.temporal?.startMs:anchor?.type==='media_time'?anchor.timeStartMs:null;
+          return typeof at==='number'&&Number.isFinite(at)?[{id:issue.id,at,caption:noteTimeLabel(anchor),body:issue.body,onOpen:()=>goToIssue(issue)}]:[];
+        })}>{panel}</ChatNotesBlock>:panel)(
+      <aside className={coachNotesInChat?'chat-notes-block chat-action-block':'flex max-h-[70vh] min-h-0 flex-col rounded-lg border border-ink-800 bg-ink-900/40 lg:max-h-none'}>
         <div className="shrink-0 border-b border-ink-800 px-4 py-3">
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="text-ui font-medium text-ink-200">{coachMarkup ? 'Your coaching notes' : recoveredFeedback || props.runMarkup ? 'Your feedback' : props.trainingMode?'Your teaching notes':'Review issues'}</h2>
@@ -2247,7 +2324,8 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           {accepted && <button type="button" disabled={busy} onClick={()=>void addMoreFeedback()} className="text-ui text-action-accent">Add teaching notes</button>}
           {coachMarkup ? <>
             {coachingFramePending && screenshotStatus}
-            <button type="button" className="btn-primary" disabled={busy||!!draft||!!pendingRange||voiceDirty||!teachingNotes.length||!!coachingFramePending} onClick={()=>props.onApplyCoaching?.(teachingNotes)}>Apply coaching</button>
+            {coachNotesInChat&&teachingNotes.length>0&&<p className="text-secondary text-ink-500">Not applied yet</p>}
+            {(!coachNotesInChat||teachingNotes.length>0)&&<button type="button" className="btn-primary" disabled={busy||!!draft||!!pendingRange||voiceDirty||!teachingNotes.length||!!coachingFramePending} onClick={()=>props.onApplyCoaching?.(teachingNotes)}>{coachNotesInChat?`Review ${noteCountLabel(teachingNotes.length)}`:'Apply coaching'}</button>}
             {props.coachingTest}
             <p className="text-secondary text-ink-500">Review and apply your notes as lessons for future runs.</p>
             {visible.length>teachingNotes.length&&<p className="text-secondary text-ink-400">{visible.length-teachingNotes.length} note(s) need a fresh visual mark before applying.</p>}
@@ -2649,7 +2727,9 @@ export default function ReviewRoom(props: ReviewRoomProps) {
             Add more feedback
           </button>}
         </div>}
-      </aside>
+      </aside>)}
+      </ChatPageBlock>
+
 
       {cleanupDialog}
     </Workspace>

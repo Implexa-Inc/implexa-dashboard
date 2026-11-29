@@ -15,7 +15,7 @@ import {desktopAppLive} from '@/lib/app-links';
 import {useRouter} from 'next/navigation';
 import PublisherTeachingRelease,{GuidedPublicationReview} from './publisher-teaching-release';
 import TrainingChat,{type TrainingChatRequest} from './training-chat';
-import {ChatPageAction,useTukidoChat} from '../../_components/tukido-chat-context';
+import {ChatPageAction,ChatPageBlock,CoachThreadBlocks,useTukidoChat} from '../../_components/tukido-chat-context';
 import TrainingOpportunities from './training-opportunities';
 import TrainingOperatingChanges from './training-operating-changes';
 import CustomerTrainingInbox from './customer-training-inbox';
@@ -25,7 +25,8 @@ import type {AgentActionContext} from '@/lib/agent-detail';
 import {trainingContinuityStatus,trainingCarryCoversSession,prepareTrainingRun,type PreparedTrainingTest} from '@/lib/manager-training-run-preflight';
 import {createClient} from '@/lib/supabase/client';
 import {callBackend} from '@/lib/api';
-import NewReview from '../../review/new/new-review';
+import {ChatAttachmentMenu} from '../../_components/agent-chat';
+import NewReview,{type RecorderComposerTools} from '../../review/new/new-review';
 import RecordingPlayer from '../../review/recordings/[recordingId]/recording-player';
 import TrainingRunPlayer from './training-run-player';
 import RunMarkTraining from './run-mark-training';
@@ -2450,21 +2451,43 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
       </>}
       <button disabled={!!busy} onClick={() => setReviewed(null)}>Close evidence review</button>
     </section>}</>;
+  const coachingRecorderButton=useRef<HTMLButtonElement>(null);
+  const openCaptureMenu=()=>{
+    tukidoChat?.open('Coach',false);
+    requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('#tukido-chat-content-Coach [aria-label="Add attachments"]')?.click());
+  };
+  const coachingRecorderProps={
+    presentation:'training' as const,recordButtonRef:coachingRecorderButton,ownerId:ownerId||'',trainingSlug:slug,onRecordingReady:openRecording,
+    onTrainingUpload:requestTrainingUpload,uploadDisabled:!!busy||changesBusy||versionChanged||(!currentVersion&&!separateIntake),
+    uploadStatus:[UPLOAD_PICKING,UPLOAD_CHECKING,UPLOAD_IMPORTING,UPLOAD_LEGACY].includes(busy)?busy:undefined,
+  };
+  const chooseAnotherRun=()=>{
+    if(annotationTarget)router.push(trainingAnnotationReturn(slug));
+    else document.getElementById('training-recent-results')?.focus();
+  };
+  const coachingConversation=(recorder?:RecorderComposerTools)=>session?
+        <TrainingChat plain embedded fillDock={!!tukidoChat} active={!tukidoChat||tukidoChat.visibleSection==='Coach'} editUnavailable={runContext?.statusUnavailable===true||runContext?.revisePending===true} sessionId={session} versionId={currentVersion} slug={slug} sources={sources}
+        selectedSourceId={selected?.sourceId||null} disabled={!!busy||changesBusy||versionChanged} busy={!!busy} onAttach={()=>{requestTrainingUpload();}}
+        guided={!!changes} automaticInclusion={changes?.policy.enabled===true} request={chatRequest} onSaved={()=>{void loadChanges();setCoachRefresh(n=>n+1);}}
+        onSelectSource={id=>{const source=sources.find(s=>s.sourceId===id);if(source){chooseSource(source);}else{setSelected(null);setPreview(null);setReviewed(null);}}}
+        onAction={chatAction} recorder={recorder} onChooseRun={chooseAnotherRun}/>:
+        <div className="space-y-3 text-secondary text-ink-400">
+          {recorder&&<CoachThreadBlocks/>}
+          <div className="rounded-xl border border-ink-800 p-5 text-secondary text-ink-400"><div className="flex items-center justify-between"><p>What would you like your agent to learn?</p></div><button type="button" className="btn-outline mt-3" disabled={!!busy||!currentVersion||versionChanged} onClick={()=>void startPrivateTraining()}>Start private training</button></div>
+          {recorder&&<div className="flex flex-wrap items-center gap-2"><ChatAttachmentMenu>{recorder.recordingOptions}</ChatAttachmentMenu>{recorder.recordScreen}</div>}
+          {recorder?.recordingStatus}
+        </div>;
   const coachingChat=<div id="training-companion" className={tukidoChat?undefined:'training-chat-rail'}>
       {!tukidoChat&&<div className="training-chat-intro"><h2>Say it</h2><p>Tell Tukido in a sentence. Type or talk.</p><div><span>Small fixes</span><span>Adding a tool</span><span>Simple rules</span></div></div>}
       <ChatPageAction key={`coach:${slug}:${currentVersion ?? 'unavailable'}:${session ?? 'new'}`} section="Coach" label={agentName} action="Coach in chat"
         pending={coachAgent?.versionId===currentVersion?coachAgent?.decisions.length:undefined}
         complete={coachAgent?.decisionsComplete}>
       {tukidoChat && hasLocalCoaching === false ? <div className="space-y-3">
-        <p role="status">Continue in Tukido Desktop to coach this agent.</p>
+        <CoachThreadBlocks/><p role="status">Continue in Tukido Desktop to coach this agent.</p>
         <a className="btn-primary" href={desktopAppLive() ? appDeepLink(`/training/${encodeURIComponent(slug)}`) : '/get-app'}>
           {desktopAppLive() ? 'Open in Tukido Desktop' : 'Get Tukido Desktop'}
         </a>
-      </div> : session?<TrainingChat plain embedded fillDock={!!tukidoChat} active={!tukidoChat||tukidoChat.visibleSection==='Coach'} editUnavailable={runContext?.statusUnavailable===true||runContext?.revisePending===true} sessionId={session} versionId={currentVersion} slug={slug} sources={sources}
-        selectedSourceId={selected?.sourceId||null} disabled={!!busy||changesBusy||versionChanged} busy={!!busy} onAttach={()=>{requestTrainingUpload();}}
-        guided={!!changes} automaticInclusion={changes?.policy.enabled===true} request={chatRequest} onSaved={()=>{void loadChanges();setCoachRefresh(n=>n+1);}}
-        onSelectSource={id=>{const source=sources.find(s=>s.sourceId===id);if(source){chooseSource(source);}else{setSelected(null);setPreview(null);setReviewed(null);}}}
-        onAction={chatAction}/>:<div className="rounded-xl border border-ink-800 p-5 text-secondary text-ink-400"><div className="flex items-center justify-between"><p>What would you like your agent to learn?</p></div><button type="button" className="btn-outline mt-3" disabled={!!busy||!currentVersion||versionChanged} onClick={()=>void startPrivateTraining()}>Start private training</button></div>}
+      </div> : tukidoChat?<NewReview {...coachingRecorderProps} renderTools={coachingConversation}/>:coachingConversation()}
       </ChatPageAction>
     </div>;
   if(annotationTarget)return <main id="main-content" tabIndex={-1} className="app-page workspace-page training-annotation-page"><div className="app-content">
@@ -2504,10 +2527,11 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     </>:undefined}>
       {!installationId&&<p className="text-reading app-page-description">{coachAgent?.description}{runContext?.activeVersionNumber?` · version ${runContext.activeVersionNumber}`:''}{coachAgent?.liveLessons!==null&&coachAgent?.liveLessons!==undefined?` · ${coachAgent.liveLessons} learning${coachAgent.liveLessons===1?'':'s'} for your runs`:''}{coachAgent?.lastTaughtAt&&<> · last taught <LocalTime iso={coachAgent.lastTaughtAt}/></>}</p>}
     </PageHeader>
-    <div className={installationId?'':tukidoChat?'workspace-columns':'training-agent-columns'} data-actions={!installationId&&tukidoChat?hasCoachActions:undefined}>
-    {tukidoChat&&hasCoachActions&&decisions&&<aside className="workspace-actions workspace-decision coaching-actions" aria-label="Coaching actions">{decisions}</aside>}
+    <div className={installationId?'':tukidoChat?'workspace-columns':'training-agent-columns'}>
+    {tukidoChat&&hasCoachActions&&decisions&&<ChatPageBlock section="Coach"><aside className="chat-action-block coaching-actions" aria-label="Coaching actions">{decisions}</aside></ChatPageBlock>}
     <div className={`min-w-0 space-y-7 ${installationId?legacyControls:''}`}>
     {(!tukidoChat||!hasCoachActions)&&decisions}
+    {tukidoChat&&hasCoachActions&&tukidoChat.visibleSection!=='Coach'&&<button type="button" className="btn-outline" onClick={()=>tukidoChat.open('Coach')}>Review coaching decisions</button>}
     {!installationId&&(attentionCards.length>0||unappliedCount>0||session)&&<details className="training-recovery-details"><summary>Saved work and setup</summary>{unappliedCount>0&&<button type="button" className="btn-outline mt-4" onClick={()=>selectTrainingStep(2)}>Review training →</button>}<TrainingAttention key={`${ownerId}:${slug}:${currentVersion}`} cards={attentionCards}/>{operatingChanges}</details>}
     {!installationId&&questionsError&&<div role="alert" className="flex flex-wrap items-center gap-3 text-secondary text-ink-400"><p>Training suggestions couldn’t load.</p><button type="button" disabled={questionsBusy||!!busy} onClick={()=>void loadQuestions()} className="underline">Retry training suggestions</button></div>}
     {!installationId&&changes?.publication.unpublishedActiveCount!==undefined&&changes.publication.unpublishedActiveCount!==null&&changes.publication.unpublishedActiveCount>0&&<aside className="training-publication-status"><p><strong>{changes.publication.unpublishedActiveCount} learning{changes.publication.unpublishedActiveCount===1?'':'s'}</strong> {changes.publication.unpublishedActiveCount===1?'applies':'apply'} to your runs and {changes.publication.unpublishedActiveCount===1?'is':'are'} not in the published training.</p><button type="button" className="btn-outline" disabled={!!busy||changesBusy||!changes.publication.canPrepare} onClick={()=>setPublicationReviewOpen(true)}>Publish to customers</button></aside>}
@@ -2529,7 +2553,16 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     <div hidden={!installationId&&trainingStep!==1} className="space-y-7">
     {!installationId&&<>
     <section className="training-teach-intro"><h2>Teach something new</h2><p>{tukidoChat?'Mark up a result or tell Tukido what the agent should learn.':'Show it when you need to point. Say it when a sentence is enough.'}</p>{!tukidoChat&&<button id="training-chat-toggle" className="training-chat-mobile btn-outline" type="button" aria-expanded={true} aria-controls="training-companion" onClick={focusChat}>Say it in chat →</button>}</section></>}
-    {!installationId&&<TrainingEntry slug={slug} lastRunId={lastRunId} runs={recentRuns} runsUnavailable={runsUnavailable} onSelectRun={openRun} selectedRunId={activeRunId} sourceActive={!!activeRunId||!!activeRecordingId||directSource} actions={<NewReview presentation="training" ownerId={ownerId||''} trainingSlug={slug} onRecordingReady={openRecording} onTrainingUpload={requestTrainingUpload} uploadDisabled={!!busy||changesBusy||versionChanged||(!currentVersion&&!separateIntake)} uploadStatus={[UPLOAD_PICKING,UPLOAD_CHECKING,UPLOAD_IMPORTING,UPLOAD_LEGACY].includes(busy)?busy:undefined}/>}/>}
+    {!installationId&&tukidoChat&&<div className="coach-start-options" aria-label="Ways to coach">
+      <button type="button" className="btn-outline" onClick={()=>document.getElementById('training-recent-results')?.focus()}>Mark up a recent run</button>
+      {hasLocalCoaching!==false&&<><button type="button" className="btn-outline" onClick={()=>{
+        if(coachingRecorderButton.current?.disabled===false)coachingRecorderButton.current.click();
+        else tukidoChat.open('Coach');
+      }}>Record your screen</button>
+      <button type="button" className="btn-outline" onClick={openCaptureMenu}>Use a recording</button></>}
+      {hasLocalCoaching!==false&&<p className="basis-full text-secondary text-ink-500">Screen recording includes your microphone and stays on this Mac.</p>}
+    </div>}
+    {!installationId&&<TrainingEntry slug={slug} lastRunId={lastRunId} runs={recentRuns} runsUnavailable={runsUnavailable} onSelectRun={openRun} selectedRunId={activeRunId} sourceActive={!!activeRunId||!!activeRecordingId||directSource} actions={!tukidoChat?<NewReview {...coachingRecorderProps}/>:undefined}/>}
     {!installationId&&(recoverableFeedback.length>0||savedFeedbackUnreadable>0)&&<section aria-label="Saved feedback to finish" className="space-y-3 rounded-xl border border-ink-800 p-4"><h3 className="text-lg font-medium">Continue your saved feedback</h3><p className="text-reading text-ink-400">Recovery history in this browser. Open a note to check its saved copy. Nothing is applied.</p>{savedFeedbackUnreadable>0&&<p role="status" className="text-reading text-state-needs">Some saved feedback needs its original file on this Mac or could not be reopened. Your notes have not been changed.</p>}{recoverableFeedback.map(note=><div key={note.fingerprint} className="space-y-2"><p className="line-clamp-2 text-reading text-ink-400">{note.feedback||'Saved visual feedback'}</p><button type="button" className="text-ui text-state-needs underline" disabled={!!busy||changesBusy||versionChanged||directVoiceDirty||runDirty||recordingDirty||!!runFeedbackRequest} onClick={()=>void reopenSavedFeedback(note)}>Continue saved feedback</button></div>)}</section>}
 
     {!installationId&&pendingRecordingId&&<div role="status" className="text-secondary text-ink-300">Another recording is ready. Your current feedback is preserved. <button type="button" className="underline" onClick={()=>{if(recordingDirty){setClosingRecording(false);setReplaceRecordingOpen(true);}else if(pendingRecordingId)openRecording(pendingRecordingId);}}>Annotate new recording</button></div>}

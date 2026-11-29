@@ -13,6 +13,7 @@ export default function AgentHomeFrame({children,selected='mine',count}:{childre
    <Link href="/workflows?tab=manage" prefetch={false} aria-current={selected==='mine'?'page':undefined}>Your agents {liveCount?<span className="work-filter-count" aria-label={liveCount.complete?`${liveCount.count} agents`:'Agent count incomplete'}>{liveCount.complete?liveCount.count:liveCount.count?`${liveCount.count}+`:'?'}</span>:count}</Link>
    <Link href="/workflows?tab=rent" prefetch={false} aria-current={selected==='find'?'page':undefined}>Find a trained agent</Link>
   </nav>
+  {selected==='mine'&&<div className="work-planner-link"><Link href="/work/start" prefetch={false}>Plan multi-agent work</Link></div>}
   {children}
  </div></main></CountContext.Provider>;
 }

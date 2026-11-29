@@ -43,6 +43,12 @@ export const LIVE_IN_FLIGHT_STATUSES: ReadonlySet<string> = new Set([
   'starting', 'switching', 'resuming', 'running', 'verifying',
 ]);
 
+/** Live stages that need a person's attention. */
+export const LIVE_NEEDS_YOU_STATUSES: ReadonlySet<string> = new Set([
+  'waiting_approval', 'needs_attention', 'fallback_blocked', 'start_failed',
+  'claim_expired', 'failed', 'action_available',
+]);
+
 /** How current the rendered card actually is. The UI must not blur these. */
 export type Freshness = 'fresh' | 'retained' | 'stale';
 
@@ -65,6 +71,8 @@ export type ContinuityEntry<T extends ContinuityCard = ContinuityCard> = {
   card: T;
   rank: number;
   terminal: boolean;
+  /** Stable across a request's preparation, queue and live run timestamps. */
+  firstRecordedAt: number;
   /** When this state was last confirmed by a readable response. */
   confirmedAt: number;
   /**
@@ -259,6 +267,7 @@ export function reduceLiveFeed<T extends ContinuityCard>(
 
     entries.set(key, {
       key, card, rank: heldRank, terminal: heldTerminal,
+      firstRecordedAt: prior?.firstRecordedAt ?? (Date.parse(item.since ?? '') || nowMs),
       confirmedAt: nowMs, regressionCount, index: ordered.length,
     });
     // A HELD CARD IS NOT A CONFIRMED ONE, whichever way it came to be held.
