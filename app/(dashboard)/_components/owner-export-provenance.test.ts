@@ -34,6 +34,7 @@ for(const finished of [false,true])test(`owner export retains truthful provenanc
 const require=createRequire(import.meta.url);
 const reviewRoom=()=>null;
 const trainingRouteConfig=()=>null;
+const nextLink=()=>null;
 let routePacket:any, fallbackReason:any, fallbackError:any;
 const routeReads:Array<{table:string;filters:Array<[string,unknown]>}>=[];
 const built=buildSync({entryPoints:[resolve(import.meta.dirname,'review-room-page.tsx')],
@@ -44,7 +45,7 @@ const built=buildSync({entryPoints:[resolve(import.meta.dirname,'review-room-pag
 const serverModule={exports:{}};
 const load=(name:string)=>{
   if(name==='next/navigation')return{redirect:(href:string)=>{throw Error('redirect:'+href);},notFound:()=>{throw Error('not-found');}};
-  if(name==='next/link')return{__esModule:true,default:()=>null};
+  if(name==='next/link')return{__esModule:true,default:nextLink};
   if(name==='@/lib/review')return{getReviewPacket:async()=>routePacket,unavailableSources:()=>[],reviewResultProvenance};
   if(name==='@/lib/agents-home')return{getMyAgents:async()=>({status:'ready',active:[],needsActivation:[],drafts:[]})};
   if(name==='@/lib/workflow-catalog')return{readMyWorkflows:async()=>({status:'ready',workflows:[{slug:routePacket.run?.slug,source:'generated'}]}),
@@ -66,11 +67,11 @@ const load=(name:string)=>{
 };
 new Function('require','module','exports',built.outputFiles[0].text)(load,serverModule,serverModule.exports);
 const sharedPage=(serverModule.exports as{default:(props:any)=>Promise<any>}).default;
-function findType(node:any,type:any):any{
-  if(node?.type===type)return node;
+function findType(node:any,type:any,matches:(node:any)=>boolean=()=>true):any{
+  if(node?.type===type&&matches(node))return node;
   for(const child of [node?.props?.children].flat(Infinity)){
     if(child&&typeof child==='object'){
-      const found=findType(child,type);
+      const found=findType(child,type,matches);
       if(found)return found;
     }
   }
@@ -141,6 +142,43 @@ test('the actual Work entry opens markup on an owned native result',async()=>{
   searchParams:{mode:'revise',artifact:native.artifacts[0].id}}),
  {message:`redirect:/review/${native.run.id}?artifact=${native.artifacts[0].id}`});
 });
+
+test('completed video review defaults to the revision workspace and preserves explicit standard review',async()=>{
+ const native=JSON.parse(readFileSync(new URL('../../../lib/test/fixtures/training-owner-context/review-packet.json',import.meta.url),'utf8')).body;
+ routePacket=parseReviewPacketResponse(native,native.run.id);
+ routePacket.run.runState='completed';
+ const runId=native.run.id, finalId=native.artifacts[0].id, clipId='verified-generated-clip';
+ const versionId='22222222-2222-4222-8222-222222222222';
+ routePacket.artifacts.push({...routePacket.artifacts[0],id:clipId,role:'other',relativePath:'out/clip.mp4'});
+ routePacket.lineage.versions.push({...routePacket.lineage.versions[0],runId:versionId,label:'Earlier version'});
+ fallbackReason=null;fallbackError=null;
+ const review=(searchParams?:{artifact?:string;revisionChat?:string})=>workReviewRoute({params:{runId},searchParams});
+ const enabled=await review();
+ assert.equal(enabled.props['data-revision-workspace'],'');
+ assert.equal(findType(enabled,reviewRoom)?.props.revisionChatPilot,true);
+ assert.equal(findType(enabled,reviewRoom)?.props.initialArtifactId,finalId);
+ assert.equal(findType(enabled,nextLink,link=>link.props.href===`/review/${runId}?revisionChat=0`)?.props.children,'Use standard review');
+ assert.equal(findType(await review({revisionChat:'1'}),reviewRoom)?.props.revisionChatPilot,true);
+
+ const explicitVideo=await review({artifact:finalId});
+ assert.ok(findType(explicitVideo,nextLink,link=>link.props.href===`/review/${runId}?artifact=${finalId}&revisionChat=0`));
+ const standard=await review({artifact:finalId,revisionChat:'0'});
+ assert.equal(standard.props['data-revision-workspace'],undefined);
+ assert.equal(findType(standard,reviewRoom)?.props.revisionChatPilot,false);
+ assert.equal(findType(standard,reviewRoom)?.props.initialArtifactId,finalId);
+ assert.equal(findType(standard,nextLink,link=>link.props.href===`/review/${runId}?artifact=${finalId}`)?.props.children,'Use revision workspace');
+ assert.ok(findType(standard,nextLink,link=>link.props.href===`/review/${versionId}?revisionChat=0`));
+
+ const directClip=await review({artifact:clipId});
+ assert.equal(findType(directClip,reviewRoom)?.props.revisionChatPilot,false);
+ assert.equal(findType(directClip,reviewRoom)?.props.initialArtifactId,clipId);
+
+ routePacket.run.holdKind='approval_before_action';
+ const approval=await review();
+ assert.equal(findType(approval,reviewRoom)?.props.revisionChatPilot,false);
+ assert.equal(findType(approval,reviewRoom)?.props.isApprovalHold,true);
+});
+
 test('Coach opens the verified recovered video while Work routes to the revision editor',async()=>{
  const captured=JSON.parse(readFileSync(new URL('../../../lib/test/fixtures/recovered-export-spatial-postgres.json',import.meta.url),'utf8'));
  const raw=captured.annotatedDraft;

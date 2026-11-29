@@ -82,9 +82,12 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
   const broken = unavailableSources(packet.sources);
   const isApprovalHold = packet.run.holdKind === 'approval_before_action';
   const finalVideo = latestValidatedFinalOutput(packet.artifacts);
-  const revisionChatPilot = searchParams?.revisionChat === '1' && packet.run.runState === 'completed'
+  const revisionWorkspaceEligible = packet.run.runState === 'completed'
     && !!ownerSlug && !isApprovalHold && !!finalVideo && finalVideo.runId === packet.run.id && isValidatedVideoOutput(finalVideo)
-    && (!searchParams.artifact || searchParams.artifact === finalVideo.id);
+    && (!searchParams?.artifact || searchParams.artifact === finalVideo.id);
+  const useStandardReview = searchParams?.revisionChat === '0';
+  const revisionChatPilot = revisionWorkspaceEligible && !useStandardReview;
+  const standardReviewHref = `${reviewHref}${searchParams?.artifact ? '&' : '?'}revisionChat=0`;
 
   const versions = packet.lineage?.versions || [];
   const currentLabel = versions.find((v) => v.runId === packet.run!.id)?.label ?? null;
@@ -110,7 +113,9 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
     <div className="app-page" data-revision-workspace={revisionChatPilot ? '' : undefined}><div className="app-content">
       <div className="mb-4">
         <Link href={runHref} className="text-secondary text-ink-500 hover:text-ink-300">← Run result</Link>
-        {revisionChatPilot && <Link href={reviewHref} className="ml-4 text-secondary text-ink-500 hover:underline">Use standard review</Link>}
+        {revisionWorkspaceEligible && <Link href={useStandardReview ? reviewHref : standardReviewHref} className="ml-4 text-secondary text-ink-500 hover:underline">
+          {useStandardReview ? 'Use revision workspace' : 'Use standard review'}
+        </Link>}
       </div>
 
       <header className="app-page-head">
@@ -142,7 +147,7 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
 
       <nav aria-label="Output versions" className="mb-4 flex flex-wrap items-center gap-3 text-secondary text-ink-400">
         <span>Versions</span>
-        {packet.sources.lineage==='unavailable'?<span className="text-state-needs">Version history unavailable</span>:versions.length?versions.map(v=>v.runId===packet.run!.id?<span key={v.runId} aria-current="page" className="rounded bg-ink-800 px-2 py-1 text-ink-100">{v.label}</span>:<Link key={v.runId} href={`/review/${encodeURIComponent(v.runId)}`} className="hover:underline">{v.label}</Link>):<span>No revisions yet</span>}
+        {packet.sources.lineage==='unavailable'?<span className="text-state-needs">Version history unavailable</span>:versions.length?versions.map(v=>v.runId===packet.run!.id?<span key={v.runId} aria-current="page" className="rounded bg-ink-800 px-2 py-1 text-ink-100">{v.label}</span>:<Link key={v.runId} href={`/review/${encodeURIComponent(v.runId)}${useStandardReview ? '?revisionChat=0' : ''}`} className="hover:underline">{v.label}</Link>):<span>No revisions yet</span>}
       </nav>
 
       <ReviewRoom
