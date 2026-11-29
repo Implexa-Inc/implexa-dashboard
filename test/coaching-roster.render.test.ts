@@ -28,7 +28,7 @@ test('closing the recording target dialog keeps the recording untouched and norm
 
 test('Coach tiles and rows use actual pending decisions and distinguish unversioned training from zero',async()=>{
  const r=await render('training-agent-picker.tsx',{owned,loadSummary:true},{fetch:(async(url:any)=>String(url).includes('/coach?')?http(roster):{ok:false}) as typeof fetch});
- try{await flush(r);const tiles=r.document.querySelector('[aria-label="Coaching summary"]')!;assert.deepEqual([...tiles.querySelectorAll('b')].map(n=>n.textContent),['1+','2','0']);const row=r.document.querySelector('.coach-agent-row')!;assert.equal(row.querySelector('.coach-row-decisions b')?.textContent,'1');assert.equal(row.querySelector('.coach-row-learnings b')?.textContent,'0');assert.ok(r.document.querySelector('#coach-waiting'));assert.equal(r.document.querySelectorAll('#all-coach-agents .coach-agent-row').length,2,'Waiting shortcuts never remove rows from the full list');assert.match(r.text(),/No active version/);assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
+ try{await flush(r);const tiles=r.document.querySelector('[aria-label="Coaching summary"]')!;assert.deepEqual([...tiles.querySelectorAll('b')].map(n=>n.textContent),['1+','2','0']);const row=r.document.querySelector('.coach-agent-row')!;assert.equal(row.querySelector('.coach-row-decisions b')?.textContent,'1');assert.equal(row.querySelector('.coach-row-learnings b')?.textContent,'0');assert.ok(r.queryByText('Review decisions'));assert.equal(r.document.querySelectorAll('#all-coach-agents .coach-agent-row').length,2,'Waiting shortcuts never remove rows from the full list');assert.match(r.text(),/No active version/);assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
 });
 
 // Complete actual Coach HTTP producer output over disposable full-schema SQL;
@@ -47,7 +47,7 @@ test('catalog rows are usable before one background summary; actual returned fac
  try{
   const names=()=>Array.from(r.document.querySelectorAll('#all-coach-agents .coach-agent-row h3')).map(n=>n.textContent);
   assert.deepEqual(names(),['Ready agent','Older agent']);assert.match(r.text(),/Loading counts/);assert.equal(r.document.querySelector('#all-coach-agents .coach-agent-row .btn-outline')?.getAttribute('href'),'/training/owned');assert.doesNotMatch(r.text(),/Nothing waiting/);assert.equal(calls.filter(x=>x.includes('/coach?')).length,1);
-  await r.act(()=>release(http(roster)));await flush(r);assert.deepEqual(names(),['Ready agent','Older agent'],'summary order differs from catalog; rows do not repartition');assert.ok(r.document.querySelector('#coach-waiting'),'Waiting shortcuts remain available without removing the same agent from the stable full list');assert.match(r.text(),/No active version/);assert.match(r.text(),/decisions and lessons aren’t counted/);
+  await r.act(()=>release(http(roster)));await flush(r);assert.deepEqual(names(),['Ready agent','Older agent'],'summary order differs from catalog; rows do not repartition');assert.equal(r.document.querySelectorAll('.coach-agent-row').length,2,'The decision shortcut does not duplicate the stable roster');assert.match(r.text(),/No active version/);assert.match(r.text(),/decisions and lessons aren’t counted/);
   const oldRow=Array.from(r.document.querySelectorAll('#all-coach-agents .coach-agent-row')).find(n=>n.textContent?.includes('Older agent'))!;assert.doesNotMatch(oldRow.textContent||'',/Nothing waiting|0 to decide/);assert.equal(calls.filter(x=>x.includes('/coach?')).length,1,'no automatic per-family fanout');
  }finally{release(http(roster));r.cleanup();}
 });
@@ -92,7 +92,7 @@ test('leaving the roster aborts its one in-flight summary instead of delivering 
 
 test('Retry counts explicitly reopens one complete summary while keeping the same catalog list',async()=>{
  let reads=0;const r=await render('training-agent-picker.tsx',{owned,loadSummary:true},{fetch:(async(url:any)=>{if(!String(url).includes('/coach?'))return {ok:false};reads++;return http(reads===1?unavailable:roster);}) as typeof fetch});
- try{await flush(r);assert.equal(reads,1);assert.match(r.text(),/Count unavailable/);const names=()=>Array.from(r.document.querySelectorAll('#all-coach-agents .coach-agent-row h3')).map(n=>n.textContent);const before=names();await r.click(r.getByText('Retry counts'));await flush(r);assert.equal(reads,2);assert.deepEqual(names(),before);assert.ok(r.document.querySelector('#coach-waiting'));assert.equal(r.document.querySelectorAll('#all-coach-agents .coach-agent-row').length,2);}finally{r.cleanup();}
+ try{await flush(r);assert.equal(reads,1);assert.match(r.text(),/Count unavailable/);const names=()=>Array.from(r.document.querySelectorAll('#all-coach-agents .coach-agent-row h3')).map(n=>n.textContent);const before=names();await r.click(r.getByText('Retry counts'));await flush(r);assert.equal(reads,2);assert.deepEqual(names(),before);assert.ok(r.queryByText('Review decisions'));assert.equal(r.document.querySelectorAll('#all-coach-agents .coach-agent-row').length,2);}finally{r.cleanup();}
 });
 
 test('malformed non-string catalog IDs leave only their own rows unknown instead of crashing the roster',async()=>{
@@ -132,4 +132,19 @@ test('authoritative no-active-version exclusions do not invite a futile count re
  try{await flush(r);assert.match(r.text(),/no active version/);assert.match(r.text(),/decisions and lessons aren’t counted/);assert.equal(r.queryByText('Retry counts'),null);assert.match(r.text(),/Available counts checked/);
   const chip=Array.from(r.document.querySelectorAll('.coach-collection-tools button')).find(n=>n.textContent?.startsWith('Needs a decision ·'))!;await r.click(chip);assert.match(r.document.querySelector('#all-coach-agents')!.textContent||'',/No known decisions/);assert.doesNotMatch(r.document.querySelector('#all-coach-agents')!.textContent||'',/Counts unavailable/);
  }finally{r.cleanup();}
+});
+
+test('reviewing decisions filters the one roster and preserves its full list order on return',async()=>{
+ const r=await render('training-agent-picker.tsx',{owned,loadSummary:true},{fetch:(async(url:any)=>String(url).includes('/coach?')?http(roster):{ok:false}) as typeof fetch});
+ try {
+  await flush(r);
+  const names=()=>[...r.document.querySelectorAll('.coach-agent-row h3')].map(node=>node.textContent);
+  assert.deepEqual(names(),['Ready agent','Older agent']);
+  await r.click(r.getByText('Review decisions'));
+  assert.deepEqual(names(),['Ready agent']);
+  assert.equal(r.document.activeElement?.id,'all-coach-agents');
+  assert.ok(r.getByText('Agents waiting for a decision'));
+  await r.click(r.getByText(/^All · 2$/));
+  assert.deepEqual(names(),['Ready agent','Older agent']);
+ } finally {r.cleanup();}
 });

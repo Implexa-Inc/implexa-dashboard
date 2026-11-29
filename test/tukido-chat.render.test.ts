@@ -224,3 +224,32 @@ test('a production file decision appears quietly in Work and opens the existing 
   assert.match(select.textContent!, /Opening B.md/);
   assert.equal((r.getByText('Use this file') as HTMLButtonElement).disabled, true);
 });
+
+test('Work chat offers one next action when no run is open', async (t) => {
+  const props = { path: '/work', sent: () => {} };
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', props);
+  t.after(() => r.cleanup());
+  await r.click(launcher(r));
+  const work = element(r, '#tukido-chat-content-Work');
+  assert.equal(work.querySelector('a')?.getAttribute('href'), '/work/start');
+  assert.equal(work.querySelectorAll('a').length, 1);
+  await r.rerender({ ...props, count: 2 });
+  assert.equal(tab(r, 'Work').getAttribute('aria-selected'), 'true');
+  assert.match(work.querySelector('a')?.textContent || '', /View work that needs you/);
+  assert.equal(work.querySelectorAll('a').length, 1);
+});
+
+test('Coach explains the Desktop requirement when the browser cannot open a local coaching session', async (t) => {
+  const props = { path: '/training/video-studio', sent: () => {} };
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', props);
+  t.after(() => r.cleanup());
+  (r.window as unknown as { process: unknown }).process = { env: { NEXT_PUBLIC_DESKTOP_APP_LIVE: 'true' } };
+  await r.rerender({ ...props, coachBrowserAgent: 'video-studio' });
+  await r.click(r.getByText('Open coaching chat'));
+  const coach = element(r, '#tukido-chat-content-Coach');
+  assert.match(coach.textContent || '', /Continue in Tukido Desktop/);
+  assert.doesNotMatch(coach.textContent || '', /Start private training/);
+  const link = coach.querySelector('a');
+  assert.ok(link);
+  assert.equal(link.getAttribute('href'), 'implexa://training/video-studio');
+});

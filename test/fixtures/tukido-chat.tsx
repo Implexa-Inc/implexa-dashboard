@@ -1,3 +1,4 @@
+import TrainingSource from '../../app/(dashboard)/training/[slug]/training-source';
 import OutcomeProductionMonitor from '../../app/(dashboard)/_components/outcome-production-monitor';
 import type {Production} from '../../lib/outcome-production';
 import type {ProductionDocumentChoice} from '../../lib/outcome-production-detail';
@@ -14,14 +15,15 @@ function Note({subject, initial, sent}: {subject: string; initial: string; sent:
   </>;
 }
 
-export default function ChatFixture({path, owner = 'owner', coach, run, extraRun, idea, ideaToken, recommendations, documentDecision, count = 0, sent}: {
-  path: string; owner?: string; coach?: string; run?: string; extraRun?: string; idea?:string; ideaToken?:string; recommendations?:Recommendation[]; documentDecision?: { production: Production; choice: ProductionDocumentChoice }; count?: number; sent: (subject: string, note: string) => void;
+export default function ChatFixture({path, owner = 'owner', coach, run, extraRun, idea, ideaToken, recommendations, documentDecision, coachBrowserAgent, count = 0, sent}: {
+  path: string; owner?: string; coach?: string; run?: string; extraRun?: string; idea?:string; ideaToken?:string; recommendations?:Recommendation[]; coachBrowserAgent?: string; documentDecision?: { production: Production; choice: ProductionDocumentChoice }; count?: number; sent: (subject: string, note: string) => void;
 }) {
   (globalThis as typeof globalThis & {__implexaTestPath?: string}).__implexaTestPath = path;
   return <ShellNavigationProvider key={owner} userId={owner}>
     <TukidoChat ownerId={owner} connected={false}>
       <WorkAttentionSync badge={{count, complete:true}}/>
       <h1>Product page</h1>
+      {coachBrowserAgent && <TrainingSource slug={coachBrowserAgent} ownerId={owner}/>}
       {documentDecision && <OutcomeProductionMonitor production={documentDecision.production} documentChoice={documentDecision.choice}/>}
       {recommendations&&<NextAgentCards runId="source-run" recommendations={recommendations}/>}
       {path==='/create' && <><ChatBuildIdea token={ideaToken} text={idea}/><ChatBuildCanvas/></>}

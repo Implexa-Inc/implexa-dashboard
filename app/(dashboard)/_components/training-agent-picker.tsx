@@ -66,7 +66,7 @@ export default function TrainingAgentPicker({owned,recordingId,partial=false,loa
  }
 
  const router=useRouter();
- const [query,setQuery]=useState(''),[all,setAll]=useState(false),[showAllWaiting,setShowAllWaiting]=useState(false);
+ const [query,setQuery]=useState(''),[all,setAll]=useState(false);
  const [filter,setFilter]=useState<'all'|'waiting'|'listed'|'not_listed'>('all');
  const [chooseRecording,setChooseRecording]=useState(!!recordingId),[targetQuery,setTargetQuery]=useState('');
  useEffect(()=>{setChooseRecording(!!recordingId);setTargetQuery('');},[recordingId]);
@@ -94,12 +94,16 @@ export default function TrainingAgentPicker({owned,recordingId,partial=false,loa
  const decisionReadIncomplete=!summary?.complete||summary.agents.some(a=>a.versionId!==null&&!a.decisionsComplete);
  const retryableCountsUnavailable=decisionReadIncomplete||!counts?.listedComplete;
  const filteredCountsUnavailable=filter!=='all'&&(filter==='waiting'?decisionReadIncomplete:!counts?.listedComplete);
- const waiting=shown.filter(agent=>summary?.agents.some(row=>row.slug===agent.slug&&row.decisions.length>0));
- const others=shown;
+ function reviewWaitingAgents() {
+  setQuery('');
+  setFilter('waiting');
+  setAll(false);
+  document.getElementById('all-coach-agents')?.focus();
+ }
  const columns=<div className="coach-column-head" aria-hidden="true"><span/><span>Agent</span><span>Decisions</span><span>Learnings</span><span>Marketplace</span><span/></div>;
  return <>
   {!emptyKnown&&!counts&&loadSummary&&<div className="coach-summary-tiles" aria-label="Coaching summary"><div className="card"><b>—</b><span>{countsLoading?'Loading counts…':'Decision count unavailable'}</span></div><div className="card"><b>{coachingCount(knownAgents,!partial&&identitiesComplete)}</b><span>Agents you train</span></div><div className="card"><b>—</b><span>{countsLoading?'Loading counts…':'Listed count unavailable'}</span></div></div>}
-  {!emptyKnown&&counts&&<div className="coach-summary-tiles" aria-label="Coaching summary"><div className={counts.decisions?'card needs':'card'}><b>{coachingCount(counts.decisions,counts.decisionsComplete)}</b><span>Decisions waiting for you</span>{waiting[0]&&<a href="#coach-waiting">Review them →</a>}</div><div className="card"><b>{coachingCount(knownAgents,!partial&&identitiesComplete)}</b><span>Agents you train</span></div><div className="card"><b>{coachingCount(counts.listed,counts.listedComplete)}</b><span>Agents listed</span></div></div>}
+  {!emptyKnown&&counts&&<div className="coach-summary-tiles" aria-label="Coaching summary"><div className={counts.decisions?'card needs':'card'}><b>{coachingCount(counts.decisions,counts.decisionsComplete)}</b><span>Decisions waiting for you</span>{!!counts.decisions&&<button type="button" className="coach-summary-review" aria-controls="all-coach-agents" onClick={reviewWaitingAgents}>Review decisions</button>}</div><div className="card"><b>{coachingCount(knownAgents,!partial&&identitiesComplete)}</b><span>Agents you train</span></div><div className="card"><b>{coachingCount(counts.listed,counts.listedComplete)}</b><span>Agents listed</span></div></div>}
   {loadSummary&&!identitiesComplete&&<p role="status" className="text-reading text-ink-400 mb-6">Some agent identities couldn’t be checked. Their counts are unavailable.</p>}
   {loadSummary&&summary?.agents.some(a=>a.versionId===null)&&<p role="status" className="text-reading text-ink-400 mb-6">{summary.agents.filter(a=>a.versionId===null).length} {summary.agents.filter(a=>a.versionId===null).length===1?'agent has':'agents have'} no active version. Their decisions and lessons aren’t counted.</p>}
   {counts&&(!counts.decisionsComplete||!counts.agentsComplete||!counts.listedComplete)&&<p className="text-secondary text-ink-400 mb-6">+ means the count may be higher.</p>}
@@ -109,11 +113,11 @@ export default function TrainingAgentPicker({owned,recordingId,partial=false,loa
    {summary&&<>{(['waiting','listed','not_listed'] as const).map(value=><button key={value} type="button" className="coach-all-count" aria-pressed={filter===value} onClick={()=>{setFilter(value);setAll(false);}}>{value==='waiting'?'Needs a decision':value==='listed'?'Listed':'Not listed'} · {coachingCount(summary.agents.filter(a=>value==='waiting'?a.decisions.length>0:value==='listed'?a.listing==='listed':a.listing!=='listed'&&a.listing!=='unknown').length,summary.complete&&summary.agents.every(a=>value==='waiting'?a.decisionsComplete:a.listing!=='unknown'))}</button>)}</>}
    <Link href="/training?view=review" className="coach-history-entry" prefetch={false}>Feedback from runs →</Link>
   </div>
-  {waiting.length>0&&<section id="coach-waiting" className="coach-collection mb-8" aria-label="Waiting for you"><div className="agent-section-head"><h2>Waiting for you</h2><span>{waiting.length} {waiting.length===1?'agent':'agents'}</span></div>{columns}<AgentRows covers={covers} agents={showAllWaiting?waiting:waiting.slice(0,3)} summary={summary}/>{waiting.length>3&&<button type="button" className="coach-history-entry mt-3" onClick={()=>setShowAllWaiting(!showAllWaiting)}>{showAllWaiting?'Show fewer waiting agents':`Show all ${waiting.length} waiting agents`}</button>}</section>}
+
   {!agents.length&&!partial?<CollectionEmpty enso title="No agents to train yet" description="Build an agent, then teach it with examples, feedback, or a conversation."><Link href="/create?from=training" className="btn-primary">Build your first agent</Link></CollectionEmpty>:
-   <section id="all-coach-agents" className="coach-collection" aria-label="All agents you train">
-    <div className="agent-section-head"><h2>All agents you train</h2><span>{partial?(others.length?`${others.length}+`:'?'):others.length}</span></div>
-    {others.length?<>{loadSummary&&columns}<AgentRows covers={covers} agents={all?others:others.slice(0,8)} summary={summary} loading={countsLoading} onRetry={loadSummary?retryFamily:undefined} retrying={retrying} retryable={retryable}/>{others.length>8&&<p className="agent-section-more">Showing {all?others.length:8} of {others.length} · <button type="button" onClick={()=>setAll(!all)}>{all?'Show less':`Show all ${others.length}`}</button></p>}</>:
+   <section id="all-coach-agents" className="coach-collection" tabIndex={-1} aria-label="Agents you train">
+    <div className="agent-section-head"><h2>{filter==='waiting'?'Agents waiting for a decision':'Agents you train'}</h2><span>{partial?(shown.length?`${shown.length}+`:'?'):shown.length}</span></div>
+    {shown.length?<>{loadSummary&&columns}<AgentRows covers={covers} agents={all?shown:shown.slice(0,8)} summary={summary} loading={countsLoading} onRetry={loadSummary?retryFamily:undefined} retrying={retrying} retryable={retryable}/>{shown.length>8&&<p className="agent-section-more">Showing {all?shown.length:8} of {shown.length} · <button type="button" onClick={()=>setAll(!all)}>{all?'Show less':`Show all ${shown.length}`}</button></p>}</>:
      partial?unavailable:<CollectionEmpty title={countsLoading&&filter!=='all'?'Checking this view':filteredCountsUnavailable?'Counts unavailable for this view':filter==='waiting'?'No known decisions':'No results'} description={countsLoading&&filter!=='all'?'Decision and listing counts are still loading. Choose All to browse every agent.':filteredCountsUnavailable?'Some decision or listing counts could not be checked. Choose All to browse every agent, or retry counts.':query.trim()?`No agents match “${query.trim()}”.`:filter==='listed'?'No listed agents in this view.':filter==='waiting'?'No known decisions are waiting.':'No agents in this view.'}><button type="button" className="btn-outline" onClick={()=>{setQuery('');setFilter('all');}}>Clear search</button></CollectionEmpty>}
    </section>}
   <Modal open={chooseRecording&&!!recordingId} onClose={closeRecording} title="Which agent should this recording teach?" subtitle="Your recording stays saved on this Mac." maxWidth="max-w-3xl">
