@@ -990,3 +990,93 @@ html, body {
   .tukido-chat-heading { padding-top: max(8px, env(safe-area-inset-top)); }
   .tukido-chat-content { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 }
+
+/* Reuse the existing navigation and chat for the opted-in revision workspace. */
+.app-dashboard-shell:has([data-revision-workspace]) { flex-direction: column; }
+[data-revision-workspace] {
+  container: revision-workspace / inline-size;
+  padding: 26px clamp(16px, 2.4vw, 44px) 76px;
+}
+[data-revision-workspace] > .app-content { max-width: 1600px; }
+[data-revision-workspace] .app-page-head { margin-bottom: 20px; }
+.revision-pilot-grid { display: grid; min-width: 0; align-items: start; gap: 16px; }
+.revision-pilot-grid > :is(section, aside) { min-width: 0; }
+.revision-pilot-grid > aside { max-height: none; }
+.revision-pilot-grid .review-actions-footer { position: static; }
+.revision-pilot-included { max-height: min(28dvh, 240px); overflow: auto; overscroll-behavior: contain; }
+
+@media (max-width: 479px) {
+  [data-revision-workspace] .recording-ticks > span:not(:nth-child(10n + 1)) { font-size: 0; }
+}
+
+@media (768px <= width < 1024px) {
+  .app-dashboard-shell:has([data-revision-workspace]) > .app-sidebar { display: none; }
+  .app-dashboard-shell:has([data-revision-workspace]) .app-mobile-topbar { display: block; }
+}
+
+@media (min-width: 1024px) {
+  @container revision-workspace (min-width: 840px) {
+    .revision-pilot-grid[data-revision-action] {
+      grid-template-columns: minmax(0, 1fr) clamp(260px, 24cqi, 314px);
+      column-gap: 22px;
+    }
+    .revision-pilot-grid[data-revision-action] > .revision-pilot-action { grid-column: 2; grid-row: 1 / span 2; }
+    .revision-pilot-grid[data-revision-action] > aside { grid-column: 1; grid-row: 2; }
+    @media (min-height: 600px) {
+      .revision-pilot-grid[data-revision-action] > .revision-pilot-action {
+        position: sticky;
+        top: calc(var(--app-topbar-height) + 16px);
+      }
+    }
+  }
+  .app-dashboard-shell:has([data-revision-workspace]) { --app-topbar-height: 64px; }
+  .app-dashboard-shell:has([data-revision-workspace]) > .app-sidebar {
+    z-index: 45;
+    flex-direction: row;
+    align-items: center;
+    gap: clamp(12px, 2vw, 28px);
+    width: 100%;
+    height: var(--app-topbar-height);
+    overflow: visible;
+    padding: 0 clamp(18px, 2.4vw, 44px);
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .app-dashboard-shell:has([data-revision-workspace]) .app-sidebar-brand { flex: none; padding: 0; }
+  .app-dashboard-shell:has([data-revision-workspace]) .app-sidebar-primary ul,
+  .app-dashboard-shell:has([data-revision-workspace]) .app-sidebar-secondary,
+  .app-dashboard-shell:has([data-revision-workspace]) .app-sidebar-secondary ul {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .app-dashboard-shell:has([data-revision-workspace]) .app-sidebar-secondary { margin-inline-start: auto; }
+  .app-dashboard-shell:has([data-revision-workspace]) .app-sidebar :is(.app-sidebar-divider, #shell-internal-nav) { display: none; }
+  .app-dashboard-shell:has([data-revision-workspace]) .app-sidebar nav li { margin-block: 0; }
+  .app-dashboard-shell:has([data-revision-workspace]) .app-nav-link { gap: 8px; white-space: nowrap; }
+  .app-dashboard-shell:has([data-revision-workspace]) .app-sidebar-footer {
+    margin: 0;
+    padding: 0;
+    flex-direction: row;
+    align-items: center;
+  }
+  .app-dashboard-shell:has([data-revision-workspace]) .app-sidebar-footer .app-connection { white-space: nowrap; }
+  .app-dashboard-shell:has([data-revision-workspace]) .app-sidebar-footer .app-sidebar-name { max-width: 116px; }
+  .app-dashboard-shell:has([data-revision-workspace]) .app-sidebar-footer .app-account-options {
+    position: absolute;
+    inset: 100% 0 auto auto;
+    width: min(240px, 80vw);
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-sm);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-pop);
+  }
+}
+
+@media (min-width: 1120px) {
+  .app-dashboard-shell:has([data-revision-workspace]) .tukido-chat-layout[data-chat-mode="dock"] .tukido-chat-panel {
+    top: var(--app-topbar-height);
+    height: calc(100dvh - var(--app-topbar-height));
+  }
+}

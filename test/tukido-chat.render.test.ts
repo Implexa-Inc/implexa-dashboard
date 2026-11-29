@@ -359,6 +359,9 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
   });
   t.after(()=>r.cleanup());
   assert.equal(panel(r).hidden,true);
+  const workspace = element(r,'.revision-pilot-grid');
+  assert.equal(workspace.hasAttribute('data-revision-action'),false);
+  assert.equal(workspace.querySelector('[aria-label="Revision preview"]'),null);
   const video=element<HTMLVideoElement>(r,'video');
   await r.act(()=>{
     video.currentTime=514.125;
@@ -381,6 +384,9 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
   assert.equal(requests[1].body,feedback);
   assert.match(JSON.stringify(requests[1].anchor),/514125/);
   const preview=element(r,'[aria-label="Revision preview"]');
+  assert.equal(workspace.hasAttribute('data-revision-action'),true);
+  assert.equal(preview.parentElement,workspace);
+  assert.ok(preview.classList.contains('revision-pilot-action'));
   assert.match(preview.textContent ?? '',/Original.*08:34.*Cover the webcam error.*None requested/);
   const runButton=r.getByText(/^Run revision$/);
   assert.ok(preview.contains(runButton) && !work.contains(runButton));

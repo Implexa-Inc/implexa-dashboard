@@ -200,7 +200,7 @@ export default function Sidebar({ user, showWorkBadge = true }: { user: UserCtx;
 
       </nav>
       <div className="app-sidebar-divider" />
-      <nav aria-label="Settings and account">
+      <nav className="app-sidebar-secondary" aria-label="Settings and account">
         <ul className="space-y-0.5">
           {SECONDARY_NAV.map((item) => (
             <li key={item.id}>
@@ -342,7 +342,7 @@ export function MobileTopBar({ user, showWorkBadge = true }: { user: UserCtx; sh
   const { pathname, items, work } = useShellNav(user);
 
   return (
-    <div className="md:hidden sticky top-0 z-20 bg-ink-900 border-b border-ink-700">
+    <div className="app-mobile-topbar md:hidden sticky top-0 z-20 bg-ink-900 border-b border-ink-700">
       <div className="px-4 py-3 flex items-center justify-between gap-3">
         <Link href="/start" className={`flex items-center gap-2 rounded-md text-ink-50 ${FOCUS_RING}`}>
           <Logo height={23} />

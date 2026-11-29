@@ -107,7 +107,7 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
   } catch { reviewLearningAvailable = false; }
 
   return (
-    <div className="app-page"><div className="app-content">
+    <div className="app-page" data-revision-workspace={revisionChatPilot ? '' : undefined}><div className="app-content">
       <div className="mb-4">
         <Link href={runHref} className="text-secondary text-ink-500 hover:text-ink-300">← Run result</Link>
         {revisionChatPilot && <Link href={reviewHref} className="ml-4 text-secondary text-ink-500 hover:underline">Use standard review</Link>}
