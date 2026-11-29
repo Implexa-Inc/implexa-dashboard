@@ -9,6 +9,8 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Modal from '../../../_components/modal';
 import PageHeader from '@/components/page-header';
+import {ChatPageBlock,useTukidoChat} from '../../../_components/tukido-chat-context';
+import {ChatNotesBlock} from '../../../_components/agent-chat';
 import AnnotationWorkspace from '../../../_components/annotation-workspace';
 import AnnotationTimeline,{useTimelineFramePreview} from '../../../_components/annotation-timeline';
 import {useAnnotationNotePlacement} from '../../../_components/use-annotation-note-placement';
@@ -46,6 +48,9 @@ function focusPictureNote(momentId:string){
 
 export default function RecordingPlayer({ recordingId,ownerId,trainingSlug,embedded=false,fullPage=false,feedbackSaveUnavailable,initialMomentId,onAnalyzeNarration,onAnalyzeTool,onUseFeedback,onDoneTeaching,onTrainerNarrationChange,trainerNarration=false,narrationUnavailable,onDirtyChange,onClose,onRecordingLoaded,trainingReview,trainingFrames }: { recordingId: string; ownerId:string;trainingSlug?:string;embedded?:boolean;fullPage?:boolean;feedbackSaveUnavailable?:string;initialMomentId?:string;onAnalyzeNarration?:(recordingId:string,momentId:string|null)=>void;onAnalyzeTool?:(recordingId:string,momentId:string|null)=>void;onUseFeedback?:(recordingId:string,moment:Moment)=>void;onDoneTeaching?:(recordingId:string,moments:Moment[])=>void;trainerNarration?:boolean;onTrainerNarrationChange?:(enabled:boolean)=>void;narrationUnavailable?:string;onDirtyChange?:(dirty:boolean)=>void;onClose?:()=>void;onRecordingLoaded?:(detail:RecordingDetail)=>void;trainingReview?:ReactNode;trainingFrames?:Array<{timeMs:number;image:string}> }) {
   const router = useRouter();
+  const chat=useTukidoChat();
+  const coachingNotesInChat=chat?.pageSection==='Coach'&&!!onDoneTeaching;
+  const openCoach=coachingNotesInChat?chat.open:undefined;
   const client = useMemo(() => createReviewRecorderClient(undefined,ownerId), [ownerId]);
   const [availability, setAvailability] = useState<RecorderAvailability | null>(null);
   const [detail, setDetail] = useState<RecordingDetail | null>(null);
@@ -270,8 +275,9 @@ export default function RecordingPlayer({ recordingId,ownerId,trainingSlug,embed
     noteSnapshot.current={id:momentId,before:null};
     setSelectedId(momentId);
     setNotice(null);
+    openCoach?.('Coach',false);
     focusPictureNote(momentId);
-  }, [durationMs, samples]);
+  }, [durationMs, samples,openCoach]);
 
   function addTrainingMoment(timeMs:number){
     if(durationMs===null)return;
@@ -465,8 +471,9 @@ export default function RecordingPlayer({ recordingId,ownerId,trainingSlug,embed
     const notes=momentsRef.current.filter(moment=>CARD_FIELDS.some(field=>moment.card[field].trim()));
     if(notes.length)onDoneTeaching?.(recordingId,notes);else onAnalyzeNarration?.(recordingId,selectedId);
   };
-  const teachingDisabled=!!feedbackSaveUnavailable&&moments.some(moment=>CARD_FIELDS.some(field=>moment.card[field].trim()))||busy!==null||voiceDirty.size>0||(!moments.some(moment=>CARD_FIELDS.some(field=>moment.card[field].trim()))&&(!onAnalyzeNarration||!!narrationUnavailable));
-  const doneTeaching=onDoneTeaching?<div><button type="button" className="btn-primary" disabled={teachingDisabled} onClick={()=>void finishTeaching()}>Done teaching</button>{feedbackSaveUnavailable&&<p role="status" className="mt-2 text-secondary text-ink-400">{feedbackSaveUnavailable}</p>}</div>:null;
+  const noteCount=moments.filter(moment=>CARD_FIELDS.some(field=>moment.card[field].trim())).length;
+  const teachingDisabled=!!feedbackSaveUnavailable&&noteCount>0||busy!==null||voiceDirty.size>0||(!noteCount&&(!onAnalyzeNarration||!!narrationUnavailable));
+  const doneTeaching=onDoneTeaching&&(!coachingNotesInChat||noteCount>0)?<div><button type="button" className="btn-primary" disabled={teachingDisabled} onClick={()=>void finishTeaching()}>{coachingNotesInChat ? `Review ${noteCount} ${noteCount===1?'note':'notes'}` : 'Done teaching'}</button>{feedbackSaveUnavailable&&<p role="status" className="mt-2 text-secondary text-ink-400">{feedbackSaveUnavailable}</p>}</div>:null;
   const markButton=<button type="button" aria-label="Mark this moment" className="btn-success recording-mark" disabled={full||voiceDirty.size>0} onClick={()=>{const ms=freezeForRegion();if(ms!==null)createMoment(momentAt(ms,durationMs),{x:0,y:0,width:COORD_MAX,height:COORD_MAX});}}>+ Mark this moment</button>;
 
   const timeline = (
@@ -499,12 +506,12 @@ export default function RecordingPlayer({ recordingId,ownerId,trainingSlug,embed
   );
 
   return (
-    <Shell embedded={embedded} fullPage={fullPage} back={back} title={detail.title || 'Recording'} description={`${detail.origin==='recorded'?'Screen recording':'Uploaded video'} · ${formatMs(durationMs)} · ${new Date(detail.createdAt).toLocaleString()}`} actions={<><span role="status" className="recording-save-status">{voiceDirty.size?'Voice note in progress':error&&dirty?'Couldn’t save changes':dirty?'Saving…':'✓ Saved on this Mac'}</span>{doneTeaching}</>}>
+    <Shell embedded={embedded} fullPage={fullPage} back={back} title={detail.title || 'Recording'} description={`${detail.origin==='recorded'?'Screen recording':'Uploaded video'} · ${formatMs(durationMs)} · ${new Date(detail.createdAt).toLocaleString()}`} actions={<><span role="status" className="recording-save-status">{voiceDirty.size?'Voice note in progress':error&&dirty?'Couldn’t save changes':dirty?'Saving…':'✓ Saved on this Mac'}</span>{!coachingNotesInChat&&doneTeaching}</>}>
       {error && <div role="alert" className="recording-save-error mb-3 rounded border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-secondary text-state-fail"><span>{error}</span>{dirty&&<button type="button" className="btn-outline" disabled={busy!==null} onClick={()=>void save()}>Retry saving</button>}</div>}
 
       {embedded&&onClose&&<button type="button" className="text-ui text-ink-400 underline" onClick={onClose}>Close recording</button>}
       {embedded&&trainingReview}
-      <AnnotationWorkspace ref={workspaceRef}>
+      <AnnotationWorkspace ref={workspaceRef} data-chat-notes={coachingNotesInChat?'':undefined}>
       <div className="recording-stage">
       <div className="relative">
         {previewError && <p role="status" className="rounded border border-ink-800 bg-ink-950 p-6 text-center text-reading text-ink-200">{previewError}</p>}
@@ -578,7 +585,9 @@ export default function RecordingPlayer({ recordingId,ownerId,trainingSlug,embed
       {notice && <p role="status" className="mt-2 text-secondary text-ink-300">{notice}</p>}
 
       </div>
-      <section aria-label="Moments" className="recording-moments">
+      <ChatPageBlock section={coachingNotesInChat?'Coach':undefined}>
+      {((panel)=>coachingNotesInChat?<ChatNotesBlock label="not sent" count={noteCount} editing={!!selectedId}>{panel}</ChatNotesBlock>:panel)(
+      <section aria-label="Moments" className={coachingNotesInChat?'chat-notes-block chat-action-block':'recording-moments'}>
         <div className="mb-1 flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="text-lg font-medium text-ink-100">Moments <span className="text-secondary font-normal text-ink-500">{moments.length} marked</span></h2>
         </div>
@@ -602,7 +611,7 @@ export default function RecordingPlayer({ recordingId,ownerId,trainingSlug,embed
                   <button type="button" disabled={voiceDirty.has(m.momentId)} onClick={() => removeMoment(m.momentId)} className="text-ui text-ink-400 hover:text-state-fail">Delete</button>
                 </div>
                 <button type="button" className="recording-moment-summary mt-2 block w-full text-left text-ui text-ink-300" onClick={()=>selectMoment(m)}>{m.card.whatToDo||'No note yet'}</button>
-                <div ref={isSel?noteRef:undefined} hidden={!isSel||drawing} className="recording-note" data-floating={isSel&&!!notePosition} style={isSel&&notePosition?notePosition:undefined} role="group" data-side={m.region&&m.region.x+m.region.width/2<COORD_MAX/2?'right':'left'} aria-label={`Edit moment ${i+1}`}
+                <div ref={isSel?noteRef:undefined} hidden={!isSel||drawing} className="recording-note" data-chat-note-draft={coachingNotesInChat&&isSel?'':undefined} data-floating={isSel&&!coachingNotesInChat&&!!notePosition} style={isSel&&!coachingNotesInChat&&notePosition?notePosition:undefined} role="group" data-side={m.region&&m.region.x+m.region.width/2<COORD_MAX/2?'right':'left'} aria-label={`Edit moment ${i+1}`}
                   onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelNote();}else if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)&&!event.repeat){event.preventDefault();event.stopPropagation();void doneNote();}}}>
                 <p className="mb-3 text-reading font-medium"><span className="recording-moment-number">{i+1}</span> <button type="button" title={`${preciseTime(m.startMs)}–${preciseTime(m.endMs)}`} onClick={()=>seek(m.startMs)}>{formatMs(m.startMs)} – {formatMs(m.endMs)}</button></p>
                 <details className="recording-area-options mt-2 text-secondary text-ink-400"><summary>Marked area</summary><div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -627,7 +636,9 @@ export default function RecordingPlayer({ recordingId,ownerId,trainingSlug,embed
             );
           })}
         </ol>
-      </section>
+        {coachingNotesInChat&&doneTeaching}
+      </section>)}
+      </ChatPageBlock>
 
       </AnnotationWorkspace>
 
@@ -644,7 +655,6 @@ export default function RecordingPlayer({ recordingId,ownerId,trainingSlug,embed
       <section className="my-4 flex flex-wrap items-center gap-3 text-secondary">
         {embedded&&trainingReview&&durationMs!==null&&<button type="button" className="btn-secondary" disabled={busy!==null||voiceDirty.size>0}
           onClick={()=>addTrainingMoment(playheadMs)}>Add a learning</button>}
-        {doneTeaching}
         <details className="text-secondary text-ink-400"><summary className="cursor-pointer">More options</summary><p className="mt-2">Up to {MAX_MOMENTS} moments, {MAX_MOMENT_MS/1000} seconds each.</p><div className="mt-3 flex flex-wrap items-center gap-3">{detail.origin==='imported'&&onTrainerNarrationChange&&<label className="flex w-full items-center gap-2"><input type="checkbox" checked={trainerNarration} onChange={event=>onTrainerNarrationChange(event.target.checked)}/>This is my narrated demonstration</label>}
         {onAnalyzeNarration?<button type="button" className="btn-primary" disabled={busy!==null||!!narrationUnavailable} onClick={async()=>{if(dirty&&!(await save()))return;onAnalyzeNarration(recordingId,selectedId);}}>Find learnings in my narration</button>:<>{trainingSlug?<button type="button" disabled={dirty||busy!==null} onClick={()=>router.push(`/training/${encodeURIComponent(trainingSlug)}?recordingId=${recordingId}${selectedId?`&momentId=${selectedId}`:''}`)}>Use in Training</button>:<Link href={`/training?recordingId=${recordingId}`}>Choose an agent for Training</Link>}</>}
         {onAnalyzeTool&&<button type="button" className="btn-secondary" disabled={busy!==null||!!narrationUnavailable} onClick={async()=>{if(dirty&&!(await save()))return;onAnalyzeTool(recordingId,selectedId);}}>Teach a tool or method</button>}

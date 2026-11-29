@@ -3,12 +3,12 @@ import { createContext, useContext, useEffect, useState, type ReactNode, type Di
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import LocalTime from '../../_components/local-time';
-import {WorkAttentionSync} from '../../_components/sidebar';
+import {useShellActivityPublisher,WorkAttentionSync} from '../../_components/sidebar';
 import {humanize} from '@/lib/inbox-items';
 import type { NeedsYou } from '@/lib/needs-you';
 import type { ReviewQueue } from '@/lib/review';
-import {workViewHref, type WorkView} from '@/lib/navigation';
-import {LIVE_IN_FLIGHT_STATUSES} from '@/lib/live-lifecycle-continuity';
+import {liveWorkNotifications,workViewHref, type WorkView, type ShellNotification} from '@/lib/navigation';
+import {LIVE_IN_FLIGHT_STATUSES,LIVE_NEEDS_YOU_STATUSES} from '@/lib/live-lifecycle-continuity';
 import RunningAgents, { type LiveWorkRow } from '../../_components/running-agents';
 import WorkItemRow,{WorkDisplayNames} from '../../_components/work-item-row';
 import JudgeReviewCard from '../../_components/judge-review-dialog';
@@ -22,6 +22,13 @@ type WorkSourceData={kind:'needs';value:NeedsYou}|{kind:'review';value:WorkRevie
 const SourceContext=createContext<Dispatch<SetStateAction<SourceState>>|null>(null);
 const unreadNeeds:NeedsYou={needGrant:[],missed:[],signIns:[],stalled:[],attentionItems:[],homeAttention:[],pendingReviews:0,homeCount:0,total:0,partial:true,truncated:false,unavailableSources:[]};
 const unreadQueue:ReviewQueue={items:[],truncated:false,total:null,visibleCount:0,sources:{},live:false};
+
+function PublishWorkActivity({rows}:{rows:ShellNotification[]}){
+  const publish=useShellActivityPublisher();
+  const snapshot=JSON.stringify(rows);
+  useEffect(()=>{publish?.('work',JSON.parse(snapshot) as ShellNotification[]);},[publish,snapshot]);
+  return null;
+}
 
 /** Server sources stream independently into this list. This is presentation state, not another data reader. */
 export function WorkSource({data}:{data:WorkSourceData}){
@@ -118,6 +125,9 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,delivered
     const visibleCount=view==='needs'?needsCount:view==='review'?reviewCount:view==='running'?running.length:activeCount;
     return <>
       <WorkAttentionSync badge={!loadingNeeds?sourceNeeds:undefined} running={status==='loading'?undefined:knownLive?confirmedRunning.length:null}/>
+      {knownLive&&<PublishWorkActivity rows={liveWorkNotifications(rows.filter(row=>row.freshness==='fresh').map(row=>({
+        status:row.status,runId:row.runId,continuityId:row.key,headline:row.title,finishedAt:row.at,
+      })),LIVE_NEEDS_YOU_STATUSES,LIVE_IN_FLIGHT_STATUSES,Date.now())}/>}
       {runningCount>0 && <section aria-label="Running work" className="work-running-summary">
         <div className="work-running-lead">
           {workingNow&&<span className="work-agent-at-desk" aria-hidden="true">

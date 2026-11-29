@@ -165,7 +165,7 @@ test('a single responsive top bar renders every reachable product domain', () =>
 
 test('Admin and connection setup are reachable through the account menu', () => {
   const html = renderShell('/work', {user:{...USER,isAdmin:true,setupStatus:'never'}});
-  const account = findElements(html, 'details')[0];
+  const account = findElements(html, 'details').find(entry=>entry.attrs.class==='app-account-menu');
   assert.ok(account);
   assert.equal(anchors(account.inner).find(a=>a.label==='Admin')?.href,'/admin');
   assert.equal(anchors(account.inner).find(a=>a.label==='Connect your app')?.href,'/install');

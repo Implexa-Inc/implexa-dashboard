@@ -43,14 +43,14 @@ test('the shared shell retains attention on visiting Work, refresh after resolvi
   const React = await import('react');
   const { createRoot } = await import('react-dom/client');
   const { __setPathname } = await import('./support/stubs/next-navigation.ts');
-  const { default: DashboardTopBar, ShellNavigationProvider, useShellWorkAttention } = await import('../app/(dashboard)/_components/sidebar');
+  const { default: DashboardTopBar, ShellNavigationProvider, useShellWorkAttention,useShellActivityPublisher } = await import('../app/(dashboard)/_components/sidebar');
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/workflows', pretendToBeVisual: true });
   const before = { window: globalThis.window, document: globalThis.document, fetch: globalThis.fetch };
   const realNow = Date.now;
   let now = realNow();
   Date.now = () => now;
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
-  let response: unknown = { ok: true, canTrain: true, work: { count: 3, complete: true }, running: 2 };
+  let response: unknown = { ok: true, canTrain: true, work: { count: 3, complete: true }, running: 2, notifications:[{id:'live-run',section:'activity',phase:'running',label:'Editing · In progress',href:'/runs/live-run'}] };
   let heldRead: Promise<Response> | null = null;
   let calls = 0;
   globalThis.fetch = (async () => { calls++; return heldRead ?? Response.json(response); }) as typeof fetch;
@@ -61,22 +61,33 @@ test('the shared shell retains attention on visiting Work, refresh after resolvi
     return badge ? React.createElement('output', {className:'attention-test', 'aria-label':
       badge.count ? `${badge.complete?'':'At least '}${badge.count} need you` : badge.complete?'No pending work':'Needs-you status unavailable'}) : null;
   };
-  const render = (key = 'initial', userId = 'account-one') => React.createElement(ShellNavigationProvider, { key, userId, children: React.createElement(React.Fragment, null,
-    React.createElement(DashboardTopBar, { user }), React.createElement(AttentionProbe)) });
-  const badges = () => Array.from(document.querySelectorAll('[aria-label="3 need you"]'));
+  function WorkActivityProbe(){
+    const publish=useShellActivityPublisher();
+    React.useEffect(()=>publish?.('work',[
+      {id:'live-run',section:'activity',phase:'running',label:'Editing · In progress',href:'/runs/live-run'},
+      {id:'different-existing-delivery',section:'activity',phase:'delivered',label:'An older result',href:'/runs/existing'},
+    ]),[publish]);
+    return null;
+  }
+  const render = (key = 'initial', userId = 'account-one', onWork=false) => React.createElement(ShellNavigationProvider, { key, userId, children: React.createElement(React.Fragment, null,
+    React.createElement(DashboardTopBar, { user }), React.createElement(AttentionProbe),onWork?React.createElement(WorkActivityProbe):null) });
+  const badges = () => Array.from(document.querySelectorAll('.attention-test[aria-label="3 need you"]'));
   try {
     __setPathname('/settings');
     await React.act(async () => { root.render(render()); });
     assert.equal(calls, 1, 'one background read feeds the signed-in shell');
     assert.equal(badges().length, 1);
-    const active = document.querySelector('a[href="/work?view=running"]');
-    assert.equal(active?.textContent,'2 runs in progress');
+    assert.ok(document.querySelector('.app-notifications a[href="/runs/live-run"]'));
+    assert.equal(document.querySelector('.app-notification-dot'),null);
+    assert.equal(document.querySelector('.app-work-count')?.textContent,'3');
     assert.equal(document.querySelectorAll('a[href="/training"]').length, 1);
 
     __setPathname('/work');
-    await React.act(async () => { root.render(render()); });
+    await React.act(async () => { root.render(render('initial','account-one',true)); });
+    assert.equal(document.querySelector('.app-notification-dot'),null);
+    assert.equal(document.querySelector('.app-notification-toast'),null,'navigating to Work may change the available rows without creating an arrival');
     assert.equal(badges().length, 1, 'opening Work does not acknowledge or resolve attention');
-    assert.equal(document.querySelector('a[href="/work?view=running"]')?.textContent,'2 runs in progress');
+    assert.ok(document.querySelector('.app-notifications a[href="/runs/live-run"]'));
     assert.equal(calls, 1, 'navigation does not repeat the background reads');
     assert.ok(!Object.keys(window.localStorage).some((key) => key.startsWith('implexa.seen.')), 'no visit-based seen markers');
     await React.act(async () => { window.dispatchEvent(new dom.window.Event('focus')); });
@@ -95,12 +106,12 @@ test('the shared shell retains attention on visiting Work, refresh after resolvi
     response = { ok: true, canTrain: null, work: { count: 2, complete: false } };
     now += 15_001;
     await React.act(async () => { window.dispatchEvent(new dom.window.Event('focus')); });
-    assert.equal(document.querySelectorAll('[aria-label="At least 2 need you"]').length, 1);
+    assert.equal(document.querySelectorAll('.attention-test[aria-label="At least 2 need you"]').length, 1);
 
     response = { ok: false };
     now += 15_001;
     await React.act(async () => { window.dispatchEvent(new dom.window.Event('focus')); });
-    assert.equal(document.querySelectorAll('[aria-label="At least 2 need you"]').length, 1,'an unavailable refresh retains the known lower bound');
+    assert.equal(document.querySelectorAll('.attention-test[aria-label="At least 2 need you"]').length, 1,'an unavailable refresh retains the known lower bound');
 
     response = { ok: true, canTrain: true, work: { count: 0, complete: true } };
     now += 15_001;
@@ -119,12 +130,12 @@ test('the shared shell retains attention on visiting Work, refresh after resolvi
     now+=15_001;await React.act(async()=>window.dispatchEvent(new dom.window.Event('focus')));
     response = {ok:true,canTrain:true,work:{count:2,complete:false}};
     now+=15_001;await React.act(async()=>window.dispatchEvent(new dom.window.Event('focus')));
-    assert.equal(document.querySelectorAll('[aria-label="At least 20 need you"]').length,1,'a weaker partial read cannot shrink the session lower bound');
+    assert.equal(document.querySelectorAll('.attention-test[aria-label="At least 20 need you"]').length,1,'a weaker partial read cannot shrink the session lower bound');
     await React.act(async()=>root.render(render('restored-account','account-one')));
-    assert.equal(document.querySelectorAll('[aria-label="At least 20 need you"]').length,1,'a remount restores the account-scoped session lower bound');
+    assert.equal(document.querySelectorAll('.attention-test[aria-label="At least 20 need you"]').length,1,'a remount restores the account-scoped session lower bound');
     response = { ok: true, canTrain: false, work: { count: 0, complete: true } };
     await React.act(async () => { root.render(render('other-account', 'account-two')); });
-    assert.equal(document.querySelectorAll('[aria-label="At least 20 need you"]').length,0,'another account cannot inherit the count');
+    assert.equal(document.querySelectorAll('.attention-test[aria-label="At least 20 need you"]').length,0,'another account cannot inherit the count');
     assert.equal(document.querySelectorAll('a[href="/training"]').length, 0, 'a verified new account cannot inherit the trainer hint');
     __setPathname('/training/my-agent');
     await React.act(async () => { root.render(render('other-account', 'account-two')); });
@@ -167,20 +178,20 @@ test('Work publishes one count to the shared shell and a slower shell response c
   __setPathname('/settings');await React.act(async()=>root.render(render(null)));
   __setPathname('/work');await React.act(async()=>root.render(render(20,false,true)));
   assert.equal(document.querySelectorAll('a[href="/training"]').length,1,'Work supplies Coach ownership directly');
-  assert.equal(document.querySelectorAll('[aria-label="At least 20 need you"]').length,1);
+  assert.equal(document.querySelectorAll('.attention-test[aria-label="At least 20 need you"]').length,1);
   await React.act(async()=>finish?.(Response.json({ok:true,canTrain:true,work:{count:2,complete:false}})));
-  assert.equal(document.querySelectorAll('[aria-label="At least 20 need you"]').length,1,'the independent shell read cannot overwrite the current page count');
+  assert.equal(document.querySelectorAll('.attention-test[aria-label="At least 20 need you"]').length,1,'the independent shell read cannot overwrite the current page count');
   await React.act(async()=>root.render(render(15)));
-  assert.equal(document.querySelectorAll('[aria-label="At least 15 need you"]').length,1);
+  assert.equal(document.querySelectorAll('.attention-test[aria-label="At least 15 need you"]').length,1);
   now+=15_001;await React.act(async()=>window.dispatchEvent(new dom.window.Event('focus')));
   assert.equal(calls,1,'Work already supplies attention; verified ownership does not need another whole attention read');
   await React.act(async()=>finish?.(Response.json({ok:false})));
-  assert.equal(document.querySelectorAll('[aria-label="At least 15 need you"]').length,1,'an unavailable background route does not contradict visible Work rows');
+  assert.equal(document.querySelectorAll('.attention-test[aria-label="At least 15 need you"]').length,1,'an unavailable background route does not contradict visible Work rows');
   __setPathname('/settings');await React.act(async()=>root.render(render(null)));
-  assert.equal(document.querySelectorAll('[aria-label="At least 15 need you"]').length,1,'leaving Work retains the last page count instead of jumping to the older shell read');
+  assert.equal(document.querySelectorAll('.attention-test[aria-label="At least 15 need you"]').length,1,'leaving Work retains the last page count instead of jumping to the older shell read');
   now+=15_001;await React.act(async()=>window.dispatchEvent(new dom.window.Event('focus')));assert.equal(calls,2);
   await React.act(async()=>finish?.(Response.json({ok:true,canTrain:true,work:{count:2,complete:false}})));
-  assert.equal(document.querySelectorAll('[aria-label="At least 15 need you"]').length,1,'the lower partial read after leaving Work cannot erase the better session bound');
+  assert.equal(document.querySelectorAll('.attention-test[aria-label="At least 15 need you"]').length,1,'the lower partial read after leaving Work cannot erase the better session bound');
   now+=15_001;await React.act(async()=>window.dispatchEvent(new dom.window.Event('focus')));
   await React.act(async()=>finish?.(Response.json({ok:true,canTrain:true,work:{count:0,complete:true}})));
   assert.equal(document.querySelectorAll('.attention-test:not([aria-label="No pending work"])').length,0,'a subsequent independent confirmed read can update the retained count');
@@ -189,7 +200,7 @@ test('Work publishes one count to the shared shell and a slower shell response c
   __setPathname('/work');const previousCalls=calls;
   await React.act(async()=>root.render(render(0,false,false)));
   assert.equal(calls,previousCalls,'a cold Work page issues no sidebar read');
-  assert.equal(document.querySelectorAll('[aria-label="Needs-you status unavailable"]').length,1,'a cached UI hint cannot override a fresh partial zero from the page');
+  assert.equal(document.querySelectorAll('.attention-test[aria-label="Needs-you status unavailable"]').length,1,'a cached UI hint cannot override a fresh partial zero from the page');
   assert.equal(window.sessionStorage.getItem('tukido.work-attention:review-account'),null);
  }finally{await React.act(async()=>root.unmount());dom.window.close();Object.assign(globalThis,before);Date.now=realNow;}
 

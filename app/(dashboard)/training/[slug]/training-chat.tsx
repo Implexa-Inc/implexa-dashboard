@@ -1,12 +1,14 @@
 'use client';
+import type {RecorderComposerTools} from '../../review/new/new-review';
+import {useCoachReplyPublisher} from '../../_components/sidebar';
 
-import {useTukidoChatDraft} from '../../_components/tukido-chat-context';
+import {CoachThreadBlocks,useTukidoChatDraft} from '../../_components/tukido-chat-context';
 import {useEffect,useRef,useState} from 'react';
 import Modal from '../../_components/modal';
 import ImproveAgent from '../../_components/improve-agent';
 import {TRAINING_CREATIVE_DIRECTIONS,type TrainingCreativeDirection} from '@/lib/training-local-ingress';
 import {TrainingInfo} from './training-workspace';
-import {ChatFrame,ChatMessage,ChatComposer} from '../../_components/agent-chat';
+import {ChatFrame,ChatMessage,ChatComposer,ChatAttachmentMenu} from '../../_components/agent-chat';
 
 type Source={sourceId:string;localName?:string;metadata:{sha256:string;mediaType:string;durationMs:number}};
 type Action='none'|'analyse_tool_method'|'analyse_taste'|'review_method'|'review_agent_update'|'review_teaching'|'test_agent';
@@ -28,12 +30,13 @@ const contextMatches=(v:Context|null|undefined,versionId:string|null,sourceId:st
  &&v.boundMethods.every(m=>typeof m.slug==='string'&&/^[a-f0-9]{64}$/.test(m.contentDigest))
  &&(v.directionScopeContract===undefined||v.directionScopeContract==='training-direction-scope.v1')
  &&Array.isArray(v.availableActions)&&v.availableActions.every(a=>Object.hasOwn(names,a));
-export default function TrainingChat({sessionId,versionId,slug,sources,selectedSourceId,disabled,busy=false,embedded=false,onAttach,onClose,onSelectSource,onAction,guided=false,automaticInclusion=false,request,onSaved,editUnavailable=false,plain=false,active=true,fillDock=false}:{plain?:boolean;active?:boolean;fillDock?:boolean;
+export default function TrainingChat({sessionId,versionId,slug,sources,selectedSourceId,disabled,busy=false,embedded=false,onAttach,onClose,onSelectSource,onAction,guided=false,automaticInclusion=false,request,onSaved,editUnavailable=false,plain=false,active=true,fillDock=false,recorder,onChooseRun}:{plain?:boolean;active?:boolean;fillDock?:boolean;recorder?:RecorderComposerTools;onChooseRun?:()=>void;
  sessionId:string;versionId:string|null;slug:string;sources:Source[];selectedSourceId:string|null;disabled:boolean;busy?:boolean;
  editUnavailable?:boolean;embedded?:boolean;onAttach?:()=>void;onClose?:()=>void;
  guided?:boolean;automaticInclusion?:boolean;request?:TrainingChatRequest|null;onSaved?:()=>void;
  onSelectSource:(id:string)=>void;onAction:(action:Action,binding:{versionId:string;sourceId:string|null;sourceSha256:string|null})=>Promise<void>;
 }){
+ const announceReply=useCoachReplyPublisher();
  const [turns,setTurns]=useState<Turn[]>([]),[context,setContext]=useState<Context|null>(null),[total,setTotal]=useState(0);
  const [opened,setOpened]=useState(embedded);
  const [error,setError]=useState(''),[sending,setSending]=useState(false),[loading,setLoading]=useState(false),[canSend,setCanSend]=useState(false);
@@ -80,6 +83,7 @@ export default function TrainingChat({sessionId,versionId,slug,sources,selectedS
     ||(v.context&&!contextMatches(v.context,versionId,selectedSourceId,source?.metadata.sha256||null,slug))
     ||v.turn.versionId!==versionId||v.turn.sourceId!==selectedSourceId||v.turn.sourceSha256!==(source?.metadata.sha256||null))throw Error(v.reason||'training_chat_response_unconfirmed');
    setTurns(old=>[...old.filter(t=>t.turnId!==v.turn!.turnId),v.turn!]);setCanSend(v.canSend===true);
+   if(v.turn.status==='answered'&&v.turn.answer)announceReply();
    if(v.context)setContext(v.context);setText('');setTarget(null);pending.current=null;onSaved?.();
   }catch(e){if(latest.current===captured)setError(`${e instanceof Error?e.message:'training_chat_response_unconfirmed'}. Refresh saved messages before sending again; a saved turn is not automatically called again.`);}
   finally{setSending(false);}
@@ -103,7 +107,13 @@ export default function TrainingChat({sessionId,versionId,slug,sources,selectedS
   <p className="text-reading text-ink-400">Send shares your message, this agent’s setup, selected source’s saved notes and recent chat with Claude Haiku 5.5. No recording frames or transcript are sent by this chat. Text and replies stay in private Training history.</p>
   {guided&&<p className="text-secondary leading-5 text-ink-400">{automaticInclusion?'Your standing policy adds clear taste suggestions to the private candidate.':'Automatic inclusion is off; clear preferences remain suggestions unless you explicitly include them.'} Tool-method preferences need explicit inclusion. No run, public release or served update happens on Send.</p>}
   </TrainingInfo></div>
-</>} composer=<ChatComposer micIcon={fillDock} inlineAttachments={fillDock} voiceScope={`${sessionId}:${versionId}:${selectedSourceId}`} id="training-chat-message" value={text} onChange={setText} onSend={()=>void send()} disabled={disabled||!canSend} sending={sending} placeholder="Explain what you’d change…" attachments={onAttach?<button type="button" aria-label="Add an example" title="Add an example" disabled={disabled||sending} onClick={onAttach} className={fillDock?'h-10 w-10 rounded-full text-lg hover:bg-ink-800':'rounded-lg px-3 py-1 text-ui text-ink-400 hover:text-ink-100'}>{fillDock?'＋':'＋ Add an example'}</button>:undefined}/>>
+</>} composer={<>{fillDock&&<CoachThreadBlocks/>}<ChatComposer micIcon={fillDock} inlineAttachments={fillDock} voiceScope={`${sessionId}:${versionId}:${selectedSourceId}`} id="training-chat-message" value={text} onChange={setText} onSend={()=>void send()} disabled={disabled||!canSend} sending={sending} placeholder="Explain what you’d change…"
+  recordScreen={recorder?.recordScreen} toolNotice={recorder?.recordingStatus}
+  attachments={fillDock?<ChatAttachmentMenu disabled={disabled||sending}>
+    {onAttach&&<button type="button" onClick={onAttach} className="block p-2 text-ui">Files</button>}
+    {recorder?.recordingOptions}
+    {onChooseRun&&<button type="button" onClick={()=>requestAnimationFrame(onChooseRun)} className="block p-2 text-ui">Another run</button>}
+  </ChatAttachmentMenu>:onAttach?<button type="button" aria-label="Add an example" disabled={disabled||sending} onClick={onAttach} className="rounded-lg px-3 py-1 text-ui text-ink-400 hover:text-ink-100">＋ Add an example</button>:undefined}/></>}>
   {turns.length===0&&!loading&&<div className="training-chat-starters"><p>Try a small fix or a new idea.</p>{['Keep text brief and easy to read.','Use my brand colors in the animations.','Add a sound-effects step.','Use relevant photos before decorative motion.'].map(prompt=><button key={prompt} type="button" disabled={disabled||sending||!canSend} onClick={()=>setText(prompt)}>{prompt}</button>)}</div>}
   {loading&&<p role="status">Loading this conversation…</p>}
   {total>turns.length&&<p className="text-reading">Showing recent messages. Earlier exchanges remain in this private Training session’s history.</p>}

@@ -11,7 +11,10 @@ export type ChatSubject = {id: string; label: string; pending?: number; complete
 export const TukidoChatContext = createContext<{
   open: (section: ChatSection, focus?: boolean) => void;
   visibleSection: ChatSection | null;
+  pageSection?: ChatSection;
   targets: Record<ChatSection, HTMLElement | null>;
+  blocks: Partial<Record<ChatSection, HTMLElement | null>>;
+  coachBlockTarget: (element:HTMLDivElement|null)=>void;
   subjects: Partial<Record<ChatSection, ChatSubject>>;
   announceSubject: (section: ChatSection, subject: ChatSubject) => () => void;
   selectSubject: (section: ChatSection, subject: ChatSubject) => void;
@@ -23,6 +26,19 @@ export const TukidoChatContext = createContext<{
 
 export function useTukidoChat() {
   return useContext(TukidoChatContext);
+}
+
+/** Move the page's existing controls into its conversation without changing ownership. */
+export function ChatPageBlock({section,children}:{section?:ChatSection;children:ReactNode}) {
+  const chat=useTukidoChat();
+  if(!section||!chat||chat.pageSection!==section)return children;
+  const target=chat.blocks[section];
+  return target ? createPortal(children,target) : null;
+}
+
+export function CoachThreadBlocks(){
+  const target=useTukidoChat()?.coachBlockTarget;
+  return target?<div ref={target} className="tukido-thread-blocks"/>:null;
 }
 
 export function ChatBuildCanvas() {

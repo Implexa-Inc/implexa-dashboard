@@ -88,7 +88,40 @@ export type ShellNavigationState = {
   canTrain: boolean | null;
   work?: WorkAttentionBadge | null;
   running?: number | null;
+  notifications?: readonly ShellNotification[] | null;
+  notificationSource?:'shell'|'work';
 };
+
+export type ShellNotification = {
+  id: string;
+  section: 'needs' | 'activity';
+  label: string;
+  href: string;
+  phase: 'needs' | 'queued' | 'running' | 'delivered';
+};
+
+export function liveWorkNotifications(items: ReadonlyArray<{
+  status?: string | null; runId?: string | null; requestId?: string | null;
+  headline?: string | null; finishedAt?: string | null; continuityId?:string;
+}>, needsStatuses: ReadonlySet<string>, runningStatuses: ReadonlySet<string>, now: number): ShellNotification[] {
+  const result = new Map<string, ShellNotification>();
+  for (const item of items) {
+    const status = item.status ?? '';
+    const finished = status === 'finished' || status === 'built';
+    const finishedAge=typeof item.finishedAt==='string'?now-Date.parse(item.finishedAt):NaN;
+    const phase = needsStatuses.has(status) ? 'needs'
+      : runningStatuses.has(status) ? status === 'queued' ? 'queued' : 'running'
+      : finished && item.runId && finishedAge>=0 && finishedAge<30*60_000 ? 'delivered' : null;
+    const runId=typeof item.runId==='string' ? item.runId : null;
+    const key = item.continuityId || continuityKey({runId,requestId:typeof item.requestId==='string'?item.requestId:null});
+    if (!phase || !key) continue;
+    const headline=typeof item.headline==='string' ? item.headline.slice(0,110).trim() : '';
+    const label = headline || (phase === 'delivered' ? 'Result' : 'Agent run');
+    const href = runId ? `/runs/${encodeURIComponent(runId)}` : workViewHref(phase === 'needs' ? 'needs' : 'running');
+    result.set(`work:${key}`, {id:`work:${key}`,section:phase==='needs'?'needs':'activity',label:`${label} · ${phase==='needs'?'Needs you':phase==='queued'?'Queued':phase==='running'?'In progress':'Delivered'}${runId?'':' · Open Work'}`,href,phase});
+  }
+  return Array.from(result.values());
+}
 
 /**
  * Work's actionable sources: setup rows and Judge cards from TodayFeed, plus

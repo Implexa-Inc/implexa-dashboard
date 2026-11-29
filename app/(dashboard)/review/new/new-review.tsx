@@ -31,7 +31,9 @@ const STATE_BADGE: Record<RecordingSummary['state'], string> = {
   failed: 'bg-rose-500/15 text-state-fail',
 };
 
-export default function NewReview({ownerId,trainingSlug,presentation='review',onTrainingUpload,uploadDisabled=false,uploadStatus,onRecordingReady}:{ownerId:string;trainingSlug?:string;presentation?:'review'|'training';onTrainingUpload?:()=>void;onRecordingReady?:(recordingId:string)=>void;uploadDisabled?:boolean;uploadStatus?:string}) {
+export type RecorderComposerTools={recordScreen:React.ReactNode; recordingOptions:React.ReactNode; recordingStatus:React.ReactNode};
+
+export default function NewReview({ownerId,trainingSlug,presentation='review',onTrainingUpload,uploadDisabled=false,uploadStatus,onRecordingReady,renderTools,recordButtonRef}:{recordButtonRef?:React.RefObject<HTMLButtonElement>;renderTools?:(tools:RecorderComposerTools)=>React.ReactNode;ownerId:string;trainingSlug?:string;presentation?:'review'|'training';onTrainingUpload?:()=>void;onRecordingReady?:(recordingId:string)=>void;uploadDisabled?:boolean;uploadStatus?:string}) {
   const router = useRouter();
   const onReadyRef=useRef(onRecordingReady);onReadyRef.current=onRecordingReady;
   const recordingHref=(id:string)=>playerHref(id)+(trainingSlug?`?trainingSlug=${encodeURIComponent(trainingSlug)}`:'');
@@ -144,17 +146,28 @@ export default function NewReview({ownerId,trainingSlug,presentation='review',on
           </details>
         </>}
       </Modal>);
-  if(presentation==='training')return <section className="contents" aria-label="Record or upload training">
-    {startFailureDialog}
-    <button type="button" disabled={!ready||!ownerId||busy('record')||(recorderBusy&&(active?.origin==='voice_note'||active?.state!=='permission_required'))} onClick={()=>void record()} className="inline-flex items-center gap-2 rounded-lg border border-ink-700 px-4 py-2.5 text-ui text-ink-200 hover:border-ink-500 disabled:opacity-40">{busy('record')?'Opening recorder…':active?.state==='permission_required'?'Open permission setup':'◉ Record'}</button>
-    <button type="button" disabled={uploadDisabled||!!uploadStatus||busy('upload')||(!onTrainingUpload&&!ready)} onClick={()=>onTrainingUpload?onTrainingUpload():void upload()} className="inline-flex items-center gap-2 rounded-lg border border-ink-700 px-4 py-2.5 text-ui text-ink-200 hover:border-ink-500 disabled:opacity-40">{uploadStatus?`${uploadStatus}…`:busy('upload')?'Opening your example…':'↑ Upload'}</button>
-    <details className="relative text-secondary text-ink-400"><summary className="cursor-pointer rounded-lg border border-ink-700 px-4 py-2.5 hover:border-ink-500">Saved recordings</summary><div className="absolute left-0 top-full z-20 mt-2 w-72 max-w-[80vw] rounded-xl border border-ink-700 bg-ink-950 p-3 shadow-xl"><ul className="max-h-64 space-y-1 overflow-y-auto">{recordings?.map(r=><li key={r.recordingId}><button type="button" className="w-full rounded-lg px-3 py-2 text-left hover:bg-ink-800/50" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');if(onRecordingReady)onRecordingReady(r.recordingId);else router.push(recordingHref(r.recordingId));}}><span className="block text-ink-200">{r.title||'Recording'}</span><span className="text-secondary text-ink-500">{formatRecordingDuration(r.durationMs)} · {r.state}</span></button></li>)}</ul>{recordings?.length===0&&<p className="px-3 py-2 text-secondary">No recordings yet.</p>}{loadError&&<p role="status" className="px-3 py-2 text-secondary text-state-needs">{loadError}</p>}</div></details>
+  if(presentation==='training'){
+    const recordScreen=<button ref={recordButtonRef} type="button" disabled={!ready||!ownerId||busy('record')||(recorderBusy&&(active?.origin==='voice_note'||active?.state!=='permission_required'))} onClick={()=>void record()} className="inline-flex items-center gap-2 rounded-lg border border-ink-700 px-4 py-2.5 text-ui text-ink-200 hover:border-ink-500 disabled:opacity-40">{busy('record')?'Opening recorder…':active?.state==='permission_required'?'Open permission setup':renderTools?'Record screen':'◉ Record'}</button>;
+    const uploadControl=<button type="button" disabled={uploadDisabled||!!uploadStatus||busy('upload')||(!onTrainingUpload&&!ready)} onClick={()=>onTrainingUpload?onTrainingUpload():void upload()} className="inline-flex items-center gap-2 rounded-lg border border-ink-700 px-4 py-2.5 text-ui text-ink-200 hover:border-ink-500 disabled:opacity-40">{uploadStatus?`${uploadStatus}…`:busy('upload')?'Opening your example…':renderTools?'Upload a recording':'↑ Upload'}</button>;
+    const savedRecordings=<details className="relative text-secondary text-ink-400"><summary className="cursor-pointer rounded-lg border border-ink-700 px-4 py-2.5 hover:border-ink-500">Saved recordings</summary><div className={renderTools?"p-2":"absolute left-0 top-full z-20 mt-2 w-72 max-w-[80vw] rounded-xl border border-ink-700 bg-ink-950 p-3 shadow-xl"}><ul className="max-h-64 space-y-1 overflow-y-auto">{recordings?.map(r=><li key={r.recordingId}><button type="button" className="w-full rounded-lg px-3 py-2 text-left hover:bg-ink-800/50" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');if(onRecordingReady)onRecordingReady(r.recordingId);else router.push(recordingHref(r.recordingId));}}><span className="block text-ink-200">{r.title||'Recording'}</span><span className="text-secondary text-ink-500">{formatRecordingDuration(r.durationMs)} · {r.state}</span></button></li>)}</ul>{recordings?.length===0&&<p className="px-3 py-2 text-secondary">No recordings yet.</p>}{loadError&&<p role="status" className="px-3 py-2 text-secondary text-state-needs">{loadError}</p>}</div></details>;
+    const recordingStatus=<>
+      {startFailureDialog}
+    {renderTools&&<p className="text-secondary text-ink-500">Screen recording includes your microphone and stays on this Mac.</p>}
     <TrainingInfo label="About recording and uploads"><span data-testid="record-notice">{RECORD_NOTICE}</span> Recording includes your microphone. The source stays on this Mac; selected feedback and evidence are used to propose training for your review.</TrainingInfo>
     {availability&&availability.state!=='ready'&&<p className="basis-full text-secondary text-ink-400">{availability.message}</p>}
     {trainingRecording&&<div role="status" className="basis-full text-secondary text-ink-300"><p>{trainingRecording.state==='ready'?'Your recording is ready to annotate.':trainingRecording.state==='failed'?failureMessage(trainingRecording.failureReason):'Recording interrupted. Open it to recover the saved portion.'}</p><Link href={recordingHref(trainingRecording.recordingId)} className="mt-2 inline-block underline underline-offset-4">{trainingRecording.state==='ready'?'Annotate recording':'Open recording'}</Link></div>}
     {active&&<p role="status" className="basis-full text-secondary text-ink-400">{activeLabel}</p>}
     {error&&<p role="alert" className="basis-full text-reading text-state-fail">{error}</p>}
-  </section>;
+    </>;
+    if(renderTools)return renderTools({
+      recordScreen:active?.state==='recording'?null:recordScreen,
+      recordingOptions:<>{uploadControl}{savedRecordings}</>,
+      recordingStatus,
+    });
+    return <section className="contents" aria-label="Record or upload training">
+      {recordScreen}{uploadControl}{savedRecordings}{recordingStatus}
+    </section>;
+  }
 
   return (
     <div className="min-h-screen px-6 py-14 lg:px-12">

@@ -6,7 +6,7 @@ import { getAttention } from '@/lib/attention';
 import { getLiveFeed } from '@/lib/live-feed-server';
 import { readMyWorkflows } from '@/lib/workflow-catalog';
 import { settleWithin, LIVE_IN_FLIGHT_STATUSES, LIVE_NEEDS_YOU_STATUSES } from '@/lib/landing';
-import { workAttentionBadge, type ShellNavigationState } from '@/lib/navigation';
+import { liveWorkNotifications, workAttentionBadge, type ShellNavigationState } from '@/lib/navigation';
 
 export const dynamic = 'force-dynamic';
 class NoTrainableAgent extends Error {}
@@ -52,6 +52,8 @@ export async function GET(request: Request) {
       ? live.items.filter(item => LIVE_IN_FLIGHT_STATUSES.has(String(item.status))).length : null,
     work: needs || live?.status === 'ready' || attention?.live
       ? workAttentionBadge(needs ?? activityNeeds, actionable, complete) : null,
+    notifications: live?.status==='ready'
+      ? liveWorkNotifications(live.items, LIVE_NEEDS_YOU_STATUSES, LIVE_IN_FLIGHT_STATUSES, Date.now()) : null,
   };
   const unavailableSources = [
     ...(activityOnly ? attention?.unavailableSources ?? ['needs_you_timeout'] : needs?.unavailableSources ?? ['needs_you_timeout']),

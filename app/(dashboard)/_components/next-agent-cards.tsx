@@ -22,7 +22,6 @@ import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
 import CreateDecisionGate from './create-decision-gate';
-import {ChatPageAction,useTukidoChat} from './tukido-chat-context';
 
 // One next-agent recommendation, the shape of a skill_runs.recommendations[] entry
 // (RECOMMENDATION_ENGINE_PLAN.md §1.5 / §6). Schedule fields are optional — an
@@ -88,7 +87,6 @@ export default function NextAgentCards({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setExpanded((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const supabase = createClient();
-  const chat = useTukidoChat();
 
   if (!recs.length) return null;
 
@@ -107,7 +105,6 @@ export default function NextAgentCards({
   function build(rec: Recommendation) {
     if (planRec || state[rec.id] === 'queuing' || state[rec.id] === 'built') return;
     setPlanRec(rec);
-    chat?.open('Build');
   }
 
   // The plan modal enqueued the build. Do the post-queue bookkeeping.
@@ -131,17 +128,14 @@ export default function NextAgentCards({
 
   return (
     <section className="mt-6">
-      {planRec && <ChatPageAction section="Build" key={planRec.id} label={planRec.title}>
-        <CreateDecisionGate
+      {planRec && <CreateDecisionGate key={planRec.id}
           intent={planRec.intent}
           mode={planRec.mode ?? undefined}
           cron={planRec.cron ?? undefined}
           timezone={planRec.timezone ?? undefined}
-          embedded={!!chat}
           onCancel={() => setPlanRec(null)}
           onCreated={() => onPlanCreated(planRec)}
-        />
-      </ChatPageAction>}
+        />}
       <div className="mb-3">
         <h2 className="text-ui font-medium text-ink-300 uppercase tracking-wider">Next agents to build</h2>
       </div>

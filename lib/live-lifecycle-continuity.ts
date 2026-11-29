@@ -43,6 +43,12 @@ export const LIVE_IN_FLIGHT_STATUSES: ReadonlySet<string> = new Set([
   'starting', 'switching', 'resuming', 'running', 'verifying',
 ]);
 
+/** Live stages that need a person's attention. */
+export const LIVE_NEEDS_YOU_STATUSES: ReadonlySet<string> = new Set([
+  'waiting_approval', 'needs_attention', 'fallback_blocked', 'start_failed',
+  'claim_expired', 'failed', 'action_available',
+]);
+
 /** How current the rendered card actually is. The UI must not blur these. */
 export type Freshness = 'fresh' | 'retained' | 'stale';
 

@@ -22,8 +22,8 @@
  *    approval-before-action hold never renders Accept result.
  */
 
-import {ChatPageAction, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
-import {ChatComposer, ChatMessage} from './agent-chat';
+import {ChatPageAction, ChatPageBlock, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
+import {ChatAttachmentMenu, ChatComposer, ChatMessage, ChatNotesBlock} from './agent-chat';
 import {trainingReviewHref} from '@/lib/training-review-routing';
 import { ReviewAudioEvidence } from './review-audio-evidence';
 import TrainerVoiceNote from './trainer-voice-note';
@@ -1402,11 +1402,15 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const noteFocusKey=props.trainingMode&&draft?`${draftGeneration.current}:${draft.editingIssueId||'new'}:${draft.target.artifactId}:${noteFocusTick}`:null;
   useEffect(()=>{
     if(!noteFocusKey)return;
+    if(coachMarkup&&chat?.pageSection==='Coach'&&chat.visibleSection!=='Coach'){
+      chat.open('Coach',false);
+      return;
+    }
     setNoteMoreOpen(false);
     noteFieldRef.current?.focus({preventScroll:true});
     const timer=window.setTimeout(()=>{const note=teachingNoteRef.current;if(note&&note.dataset.floating!=='true')note.scrollIntoView?.({block:'nearest'});},0);
     return()=>window.clearTimeout(timer);
-  },[noteFocusKey]);
+  },[noteFocusKey,coachMarkup,chat?.pageSection,chat?.visibleSection]);
   const timelineEnabled=props.trainingMode||props.runMarkup;
   const canMarkNow=!props.finishedView&&!frozen&&!accepted&&artifact?.status==='validated'
     && (!recoveredFeedback || (preview?.artifactId===selectedId && playheadMs!==null));
@@ -1564,14 +1568,17 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           </details>}
           <a className="finished-markup" href={view.reviewHref}><strong>{revisionRequested?'View feedback and revision':canRequestChanges?'Mark up the result':'Continue editing this result'}</strong><span>{revisionRequested?'See the saved notes and revision status →':!canRequestChanges&&activeIssues.length?`${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'} on this result →`:'Mark exact moments and run again with your changes →'}</span></a>
         </>;
-    return <div className="finished-run-layout" data-actions={showActionCard}>
+    return <div className="finished-run-layout" data-actions={showActionCard&&chat?.pageSection!=='Work'}>
       <section className="finished-result" aria-label="Your result">
         <HistoricalReviewCandidateNotice candidate={historicalCandidate} unavailable={historicalProvenanceUnavailable} carriedIssueCount={session?.carriedIssueIds?.length??0}/>
         {viewableResults.length>1&&<label className="finished-file-picker">Result file<select aria-label="Result file" value={selectedId??''} onChange={event=>setSelectedId(event.target.value)}>{viewableResults.map(a=><option key={a.id} value={a.id}>{artifactOptionLabel(a,a.role==='review_input'?'Attached review file':(currentVersion?.label||props.currentVersionLabel||null))}</option>)}</select></label>}
         {artifact?resultSurface:view.fallbackResult||resultSurface}
         {proxyPreview&&<p className="finished-result-name">Review proxy</p>}
       </section>
-      {showActionCard&&<aside className="workspace-actions workspace-decision finished-decision" aria-label="Review this result">{reviewControls}</aside>}
+      {showActionCard&&<ChatPageBlock section={chat?.pageSection==='Work'?'Work':undefined}>
+        <aside className={chat?.pageSection==='Work'?'chat-action-block finished-decision':'workspace-actions workspace-decision finished-decision'} aria-label="Review this result">{reviewControls}</aside>
+      </ChatPageBlock>}
+      {showActionCard&&chat?.pageSection==='Work'&&chat.visibleSection!=='Work'&&<button type="button" className="btn-outline" onClick={()=>chat.open('Work')}>Open result actions</button>}
       <section className="finished-after-result" aria-label="Result files">
         {!showActionCard&&<div className="finished-review-status">{reviewControls}</div>}
         {view.afterResult}
@@ -1717,7 +1724,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
             )}
   </>) : null;
   const composer = draft && !frozen && !accepted ? (
-          <div ref={teachingNoteRef} className={props.trainingMode?'recording-note result-note':'mt-3 rounded-md border border-ink-700 bg-ink-950 p-3'} data-floating={props.trainingMode&&!!teachingNotePosition} style={props.trainingMode&&teachingNotePosition?teachingNotePosition:undefined}>
+          <div ref={teachingNoteRef} className={props.trainingMode?'recording-note result-note':'mt-3 rounded-md border border-ink-700 bg-ink-950 p-3'} data-chat-note-draft={coachMarkup&&chat?.pageSection==='Coach'?'':undefined} data-floating={props.trainingMode&&chat?.pageSection!=='Coach'&&!!teachingNotePosition} style={props.trainingMode&&chat?.pageSection!=='Coach'&&teachingNotePosition?teachingNotePosition:undefined}>
             <div className="mb-2 flex items-center gap-2 text-secondary text-ink-400">
               {/* The FROZEN position. It does not move while the clip keeps playing. */}
               <span title={draft.anchorMs === null ? undefined : `Exact position ${formatMs(draft.anchorMs)}`}>
@@ -1804,6 +1811,8 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const pilotRunDisabled = primaryDisabled || !pilotChatAvailable || !pilotVideoSelected || !!draft
     || !!pendingRange || !!chatFeedback.trim() || !!artifactPicker || voiceDirty;
   const Workspace=props.trainingMode?AnnotationWorkspace:'div';
+  const coachNotesInChat=coachMarkup&&chat?.pageSection==='Coach';
+  const workRevisionInChat=pilot&&chat?.pageSection==='Work';
   return (
     /* THE WORKSPACE IS VIEWPORT-BOUNDED, so feedback volume cannot push the actions
        off screen. Every new issue used to grow the rail, which grew the page: at 100
@@ -1815,7 +1824,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
        children to be smaller than their content; without it a grid/flex item's
        automatic minimum size is its content and nothing scrolls internally. */
     <Workspace className={props.trainingMode ? 'training-result-annotation' : pilot ? 'revision-pilot-grid' : 'grid gap-4 lg:h-[calc(100vh-13rem)] lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)]'}
-      data-revision-action={pilotReview ? '' : undefined}>
+      data-revision-action={pilotReview&&!workRevisionInChat ? '' : undefined} data-chat-notes={coachNotesInChat?'':undefined}>
       {/* ── artifact surface ─────────────────────────────────────────────── */}
       <section className="min-h-0 overflow-y-auto rounded-lg border border-ink-800 bg-ink-900/40 p-4">
         <HistoricalReviewCandidateNotice candidate={historicalCandidate} unavailable={historicalProvenanceUnavailable}
@@ -1976,13 +1985,11 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                   <p className="whitespace-pre-wrap break-words">{issue.body}</p></ChatMessage></li>)}
               </ol>}
               </div>
-              {draft && <div className="flex items-center justify-between gap-2 text-secondary text-ink-400">
-                <span>{composerHeaderLabel(draft)}</span>
-                <button type="button" disabled={busy} onClick={()=>{setDraft(null);setRangeAttempt(null);}}>Cancel mark</button>
-              </div>}
               {error && <p role="alert" className="text-secondary text-state-fail">{error}</p>}
               <ChatComposer standalone inlineAttachments micIcon id="revision-chat-message"
                 textareaRef={pilotComposerRef}
+                anchorChip={draft&&<div className="chat-anchor-chip"><span>{composerHeaderLabel(draft)}</span>
+                  <button type="button" aria-label="Remove timestamp" disabled={busy} onClick={()=>{setChatFeedback(draft.body);setDraft(null);setRangeAttempt(null);}}>×</button></div>}
                 voiceScope={`review:${runId}:${latestFinalOutput?.id}:${noteFocusTick}`} maxLength={2000}
                 value={draft?.body ?? chatFeedback}
                 onChange={body=>draft ? setDraft({...draft,body}) : setChatFeedback(body)}
@@ -1990,12 +1997,10 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                 onSend={()=>void sendChatFeedback()} sending={busy}
                 disabled={!pilotVideoSelected || !!pendingRange} sendDisabled={!!artifactPicker}
                 placeholder={draft ? 'What should change here?' : 'What should change in this video?'}
-                attachments={<details className="relative"><summary aria-label="Add attachments" className="cursor-pointer list-none p-2 text-lg">+</summary>
-                  <div className="absolute bottom-full z-10 min-w-32 rounded-lg border border-ink-700 bg-ink-950 p-2 shadow">
-                    <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={event=>{event.currentTarget.closest('details')!.open=false;void pickReviewArtifact('supporting','file');}}>Attach file</button>
-                    <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={event=>{event.currentTarget.closest('details')!.open=false;void pickReviewArtifact('supporting','directory');}}>Attach folder</button>
-                  </div>
-                </details>}
+                attachments={<ChatAttachmentMenu disabled={busy||!pilotVideoSelected}>
+                    <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={()=>void pickReviewArtifact('supporting','file')}>Files</button>
+                    <button className="block p-2 text-ui" type="button" disabled={!pilotVideoSelected || !canAttachReviewFiles || !!artifactPicker || busy} onClick={()=>void pickReviewArtifact('supporting','directory')}>Folder</button>
+                </ChatAttachmentMenu>}
                 attachmentPreview={supportingReviewFiles.length > 0 ? <ul aria-label="Attached files" className="text-secondary text-ink-400">{supportingReviewFiles.map(entry=><li key={entry.artifactId}>{entry.displayName}</li>)}</ul> : undefined}
               />
             </div>
@@ -2003,7 +2008,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         </div>}
       </section>
 
-      {pilotReview && <section aria-label="Revision preview" className="revision-pilot-action workspace-decision">
+      {pilotReview && <ChatPageBlock section="Work"><section aria-label="Revision preview" className="revision-pilot-action chat-action-block">
         <h2 className="workspace-decision-heading">Revision preview</h2>
         <p className="workspace-decision-copy">From {currentVersion?.label || props.currentVersionLabel || 'this delivered version'}</p>
         <ul aria-label="Included feedback" className="revision-pilot-included workspace-decision-list text-reading">
@@ -2026,7 +2031,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           onClick={()=>{if(!pilotRunDisabled&&!sendingChatFeedback.current)void onPrimary();}}>
           {submitView.mode==='in_flight' ? submitView.primaryLabel : 'Run revision'}
         </button>
-      </section>}
+      </section></ChatPageBlock>}
 
       {/* ── issue rail ───────────────────────────────────────────────────────
           A THREE-PART FLEX COLUMN: a header that never scrolls away, ONE internally
@@ -2037,7 +2042,9 @@ export default function ReviewRoom(props: ReviewRoomProps) {
 
           On narrow/stacked layouts the rail is capped in viewport units rather than by
           the grid row, so issue scrolling stays bounded there too. */}
-      <aside className="flex max-h-[70vh] min-h-0 flex-col rounded-lg border border-ink-800 bg-ink-900/40 lg:max-h-none">
+      <ChatPageBlock section={coachNotesInChat?'Coach':undefined}>
+      {((panel)=>coachNotesInChat?<ChatNotesBlock label="not applied yet" count={visible.length} editing={!!draft}>{panel}</ChatNotesBlock>:panel)(
+      <aside className={coachNotesInChat?'chat-notes-block chat-action-block':'flex max-h-[70vh] min-h-0 flex-col rounded-lg border border-ink-800 bg-ink-900/40 lg:max-h-none'}>
         <div className="shrink-0 border-b border-ink-800 px-4 py-3">
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="text-ui font-medium text-ink-200">{coachMarkup ? 'Your coaching notes' : recoveredFeedback || props.runMarkup ? 'Your feedback' : props.trainingMode?'Your teaching notes':'Review issues'}</h2>
@@ -2247,7 +2254,8 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           {accepted && <button type="button" disabled={busy} onClick={()=>void addMoreFeedback()} className="text-ui text-action-accent">Add teaching notes</button>}
           {coachMarkup ? <>
             {coachingFramePending && screenshotStatus}
-            <button type="button" className="btn-primary" disabled={busy||!!draft||!!pendingRange||voiceDirty||!teachingNotes.length||!!coachingFramePending} onClick={()=>props.onApplyCoaching?.(teachingNotes)}>Apply coaching</button>
+            {coachNotesInChat&&teachingNotes.length>0&&<p className="text-secondary text-ink-500">Not applied yet</p>}
+            {(!coachNotesInChat||teachingNotes.length>0)&&<button type="button" className="btn-primary" disabled={busy||!!draft||!!pendingRange||voiceDirty||!teachingNotes.length||!!coachingFramePending} onClick={()=>props.onApplyCoaching?.(teachingNotes)}>{coachNotesInChat?`Review ${noteCountLabel(teachingNotes.length)}`:'Apply coaching'}</button>}
             {props.coachingTest}
             <p className="text-secondary text-ink-500">Review and apply your notes as lessons for future runs.</p>
             {visible.length>teachingNotes.length&&<p className="text-secondary text-ink-400">{visible.length-teachingNotes.length} note(s) need a fresh visual mark before applying.</p>}
@@ -2649,7 +2657,9 @@ export default function ReviewRoom(props: ReviewRoomProps) {
             Add more feedback
           </button>}
         </div>}
-      </aside>
+      </aside>)}
+      </ChatPageBlock>
+
 
       {cleanupDialog}
     </Workspace>

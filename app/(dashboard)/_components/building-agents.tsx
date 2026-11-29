@@ -25,6 +25,8 @@ import {retrySavedBuild} from '@/lib/plan-review';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
+import type {ShellNotification} from '@/lib/navigation';
+import {useShellActivityPublisher} from './sidebar';
 
 /** Canonical vocabulary. Mirrors the CHECK in migration 0160 — do not extend locally. */
 type Phase = 'queued' | 'claimed' | 'starting' | 'running' | 'verifying' | 'built' | 'start_failed' | 'claim_expired' | 'failed' | 'cancelled';
@@ -130,6 +132,7 @@ export default function BuildingAgents({embedded = false, onUpdate}: {
   embedded?: boolean; onUpdate?: () => void;
 } = {}) {
   const supabase = createClient();
+  const publishActivity=useShellActivityPublisher();
   const [builds, setBuilds] = useState<Build[] | null>(null);
   // Distinguish "the queue is empty" from "we could not read it". Rendering an
   // unavailable read as an empty list is how a broken surface passes for a calm
@@ -201,6 +204,23 @@ export default function BuildingAgents({embedded = false, onUpdate}: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(()=>{
+    if(!builds)return;
+    const recent=builds.filter(build=>!dismissed.has(build.id));
+    const rows=recent.flatMap((build):ShellNotification[]=>{
+      const phase=build.phase==='built'?'delivered':build.canRetry?'needs'
+        :build.phase==='queued'?'queued':TERMINAL.has(build.phase)?null:'running';
+      if(!phase)return [];
+      const href=phase==='delivered'&&build.workflowSlug ? `/workflows/${encodeURIComponent(build.workflowSlug)}`
+        : `/create#build-${encodeURIComponent(build.id)}`;
+      const name=typeof build.intent==='string'&&build.intent.startsWith('Proposed agent name: ')
+        ? build.intent.split('\n')[0].slice('Proposed agent name: '.length,135).trim() : '';
+      return [{id:`build:${build.id}`,section:phase==='needs'?'needs':'activity',
+        label:`${name||'Agent build'} · ${phase==='needs'?'Needs attention':phase==='queued'?'Queued':phase==='running'?'Building':'Ready'}`,phase,href}];
+    });
+    publishActivity?.('build',rows);
+  },[builds,dismissed,publishActivity]);
+
   if (unavailable && !builds?.length) {
     return (
       <section className="mt-3">
@@ -229,6 +249,7 @@ export default function BuildingAgents({embedded = false, onUpdate}: {
         return (
           <div
             key={b.id}
+            id={`build-${encodeURIComponent(b.id)}`}
             className="rounded-lg border border-ink-800 bg-ink-950/40 px-4 py-3"
           >
             <div className={embedded ? 'flex flex-wrap items-center gap-3' : 'flex items-center gap-3'}>

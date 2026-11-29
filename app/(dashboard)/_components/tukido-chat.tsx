@@ -1,19 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import {usePathname} from 'next/navigation';
+import {usePathname,useRouter} from 'next/navigation';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {isNavItemActive, PRIMARY_NAV, workViewHref} from '@/lib/navigation';
+import {isNavItemActive, PRIMARY_NAV} from '@/lib/navigation';
 import BuildingAgents from './building-agents';
-import {useShellWorkAttention} from './sidebar';
-import {CHAT_SECTIONS, TukidoChatContext, type ChatSection, type ChatSubject} from './tukido-chat-context';
+import {ChatComposer,ChatAttachmentMenu} from './agent-chat';
+import {TukidoChatContext, type ChatSection, type ChatSubject} from './tukido-chat-context';
 
 const GuidedAgentCreation = lazy(() => import('./guided-agent-creation'));
 
-type Mode = 'dock' | 'popover';
-type Preferences = {mode: Mode; width: number};
-const initialPreferences: Preferences = {mode: 'dock', width: 384};
+const UNREGISTERED_SUBJECTS: Partial<Record<ChatSection, ChatSubject>> = {};
+type RecentThread = {href:string; label:string};
+const isThreadRoute = (path:string) => path==='/create' ||
+  /^\/(?:runs\/(?:productions\/)?[^/?#]+|review\/[^/?#]+|training\/[^/?#]+(?:\/(?:review|recordings?)\/[^/?#]+)?)$/.test(path);
 const clampWidth = (width: number) => Math.max(320, Math.min(560, Math.round(width)));
 
 function sectionForPath(path: string): ChatSection | undefined {
@@ -25,87 +26,75 @@ export default function TukidoChat({ownerId, connected, children}: {
   ownerId: string; connected: boolean; children: ReactNode;
 }) {
   const path = usePathname() ?? '';
-  const work = useShellWorkAttention();
-  const [section, setSection] = useState<ChatSection>('Build');
-  const [opened, setOpened] = useState(false);
+  const router=useRouter();
+  const section = sectionForPath(path);
+  const [chatOpen, setOpened] = useState<boolean|null>(null);
+  const opened = !!section && (chatOpen ?? isThreadRoute(path));
   const [buildVisited, setBuildVisited] = useState(false);
-  const [buildUpdate, setBuildUpdate] = useState(false);
   const [buildIdea, setBuildIdea] = useState<string | null>(null);
-  const [preferences, setPreferences] = useState(initialPreferences);
+  const [newBuildText,setNewBuildText]=useState<{text:string;submit:boolean}|null>(null);
+  const [indexMessage,setIndexMessage]=useState('');
+  const [manualWidth,setManualWidth]=useState<number|null>(null);
+  const [resizing,setResizing]=useState(false);
+  const [attention,setAttention]=useState<'source'|'talking'|'default'>('default');
+  const [narrowPage,setNarrowPage]=useState<'source'|'chat'>('source');
   const [restored, setRestored] = useState(false);
-  const [subjects, setSubjects] = useState<Partial<Record<ChatSection, ChatSubject>>>({});
+  const [registry,setRegistry]=useState<{path:string; subjects:Partial<Record<ChatSection, ChatSubject>>}>({path,subjects:{}});
+  const subjects=registry.path===path?registry.subjects:UNREGISTERED_SUBJECTS;
+  const [recent,setRecent]=useState<RecentThread[]>([]);
   const [buildTarget, setBuildTarget] = useState<HTMLDivElement | null>(null);
   const [coachTarget, setCoachTarget] = useState<HTMLDivElement | null>(null);
   const [workFeedbackTarget, setWorkFeedbackTarget] = useState<HTMLDivElement | null>(null);
+  const [workBlocks,setWorkBlocks]=useState<HTMLDivElement|null>(null);
+  const [coachBlocks,setCoachBlocks]=useState<HTMLDivElement|null>(null);
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const drafts = useRef(new Map<string, string>());
   const focusPanel = useRef(false);
   const restoreLauncher = useRef(false);
-  const lastPage = useRef(path);
   const storageKey = `tukido.chat-layout:${ownerId}`;
-  const currentView = useRef({path, opened, section, otherBuild: !!subjects.Build});
-  currentView.current = {path, opened, section, otherBuild: !!subjects.Build};
+  const activePath=useRef(path);
+  activePath.current=path;
+  const historyKey=`tukido.chat-recent:${ownerId}`;
 
   useEffect(() => {
     try {
       const raw = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
-      if (raw && (raw.mode === 'dock' || raw.mode === 'popover') && Number.isFinite(raw.width)) {
-        setPreferences({mode: raw.mode, width: clampWidth(raw.width)});
-      }
+      if (raw?.manual===true&&Number.isFinite(raw.width))setManualWidth(clampWidth(raw.width));
+      const threads:unknown=JSON.parse(localStorage.getItem(historyKey) ?? '[]');
+      if(Array.isArray(threads))setRecent(threads.filter((entry):entry is RecentThread=>
+        typeof entry?.href==='string' && isThreadRoute(entry.href) && typeof entry.label==='string').slice(0,8));
     } catch { /* Layout preferences are optional. */ }
     setRestored(true);
-  }, [storageKey]);
+  }, [storageKey,historyKey]);
 
   useEffect(() => {
-    if (restored) {
-      try { localStorage.setItem(storageKey, JSON.stringify(preferences)); } catch { /* Layout preferences are optional. */ }
-    }
-  }, [preferences, restored, storageKey]);
+    if (!restored) return;
+    if(resizing)return;
+    try {
+      if(manualWidth===null)localStorage.removeItem(storageKey);
+      else localStorage.setItem(storageKey, JSON.stringify({width:manualWidth,manual:true}));
+    } catch { /* Layout preferences are optional. */ }
+  }, [manualWidth, resizing, restored, storageKey]);
 
-  const open = useCallback((next: ChatSection, focus = true) => {
+  useEffect(()=>{setAttention('default');setNarrowPage('source');},[path]);
+
+  const open = useCallback((target: ChatSection, focus = true) => {
+    if (target !== section) return;
+    if (target === 'Build') setBuildVisited(true);
     focusPanel.current = focus;
-    setSection(next);
-    if (next === 'Build') { setBuildVisited(true); setBuildUpdate(false); }
     setOpened(true);
+    if(focus)setNarrowPage('chat');
     if (focus && panel.current && !panel.current.hidden) {
-      panel.current.querySelector<HTMLElement>(`[data-chat-tab="${next}"]`)?.focus();
+      panel.current.querySelector<HTMLElement>('.tukido-chat-title')?.focus();
       focusPanel.current = false;
     }
-  }, []);
+  }, [section]);
 
   useEffect(() => {
     if (path === '/create') setBuildVisited(true);
   }, [path]);
-
-  useEffect(() => {
-    const previous = lastPage.current;
-    if (path === previous) return;
-    lastPage.current = path;
-    const next = sectionForPath(path);
-    if (next && next !== sectionForPath(previous)) {
-      setSection(next);
-      if (next === 'Build' && currentView.current.opened) { setBuildVisited(true); setBuildUpdate(false); }
-    }
-    if (window.matchMedia?.('(max-width: 720px)').matches) setOpened(false);
-  }, [path]);
-
-  const openBuildDraft = () => {
-    setSubjects(previous => {
-      if (!previous.Build) return previous;
-      const next = {...previous};
-      delete next.Build;
-      return next;
-    });
-    open('Build');
-  };
-  const revealBuildReply = () => {
-    const view = currentView.current;
-    if (view.opened && view.section === 'Build' && !view.otherBuild) return;
-    if (view.path === '/create' && !view.opened && !view.otherBuild) open('Build');
-    else setBuildUpdate(true);
-  };
 
   useEffect(() => {
     if (!opened && restoreLauncher.current) {
@@ -114,7 +103,7 @@ export default function TukidoChat({ownerId, connected, children}: {
     }
     if (!opened || !focusPanel.current) return;
     focusPanel.current = false;
-    panel.current?.querySelector<HTMLElement>(`[data-chat-tab="${section}"]`)?.focus();
+    panel.current?.querySelector<HTMLElement>('.tukido-chat-title')?.focus();
   }, [opened, section]);
 
   const close = () => {
@@ -122,144 +111,168 @@ export default function TukidoChat({ownerId, connected, children}: {
     setOpened(false);
   };
   const focusWorkspace = (element: HTMLElement) => {
-    if (preferences.mode === 'popover' || window.matchMedia('(max-width: 1119px)').matches) setOpened(false);
+    setNarrowPage('source');
     for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
       if (ancestor.tagName === 'DETAILS') (ancestor as HTMLDetailsElement).open = true;
     }
     element.focus();
   };
-  const viewBuildPlan = canvas ? () => focusWorkspace(canvas) : undefined;
-  const selectSubject = useCallback((tab: ChatSection, subject: ChatSubject) => {
-    setSubjects(previous => previous[tab] === subject ? previous : {...previous, [tab]: subject});
-  }, []);
-  const announceSubject = useCallback((tab: ChatSection, subject: ChatSubject) => {
-    setSubjects(previous => previous[tab] ? previous : {...previous, [tab]: subject});
-    return () => setSubjects(previous => {
-      if (previous[tab] !== subject) return previous;
-      const next = {...previous};
-      delete next[tab];
-      return next;
+  const selectSubject = useCallback((area: ChatSection, subject: ChatSubject) => {
+    if (activePath.current!==path || area!==section) return;
+    setRegistry(previous => ({
+      path,subjects:{...(previous.path===path?previous.subjects:{}),[area]:subject},
+    }));
+  }, [path,section]);
+  const announceSubject = useCallback((area: ChatSection, subject: ChatSubject) => {
+    if (activePath.current!==path || area!==section) return () => {};
+    setRegistry(previous => previous.path===path && previous.subjects[area] ? previous
+      : {path,subjects:{...(previous.path===path?previous.subjects:{}),[area]:subject}});
+    return () => setRegistry(previous => {
+      if (previous.path!==path || previous.subjects[area]!==subject) return previous;
+      const next={...previous.subjects};
+      delete next[area];
+      return {path,subjects:next};
     });
-  }, []);
+  }, [path,section]);
+
+  const subject=section ? subjects[section] : undefined;
+  const header=section==='Build'?(path==='/create'?'Building an agent':'Agents')
+    :section==='Work'?(subject?`Run ${subject.label}`:'Work')
+    :section==='Coach'?(subject?`Coaching ${subject.label}`:'Coach'):'Chat';
+  useEffect(()=>{
+    if(!restored||!opened||!isThreadRoute(path)||(!subject&&path!=='/create'))return;
+    setRecent(list=>[{href:path,label:header},...list.filter(entry=>entry.href!==path)].slice(0,8));
+  },[restored,opened,path,subject?.label,header]);
+  useEffect(()=>{
+    if(restored)try{localStorage.setItem(historyKey,JSON.stringify(recent));}catch{/* History is optional. */}
+  },[recent,restored,historyKey]);
 
   const offerBuildIdea = useCallback((idea: string) => setBuildIdea(idea), []);
   const context = useMemo(() => ({
-    open, announceSubject, selectSubject, subjects, visibleSection:opened?section:null, targets: {Build:buildTarget, Work:workFeedbackTarget, Coach:coachTarget},
+    open, announceSubject, selectSubject, subjects, visibleSection:opened?section??null:null,pageSection:section,
+    targets: {Build:buildTarget, Work:workFeedbackTarget, Coach:coachTarget},blocks:{Work:workBlocks,Coach:coachBlocks},coachBlockTarget:setCoachBlocks,
     buildCanvas: setCanvas, offerBuildIdea,
     readDraft: (scope: string) => drafts.current.get(scope),
     writeDraft: (scope: string, text: string) => { drafts.current.set(scope, text); },
-  }), [announceSubject, buildTarget, coachTarget, offerBuildIdea, open, opened, section, selectSubject, subjects, workFeedbackTarget]);
+  }), [announceSubject, buildTarget, coachTarget, offerBuildIdea, open, opened, section, selectSubject, subjects, workFeedbackTarget,workBlocks,coachBlocks]);
 
-  // The parent production's file decision is outside the ordinary run feed.
-  const pendingCount = (work?.count ?? 0) + (subjects.Work?.pending ?? 0);
-  const workComplete = work?.complete === true;
-  const workLabel = `${workComplete ? '' : 'At least '}${pendingCount} ${pendingCount === 1 ? 'item needs' : 'items need'} attention`;
   const workPageAction = subjects.Work?.pageAction;
-  const coachCount = subjects.Coach?.pending ?? 0;
-  const coachLabel = `${subjects.Coach?.complete ? '' : 'At least '}${coachCount} coaching ${coachCount === 1 ? 'decision' : 'decisions'}`;
-  const width = (size: number) => setPreferences(previous => ({...previous, width:clampWidth(size)}));
-  const shellStyle = {'--tukido-chat-width': `${preferences.width}px`} as CSSProperties;
+  const width = (size: number) => setManualWidth(clampWidth(size));
+  const displayWidth = manualWidth !== null ? `${manualWidth}px` : attention==='source'?'32%':attention==='talking'?'48%':'45%';
+  const shellStyle = {'--tukido-chat-width':displayWidth} as CSSProperties;
+  const otherThreads=recent.filter(entry=>entry.href!==path);
+  const markSource=()=>{
+    if(!opened)return;
+    setAttention('source');
+    setNarrowPage('source');
+  };
 
   return <TukidoChatContext.Provider value={context}>
-    <div className="tukido-chat-layout" data-chat-mode={preferences.mode} data-chat-open={opened} style={shellStyle}>
-      <div className="tukido-chat-page">{children}</div>
-      <button ref={launcher} type="button" className="tukido-chat-launcher" aria-controls="tukido-chat-panel"
-        hidden={opened} aria-expanded={opened} onClick={() => open(sectionForPath(path) ?? section)}>
-        Chat {pendingCount > 0 && <span className="tukido-chat-count" aria-label={workLabel}>{pendingCount}{workComplete ? '' : '+'}</span>}
-        {buildUpdate && <span className="tukido-chat-dot" role="img" aria-label="Build update"/>}
-        {coachCount > 0 && <span className="tukido-chat-dot" role="img" aria-label={coachLabel}/>}
-      </button>
+    <div className="tukido-chat-layout" data-chat-open={opened} data-narrow-page={narrowPage} data-chat-attention={attention} data-chat-resizing={resizing} style={shellStyle}
+      onClickCapture={event=>{
+        if(!opened || !(event.target instanceof Element))return;
+        const target=event.target;
+        if(target.closest('.tukido-chat-page')&&target.closest('video,.recording-timeline,[data-chat-source-mark]')){
+          requestAnimationFrame(markSource);
+        }else if(target.closest('.tukido-chat-content')&&!target.closest('.chat-notes-block')
+          &&!panel.current?.querySelector('.chat-anchor-chip,[data-chat-note-draft]')){
+          requestAnimationFrame(()=>setAttention('talking'));
+        }
+      }}>
+      {opened&&<div className="tukido-narrow-switch" role="group" aria-label="Workspace view">
+        <button type="button" aria-pressed={narrowPage==='source'} onClick={()=>setNarrowPage('source')}>{section==='Build'?'Plan':'Workspace'}</button>
+        <button type="button" aria-pressed={narrowPage==='chat'} onClick={()=>setNarrowPage('chat')}>Chat</button>
+      </div>}
+      <div className="tukido-chat-page" onKeyDownCapture={event=>{
+        if((event.key==='m'||event.key==='M')&&!(event.target as Element).closest('input,textarea,select,[contenteditable]'))markSource();
+      }}>{children}
+        <div hidden={path!=='/create'} className="tukido-build-status-host"><BuildingAgents embedded/></div>
+      </div>
+      {section&&<button ref={launcher} type="button" className="tukido-chat-launcher" aria-controls="tukido-chat-panel"
+        hidden={opened} aria-expanded={opened} onClick={() => open(section)}>
+        Chat
+      </button>}
       <aside id="tukido-chat-panel" ref={panel} className="tukido-chat-panel" aria-label="Tukido chat" hidden={!opened}
         onKeyDown={event => {
           if ((event.target as HTMLElement).closest('[aria-modal="true"]')) return;
           if (event.key === 'Escape' && !event.defaultPrevented) {
+            if((event.target as HTMLElement).closest('[aria-label="Attachment options"],[aria-label="Add attachments"][aria-expanded="true"]'))return;
+            event.preventDefault();
             event.stopPropagation();
-            close();
+            setNarrowPage('source');
+            requestAnimationFrame(()=>{
+              const workspace=document.querySelector<HTMLElement>('.tukido-chat-page main');
+              if(workspace){if(workspace.tabIndex<0&&!workspace.hasAttribute('tabindex'))workspace.tabIndex=-1;workspace.focus();}
+              else launcher.current?.focus();
+            });
             return;
           }
-          if (event.key !== 'Tab' || !window.matchMedia('(max-width: 720px)').matches) return;
-          const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('a[href],button,input,textarea,select,[tabindex="0"]')]
-            .filter(control => control.tabIndex >= 0 && !control.matches(':disabled') && control.getClientRects().length > 0);
-          const edge = event.shiftKey ? controls[0] : controls.at(-1);
-          if (event.target === edge) {
-            event.preventDefault();
-            (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
-          }
         }}>
-        {preferences.mode === 'dock' && <div className="tukido-chat-resize" role="separator" tabIndex={0} aria-label="Resize chat"
-          aria-orientation="vertical" aria-valuemin={320} aria-valuemax={560} aria-valuenow={preferences.width}
+        <div className="tukido-chat-resize" role="separator" tabIndex={0} aria-label="Resize chat"
+          aria-orientation="vertical" aria-valuemin={320} aria-valuemax={560} aria-valuenow={manualWidth??384}
           onKeyDown={event => {
             if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
             event.preventDefault();
-            width(event.key === 'Home' ? 320 : event.key === 'End' ? 560 : preferences.width + (event.key === 'ArrowLeft' ? 16 : -16));
+            width(event.key === 'Home' ? 320 : event.key === 'End' ? 560 : (panel.current?.clientWidth||manualWidth||384) + (event.key === 'ArrowLeft' ? 16 : -16));
           }}
           onPointerDown={event => {
             if (event.button !== 0) return;
+            setResizing(true);
             event.currentTarget.setPointerCapture(event.pointerId);
           }}
+          onLostPointerCapture={()=>setResizing(false)}
+          onDoubleClick={()=>{setResizing(false);setManualWidth(null);}}
           onPointerMove={event => {
             if (event.currentTarget.hasPointerCapture(event.pointerId)) width(document.documentElement.clientWidth - event.clientX);
-          }}/>}
+          }}/>
         <header className="tukido-chat-heading">
-          <strong>Tukido</strong>
           <div>
-            <button type="button" className="tukido-chat-placement" onClick={() => setPreferences(previous => ({
-              ...previous, mode:previous.mode === 'dock' ? 'popover' : 'dock',
-            }))}>{preferences.mode === 'dock' ? 'Float' : 'Dock'}</button>
-            <button type="button" aria-label="Close chat" onClick={close}>×</button>
+            <h2 className="tukido-chat-title" tabIndex={-1}>{header}</h2>
+            {otherThreads.length>0&&<details className="tukido-chat-history" key={path}>
+              <summary aria-label="Recent threads">⌄</summary>
+              <ul>{otherThreads.map(entry=><li key={entry.href}><Link prefetch={false} href={entry.href}>{entry.label}</Link></li>)}</ul>
+            </details>}
           </div>
+          <button type="button" aria-label="Close chat" onClick={close}>×</button>
         </header>
-        <div role="tablist" aria-label="Chat sections" className="tukido-chat-tabs" onKeyDown={event => {
-          const index = CHAT_SECTIONS.indexOf(section);
-          const next = event.key === 'ArrowRight' ? (index+1)%3 : event.key === 'ArrowLeft' ? (index+2)%3 :
-            event.key === 'Home' ? 0 : event.key === 'End' ? 2 : null;
-          if (next !== null) { event.preventDefault(); open(CHAT_SECTIONS[next]); }
-        }}>
-          {CHAT_SECTIONS.map(tab => <button key={tab} id={`tukido-chat-tab-${tab}`} type="button" role="tab"
-            data-chat-tab={tab} aria-selected={section === tab} tabIndex={section === tab ? 0 : -1}
-            aria-controls={`tukido-chat-content-${tab}`} onClick={() => open(tab)}>
-            {tab}
-            {tab === 'Build' && buildUpdate && <span className="tukido-chat-dot" role="img" aria-label="New build update"/>}
-            {tab === 'Work' && pendingCount > 0 && <span className="tukido-chat-count" aria-label={workLabel}>{pendingCount}{workComplete ? '' : '+'}</span>}
-            {tab === 'Coach' && coachCount > 0 && <span className="tukido-chat-count" aria-label={coachLabel}>{coachCount}{subjects.Coach?.complete ? '' : '+'}</span>}
-          </button>)}
-        </div>
-        {CHAT_SECTIONS.map(tab => <section key={tab} id={`tukido-chat-content-${tab}`} role="tabpanel"
-          aria-labelledby={`tukido-chat-tab-${tab}`} className="tukido-chat-content"
-          data-work-feedback={tab==='Work' && !!subjects.Work && !workPageAction} hidden={section !== tab}>
-          {subjects[tab] && <p className="tukido-chat-subject">{subjects[tab]?.label}</p>}
-          {tab === 'Build' && <>
-            <BuildingAgents embedded onUpdate={() => { if (!opened || section !== 'Build') setBuildUpdate(true); }}/>
-            <div ref={setBuildTarget}/>
-            {(buildVisited || path === '/create') && <div hidden={!!subjects.Build}><Suspense fallback={canvas
+        {(['Build','Work','Coach'] as const).map(area => <section key={area} id={`tukido-chat-content-${area}`}
+          aria-label={area} className="tukido-chat-content"
+          data-work-feedback={area==='Work' && !!subjects.Work && !workPageAction} hidden={section !== area}>
+          {area === 'Build' && <>
+            {section==='Build'&&path!=='/create'&&<div className="tukido-chat-empty">
+              <p>Describe an agent to build, or pick one on the left.</p>
+              <ChatComposer id="tukido-new-agent-message" value={indexMessage} onChange={setIndexMessage}
+                placeholder="What should your agent do?" standalone micIcon inlineAttachments
+                attachments={<ChatAttachmentMenu><button type="button" className="block p-2 text-ui"
+                  onClick={()=>{if(indexMessage.trim()){setNewBuildText({text:indexMessage,submit:false});setIndexMessage('');}router.push('/create');}}>Open Build to attach files</button>
+                </ChatAttachmentMenu>}
+                onSend={()=>{if(!indexMessage.trim())return;setNewBuildText({text:indexMessage,submit:true});setIndexMessage('');router.push('/create');}}/>
+            </div>}
+            {(buildVisited || path === '/create') && <div className="tukido-build-thread" hidden={path!=='/create'||!!subjects.Build}><Suspense fallback={canvas
               ? createPortal(<p role="status">Loading your agent draft…</p>, canvas)
               : <p role="status">Opening the builder…</p>}>
               <GuidedAgentCreation ownerId={ownerId} connected={connected} chatLayout canvasTarget={canvas}
-                chatVisible={opened && section === 'Build' && !subjects.Build} onEditPlan={openBuildDraft} onViewPlan={viewBuildPlan}
-                onDraftReply={revealBuildReply}
+                chatVisible={opened && section === 'Build' && !subjects.Build} onEditPlan={()=>open('Build')}
+                newDraftText={path==='/create'?newBuildText:null} onUseNewDraftText={()=>setNewBuildText(null)}
                 offeredIdea={buildIdea} dismissIdea={() => setBuildIdea(null)}/>
             </Suspense></div>}
+            <div ref={setBuildTarget}/>
           </>}
-          {tab === 'Work' && <>
+          {area === 'Work' && <>
             {(!subjects.Work || workPageAction) && <div className="tukido-chat-empty">
               {workPageAction ? <a href={`#${workPageAction.anchor}`} className="btn-outline" onClick={event => {
                 const target = document.getElementById(workPageAction.anchor);
                 if (!target || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 focusWorkspace(target);
-              }}>{workPageAction.label}</a> : pendingCount > 0 ? <>
-                <p>Open the work that needs you to see its next decision.</p>
-                <Link href={workViewHref('needs')} className="btn-primary">View work that needs you</Link>
-              </> : path === '/work/start' ? <p>The planner is on the Start work page.</p> : <>
-                <p>Plan a job with your agents, or open an existing run to review it here.</p>
-                <Link href="/work/start" prefetch={false} className="btn-primary">Start work</Link>
-              </>}
+              }}>{workPageAction.label}</a> : path === '/work/start'
+                ? <p>The planner is on the Start work page.</p> : <p>Open a run to continue it here.</p>}
             </div>}
+            <div ref={setWorkBlocks} className="tukido-thread-blocks"/>
             <div ref={setWorkFeedbackTarget} className="tukido-work-feedback-slot"/>
           </>}
-          {tab === 'Coach' && <>
+          {area === 'Coach' && <>
             {!subjects.Coach && <div className="tukido-chat-empty">
-              <p>Choose an agent to open its private coaching conversation.</p>
-              <Link href="/training" className="btn-outline">Choose an agent</Link>
+              <p>Pick an agent to coach.</p>
             </div>}
             <div ref={setCoachTarget} className="tukido-coach-slot"/>
           </>}
