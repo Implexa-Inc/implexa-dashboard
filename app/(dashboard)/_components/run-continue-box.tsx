@@ -40,7 +40,7 @@ import {useTukidoChatDraft} from './tukido-chat-context';
 
 export default function RunContinueBox({
   runId, agentName, pending = false, initialNote = '', slug = null, workflowVersionId = null,
-  audioEdits = false, higgsfieldCreditChoices = [], presentation, followUp = [], resultRows = [],
+  audioEdits = false, higgsfieldCreditChoices = [], presentation, followUp = [], resultRows = [], checkpoint,
 }: {
   presentation?: 'finished';
   followUp?: FollowUpInput[];
@@ -52,6 +52,7 @@ export default function RunContinueBox({
   workflowVersionId?: string | null;
   /** Run is held at an approval gate — tunes only the copy (it's still a continue). */
   pending?: boolean;
+  checkpoint?: { id?: string; question?: string; files?: { id: string; name: string }[] };
   /** Optional evidence-grounded repair prompt from Implexa Judge. User reviews it before queueing. */
   initialNote?: string;
   audioEdits?: boolean;
@@ -86,14 +87,14 @@ export default function RunContinueBox({
   const [answers,setAnswers]=useState<Record<string,string[]>>({});
   const [manualFields,setManualFields]=useState<string[]>([]);
   const [answering,setAnswering]=useState(followUp.length>0);
-  const structured=answering&&followUp.length>0;
+  const structured=(checkpoint||answering)&&followUp.length>0;
   const submittedAnswers=Object.fromEntries(followUp.map(field=>{
     const values=answers[field.key]||[];
     return [field.key, field.kind==='text'&&field.cardinality==='one'&&values.length ? [values.join('\n')] : values];
   }));
   const answersTooLong=Object.values(submittedAnswers).some(values=>values.length>8||values.some(v=>v.length>2000));
   const canSubmit=structured ? !answersTooLong && followUp.every(f=>!f.required||submittedAnswers[f.key].some(v=>v.trim()))
-    : !!note.trim() || files.length>0;
+    : !!checkpoint?.id || !!note.trim() || files.length>0;
   async function pickAnswer(field:FollowUpInput) {
     const bridge=desktopBridge();
     if(!bridge?.pickFile){setMsg('Open this run in the desktop app to choose a file.');return;}
@@ -107,6 +108,18 @@ export default function RunContinueBox({
   }
   const showMedia = !pending && !preservePlannerIdentity && (audioEdits || higgsfieldCreditChoices.length > 0);
 
+  async function previewCheckpointFile(snapshotId: string) {
+    if (!checkpoint?.id) return;
+    const bridge = desktopBridge();
+    if (!bridge?.previewPlaybookCheckpoint) {
+      setMsg('Open this run in Tukido on the Mac that prepared the file.');
+      return;
+    }
+    setMsg('');
+    const result = await bridge.previewPlaybookCheckpoint({runId,gateId:checkpoint.id,snapshotId}).catch(()=>null);
+    if (!result?.ok) setMsg('The saved review file could not be opened on this Mac.');
+  }
+
   async function submit(opts?: { force?: boolean; executionMachineId?: string | null }) {
     if (submitting.current || !canSubmit) return;
     submitting.current = true;
@@ -118,7 +131,8 @@ export default function RunContinueBox({
     try {
       // The prompt + any attached file PATHS, combined into the one-off note the
       // run-request carries (read back by the drainer from the request's `intent`).
-      const feedback=structured ? {playbookFollowUp:submittedAnswers} : {note:composeNoteWithFiles(note,files)};
+      const feedback=structured ? {playbookFollowUp:submittedAnswers}
+        : checkpoint?.id ? {} : {note:composeNoteWithFiles(note,files)};
       let revisionClaimScope;
       if (preservePlannerIdentity && completePointClaims) {
         try { revisionClaimScope = JSON.parse(claimScope); }
@@ -143,11 +157,13 @@ export default function RunContinueBox({
         }
         videoEdit = { mixSoundEffects, trimStartMs, trimEndMs };
       }
-      const source = await verifyContinuationSource(runId, setSourcePhase);
-      setSourcePhase(null);
-      if (!source.ok) {
-        if (!source.canceled) setMsg(localInputRecoveryMessage(source.error));
-        return;
+      if (!checkpoint?.id) {
+        const source = await verifyContinuationSource(runId, setSourcePhase);
+        setSourcePhase(null);
+        if (!source.ok) {
+          if (!source.canceled) setMsg(localInputRecoveryMessage(source.error));
+          return;
+        }
       }
       const { data: { session } } = await supabase.auth.getSession();
       await callBackend('/api/v2/me/run-requests', {
@@ -155,6 +171,7 @@ export default function RunContinueBox({
         method: 'POST',
         body: {
           kind: 'continue', runId, ...feedback, source: 'dashboard',
+          ...(checkpoint?.id ? { playbookCheckpointGateId: checkpoint.id } : {}),
           ...(!structured && preservePlannerIdentity ? { revisionPreservation: completePointClaims
             ? 'planner-bundle-point-claim-revision.v1' : 'planner-bundle-identity-preservation.v1' } : {}),
           ...(preservePlannerIdentity && completePointClaims ? { revisionClaimScope } : {}),
@@ -170,7 +187,8 @@ export default function RunContinueBox({
       // user's note, which is the one thing they must never have to retype.
       setNote('');
       setDone(true);
-      setMsg('Queued — continuing this run hands-off; the updated result lands in your inbox.');
+      setMsg(checkpoint?.id ? 'Approved. This run will continue from the saved checkpoint.'
+        : 'Queued — continuing this run hands-off; the updated result lands in your inbox.');
     } catch (e) {
       const cap = e instanceof BackendError && e.status === 409 ? e.body?.needsCapability : null;
       if (cap) { setCapCard(cap as CapabilityCardData); return; }
@@ -196,13 +214,20 @@ export default function RunContinueBox({
   return (
     <div className={presentation==='finished'?'finished-continue':'rounded-lg border border-ink-800 bg-ink-900/40 p-4'}>
       <div className="text-secondary font-semibold text-ink-100">
-        {presentation==='finished'?'Or ask for changes':pending ? 'Continue with changes or the missing inputs' : 'Continue this run'}
+        {checkpoint?.question ?? (checkpoint?'Your decision':presentation==='finished'?'Or ask for changes':pending ? 'Continue with changes or the missing inputs' : 'Continue this run')}
       </div>
-      <p className={`text-reading text-ink-400 mt-0.5 ${presentation==='finished'?'sr-only':''}`}>
+      {!!checkpoint?.files?.length && (
+        <ul className="mt-2 space-y-1" aria-label="Files to review">
+          {checkpoint.files.map(file=><li key={file.id}>
+            <button type="button" className="underline" onClick={()=>void previewCheckpointFile(file.id)}>{file.name}</button>
+          </li>)}
+        </ul>
+      )}
+      {!checkpoint && <p className={`text-reading text-ink-400 mt-0.5 ${presentation==='finished'?'sr-only':''}`}>
         Add instructions, feedback, or the inputs it still needs{canAttach ? ' (attach files too)' : ''} — it picks up
         from this run&apos;s output and produces an updated result for <span className="text-ink-200">{agentName}</span>, hands-off.
-      </p>
-      {followUp.length>0&&<label className="block"><input type="checkbox" checked={answering} onChange={e=>setAnswering(e.target.checked)}/> Supply the requested follow-up inputs</label>}
+      </p>}
+      {!checkpoint&&followUp.length>0&&<label className="block"><input type="checkbox" checked={answering} onChange={e=>setAnswering(e.target.checked)}/> Supply the requested follow-up inputs</label>}
       {structured&&answersTooLong&&<p role="status">Select fewer rows or shorten your answer.</p>}
       {structured ? followUp.map(field=><div key={field.key} className="mt-3">
         {field.kind==='file'?<>
@@ -217,7 +242,7 @@ export default function RunContinueBox({
           })}</div>
           <button type="button" className="underline" onClick={()=>{setManualFields(old=>[...old,field.key]);setAnswers(old=>({...old,[field.key]:[(old[field.key]||[]).join('\n')]}));}}>Type manually</button>
         </fieldset>:<label>{field.label}<textarea aria-label={field.label} value={answers[field.key]?.[0]||''} onChange={e=>setAnswers(old=>({...old,[field.key]:[e.target.value]}))}/></label>}
-      </div>):<><textarea
+      </div>):checkpoint?.id ? null : <><textarea
         value={note}
         onChange={(e) => setNote(e.target.value)}
         rows={3}
@@ -299,7 +324,7 @@ export default function RunContinueBox({
         >
           {sourcePhase === 'checking' ? 'Checking original source…'
             : sourcePhase === 'reconnecting' ? 'Reconnect the original source…'
-            : busy ? 'Queuing…' : presentation==='finished'?'Run again with these changes':'Continue & re-run'}
+            : busy ? 'Queuing…' : checkpoint?'Approve and continue':presentation==='finished'?'Run again with these changes':'Continue & re-run'}
         </button>
         {msg && <span className="text-secondary text-state-fail">{msg}</span>}
       </div>
