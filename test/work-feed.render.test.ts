@@ -74,6 +74,25 @@ test('five rows in each preview and compatibility deep links expose exactly the 
  }finally{r.cleanup();}
 });
 
+test('a held plan is visible in Work with one link and no running claim',async()=>{
+ const production=parseProductionResponse({ok:true,production:{
+  ...outcomeCapture.productions.running, blockers:[{
+   reasonCode:'work_training_required',detail:'Finish training in Coach.',agentSlug:'video-agent',
+  }],
+ }});
+ assert.ok(production);
+ assert.equal(production.blockers[0].agentSlug,'video-agent');
+ const r=await render(feedFile,{...base,productions:{status:'ready',productions:[production]}},
+  {exportName:'WorkList',fetch:fetchRows([]),backend:()=>({items:[]})});
+ try{
+  await flush(r);
+  assert.equal(section(r,'running'),null);
+  assert.match(body(r,'needs'),/Finish training in Coach/);
+  assert.deepEqual(list(r,'needs').flatMap(row=>Array.from(row.querySelectorAll('a'),a=>a.getAttribute('href'))),
+   [`/runs/productions/${production.id}`]);
+ }finally{r.cleanup();}
+});
+
 test('empty and single-section states keep the page quiet',async()=>{
  const settings={exportName:'WorkList',fetch:fetchRows([])};
  const empty=await render(feedFile,base,{...settings,backend:()=>({items:[]})});
