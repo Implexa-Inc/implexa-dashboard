@@ -126,11 +126,29 @@ test('unsettled work keeps re-reading itself; settled work does not', () => {
   }
 });
 
-test('an unsettled monitor wakes backend reconciliation before its next read', () => {
+test('the unsettled monitor reads without driving the backend worker', () => {
   const source = readFileSync(new URL('./outcome-production-monitor.tsx', import.meta.url), 'utf8');
-  assert.match(source, /action:\s*'reconcile'/, 'polling must advance durable child state, not only refresh a stale projection');
-  assert.match(source, /setInterval\([^]*reconcileAndRefresh/, 'reconciliation remains attached to the unsettled polling loop');
-  assert.doesNotMatch(source, /setInterval\(\(\)\s*=>\s*router\.refresh\(\)/, 'read-only polling recreates the incident');
+  assert.match(source, /setInterval\(\(\)\s*=>\s*router\.refresh\(\)/);
+  assert.doesNotMatch(source, /action:\s*'reconcile'/);
+});
+
+test('the held run offers Coach and an automatic retry uses a distinct status', async () => {
+  const base = fixture.productions.running;
+  const held = await render('outcome-production-monitor.tsx', { production: {
+    ...base, blockers: [{reasonCode:'work_training_required',detail:'Finish training in Coach.',agentSlug:'video-studio'}],
+  }});
+  try {
+    assert.ok(held.queryByText('Needs you'));
+    assert.ok(held.queryByText('Finish training in Coach.'));
+    assert.equal(held.document.querySelector('a[href="/training/video-studio"]')?.textContent,'Open Coach');
+  } finally { held.cleanup(); }
+  const retry = await render('outcome-production-monitor.tsx', { production: {
+    ...base, blockers: [{reasonCode:'work_reconciliation_retrying',detail:'Work will check again automatically.'}],
+  }});
+  try {
+    assert.ok(retry.queryByText('Work will check again automatically.'));
+    assert.equal(retry.queryByText('Needs you'),null);
+  } finally { retry.cleanup(); }
 });
 
 test('a failed production renders its blockers and no stop control', async () => {

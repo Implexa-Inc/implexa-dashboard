@@ -8,6 +8,7 @@ import {humanize} from '@/lib/inbox-items';
 import type {NeedsYou} from '@/lib/needs-you';
 import type {AttentionItem,RequiredAction} from '@/lib/attention';
 import type {ReviewQueue} from '@/lib/review';
+import {productionHold} from '@/lib/outcome-production';
 import type {OutcomeProductionListLoad} from '@/lib/outcome-production-load';
 import {liveWorkNotifications,workViewHref, type WorkView,type ShellNotification} from '@/lib/navigation';
 import {LIVE_IN_FLIGHT_STATUSES,LIVE_NEEDS_YOU_STATUSES} from '@/lib/live-lifecycle-continuity';
@@ -200,7 +201,10 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
     for(const production of productions?.status==='ready'?coalesceUnstartedDrafts(productions.productions):[]){
       const row={key:`production:${production.id}`,title:production.goal,href:`/runs/productions/${encodeURIComponent(production.id)}`};
       const choice=production.blockers.some(block=>block.reasonCode==='document_choice_required');
+      const hold=productionHold(production);
       if(choice)addNeed({...row,detail:'Choose a file to continue',action:'Choose',
+        at:production.children.find(child=>child.order===0)?.finishedAt});
+      else if(hold)addNeed({...row,detail:hold.detail,action:'View',
         at:production.children.find(child=>child.order===0)?.finishedAt});
       else if(production.state==='running'&&!production.settled)runningRows.push({...row,detail:'Multi-agent work',action:'View',
         progress:{value:production.progress.completedNodes,total:production.progress.totalNodes}});

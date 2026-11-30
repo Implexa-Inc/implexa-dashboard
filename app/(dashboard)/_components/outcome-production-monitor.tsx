@@ -12,8 +12,8 @@
  * parent decision that the backend propagates to every child grant.
  *
  * All figures are the backend's verbatim. While a production is unsettled the
- * monitor asks the backend to reconcile its durable child facts, then re-reads
- * the projection. The browser never derives or writes a child state itself.
+ * monitor re-reads the backend projection while its worker reconciles progress.
+ * The browser never derives or writes a child state itself.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -21,7 +21,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Modal from './modal';
 import { ChatPageAction } from './tukido-chat-context';
-import { shouldPollProduction, startOutcomePlan, type Production } from '@/lib/outcome-production';
+import { productionHold, shouldPollProduction, startOutcomePlan, type Production } from '@/lib/outcome-production';
 import type { FinalDeliverable, ProductionDocumentChoice, SavedOutcomePlan } from '@/lib/outcome-production-detail';
 import VerifiedArtifacts, { type VerifiedArtifact } from './verified-artifacts';
 
@@ -116,28 +116,9 @@ export default function OutcomeProductionMonitor({
   const poll = shouldPollProduction(production);
   useEffect(() => {
     if (!poll) return undefined;
-    let active = true;
-    let reconciling = false;
-    const reconcileAndRefresh = async () => {
-      if (reconciling) return;
-      reconciling = true;
-      try {
-        await fetch('/api/outcome-productions', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action: 'reconcile', productionId: production.id }),
-        });
-      } catch {
-        // A failed wakeup is retried on the next tick. Never claim a state from
-        // the client; the following refresh remains a read of backend truth.
-      } finally {
-        if (active) router.refresh();
-        reconciling = false;
-      }
-    };
-    const timer = setInterval(() => { void reconcileAndRefresh(); }, REFRESH_MS);
-    return () => { active = false; clearInterval(timer); };
-  }, [poll, production.id, router]);
+    const timer = setInterval(() => router.refresh(), REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [poll, router]);
 
   async function stopProduction() {
     setStopping(true);
@@ -177,7 +158,15 @@ export default function OutcomeProductionMonitor({
 
   const { budget, progress } = production;
   const terminalWithIncompleteOutcome = production.settled && production.state !== 'succeeded';
-  const blockerHeading = production.settled ? 'Production error' : 'Waiting on you';
+  const hold = productionHold(production);
+  const retrying = hold?.reasonCode === 'work_reconciliation_retrying';
+  const holdLabel = retrying ? 'Checking progress' : 'Needs you';
+  const blockerHeading = production.settled ? 'Production error' : retrying ? holdLabel : 'Waiting on you';
+  const needsAttention = Boolean(hold || (documentChoice && !choiceRecorded));
+  const holdAction = hold?.agentSlug && (hold.reasonCode === 'work_training_required'
+    ? { label: 'Open Coach', href: `/training/${encodeURIComponent(hold.agentSlug)}` }
+    : ['work_agent_setup_required', 'work_agent_version_changed'].includes(hold.reasonCode)
+      ? { label: 'Open Setup', href: `/workflows/${encodeURIComponent(hold.agentSlug)}?tab=setup` } : null);
   const blockers = production.blockers.filter((blocker) => !documentChoice || blocker.reasonCode !== 'document_choice_required');
 
   return (
@@ -186,8 +175,8 @@ export default function OutcomeProductionMonitor({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <span className={`inline-block rounded-full border px-2.5 py-0.5 text-secondary font-medium ${stateBadgeClass(documentChoice && !choiceRecorded ? 'partial' : production.state)}`}>
-              {documentChoice && !choiceRecorded ? 'Needs you' : STATE_LABELS[production.state] || production.state}
+            <span className={`inline-block rounded-full border px-2.5 py-0.5 text-secondary font-medium ${stateBadgeClass(needsAttention ? 'partial' : production.state)}`}>
+              {needsAttention ? holdLabel : STATE_LABELS[production.state] || production.state}
             </span>
             {production.planDigest && <span className="text-secondary text-ink-500">plan {production.planDigest.slice(0, 12)}</span>}
           </div>
@@ -322,6 +311,7 @@ export default function OutcomeProductionMonitor({
               <li key={`${blocker.reasonCode}:${index}`} className="text-secondary text-ink-300">{blocker.detail}</li>
             ))}
           </ul>
+          {holdAction && <Link className="btn-primary mt-3 inline-flex" href={holdAction.href}>{holdAction.label}</Link>}
         </div>
       )}
 

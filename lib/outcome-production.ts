@@ -149,7 +149,7 @@ export type Production = {
   quality: OutcomeQuality;
   budget: { reservedCredits: number; spentCredits: number; maxBudgetCredits: number };
   progress: { completedNodes: number; totalNodes: number };
-  blockers: Array<{ reasonCode: string; detail: string }>;
+  blockers: Array<{ reasonCode: string; detail: string; agentSlug?: string }>;
   canCancel: boolean;
   children: ProductionChild[];
 };
@@ -403,7 +403,9 @@ export function parseProduction(v: unknown): Production | null {
   const blockers: Production['blockers'] = [];
   for (const raw of v.blockers) {
     if (!isObj(raw) || !str(raw.reasonCode) || !str(raw.detail)) return null;
-    blockers.push({ reasonCode: raw.reasonCode, detail: raw.detail });
+    if (raw.agentSlug !== undefined && (!str(raw.agentSlug) || raw.agentSlug.length > 240)) return null;
+    blockers.push({ reasonCode: raw.reasonCode, detail: raw.detail,
+      ...(typeof raw.agentSlug === 'string' && { agentSlug: raw.agentSlug }) });
   }
   if (!Array.isArray(v.children)) return null;
   const children: ProductionChild[] = [];
@@ -531,6 +533,14 @@ export function canStartPlan(plan: OutcomePlan): boolean {
  * money moves — so a page that never re-reads shows a snapshot that quietly
  * becomes a lie. Settled work never changes again, so polling it is pure noise.
  */
+export function productionHold(production: Production) {
+  if (production.settled) return undefined;
+  return production.blockers.find(({ reasonCode }) => [
+    'work_training_required', 'work_agent_setup_required', 'work_agent_version_changed',
+    'work_machine_required', 'work_reconciliation_retrying',
+  ].includes(reasonCode));
+}
+
 export function shouldPollProduction(production: Production): boolean {
   return !production.settled;
 }
