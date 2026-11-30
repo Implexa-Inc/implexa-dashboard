@@ -23,6 +23,7 @@
  */
 
 import { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend, BackendError } from '@/lib/api';
 import { runRequestRefusalCopy, classifyRunRequestRefusal, type RunRequestRefusal } from '@/lib/run-request-refusal';
@@ -58,6 +59,7 @@ export default function RunContinueBox({
   audioEdits?: boolean;
   higgsfieldCreditChoices?: number[];
 }) {
+  const router = useRouter();
   const [note, setNote] = useTukidoChatDraft(`revision:${runId}:${workflowVersionId}`, initialNote);
   const [preservePlannerIdentity, setPreservePlannerIdentity] = useState(false);
   const [completePointClaims, setCompletePointClaims] = useState(false);
@@ -189,6 +191,7 @@ export default function RunContinueBox({
       setDone(true);
       setMsg(checkpoint?.id ? 'Approved. This run will continue from the saved checkpoint.'
         : 'Queued — continuing this run hands-off; the updated result lands in your inbox.');
+      if (checkpoint?.id) router.refresh();
     } catch (e) {
       const cap = e instanceof BackendError && e.status === 409 ? e.body?.needsCapability : null;
       if (cap) { setCapCard(cap as CapabilityCardData); return; }
