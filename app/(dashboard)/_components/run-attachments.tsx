@@ -66,6 +66,7 @@ export function composeNoteWithFiles(note: string, files: string[], marker: stri
 // affordance is gated on it (a plain browser can't hand Claude a local path).
 export type DesktopBridge = TrialRuntimeBridge & {
   openAgent?: () => Promise<{ ok: boolean }>;
+  previewPlaybookCheckpoint?: (selection: { runId: string; gateId: string; snapshotId: string }) => Promise<{ ok: boolean; error?: string }>;
   /** Machine-capability readiness (backend 0346): a re-probe + re-attest of
    * THIS Mac, and the id the backend resolves it by. Typed statuses only; the
    * page never decides readiness from them. */

@@ -1,4 +1,4 @@
-export type PlaybookPlan={steps:string[];operations?:string[];runInputs?:Array<{key:string;label:string;collection:'start'|'after_review';kind:string;required?:boolean}>;reviewAfterStep?:number;reviewPoints?:Array<{afterStep:number;question:string}>;sources:Array<{name:string;purpose:string;domain:string;routes:string[];browserRead?:{url:string;visibleText:string[]}}>;checks:string[]};
+export type PlaybookPlan={steps:string[];operations?:string[];localRuntime?:'none'|'python-image-processing.v1';runInputs?:Array<{key:string;label:string;collection:'start'|'after_review';kind:string;required?:boolean}>;reviewAfterStep?:number;reviewPoints?:Array<{afterStep:number;question:string}>;sources:Array<{name:string;purpose:string;domain:string;routes:string[];browserRead?:{url:string;visibleText:string[]}}>;checks:string[]};
 export type CreationBrief={name:string;goal:string;inputs:string[];outputs:string[];plan?:PlaybookPlan;tools:Array<{name:string;requirement:'required'|'preferred'}>};
 export type CreationDraftBinding={draftId:string;replyId:string;replyDigest:string};
 export type CreationEngine = 'claude' | 'codex';

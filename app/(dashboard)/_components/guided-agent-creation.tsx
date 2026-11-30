@@ -374,7 +374,9 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
        <ul className="space-y-2">{selected.tools.filter(t=>!selected.brief?.plan?.sources.some(s=>s.name.toLowerCase()===t.name.toLowerCase())).map(t=><li key={t.name}><strong>{t.name}</strong> · {t.requirement==='required'?'Required':'Preferred'}{t.purpose&&<p>{t.purpose}</p>}<p>{t.method&&t.method!=='Confirm in Setup'?'Suggested access: '+t.method:t.routes?.length?'Suggested access: '+t.routes[0]:'Access method to confirm in Setup'}</p>
        {!!t.routes?.filter(route=>route!==(t.method||t.routes?.[0])).length&&<p>Other supported methods: {t.routes.filter(route=>route!==(t.method||t.routes?.[0])).join(' or ')}</p>}
        {t.method&&t.method!=='Provided file'&&t.method!=='Confirm in Setup'&&!t.routes?.includes(t.method)&&<p>Setup must verify this method.</p>}</li>)}</ul>
-       {!selected.tools.length&&!selected.brief.plan?.sources.length&&<p>No specific tool requested.</p>}
+       {selected.brief.plan?.localRuntime==='python-image-processing.v1'
+        ? <p>Tukido prepares Python, Pillow and NumPy automatically on this Mac.</p>
+        : !selected.tools.length&&!selected.brief.plan?.sources.length&&<p>No specific tool requested.</p>}
        {!!selected.brief.plan?.operations?.length&&<p className="mt-3">{selected.brief.plan.operations.join(' · ')}</p>}
      </>]] as const).map(([title,field,content])=><section key={field} className={chatLayout?"build-plan-row":"rounded-xl border border-ink-800 p-5 text-secondary leading-6 text-ink-300"}>
       <div className="mb-3 flex justify-between gap-3"><h3 className="text-ui font-medium uppercase tracking-wide text-ink-500">{title}</h3>{!canvasTarget&&<button type="button" disabled={busy||isBuilt} className="text-ui text-ink-400 underline" onClick={()=>change(field)}>Change in chat</button>}</div>{content}</section>)}

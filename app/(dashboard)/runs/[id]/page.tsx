@@ -250,6 +250,8 @@ export default async function RunDetailPage({
   let stagePreview: StagePreviewRead = { state: 'unavailable' };
   let followUp: FollowUpInput[] | null = null;
   let followUpVersionId: string | null = null;
+  let playbookCheckpointFollowUp = false;
+  let playbookCheckpoint: { id: string; question: string; requiresFollowUp: boolean; files: {id:string; name:string}[] } | { unavailable: true } | null = null;
   let supportsAudioRevision = false;
   let requiresCreativeReview = false;
   let revisionCreditChoices: number[] = [];
@@ -264,6 +266,12 @@ export default async function RunDetailPage({
     if (response?.run?.id === r.id) {
       if (Array.isArray(response.run.followUpInputs)) followUp = response.run.followUpInputs;
       if (typeof response.run.followUpVersionId === 'string') followUpVersionId = response.run.followUpVersionId;
+      playbookCheckpointFollowUp = response.run.playbookCheckpointFollowUp === true;
+      const gate = response.run.playbookCheckpoint;
+      if (gate?.unavailable === true) playbookCheckpoint = { unavailable:true };
+      else if (typeof gate?.id==='string' && typeof gate.question==='string'
+          && typeof gate.requiresFollowUp==='boolean' && Array.isArray(gate.files)
+          && gate.files.every((file: {id?:unknown;name?:unknown})=>typeof file?.id==='string'&&typeof file.name==='string')) playbookCheckpoint = gate;
       const media = response.run.continuationMedia;
       supportsAudioRevision = media?.audioEdits === true;
       requiresCreativeReview = media?.requiresCreativeReview === true;
@@ -984,9 +992,22 @@ export default async function RunDetailPage({
             <a href={`/runs/${encodeURIComponent(r.id)}`} className="btn-outline mt-3 inline-flex px-4 py-2 text-secondary">Reload approval details</a>
           </div>
         )}
-        {heldApprovalSurface === 'generic' && (effectiveHoldKind !== 'approval_before_action' || stagePreview.state === 'not_applicable') && (
+        {heldApprovalSurface === 'generic' && playbookCheckpoint && (
           <div className="mb-6">
-            <RunActions
+            {'id' in playbookCheckpoint && (!playbookCheckpoint.requiresFollowUp || (followUp?.length && followUpVersionId))
+              ? <RunContinueBox key={playbookCheckpoint.id} runId={r.id} agentName={name} slug={r.skill_slug} pending
+                  checkpoint={playbookCheckpoint} workflowVersionId={followUpVersionId}
+                  followUp={playbookCheckpoint.requiresFollowUp ? followUp ?? [] : []} />
+              : <p role="alert">The saved decision could not be loaded. Refresh to try again.</p>}
+          </div>
+        )}
+        {heldApprovalSurface === 'generic' && (effectiveHoldKind !== 'approval_before_action' || stagePreview.state === 'not_applicable') && !playbookCheckpoint && (
+          <div className="mb-6">
+            {playbookCheckpointFollowUp ? (followUp?.length && followUpVersionId
+              ? <RunContinueBox runId={r.id} agentName={name} slug={r.skill_slug} pending checkpoint={{}}
+                  workflowVersionId={followUpVersionId} followUp={followUp} />
+              : <p role="alert">The questions for this checkpoint could not be loaded. Refresh to try again.</p>)
+            : <RunActions
               runId={r.id}
               agentName={name}
               reviewStatus={pending ? 'pending' : 'needs_input'}
@@ -999,7 +1020,7 @@ export default async function RunDetailPage({
               approvalRecovery={approvalContinuationRecovery}
               nonPaidApprovalVerified={paidActionApproval.state === 'not_applicable'}
               reviewAmendment={reviewAmendment}
-            />
+            />}
           </div>
         )}
 
