@@ -74,7 +74,10 @@ async function bundle(entry: string): Promise<string> {
     jsx: 'automatic',
     // React and react-dom are provided by the harness, not bundled twice.
     external: [],
-    define: { 'process.env.NODE_ENV': '"development"' },
+    define: {
+      'process.env.NODE_ENV': '"development"',
+      'process.env.NEXT_PUBLIC_IMPLEXA_API_URL': '"https://dashboard.test"',
+    },
     loader: { '.css': 'empty' },
     alias: {
       'next/navigation': join(ROOT, 'lib/test/stubs/next-navigation.ts'),

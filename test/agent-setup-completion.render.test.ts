@@ -32,6 +32,18 @@ test('an unread active Setup never claims ready and keeps completion inert',asyn
  const r=await render('activation-card.tsx',{...props,checklist:{...checklist,state:'active',setupReadAvailable:false}},{exportName:'ActivationCard',auth,backend:()=>({ok:true})});
  try{await flush(r);assert.ok(r.queryByText('Setup status unavailable'));assert.equal(r.queryByText(/^Ready to run$/),null);assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
 });
+test('a serving-training hold sends the owner from Setup to Coach without completing Setup', async () => {
+  const held = { ...checklist, readyToRun: false, stepsLeft: 1, steps: [{
+    id: 'training', title: 'Coaching', status: 'todo', cta: 'Open Coach', detail: 'Apply training for this version.',
+  }] };
+  const r = await render('activation-card.tsx', { ...props, checklist: held }, { exportName: 'ActivationCard', auth, backend: () => ({ ok: true }) });
+  try {
+    await flush(r);
+    assert.equal(r.getByText('Open Coach').closest('a')?.getAttribute('href'), '/training/ready-agent');
+    assert.equal(r.queryByText(/^Ready to run$/), null);
+    assert.equal(r.calls.backend.filter((call) => call.path.endsWith('/activate')).length, 0);
+  } finally { r.cleanup(); }
+});
 test('an optional-only preferences card is readable without implying required answers or saving on read',async()=>{
  const optional={key:'caption',question:'Caption style',kind:'choice',optional:true,options:['Small','Large']};
  const r=await render('agent-setup-card.tsx',{slug:'ready-agent'},{auth,backend:()=>({schema:[optional],answers:{caption:'Small'},missing:[],complete:true,needs_setup:false,ready_to_run:true})});
