@@ -17,9 +17,12 @@ test('Work previews the exact saved review file and approves that gate on the sa
   await view.click(view.getByText('design.png'));
   assert.deepEqual(previews,[{runId,gateId,snapshotId}]);
   assert.equal(view.calls.backend.length,0);
+  assert.equal(view.calls.refresh,0);
   await view.click(view.getByText('Approve and continue'));
   assert.equal(view.calls.backend.length,1);
   assert.deepEqual(JSON.parse(JSON.stringify((view.calls.backend[0].init as {body:unknown}).body)),
     {kind:'continue',runId,source:'dashboard',playbookCheckpointGateId:gateId});
   assert.match(view.text(),/This run will continue from the saved checkpoint/);
+  assert.equal(view.calls.refresh,1);
+  assert.deepEqual(view.calls.push,[]);
 });
