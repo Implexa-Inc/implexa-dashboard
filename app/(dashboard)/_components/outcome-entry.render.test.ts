@@ -519,3 +519,38 @@ test('a typed Backend prepare refusal is visible instead of masquerading as an o
     assert.equal(rendered.document.querySelector('[aria-label="Planning unavailable"]'), null);
   } finally { rendered.cleanup(); }
 });
+
+test('Work sends the selected installed agent versions and verified handoff type', async () => {
+  const producerFamily='33333333-3333-4333-8333-333333333333';
+  const producerVersion='44444444-4444-4444-8444-444444444444';
+  const selected={producer_version_id:producerVersion,consumer_version_id:VERSION_ID,input_type:'video'};
+  const rendered=await render('outcome-entry.tsx',{});
+  try {
+    const calls=stubFetch(rendered,[
+      {status:200,body:{ok:true,agents:[
+        {name:'Production studio',familyId:producerFamily,versionId:producerVersion,outputs:['video'],inputs:[]},
+        {name:'Animate studio',familyId:WORKFLOW_ID,versionId:VERSION_ID,outputs:['video_master'],inputs:[{type:'video',label:'Verified video'}]},
+      ]}},
+      {status:200,body:{...planResponse,intent:{...intent,agent_handoff:selected},plan:{...plan,nodes:[
+        {...plan.nodes[0],ordinal:0,workflow_id:producerFamily,workflow_version_id:producerVersion,role:'generate_asset',budget_credits:30},
+        {...plan.nodes[0],ordinal:1,budget_credits:70},
+      ],budget:{...plan.budget,allocations:[{ordinal:0,budget_credits:30},{ordinal:1,budget_credits:70}]}}}},
+    ]);
+    await fillGoal(rendered);
+    const details=rendered.getByText('Use two agents in order').closest('details')!;
+    await rendered.act(()=>{
+      details.open=true;
+      details.dispatchEvent(new rendered.window.Event('toggle'));
+    });
+    assert.equal(calls[0].body.action,'agent_handoffs');
+    const first=details.querySelector('select')! as HTMLSelectElement;
+    await selectValue(rendered,first,producerVersion);
+    assert.equal(planButton(rendered).disabled,true);
+    const second=details.querySelectorAll('select')[1] as HTMLSelectElement;
+    await selectValue(rendered,second,`${VERSION_ID}:video`);
+    assert.equal(planButton(rendered).disabled,false);
+    await rendered.click(planButton(rendered));
+    assert.deepEqual(calls.find(call=>call.body.action==='prepare')?.body.agent_handoff,selected);
+    assert.ok(rendered.queryByText('Start production'));
+  } finally { rendered.cleanup(); }
+});

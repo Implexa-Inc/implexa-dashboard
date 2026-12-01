@@ -50,6 +50,7 @@ export function suggestOutcomeInputType(displayName: string, mediaType?: string)
 export type OutcomeIntent = {
   goal: string;
   run_instructions?: string;
+  agent_handoff?: OutcomeAgentHandoff;
   input_references: OutcomeInputReference[];
   quality: OutcomeQuality;
   deadline_at: string | null;
@@ -60,6 +61,10 @@ export type OutcomeIntent = {
     currency: 'USD';
   };
 };
+
+export type OutcomeAgentHandoff = {producer_version_id:string;consumer_version_id:string;input_type:string};
+export type OutcomeHandoffAgent = {versionId:string;familyId:string;name:string;
+  outputs:string[];inputs:Array<{type:string;label:string}>};
 
 export type PlanNode = {
   ordinal: number;
@@ -210,6 +215,30 @@ function readRange(v: unknown): [number, number] | null {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HANDOFF_TYPE = /^[a-z][a-z0-9_]{0,63}$/;
+
+export function parseHandoffAgents(value:unknown):OutcomeHandoffAgent[]|null {
+  if(!isObj(value)||value.ok!==true||!Array.isArray(value.agents))return null;
+  const agents:OutcomeHandoffAgent[]=[];
+  for(const agent of value.agents){
+    if(!isObj(agent)||!str(agent.versionId)||!UUID.test(agent.versionId)||!str(agent.familyId)||!UUID.test(agent.familyId)
+      ||!str(agent.name)||!Array.isArray(agent.outputs)||!agent.outputs.every(str)||!Array.isArray(agent.inputs))return null;
+    const inputs:OutcomeHandoffAgent['inputs']=[];
+    for(const input of agent.inputs){
+      if(!isObj(input)||!str(input.type)||!HANDOFF_TYPE.test(input.type)||!str(input.label))return null;
+      inputs.push({type:input.type,label:input.label});
+    }
+    agents.push({versionId:agent.versionId,familyId:agent.familyId,name:agent.name,outputs:agent.outputs,inputs});
+  }
+  return agents;
+}
+
+function parseAgentHandoff(value:unknown):OutcomeAgentHandoff|null {
+  if(!isObj(value)||!str(value.producer_version_id)||!UUID.test(value.producer_version_id)
+    ||!str(value.consumer_version_id)||!UUID.test(value.consumer_version_id)
+    ||value.producer_version_id===value.consumer_version_id||!str(value.input_type)||!HANDOFF_TYPE.test(value.input_type))return null;
+  return {producer_version_id:value.producer_version_id,consumer_version_id:value.consumer_version_id,input_type:value.input_type};
+}
 const SHA256 = /^[a-f0-9]{64}$/i;
 const integer = (v: unknown): v is number => Number.isSafeInteger(v);
 
@@ -232,12 +261,15 @@ export function parseIntent(v: unknown): OutcomeIntent | null {
   if (!integer(v.max_budget_credits) || v.max_budget_credits < 0 || !strOrNull(v.deadline_at ?? null)) return null;
   const inputReferences = readOutcomeInputRefs(v.input_references);
   const ceiling = v.consequential_action_ceiling;
+  const agentHandoff=v.agent_handoff===undefined?null:parseAgentHandoff(v.agent_handoff);
+  if(v.agent_handoff!==undefined&&!agentHandoff)return null;
   if (!inputReferences || !isObj(ceiling)) return null;
   if (!integer(ceiling.max_provider_calls) || ceiling.max_provider_calls < 0) return null;
   if (!integer(ceiling.max_spend_minor) || ceiling.max_spend_minor < 0 || ceiling.currency !== 'USD') return null;
   return {
     goal: v.goal,
     ...(typeof v.run_instructions === 'string' ? { run_instructions: v.run_instructions } : {}),
+    ...(agentHandoff?{agent_handoff:agentHandoff}:{}),
     input_references: inputReferences, quality: v.quality,
     deadline_at: (v.deadline_at as string | null) ?? null,
     max_budget_credits: v.max_budget_credits,
@@ -352,6 +384,9 @@ export function parsePlanResponse(v: unknown): PlanOutcome | null {
     const intent = parseIntent(v.intent);
     const plan = parsePlan(v.plan);
     if (!intent || !plan) return null;
+    if (intent.agent_handoff && (plan.nodes.length!==2
+      || plan.nodes[0].workflow_version_id!==intent.agent_handoff.producer_version_id
+      || plan.nodes[1].workflow_version_id!==intent.agent_handoff.consumer_version_id)) return null;
     if (intent.quality !== plan.quality || intent.max_budget_credits !== plan.budget.max_budget_credits) return null;
     return { kind: 'plan', productionId: v.productionId, intent, plan };
   }
