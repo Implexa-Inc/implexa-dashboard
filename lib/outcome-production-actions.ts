@@ -46,6 +46,8 @@ function inputReferences(v: unknown): Array<{ kind: 'artifact'; id: string; dige
 
 export function resolveOutcomeProductionAction(action: string, b: Record<string, unknown>): OutcomeProductionUpstream | string {
   switch (action) {
+    case 'agent_handoffs':
+      return { path: '/api/v2/outcome-productions/agent-handoffs', method: 'GET', body: null };
     case 'prepare': {
       const idempotencyKey = id(b.idempotency_key);
       if (!idempotencyKey) return 'A valid idempotency key is required.';
@@ -80,6 +82,22 @@ export function resolveOutcomeProductionAction(action: string, b: Record<string,
         clarificationTaskKey = typeof b.clarification_task_key === 'string' ? b.clarification_task_key.trim() : '';
         if (!clarificationTaskKey || clarificationTaskKey.length > 200) return 'A valid clarification choice is required.';
       }
+      let agentHandoff: {producer_version_id:string;consumer_version_id:string;input_type:string}|undefined;
+      if (b.agent_handoff !== undefined) {
+        const raw = b.agent_handoff;
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)
+            || Object.keys(raw).sort().join(',')!=='consumer_version_id,input_type,producer_version_id') {
+          return 'Choose two exact agent versions and one file to hand off.';
+        }
+        const selection=raw as Record<string,unknown>;
+        const producer=id(selection.producer_version_id)?.toLowerCase();
+        const consumer=id(selection.consumer_version_id)?.toLowerCase();
+        if (!producer || !consumer || producer===consumer || typeof selection.input_type!=='string'
+            || !/^[a-z][a-z0-9_]{0,63}$/.test(selection.input_type) || clarificationTaskKey) {
+          return 'Choose two exact agent versions and one file to hand off.';
+        }
+        agentHandoff={producer_version_id:producer,consumer_version_id:consumer,input_type:selection.input_type};
+      }
       return {
         path: '/api/v2/outcome-productions/prepare', method: 'POST',
         idempotencyKey,
@@ -95,6 +113,7 @@ export function resolveOutcomeProductionAction(action: string, b: Record<string,
           },
           input_references: refs,
           ...(clarificationTaskKey ? { clarification_task_key: clarificationTaskKey } : {}),
+          ...(agentHandoff ? { agent_handoff: agentHandoff } : {}),
         },
       };
     }

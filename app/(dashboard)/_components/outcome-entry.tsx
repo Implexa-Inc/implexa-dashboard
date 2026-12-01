@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  OUTCOME_INPUT_TYPES, OUTCOME_QUALITIES, parsePlanResponse, startOutcomePlan,
+  OUTCOME_INPUT_TYPES, OUTCOME_QUALITIES, parseHandoffAgents, parsePlanResponse, startOutcomePlan,
+  type OutcomeAgentHandoff, type OutcomeHandoffAgent,
   type OutcomeInputType, type OutcomeQuality, type PlanOutcome,
 } from '@/lib/outcome-production';
 import { desktopBridge, type RunInputProgress } from './run-attachments';
@@ -47,6 +48,10 @@ export default function OutcomeEntry() {
   const router = useRouter();
   const [goal, setGoal] = useTukidoChatDraft('outcome:new:goal');
   const [runInstructions, setRunInstructions] = useTukidoChatDraft('outcome:new:instructions');
+  const [handoffAgents,setHandoffAgents]=useState<OutcomeHandoffAgent[]|null>(null);
+  const [handoffLoad,setHandoffLoad]=useState<'idle'|'loading'|'error'>('idle');
+  const [producerVersion,setProducerVersion]=useState('');
+  const [consumerInput,setConsumerInput]=useState('');
   const [plannedRunInstructions, setPlannedRunInstructions] = useState('');
   const [quality, setQuality] = useState<OutcomeQuality>('balanced');
   const [deadline, setDeadline] = useState('');
@@ -69,6 +74,7 @@ export default function OutcomeEntry() {
   const prepareInFlight = useRef<number | null>(null);
   const startInFlight = useRef(false);
   const prepareIdempotencyKey = useRef<string | undefined>(undefined);
+  const handoffLoadInFlight = useRef(false);
 
   useEffect(() => {
     const bridge = desktopBridge();
@@ -103,9 +109,33 @@ export default function OutcomeEntry() {
   const editDeadline = edit(setDeadline);
   const editBudget = edit(setBudgetCredits);
   const editArtifacts = edit(setArtifacts);
+  const producer=handoffAgents?.find(agent=>agent.versionId===producerVersion);
+  const successors=producer?(handoffAgents??[]).filter(agent=>agent.familyId!==producer.familyId)
+    .flatMap(agent=>agent.inputs.filter(input=>producer.outputs.includes(input.type))
+      .map(input=>({agent,input,value:`${agent.versionId}:${input.type}`}))):[];
+  const successor=successors.find(option=>option.value===consumerInput);
+  const agentHandoff:OutcomeAgentHandoff|undefined=producer&&successor?{
+    producer_version_id:producer.versionId,consumer_version_id:successor.agent.versionId,input_type:successor.input.type,
+  }:undefined;
+
+  async function loadHandoffAgents() {
+    if(handoffAgents||handoffLoadInFlight.current)return;
+    handoffLoadInFlight.current=true;
+    setHandoffLoad('loading');
+    try {
+      const response=await fetch('/api/outcome-productions',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({action:'agent_handoffs'})});
+      const agents=response.ok?parseHandoffAgents(await response.json()):null;
+      if(!agents)throw Error('could not load installed agents');
+      setHandoffAgents(agents);
+      setHandoffLoad('idle');
+    }catch{setHandoffLoad('error');}
+    finally{handoffLoadInFlight.current=false;}
+  }
 
   const parsedCredits = Number(budgetCredits);
-  const requestReady = goal.trim().length >= 8 && Number.isInteger(parsedCredits) && parsedCredits >= 1 && parsedCredits <= 100000;
+  const requestReady = goal.trim().length >= 8 && Number.isInteger(parsedCredits) && parsedCredits >= 1 && parsedCredits <= 100000
+    && (!producerVersion || !!agentHandoff);
   const instructionsDirty = canonicalOutcomeText(runInstructions) !== plannedRunInstructions;
   const runInstructionsError = canonicalOutcomeText(runInstructions).length > MAX_RUN_INSTRUCTIONS
     ? `Run instructions must be at most ${MAX_RUN_INSTRUCTIONS.toLocaleString()} characters.`
@@ -218,6 +248,7 @@ export default function OutcomeEntry() {
             input_session_id: artifact.inputSessionId,
           })),
           ...(clarificationTaskKey ? { clarification_task_key: clarificationTaskKey } : {}),
+          ...(agentHandoff ? { agent_handoff: agentHandoff } : {}),
         }),
       });
       const body = await res.json().catch(() => null);
@@ -230,6 +261,7 @@ export default function OutcomeEntry() {
       if (outcome?.kind === 'plan' && (
         outcome.intent.goal !== goalForRequest
         || (outcome.intent.run_instructions || '') !== instructionsForRequest
+        || JSON.stringify(outcome.intent.agent_handoff) !== JSON.stringify(agentHandoff)
       )) {
         setPlan({ phase: 'invalid', message: 'The prepared plan did not retain the exact run instructions. Plan again before starting.' });
         return;
@@ -362,7 +394,31 @@ export default function OutcomeEntry() {
         </div>
 
         <details><summary className="cursor-pointer text-ui">Work options</summary>
-          <div className="mt-3 space-y-3">{options}</div>
+          <div className="mt-3 space-y-3">{options}
+            <details onToggle={event=>{if(event.currentTarget.open)void loadHandoffAgents();}}>
+              <summary className="cursor-pointer text-ui">Use two agents in order</summary>
+              {handoffLoad==='loading'&&<p role="status">Checking your installed agents…</p>}
+              {handoffLoad==='error'&&<button type="button" className="btn-outline" onClick={()=>void loadHandoffAgents()}>Retry checking agents</button>}
+              {handoffAgents&&<div className="mt-2 space-y-2">
+                <label className="block text-secondary">First agent
+                  <select value={producerVersion} onChange={event=>{setConsumerInput('');edit(setProducerVersion)(event.target.value);}}
+                    className="ml-2 rounded border border-ink-700 bg-ink-900 px-2 py-1">
+                    <option value="">Choose automatically</option>
+                    {handoffAgents.filter(agent=>handoffAgents.some(next=>next.familyId!==agent.familyId
+                      && next.inputs.some(input=>agent.outputs.includes(input.type))))
+                      .map(agent=><option key={agent.versionId} value={agent.versionId}>{agent.name}</option>)}
+                  </select>
+                </label>
+                {producer&&<label className="block text-secondary">Next agent and its input
+                  <select value={consumerInput} onChange={event=>edit(setConsumerInput)(event.target.value)}
+                    className="ml-2 rounded border border-ink-700 bg-ink-900 px-2 py-1">
+                    <option value="">Choose an agent</option>
+                    {successors.map(({agent,input,value})=><option key={value} value={value}>{agent.name} · {input.label}</option>)}
+                  </select>
+                </label>}
+              </div>}
+            </details>
+          </div>
         </details>
 
         {!resultReady && <button type="button" onClick={() => requestPlan()} disabled={!requestReady || plan.phase === 'planning'} className="btn-primary">{plan.phase === 'planning' ? 'Planning…' : 'Plan this outcome'}</button>}

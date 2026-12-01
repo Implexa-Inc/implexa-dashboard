@@ -393,6 +393,20 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
      })}
      <h4>Checks before delivery</h4><ul className="list-disc pl-5">{selected.brief.plan.checks.map((check,i)=><li key={i}>{check}</li>)}</ul>
     </section>}
+    {selected.brief.plan?.githubSource&&<section className="build-plan-row space-y-2" aria-label="Required project files">
+     <h3>Required project files</h3>
+     <p>Tukido downloads and verifies these files before preparing the renderer.</p>
+     <p>{selected.brief.plan.githubSource.owner}/{selected.brief.plan.githubSource.repository} · {selected.brief.plan.githubSource.license}</p>
+     <p className="break-all font-mono text-secondary">{selected.brief.plan.githubSource.commit}</p>
+     <details>
+      <summary>Review {selected.brief.plan.githubSource.files.length} file hashes</summary>
+      <ul className="mt-2 space-y-1">
+       {selected.brief.plan.githubSource.files.map(file=><li key={file.path} className="break-all">
+        <span>{file.path} </span><code className="text-secondary">{file.sha256}</code>
+       </li>)}
+      </ul>
+     </details>
+    </section>}
     {selected.trainingNotes.length>0&&<section className="rounded-xl border border-emerald-900/70 bg-emerald-950/10 p-5 text-secondary"><h3 className="font-medium">Keep for training</h3>
      <ul className="mt-3 list-disc pl-4 space-y-2 text-ink-300">{selected.trainingNotes.map((s,i)=><li key={i}>{s}</li>)}</ul><p className="mt-3 text-reading text-ink-500">Private notes are preserved with this creation draft. They are excluded from the agent’s build instructions and have not been admitted as learnings.</p></section>}
 
