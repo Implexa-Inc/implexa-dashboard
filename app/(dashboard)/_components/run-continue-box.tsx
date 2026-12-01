@@ -38,6 +38,7 @@ import { parseSetupRequired, type SetupRequiredCard as SetupRequiredCardData } f
 import Modal from './modal';
 import { localInputRecoveryMessage, verifyContinuationSource } from '@/lib/continuation-local-input';
 import {useTukidoChatDraft} from './tukido-chat-context';
+import type { PlaybookGithubIssueTitle } from '@/lib/playbook-github-issue-title';
 
 export default function RunContinueBox({
   runId, agentName, pending = false, initialNote = '', slug = null, workflowVersionId = null,
@@ -53,7 +54,7 @@ export default function RunContinueBox({
   workflowVersionId?: string | null;
   /** Run is held at an approval gate — tunes only the copy (it's still a continue). */
   pending?: boolean;
-  checkpoint?: { id?: string; question?: string; files?: { id: string; name: string }[] };
+  checkpoint?: { id?: string; question?: string; files?: { id: string; name: string }[]; connectorAction?: PlaybookGithubIssueTitle | null };
   /** Optional evidence-grounded repair prompt from Implexa Judge. User reviews it before queueing. */
   initialNote?: string;
   audioEdits?: boolean;
@@ -174,6 +175,7 @@ export default function RunContinueBox({
         body: {
           kind: 'continue', runId, ...feedback, source: 'dashboard',
           ...(checkpoint?.id ? { playbookCheckpointGateId: checkpoint.id } : {}),
+          ...(checkpoint?.connectorAction ? { connectorApprovalDigest: checkpoint.connectorAction.approvalDigest } : {}),
           ...(!structured && preservePlannerIdentity ? { revisionPreservation: completePointClaims
             ? 'planner-bundle-point-claim-revision.v1' : 'planner-bundle-identity-preservation.v1' } : {}),
           ...(preservePlannerIdentity && completePointClaims ? { revisionClaimScope } : {}),
@@ -219,6 +221,13 @@ export default function RunContinueBox({
       <div className="text-secondary font-semibold text-ink-100">
         {checkpoint?.question ?? (checkpoint?'Your decision':presentation==='finished'?'Or ask for changes':pending ? 'Continue with changes or the missing inputs' : 'Continue this run')}
       </div>
+      {checkpoint?.connectorAction && (
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-reading">
+          <dt>Private GitHub issue</dt><dd>{checkpoint.connectorAction.repository} #{checkpoint.connectorAction.issueNumber}</dd>
+          <dt>Current title</dt><dd>{checkpoint.connectorAction.beforeTitle}</dd>
+          <dt>New title</dt><dd>{checkpoint.connectorAction.afterTitle}</dd>
+        </dl>
+      )}
       {!!checkpoint?.files?.length && (
         <ul className="mt-2 space-y-1" aria-label="Files to review">
           {checkpoint.files.map(file=><li key={file.id}>
@@ -327,7 +336,8 @@ export default function RunContinueBox({
         >
           {sourcePhase === 'checking' ? 'Checking original source…'
             : sourcePhase === 'reconnecting' ? 'Reconnect the original source…'
-            : busy ? 'Queuing…' : checkpoint?'Approve and continue':presentation==='finished'?'Run again with these changes':'Continue & re-run'}
+            : busy ? 'Queuing…' : checkpoint?.connectorAction ? 'Approve title change'
+              : checkpoint?'Approve and continue':presentation==='finished'?'Run again with these changes':'Continue & re-run'}
         </button>
         {msg && <span className="text-secondary text-state-fail">{msg}</span>}
       </div>
