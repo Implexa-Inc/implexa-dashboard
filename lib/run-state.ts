@@ -340,6 +340,9 @@ export function deriveRunState(row: RunRow): RunStateInfo {
         return mk('queued', 'Queued', 'Registered and waiting to start.', false, false, false);
       case 'completed':
       default:
+        if (row.status === 'partial' && row.run_close_reason === 'consequential_state_uncertain') {
+          return mk('failed', 'Needs attention', 'Tukido could not verify delivery for this run.', true, false, false);
+        }
         return mk('completed', 'Done', 'Finished and delivered a result.', false, false, false);
     }
   }

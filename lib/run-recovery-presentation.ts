@@ -14,6 +14,8 @@ export function closeReasonMessage(reason: string | null | undefined): string | 
       return 'Tukido closed this run after a prolonged period without progress.';
     case 'orphaned_parent_gone':
       return 'Tukido closed the run after its routine was paused or removed.';
+    case 'consequential_state_uncertain':
+      return 'Tukido could not verify delivery. Check what was saved before starting another run.';
     case 'exit_code_nonzero':
       return 'The executor exited with an error.';
     case 'exit_signal':

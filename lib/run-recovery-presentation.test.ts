@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recoveredArtifactHeadline, recoveredResultWarning, runProblemHeadline, suppressDuplicateRetry } from './run-recovery-presentation.ts';
+import { closeReasonMessage, recoveredArtifactHeadline, recoveredResultWarning, runProblemHeadline, suppressDuplicateRetry } from './run-recovery-presentation.ts';
+import { deriveRunState, shouldShowRunProblem, type RunRow } from './run-state.ts';
+
+test('an interrupted revision with a completed lifecycle projection still needs attention', () => {
+  const row: RunRow = {
+    id: 'revision',
+    skill_slug: 'brief',
+    status: 'partial',
+    run_state: 'completed',
+    ran_at: '2026-12-01T02:16:50Z',
+    run_close_reason: 'consequential_state_uncertain',
+  };
+  const info = deriveRunState(row);
+  assert.equal(info.label, 'Needs attention');
+  assert.equal(shouldShowRunProblem(info, closeReasonMessage(row.run_close_reason)), true);
+  assert.equal(deriveRunState({ ...row, run_close_reason: 'owner_verified_export' }).state, 'completed');
+});
 
 test('a failed run with a validated final output leads with the artifact, not a contradictory failure conclusion', () => {
   const input = { hasValidatedFinalOutput: true, runState: 'failed', hasDeterministicContinuation: false };
