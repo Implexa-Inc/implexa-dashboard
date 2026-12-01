@@ -42,7 +42,7 @@ import StagePreviewReview from '../../_components/stage-preview-review';
 import { parseStagePreviewRead, type StagePreviewRead } from '@/lib/review-preview';
 import { resultRowChoices } from '@/lib/result-row-choices';
 import RunContinueBox, { type FollowUpInput } from '../../_components/run-continue-box';
-import { parsePlaybookGithubIssueTitle, type PlaybookGithubIssueTitle } from '@/lib/playbook-github-issue-title';
+import { parsePlaybookGithubIssueTitle, recoverGithubIssueTitleSummary, type PlaybookGithubIssueTitle } from '@/lib/playbook-github-issue-title';
 import CheckpointSavedEdit from '../../_components/checkpoint-saved-edit';
 import RunActionItems, { isRetryableApprovalAction, type RunActionItem } from '../../_components/run-action-items';
 import FinishRunButton from '../../_components/finish-run-button';
@@ -255,6 +255,7 @@ export default async function RunDetailPage({
   let playbookCheckpoint: { id: string; question: string; requiresFollowUp: boolean; files: {id:string; name:string}[];
     connectorAction: PlaybookGithubIssueTitle | null } | { unavailable: true } | null = null;
   let githubIssueTitle: PlaybookGithubIssueTitle | null = null;
+  let recoveredGithubSummary = false;
   let supportsAudioRevision = false;
   let requiresCreativeReview = false;
   let revisionCreditChoices: number[] = [];
@@ -271,6 +272,8 @@ export default async function RunDetailPage({
       if (typeof response.run.followUpVersionId === 'string') followUpVersionId = response.run.followUpVersionId;
       playbookCheckpointFollowUp = response.run.playbookCheckpointFollowUp === true;
       githubIssueTitle = parsePlaybookGithubIssueTitle(response.run.playbookGithubIssueTitle);
+      recoveredGithubSummary = r.run_state === 'failed'
+        && !!recoverGithubIssueTitleSummary(response.run.runState, githubIssueTitle);
       const gate = response.run.playbookCheckpoint;
       if (gate?.unavailable === true) playbookCheckpoint = { unavailable:true };
       else if (typeof gate?.id==='string' && typeof gate.question==='string'
@@ -1332,7 +1335,7 @@ export default async function RunDetailPage({
       afterResult:<VerifiedArtifacts artifacts={verifiedArtifacts} runId={r.id} finished/>}}/> : null;
   const recoveryWarning = artifactProvenanceAvailable && r.run_state === 'completed'
     ? recoveredResultWarning(closeReason, stepsState) : null;
-  const hasRunDecision = !!heldRunControls || showRunProblem;
+  const hasRunDecision = !recoveredGithubSummary && (!!heldRunControls || showRunProblem);
 
   return (
     <main className="app-page workspace-page">
@@ -1390,8 +1393,8 @@ export default async function RunDetailPage({
             ) : name}
           </h1>
           <div className="flex items-center gap-2.5 mt-2 flex-wrap">
-            {showRecoveredResult?<span className="finished-review-state">Recovered export · Ungraded</span>:showFinishedReview?<span className="finished-review-state">{competencePacket.sources.session!=='ready'?'Review status unavailable':competencePacket.session?.state==='accepted'?'Accepted':competencePacket.session?.state==='submitted'?'Changes requested':'Ready for your review'}</span>:<RunStateBadge info={info} size="xs" />}
-            {!showFinishedReview&&!showRecoveredResult&&<RunVerificationBadge status={verificationStatus} size="xs" />}
+            {recoveredGithubSummary?<span className="finished-review-state">Summary recovered</span>:showRecoveredResult?<span className="finished-review-state">Recovered export · Ungraded</span>:showFinishedReview?<span className="finished-review-state">{competencePacket.sources.session!=='ready'?'Review status unavailable':competencePacket.session?.state==='accepted'?'Accepted':competencePacket.session?.state==='submitted'?'Changes requested':'Ready for your review'}</span>:<RunStateBadge info={info} size="xs" />}
+            {!showFinishedReview&&!showRecoveredResult&&!recoveredGithubSummary&&<RunVerificationBadge status={verificationStatus} size="xs" />}
             <span className="text-secondary text-ink-500">{rel(r.ran_at)}</span>
 
             {desktopAppLive() && (
@@ -1427,10 +1430,15 @@ export default async function RunDetailPage({
             <h2 className="font-semibold">{githubIssueTitle.receipt ? 'GitHub confirmed the title change' : 'Waiting for GitHub confirmation'}</h2>
             <p>{githubIssueTitle.repository} #{githubIssueTitle.issueNumber} · {githubIssueTitle.afterTitle}</p>
             {githubIssueTitle.receipt && <p>GitHub timeline event {githubIssueTitle.receipt.eventId}</p>}
+            {recoveredGithubSummary && <>
+              <p className="mt-2"><strong>Previous title</strong> {githubIssueTitle.beforeTitle}</p>
+              <p>The worker’s delivery step failed. Tukido recovered this summary from the verified GitHub receipt.</p>
+              <a className="btn-primary mt-3 inline-flex" download href={`/api/runs/${encodeURIComponent(r.id)}/github-summary`}>Download summary</a>
+            </>}
           </section>
         )}
         {showProgressLayout&&(hasRunDecision ? runChecklist : <WorkPageAction anchor={`run-progress-${r.id}`} label={name} action="View run progress">{runChecklist}</WorkPageAction>)}
-        {showProgressLayout&&heldRunControls&&runProblem}
+        {showProgressLayout&&!recoveredGithubSummary&&heldRunControls&&runProblem}
         {showProgressLayout&&cancellation}
         {!showFinishedReview && !showProgressLayout && !competencePacket.live && <p role="status" className="mb-3 text-reading text-state-needs">Review couldn’t be loaded. <Link href={`/review/${r.id}`} className="underline">Retry review</Link></p>}
         {!showFinishedReview&&competencePacket.live&&r.run_state==='completed'&&verifiedArtifacts.some(artifact=>artifact.role==='final_output')&&<div className="mb-6"><Link href={`/review/${r.id}`} className="btn-primary">Open result</Link></div>}
@@ -1605,7 +1613,7 @@ export default async function RunDetailPage({
 
         {/* Non-held alert (stalled / failed) has no approval to act on — just the
             quiet "hide from alerts" (the retry CTA lives in the deliverable block). */}
-        {!held && (info.attention || info.state === 'failed') && (
+        {!held && !recoveredGithubSummary && (info.attention || info.state === 'failed') && (
           <div className="mb-6">
             <ClearAlertButton runId={r.id} pending={false} />
           </div>
