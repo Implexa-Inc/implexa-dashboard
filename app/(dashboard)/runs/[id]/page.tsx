@@ -42,6 +42,7 @@ import StagePreviewReview from '../../_components/stage-preview-review';
 import { parseStagePreviewRead, type StagePreviewRead } from '@/lib/review-preview';
 import { resultRowChoices } from '@/lib/result-row-choices';
 import RunContinueBox, { type FollowUpInput } from '../../_components/run-continue-box';
+import { parsePlaybookGithubIssueTitle, type PlaybookGithubIssueTitle } from '@/lib/playbook-github-issue-title';
 import CheckpointSavedEdit from '../../_components/checkpoint-saved-edit';
 import RunActionItems, { isRetryableApprovalAction, type RunActionItem } from '../../_components/run-action-items';
 import FinishRunButton from '../../_components/finish-run-button';
@@ -251,7 +252,9 @@ export default async function RunDetailPage({
   let followUp: FollowUpInput[] | null = null;
   let followUpVersionId: string | null = null;
   let playbookCheckpointFollowUp = false;
-  let playbookCheckpoint: { id: string; question: string; requiresFollowUp: boolean; files: {id:string; name:string}[] } | { unavailable: true } | null = null;
+  let playbookCheckpoint: { id: string; question: string; requiresFollowUp: boolean; files: {id:string; name:string}[];
+    connectorAction: PlaybookGithubIssueTitle | null } | { unavailable: true } | null = null;
+  let githubIssueTitle: PlaybookGithubIssueTitle | null = null;
   let supportsAudioRevision = false;
   let requiresCreativeReview = false;
   let revisionCreditChoices: number[] = [];
@@ -267,11 +270,16 @@ export default async function RunDetailPage({
       if (Array.isArray(response.run.followUpInputs)) followUp = response.run.followUpInputs;
       if (typeof response.run.followUpVersionId === 'string') followUpVersionId = response.run.followUpVersionId;
       playbookCheckpointFollowUp = response.run.playbookCheckpointFollowUp === true;
+      githubIssueTitle = parsePlaybookGithubIssueTitle(response.run.playbookGithubIssueTitle);
       const gate = response.run.playbookCheckpoint;
       if (gate?.unavailable === true) playbookCheckpoint = { unavailable:true };
       else if (typeof gate?.id==='string' && typeof gate.question==='string'
           && typeof gate.requiresFollowUp==='boolean' && Array.isArray(gate.files)
-          && gate.files.every((file: {id?:unknown;name?:unknown})=>typeof file?.id==='string'&&typeof file.name==='string')) playbookCheckpoint = gate;
+          && gate.files.every((file: {id?:unknown;name?:unknown})=>typeof file?.id==='string'&&typeof file.name==='string')) {
+        const connectorAction = parsePlaybookGithubIssueTitle(gate.connectorAction);
+        playbookCheckpoint = gate.connectorAction != null && connectorAction?.state !== 'pending'
+          ? { unavailable: true } : { ...gate, connectorAction };
+      }
       const media = response.run.continuationMedia;
       supportsAudioRevision = media?.audioEdits === true;
       requiresCreativeReview = media?.requiresCreativeReview === true;
@@ -1414,6 +1422,13 @@ export default async function RunDetailPage({
           {heldRunControls || <WorkPageAction anchor={`run-recovery-${r.id}`} label={name} action="View recovery options">{runProblem}</WorkPageAction>}
         </aside>}
         <div className="run-detail-main">
+        {githubIssueTitle && githubIssueTitle.state !== 'pending' && (
+          <section aria-label="GitHub update" className="mb-6 rounded-lg border border-ink-800 p-4 text-reading">
+            <h2 className="font-semibold">{githubIssueTitle.receipt ? 'GitHub confirmed the title change' : 'Waiting for GitHub confirmation'}</h2>
+            <p>{githubIssueTitle.repository} #{githubIssueTitle.issueNumber} · {githubIssueTitle.afterTitle}</p>
+            {githubIssueTitle.receipt && <p>GitHub timeline event {githubIssueTitle.receipt.eventId}</p>}
+          </section>
+        )}
         {showProgressLayout&&(hasRunDecision ? runChecklist : <WorkPageAction anchor={`run-progress-${r.id}`} label={name} action="View run progress">{runChecklist}</WorkPageAction>)}
         {showProgressLayout&&heldRunControls&&runProblem}
         {showProgressLayout&&cancellation}
