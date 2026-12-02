@@ -10,7 +10,7 @@ type CookieToSet = { name: string; value: string; options: CookieOptions };
  * an authenticated user. /login, /signup, /auth/callback, and / are public.
  */
 
-const PROTECTED_PREFIXES = ['/skills', '/settings', '/pricing'];
+const PROTECTED_PREFIXES = ['/skills', '/settings', '/pricing', '/agent-invitation/'];
 // Refresh and verified-user lookup are sequential SDK operations. A slow but
 // successful refresh must not consume the verification allowance. Together they
 // stay below Vercel's 25-second middleware response limit (at most 12 seconds).
