@@ -11,9 +11,9 @@ const button = (r: Awaited<ReturnType<typeof render>>, text: string) => {
   return found;
 };
 
-for (const runState of ['stalled', 'running']) {
+for (const runState of ['stalled', 'running', 'queued']) {
   test(`${runState}: explicit confirmation posts exactly the viewed run and does not claim closure`, async () => {
-    const r = await render('run-stop-control.tsx', { ...props, runState }, {
+    const r = await render('run-stop-control.tsx', { ...props, runState, reservedStopAvailable: runState === 'queued' }, {
       backend: () => ({ ok: true, requested: true, alreadyTerminal: false }),
     });
     try {
@@ -133,6 +133,7 @@ test('terminal refresh while confirmation is open removes the action without pos
 test('detail page wires actual row identity/state independent of fresh-card or heartbeat gates', () => {
   const page = readFileSync(new URL('../runs/[id]/page.tsx', import.meta.url), 'utf8');
   assert.match(page, /import RunStopControl from '..\/..\/_components\/run-stop-control'/);
-  assert.match(page, /<RunStopControl key=\{r.id\} runId=\{r.id\} runState=\{r.run_state \?\? null\} cancelRequestedAt=\{run\?\.cancel_requested_at\} compact \/>/);
+  assert.match(page, /<RunStopControl key=\{r.id\} runId=\{r.id\} runState=\{r.run_state \?\? null\}\s+cancelRequestedAt=\{run\?\.cancel_requested_at\} reservedStopAvailable=\{reservedStopAvailable\} compact \/>/);
+  assert.match(page, /const reservedStopAvailable = closeReason === 'launch_identity_reserved' && !!engineRouting\?\.launch_acknowledged_at[\s\S]*engineRouting\.brokered_local_input_manifest\.length === 0/);
   assert.match(page, /stalled_at, cancel_requested_at'/);
 });

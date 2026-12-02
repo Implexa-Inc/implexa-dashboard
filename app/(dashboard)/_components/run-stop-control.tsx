@@ -6,8 +6,8 @@ import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
 
 /** Stop is an owner request, not proof that a process exited or work succeeded. */
-export default function RunStopControl({ runId, runState, cancelRequestedAt, compact = false }: {
-  runId: string; runState: string | null; cancelRequestedAt?: string | null; compact?: boolean;
+export default function RunStopControl({ runId, runState, cancelRequestedAt, reservedStopAvailable = false, compact = false }: {
+  runId: string; runState: string | null; cancelRequestedAt?: string | null; reservedStopAvailable?: boolean; compact?: boolean;
 }) {
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
@@ -17,7 +17,7 @@ export default function RunStopControl({ runId, runState, cancelRequestedAt, com
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   // Use durable state, not heartbeat age, output prose, or an Active Agents card.
-  const stoppable = runState === 'running' || runState === 'stalled';
+  const stoppable = runState === 'running' || runState === 'stalled' || (runState === 'queued' && reservedStopAvailable);
   const pending = !!cancelRequestedAt || requested;
 
   useEffect(() => {
