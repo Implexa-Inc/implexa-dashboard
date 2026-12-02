@@ -192,6 +192,8 @@ export type WorkflowDetail = {
   input_contract_digest: string | null;
   run_input_version_source?: 'installed' | 'live';
   publisher_text_guidance_required?:boolean;
+  recipient_private_install?:boolean;
+  private_invitation_version_id?:string|null;
   update_available?: {
     workflow_version_id: string;
     published_snapshot_digest?:string;
@@ -672,6 +674,8 @@ export function mapWorkflowDetail(w: any, slug: string, source: string): Workflo
     input_contract_digest: typeof w.input_contract_digest === 'string' ? w.input_contract_digest : null,
     run_input_version_source: w.run_input_version_source === 'installed' ? 'installed' : 'live',
     publisher_text_guidance_required:w.publisher_text_guidance_required===true,
+    ...(w.recipient_private_install===true ? {recipient_private_install:true} : {}),
+    ...(typeof w.private_invitation_version_id==='string' ? {private_invitation_version_id:w.private_invitation_version_id} : {}),
     update_available: w.update_available
       && typeof w.update_available.workflow_version_id === 'string'
       && typeof w.update_available.input_contract_digest === 'string'

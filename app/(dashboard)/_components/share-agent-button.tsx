@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Modal from './modal';
 import { agentSharePath } from '@/lib/agent-share';
+import PrivateAgentInvitations from './private-agent-invitations';
 
 type Status = 'checking' | 'ready' | 'private' | 'unavailable';
 
-export default function ShareAgentButton({ id, slug, canPublish = false }: {
-  id: string; slug: string; canPublish?: boolean;
+export default function ShareAgentButton({ id, slug, canPublish = false, invitationVersionId }: {
+  id: string; slug: string; canPublish?: boolean; invitationVersionId?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<Status>('checking');
@@ -97,6 +98,7 @@ export default function ShareAgentButton({ id, slug, canPublish = false }: {
       {status === 'checking' && <p role="status">Checking the public link…</p>}
       {status === 'unavailable' && <p role="alert">Sharing is temporarily unavailable. Try again.</p>}
       {status === 'private' && <div className="space-y-4">
+        {canPublish && invitationVersionId && <PrivateAgentInvitations agentId={id} versionId={invitationVersionId}/>}
         <p>Publish a tested version to let others use this agent.</p>
         {canPublish && <div className="flex flex-wrap items-center gap-3">
           {version && <button type="button" className="btn-primary" disabled={busy} onClick={() => void changeVisibility(false)}>
