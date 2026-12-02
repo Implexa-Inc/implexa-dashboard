@@ -384,11 +384,11 @@ export default async function RunDetailPage({
   // mechanism (no run_requests row at all, e.g. a manual/legacy insert) — the
   // banner component itself renders nothing when the fields are absent, so a
   // degraded fetch here is silently safe, never a broken page.
-  let engineRouting: { original_preference?: string | null; selected_executor?: string | null; selection_reason?: string | null; failure_reason?: string | null; learning_context?: { rules?: Array<{ id: string; version: number; versionDigest: string; ruleClass: string; instruction: string }> } | null } | null = null;
+  let engineRouting: { original_preference?: string | null; selected_executor?: string | null; selection_reason?: string | null; failure_reason?: string | null; launch_acknowledged_at?: string | null; lifecycle_state?: string | null; brokered_local_input_manifest?: unknown; learning_context?: { rules?: Array<{ id: string; version: number; versionDigest: string; ruleClass: string; instruction: string }> } | null } | null = null;
   let learningSourceAvailable = true;
   try {
     const { data, error } = await supabase.from('run_requests')
-      .select('original_preference, selected_executor, selection_reason, failure_reason, learning_context').eq('run_id', r.id).maybeSingle();
+      .select('original_preference, selected_executor, selection_reason, failure_reason, learning_context, launch_acknowledged_at, lifecycle_state, brokered_local_input_manifest').eq('run_id', r.id).maybeSingle();
     if (error) {
       learningSourceAvailable = false;
       // Preserve the pre-0190 routing disclosure while making the learning
@@ -1201,7 +1201,11 @@ export default async function RunDetailPage({
         )}
 
   </>;
-  const cancellation = <RunStopControl key={r.id} runId={r.id} runState={r.run_state ?? null} cancelRequestedAt={run?.cancel_requested_at} compact />;
+  const reservedStopAvailable = closeReason === 'launch_identity_reserved' && !!engineRouting?.launch_acknowledged_at
+    && engineRouting.lifecycle_state === 'running' && Array.isArray(engineRouting.brokered_local_input_manifest)
+    && engineRouting.brokered_local_input_manifest.length === 0;
+  const cancellation = <RunStopControl key={r.id} runId={r.id} runState={r.run_state ?? null}
+    cancelRequestedAt={run?.cancel_requested_at} reservedStopAvailable={reservedStopAvailable} compact />;
 
   const continueBox = followUp === null ? <p role="status">The inputs for this version could not be loaded. Refresh to continue.</p> : (<WorkPageAction key={`revision:${r.id}:${runWorkflowVersionId ?? 'historical'}`} anchor={`request-changes-${r.id}`} label={name} action="Ask for changes"><RunContinueBox presentation={showFinishedReview?'finished':undefined} runId={r.id}
               agentName={name}
