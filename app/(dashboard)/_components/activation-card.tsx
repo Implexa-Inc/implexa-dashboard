@@ -251,22 +251,33 @@ function AgentMacSetup({ target, onReady }: { target: AgentSetupTarget | null; o
   }, [key, bridge, onReady, checkIndex]); // eslint-disable-line react-hooks/exhaustive-deps
   const ready = state?.ok && state.routeResolved && state.permissionsReady;
   const unavailable = state?.ok === false || state?.routeResolved === false;
+  const accountMismatch = state?.ok === false && state.reason === 'account_mismatch';
+  const openAccountSetup = bridge?.openAccountSetup ?? bridge?.openSetup;
+  const canOpen = accountMismatch ? !!openAccountSetup : !!target && !!bridge?.openAgentSetup;
+
+  async function openSetup() {
+    if (!canOpen || opening) return;
+    setOpening(true); setError(null);
+    const failure = accountMismatch ? 'Could not open Desktop sign-in. Try again.' : 'Could not open this Agent’s setup. Try again.';
+    try {
+      const result = accountMismatch ? await openAccountSetup?.() : target && await bridge?.openAgentSetup?.(target);
+      if (!result || !result.ok) setError(failure);
+    } catch { setError(failure); }
+    finally { setOpening(false); }
+  }
+
   return <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-ink-800 pb-3">
     <div>
       <p className="text-reading text-ink-200">{ready ? '✓ Mac access ready' : unavailable ? 'Mac access not verified' : state ? 'Mac access needs setup' : 'Checking Mac access…'}</p>
       {state?.ok && !ready && <p className="mt-1 text-secondary text-ink-400">{state.routeResolved === false ? 'The browser route is checked before execution. Saved browser access can be reviewed here.' : 'Review only the missing permissions in Set Up.'}</p>}
-      {state?.ok === false && <p className="mt-1 text-secondary text-ink-400">{state.reason === 'setup_context_missing' ? 'Install or update this Agent, then refresh. If it is already installed, setup is waiting for the matching service update.' : state.reason === 'account_mismatch' ? 'Sign in to the same account in Desktop and this page.' : state.reason === 'agent_setup_changed' ? 'This Agent was updated. Refresh the page and reopen Set Up.' : 'Could not check this Mac. Reconnect Desktop and try again.'}</p>}
+      {accountMismatch && <p className="mt-1 text-secondary text-ink-400">Desktop is linked to a different Tukido account. {bridge?.openSetup && !bridge.openAccountSetup ? 'In Desktop setup, select Back, then Switch account.' : 'Switch to the account you’re using here.'}</p>}
+      {state?.ok === false && !accountMismatch && <p className="mt-1 text-secondary text-ink-400">{state.reason === 'setup_context_missing' ? 'Install or update this Agent, then refresh. If it is already installed, setup is waiting for the matching service update.' : state.reason === 'agent_setup_changed' ? 'This Agent was updated. Refresh the page and reopen Set Up.' : 'Could not check this Mac. Reconnect Desktop and try again.'}</p>}
       {error && <p role="alert" className="mt-1 text-secondary text-state-needs">{error}</p>}
     </div>
     <div className="flex items-center gap-2">
-    <button type="button" data-computer-use-setup disabled={!target || !bridge?.openAgentSetup || opening}
-      className="btn-outline text-ui px-3 py-1.5 disabled:opacity-50" onClick={async () => {
-        if (!target || !bridge?.openAgentSetup) return;
-        setOpening(true); setError(null);
-        try { const result = await bridge.openAgentSetup(target); if (!result.ok) setError('Could not open this Agent’s setup. Refresh and try again.'); }
-        catch { setError('Could not open this Agent’s setup. Try again.'); }
-        finally { setOpening(false); }
-      }}>{opening ? 'Opening…' : ready ? 'View access' : 'Set Up'}</button>
+    <button type="button" data-computer-use-setup disabled={!canOpen || opening}
+      className="btn-outline text-ui px-3 py-1.5 disabled:opacity-50" onClick={openSetup}
+    >{opening ? 'Opening…' : accountMismatch ? 'Switch Desktop account' : ready ? 'View access' : 'Set Up'}</button>
     <button type="button" disabled={!target || !bridge?.agentSetupReadiness || !state || opening}
       className="btn-outline text-ui px-3 py-1.5 disabled:opacity-50"
       onClick={() => setCheckIndex((value) => value + 1)}>Test setup</button>
