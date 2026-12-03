@@ -28,6 +28,7 @@ export type DiscoveredAgent = {
   primaryAction: 'View agent' | 'Use agent' | 'Finish setup';
   nativeFirstRun?: true;
   marketplaceSource?: string;
+  listing?: { category: string; input: string; sampleCount: number };
   testedCompatibility: { executionEngines: string[] };
   update?: null | { fromVersion: string | null; toVersion: string; authorityDiff: { addedCapabilities: string[]; removedCapabilities: string[]; addedPermissions: string[]; removedPermissions: string[]; changesAuthority: boolean; broadensAuthority: boolean } };
   acquisition?: null | { id: string; pinnedVersionId: string; activeVersionId: string; lifecycle: 'installed' | 'disabled' | 'uninstalled' };
