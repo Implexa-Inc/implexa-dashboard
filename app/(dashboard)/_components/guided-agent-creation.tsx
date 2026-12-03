@@ -393,9 +393,12 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
      })}
      <h4>Checks before delivery</h4><ul className="list-disc pl-5">{selected.brief.plan.checks.map((check,i)=><li key={i}>{check}</li>)}</ul>
     </section>}
-    {selected.brief.plan?.githubSource&&<section className="build-plan-row space-y-2" aria-label="Required project files">
-     <h3>Required project files</h3>
-     <p>Tukido downloads and verifies these files before preparing the renderer.</p>
+    {selected.brief.plan?.githubSource&&<section className="build-plan-row space-y-2"
+     aria-label={selected.brief.plan.githubSource.selection?'Optional project files':'Required project files'}>
+     <h3>{selected.brief.plan.githubSource.selection?'Optional project files':'Required project files'}</h3>
+     {selected.brief.plan.githubSource.selection
+      ? <p>{selected.brief.plan.githubSource.selection.label} defaults to {selected.brief.plan.githubSource.selection.defaultOption}. Choose {selected.brief.plan.githubSource.selection.repositoryOption} to download and verify these files for the run.</p>
+      : <p>Tukido downloads and verifies these files before preparing the renderer.</p>}
      <p>{selected.brief.plan.githubSource.owner}/{selected.brief.plan.githubSource.repository} · {selected.brief.plan.githubSource.license}</p>
      <p className="break-all font-mono text-secondary">{selected.brief.plan.githubSource.commit}</p>
      <details>

@@ -5,6 +5,59 @@ import { render } from '../../../lib/test/render.ts';
 const VERSION = '33333333-3333-4333-8333-333333333333';
 const DIGEST = 'c'.repeat(64);
 const INPUT_FOLDER = '/test/creative-preview/inputs';
+const readyTraining = { ok: true, home: {
+  agent: { currentVersionId: VERSION },
+  successorProjection: { contractVersion: 'agent-training-successor-projection.v1',
+    activeVersionId: VERSION, eligiblePredecessor: null },
+  managerTrainingRequirements: { contractVersion: 'manager-reference-training-readiness.v1',
+    scope: 'workflow_version_quality_references', workflowVersionId: VERSION,
+    classified: false, requiredPairs: [], fulfilledPairs: [], missingPairs: [],
+    readiness: 'not_applicable', reason: null },
+} };
+
+for (const pickRepository of [false, true]) {
+  test(`repository choice is fresh and ${pickRepository ? 'sends the explicit opt-in' : 'keeps the built-in default'}`, async () => {
+    const key = 'project_repository_choice';
+    const repositoryOption = 'D3 eased motion';
+    const requests: Array<Record<string, unknown>> = [];
+    const r = await render('agent-actions.tsx', {
+      slug: 'creative-preview', isActive: true, workflowVersionId: VERSION, inputContractDigest: DIGEST,
+      inputContract: { version: 1, fields: [{
+        key, label: 'Motion style', description: 'Choose whether to use the reviewed files.', kind: 'choice',
+        options: ['Standard motion', repositoryOption], cardinality: 'one', required: false, freshEachRun: true, order: 1,
+      }] },
+    }, {
+      backend: (path, init: unknown) => {
+        if (path.startsWith('/api/v2/agent-training/agents/')) return readyTraining;
+        if (path.includes('/setup')) return {
+          schema: [{ key: 'format', question: 'Format', kind: 'text', optional: true }],
+          answers: { format: '16:9' }, note: '', runInputDefaults: { [key]: repositoryOption },
+        };
+        if (path.includes('/run-precheck')) return { ok: true, duplicate: null, fingerprint: null };
+        if (path === '/api/v2/me/run-admission') return { ok: true, admitted: true };
+        if (path === '/api/v2/me/run-requests') {
+          requests.push((init as { body: Record<string, unknown> }).body);
+          return { ok: true, request: { id: 'new-request' } };
+        }
+        return { ok: true };
+      },
+    });
+    try {
+      await r.click(r.getByText('▶ Run now'));
+      const selector = r.document.querySelector<HTMLSelectElement>('select[aria-label="Motion style"]');
+      assert.ok(selector);
+      assert.deepEqual(Array.from(selector.options, option => option.textContent), ['Standard motion (default)', repositoryOption]);
+      assert.equal(selector.value, '');
+      if (pickRepository) await r.act(() => {
+        selector.value = repositoryOption;
+        selector.dispatchEvent(new r.window.Event('change', { bubbles: true }));
+      });
+      await r.click(r.getByText('Save & run'));
+      assert.equal(requests.length, 1);
+      assert.deepEqual(JSON.parse(JSON.stringify(requests[0].inputBindings)), pickRepository ? { [key]: repositoryOption } : {});
+    } finally { r.cleanup(); }
+  });
+}
 
 for (const contractKind of ['empty', 'populated', 'absent'] as const) {
   test(`Run now sends the versioned envelope for a ${contractKind} input contract`, async () => {
@@ -21,15 +74,7 @@ for (const contractKind of ['empty', 'populated', 'absent'] as const) {
     }, {
       bridge: { pickDirectory: async () => ({ ok: true, path: INPUT_FOLDER }) },
       backend: (path, init: unknown) => {
-        if (path.startsWith('/api/v2/agent-training/agents/')) return { ok: true, home: {
-          agent: { currentVersionId: VERSION },
-          successorProjection: { contractVersion: 'agent-training-successor-projection.v1',
-            activeVersionId: VERSION, eligiblePredecessor: null },
-          managerTrainingRequirements: { contractVersion: 'manager-reference-training-readiness.v1',
-            scope: 'workflow_version_quality_references', workflowVersionId: VERSION,
-            classified: false, requiredPairs: [], fulfilledPairs: [], missingPairs: [],
-            readiness: 'not_applicable', reason: null },
-        } };
+        if (path.startsWith('/api/v2/agent-training/agents/')) return readyTraining;
         if (path.includes('/setup')) return {
           schema: [{ key: 'format', question: 'Format', kind: 'text', optional: true }],
           answers: { format: '16:9' }, note: '', runInputDefaults: { brief: 'weather excerpt' },

@@ -1731,6 +1731,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
               });
             };
             const brollBudget = brollHeavy && field === higgsfieldBudgetField;
+            const repositoryDefault = field.key === 'project_repository_choice' && field.kind === 'choice'
+              && field.freshEachRun && !field.required && field.cardinality === 'one' && field.options?.length === 2
+              ? field.options[0] : null;
             return (
               <div key={field.key} className="rounded-md border border-ink-800 p-4">
                 <div className="min-w-0">
@@ -1815,15 +1818,15 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
                 ) : field.kind === 'choice' ? (
                   <select
                     aria-label={field.label}
-                    value={field.cardinality === 'many' ? scalarMany : scalar}
+                    value={field.cardinality === 'many' ? scalarMany : repositoryDefault && scalar === repositoryDefault ? '' : scalar}
                     multiple={field.cardinality === 'many'}
                     onChange={(event) => override(field.cardinality === 'many'
                       ? Array.from(event.target.selectedOptions, (option) => option.value).filter(Boolean)
                       : event.target.value)}
                     className="mt-2 w-full bg-ink-900 border border-ink-700 rounded-md text-ui px-3 py-2 text-ink-100 focus:border-brand-500/60 focus:outline-none"
                   >
-                    <option value="">{brollBudget ? 'Choose a credit limit' : 'Select…'}</option>
-                    {(field.options || []).map((option) => <option key={option} value={option}>{brollBudget && /^\d+$/.test(option)
+                    <option value="">{repositoryDefault ? `${repositoryDefault} (default)` : brollBudget ? 'Choose a credit limit' : 'Select…'}</option>
+                    {(field.options || []).filter(option => option !== repositoryDefault).map((option) => <option key={option} value={option}>{brollBudget && /^\d+$/.test(option)
                       ? option === '0' ? '0 credits · Use available footage' : `Optimize for B-roll within ${option} credits`
                       : option}</option>)}
                   </select>
