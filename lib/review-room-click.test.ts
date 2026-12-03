@@ -119,6 +119,30 @@ const submittedSession = {
   submittedIssueIds: fixtureIssues.map((issue) => issue.id), compiledBrief: 'frozen', acceptedAt: null,
 };
 
+test('finished delivery requests and mounts the exact verified MP4 with an editable archive and report', async () => {
+  const video = { ...fixtureArtifacts[0], id: 'movie', relativePath: 'out/review.mp4', role: 'final_output' };
+  const archive = { ...video, id: 'archive', relativePath: 'out/editable.zip' };
+  const report = { ...video, id: 'report', relativePath: 'out/verification.md' };
+  const url = 'implexa-artifact://preview/abcdefghijklmnop1234567890';
+  const previewRequests: string[][] = [];
+  Object.defineProperty(dom.window, 'implexaDesktop', { configurable: true, value: {
+    createArtifactPreview: async (runId: string, artifactId: string) => {
+      previewRequests.push([runId, artifactId]);
+      return { ok: true, url };
+    },
+  } });
+  await mount({ artifacts: [archive, report, video], session: null, issues: [],
+    finishedView: { reviewHref: `/review/${FIXTURE_RUN_ID}` } });
+  try {
+    assert.deepEqual(previewRequests, [[video.runId, video.id]]);
+    const selector = container.querySelector<HTMLSelectElement>('select[aria-label="Result file"]');
+    assert.equal(selector?.value, video.id);
+    assert.deepEqual(Array.from(selector?.options ?? [], option => option.value), [report.id, video.id]);
+    assert.equal(container.querySelector('video')?.getAttribute('src'), url);
+    assert.doesNotMatch(text(), /This file type cannot be shown inline/);
+  } finally { root.unmount(); }
+});
+
 for (const accepted of [true, false]) {
   test(`cancelled revision opens the exact seven-feedback draft only on server acceptance: ${accepted}`, async () => {
     (globalThis as Record<string, unknown>).__IMPLEXA_TEST_BACKEND__ = async () => ({ ok: true, state: 'cancelled' });

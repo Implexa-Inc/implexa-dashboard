@@ -62,7 +62,7 @@ import {
   reconcileArtifactSelection, resolveInitialArtifact, shouldApplySeek, shouldDropPendingSeek, type PendingSeek,
 } from '@/lib/review-room-state';
 import {
-  finalRenderControl, preferredReviewArtifact, previewRequestIdentity, reviewableArtifacts,
+  finalRenderControl, finishedResultArtifacts, preferredReviewArtifact, previewRequestIdentity, reviewableArtifacts,
   segmentForArtifact, segmentPlaybackClock,
 } from '@/lib/segmented-review';
 import { groupIssuesByArtifact, groupCountLabel } from '@/lib/review-chronology';
@@ -198,11 +198,13 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     [artifacts, production, supportingArtifactIds, historicalCandidateArtifactIds, historicalSelectionRestricted],
   );
   const validated = useMemo(() => allArtifacts.filter((a) => a.status === 'validated'), [allArtifacts]);
+  const finished = !!props.finishedView;
+  const selectionArtifacts = useMemo(() => finished ? finishedResultArtifacts(allArtifacts) : allArtifacts,
+    [allArtifacts, finished]);
   const preferredArtifactId = useMemo(
-    () => preferredReviewArtifact(
-      artifacts, production, supportingArtifactIds, historicalCandidateArtifactIds, historicalSelectionRestricted,
-    )?.id ?? null,
-    [artifacts, production, supportingArtifactIds, historicalCandidateArtifactIds, historicalSelectionRestricted],
+    () => preferredReviewArtifact(selectionArtifacts, null, supportingArtifactIds,
+      historicalCandidateArtifactIds, historicalSelectionRestricted)?.id ?? null,
+    [selectionArtifacts, supportingArtifactIds, historicalCandidateArtifactIds, historicalSelectionRestricted],
   );
   const currentVersion = useMemo(() => versionForRun(runId, props.versions ?? []), [runId, props.versions]);
   const latestFinalOutput = useMemo(() => latestValidatedFinalOutput(artifacts), [artifacts]);
@@ -224,16 +226,14 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const [selectedId, setSelectedId] = useState<string | null>(() => {
     return resolveInitialArtifact(
       props.initialArtifactId ?? null,
-      reviewableArtifacts(
-        artifacts, production, supportingArtifactIds, historicalCandidateArtifactIds, historicalSelectionRestricted,
-      ),
+      selectionArtifacts,
       preferredArtifactId,
     );
   });
   useEffect(() => {
-    setSelectedId((current) => reconcileArtifactSelection(current, allArtifacts, preferredArtifactId));
-  }, [allArtifacts, preferredArtifactId]);
-  const artifact = useMemo(() => allArtifacts.find((a) => a.id === selectedId) ?? null, [allArtifacts, selectedId]);
+    setSelectedId((current) => reconcileArtifactSelection(current, selectionArtifacts, preferredArtifactId));
+  }, [selectionArtifacts, preferredArtifactId]);
+  const artifact = useMemo(() => selectionArtifacts.find((a) => a.id === selectedId) ?? null, [selectionArtifacts, selectedId]);
   const historicalCandidate = props.historicalCandidates?.find((candidate) => candidate.artifactId === selectedId) ?? null;
   const selectedSegment = useMemo(() => segmentForArtifact(production, selectedId), [production, selectedId]);
   const proxyPreview = selectedSegment !== null;
@@ -1588,8 +1588,6 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     const canAccept=!historicalProvenanceUnavailable&&!issuesUnavailable&&!resolutionsUnavailable&&!proxyPreview
       &&acts.canAccept&&submitView.mode==='accept_result'&&submitView.primaryEnabled;
     const canRequestChanges=!historicalProvenanceUnavailable&&!issuesUnavailable&&!resolutionsUnavailable&&activeIssues.length===0&&!['submitting','submitted'].includes(session?.state||'');
-    const resultFiles=validated.filter(item=>item.role==='final_output');
-    const viewableResults=(resultFiles.length?resultFiles:validated).filter(item=>['video','audio','image','text','pdf'].includes(previewKind(item.relativePath)));
     const showActionCard=!revisionRequested && (view.kind==='recovered' ? !!view.reviewHref : !accepted);
     const reviewControls = view.kind === 'recovered' ? (
       view.reviewHref ? <>
@@ -1618,7 +1616,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     return <div className="finished-run-layout" data-actions={showActionCard&&chat?.pageSection!=='Work'}>
       <section className="finished-result" aria-label="Your result">
         <HistoricalReviewCandidateNotice candidate={historicalCandidate} unavailable={historicalProvenanceUnavailable} carriedIssueCount={session?.carriedIssueIds?.length??0}/>
-        {viewableResults.length>1&&<label className="finished-file-picker">Result file<select aria-label="Result file" value={selectedId??''} onChange={event=>setSelectedId(event.target.value)}>{viewableResults.map(a=><option key={a.id} value={a.id}>{artifactOptionLabel(a,a.role==='review_input'?'Attached review file':(currentVersion?.label||props.currentVersionLabel||null))}</option>)}</select></label>}
+        {selectionArtifacts.length>1&&<label className="finished-file-picker">Result file<select aria-label="Result file" value={artifact?.id??preferredArtifactId??''} onChange={event=>setSelectedId(event.target.value)}>{selectionArtifacts.map(a=><option key={a.id} value={a.id}>{artifactOptionLabel(a,a.role==='review_input'?'Attached review file':(currentVersion?.label||props.currentVersionLabel||null))}</option>)}</select></label>}
         {artifact?resultSurface:view.fallbackResult||resultSurface}
         {proxyPreview&&<p className="finished-result-name">Review proxy</p>}
       </section>
