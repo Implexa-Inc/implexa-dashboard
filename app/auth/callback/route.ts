@@ -15,10 +15,23 @@
  */
 
 import { NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
 import { readUserProfile, ProfileReadUnavailableError } from '@/lib/profile-read';
 import { postAuthDestination } from '@/lib/navigation';
 import type { EmailOtpType } from '@supabase/supabase-js';
+import { desktopSignInBackendRequest } from '@/lib/desktop-signin-server';
+
+async function recordVerifiedEmailSignup(accessToken: string) {
+  const signed = desktopSignInBackendRequest('verified-email-signup', createHash('sha256').update(accessToken).digest('hex'));
+  if (!signed) return;
+  try {
+    await fetch(new URL('/api/v2/cli-auth/verified-email-signup-session', signed.origin), {
+      method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(3500),
+      headers: { Authorization: `Bearer ${accessToken}`, ...signed.headers },
+    });
+  } catch { /* Ordinary sign-in remains valid when optional desktop provenance is unavailable. */ }
+}
 
 // Safelist `next` redirects to internal paths only — prevents open-redirect
 // abuse via `?next=https://evil.example`.
@@ -44,7 +57,7 @@ export async function GET(request: Request) {
   // (default mail app → default browser, etc.) — token_hash flow handles
   // that case gracefully.
   if (tokenHash && otpType) {
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       type: otpType,
       token_hash: tokenHash,
     });
@@ -54,6 +67,9 @@ export async function GET(request: Request) {
       if (next) loginUrl.searchParams.set('next', next);
       return NextResponse.redirect(loginUrl);
     }
+    // Supabase treats explicit signup and generic `email` differently. The
+    // generic verifier also accepts recovery tokens and cannot prove sign-up.
+    if (otpType === 'signup' && data.session?.access_token) await recordVerifiedEmailSignup(data.session.access_token);
   }
 
   // ─── Path B — PKCE code flow (OAuth + legacy email links) ──────────────

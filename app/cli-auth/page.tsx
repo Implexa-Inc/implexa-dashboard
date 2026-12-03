@@ -30,17 +30,14 @@ export const dynamic = 'force-dynamic';
 
 export default async function CliAuthPage({ searchParams }: { searchParams: { code?: string; source?: string } }) {
   const rawCode = String(searchParams?.code || '').trim();
-  // source=app means this device flow was opened IN the desktop app's own
-  // sign-in window (not a terminal). We thread it through the login/onboarding
-  // bounces so it survives a fresh signup, and the approval screen uses it to
-  // auto-approve + show app-flavored copy ("this window will close") instead of
-  // "return to your terminal".
-  const isApp = String(searchParams?.source || '') === 'app';
+  // Older Desktop builds thread this hint through login. Only the server's
+  // stored device-flow purpose controls how the approval page behaves.
+  const appHint = String(searchParams?.source || '') === 'app';
 
   // Whitelist the format we issue: XXXX-YYYY (8 alphanumeric chars + dash).
   // Reject anything else early — prevents URL fuzzing from reaching the API.
   const verificationCode = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(rawCode) ? rawCode : '';
-  const selfUrl = `/cli-auth?code=${verificationCode}${isApp ? '&source=app' : ''}`;
+  const selfUrl = `/cli-auth?code=${verificationCode}${appHint ? '&source=app' : ''}`;
 
   if (!verificationCode) {
     return (
@@ -61,18 +58,19 @@ export default async function CliAuthPage({ searchParams }: { searchParams: { co
   }
 
   const supabase = createClient();
+  const { data: { user } } = await supabase.auth.getUser();
   const { data: { session } } = await supabase.auth.getSession();
 
   // Not logged in → send them through /login (which supports ?next=) and
   // they'll bounce back here automatically after they log in / sign up.
-  if (!session?.user) {
+  if (!user || session?.user.id !== user.id) {
     redirect(`/login?next=${encodeURIComponent(selfUrl)}`);
   }
 
   // Make sure they finished onboarding (have an organization). If not,
   // route through /onboarding which also supports the ?next= param.
   const profile = await readUserProfile(supabase
-    .from('users').select('id, email, organization_id').eq('id', session.user.id));
+    .from('users').select('id, email, display_name, organization_id').eq('id', user.id));
   if (!profile || !profile.organization_id) {
     redirect(`/onboarding?next=${encodeURIComponent(selfUrl)}`);
   }
@@ -80,7 +78,7 @@ export default async function CliAuthPage({ searchParams }: { searchParams: { co
   // Fetch session info from backend so we can show the user what they're
   // about to approve (status + expiry). Non-fatal if it fails — the
   // Approve button will surface a clear error on click.
-  let sessionInfo: { status: string; expiresAt: string; createdAt: string } | null = null;
+  let sessionInfo: { status: string; expiresAt: string; createdAt: string; purpose?: 'desktop' | 'desktop-browser' | 'terminal' } | null = null;
   try {
     sessionInfo = await callBackend(`/api/v2/cli-auth/session/${verificationCode}`, {
       jwt: session.access_token,
@@ -95,10 +93,12 @@ export default async function CliAuthPage({ searchParams }: { searchParams: { co
         <div className="mb-8 flex justify-center"><Logo height={20} /></div>
         <CliAuthApproval
           verificationCode={verificationCode}
-          email={profile.email || ''}
+          email={user.email || profile.email || ''}
+          displayName={profile.display_name || ''}
           sessionInfo={sessionInfo}
           accessToken={session.access_token}
-          isApp={isApp}
+          isApp={sessionInfo?.purpose === 'desktop' || sessionInfo?.purpose === 'desktop-browser' || appHint}
+          inSystemBrowser={sessionInfo?.purpose === 'desktop-browser'}
         />
       </div>
     </main>
