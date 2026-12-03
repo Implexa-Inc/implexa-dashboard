@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJudgeReviewAge } from '../../../../lib/judge-repair-state.ts';
+import { readCapabilityRetryOrigin } from './capability-retry-origin.ts';
 
 const page = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'runs', '[id]', 'page.tsx'), 'utf8');
 const component = readFileSync(join(process.cwd(), 'app', '(dashboard)', '_components', 'control-plane-retry.tsx'), 'utf8');
@@ -23,11 +24,11 @@ test('run page ignores the retired source context during owner handoff and selec
 test('the safe retry is mounted for the request this run was surfaced for, beside — never instead of — Run again', () => {
   assert.match(page, /import ControlPlaneRetry from '\.\.\/\.\.\/_components\/control-plane-retry';/);
   assert.match(page, /\.from\('run_requests'\)\s*\n\s*\.select\('id, status, lifecycle_state, needs_attention_reason'\)\s*\n\s*\.eq\('run_id', r\.id\)\s*\n\s*\.eq\('user_id', session\.user\.id\)\s*\n\s*\.eq\('status', 'done'\)\s*\n\s*\.in\('lifecycle_state', \['failed', 'fallback_blocked'\]\)/);
-  assert.match(page, /\{controlPlaneRetryRequestId && !supersededByRelated && \(\s*\n\s*<ControlPlaneRetry requestId=\{controlPlaneRetryRequestId\} runId=\{params\.id\} \/>/);
+  assert.match(page, /<ControlPlaneRetry requestId=\{controlPlaneRetryRequestId\} runId=\{controlPlaneRetrySourceRunId\} \/>/);
   const retryAt = page.indexOf('<ControlPlaneRetry requestId=');
   const runAgainAt = page.indexOf('>Run again</Link>', retryAt);
   assert.ok(retryAt > 0 && runAgainAt > retryAt, 'Run again stays available on the same panel');
-  assert.match(page, /<Link href=\{agentHref\} className="btn-outline text-sm px-4 py-2">Run again<\/Link>/,
+  assert.match(page, /<Link href=\{agentHref\} className="btn-outline text-secondary px-4 py-2">Run again<\/Link>/,
     'Run again is still a navigation to a NEW request, never rewired to the safe retry');
 });
 
@@ -51,10 +52,10 @@ test('the no-work claim is rendered only behind mayClaimNoWork and excludes paid
 
 
 test('a settled missing-training hold shows Training without offering the bootstrap retry', async () => {
-  const start=page.indexOf('  let controlPlaneRetryRequestId:'),end=page.indexOf('  const productionLineage =',start);
+  const start=page.indexOf('  let controlPlaneRetryRequestId:'),end=page.indexOf('  // A submitted/uncertain subscription shot',start);
   assert.ok(start>=0&&end>start);
   const block=page.slice(start,end).replace(': string | null','').replace(' as string','');
-  const read=new Function('supabase','r','session',`return (async()=>{${block};return {controlPlaneRetryRequestId,requiredTrainingHold};})()`);
+  const read=new Function('supabase','r','session','showRunProblem',`return (async()=>{${block};return {controlPlaneRetryRequestId,requiredTrainingHold};})()`);
   const owner='owner',run='run';
   for (const row of [
     {id:'request',lifecycle_state:'fallback_blocked',needs_attention_reason:'manager_required_reference_training_missing'},
@@ -68,7 +69,7 @@ test('a settled missing-training hold shows Training without offering the bootst
       in(key:string,values:string[]){assert.equal(key,'lifecycle_state');assert.deepEqual(values,['failed','fallback_blocked']);return this;},
       order(){return this;},limit(n:number){assert.equal(n,1);return this;},async maybeSingle(){return {data:row};},
     };}};
-    const result=await read(db,{id:run},{user:{id:owner}});
+    const result=await read(db,{id:run},{user:{id:owner}},false);
     assert.deepEqual(filters,{run_id:run,user_id:owner,status:'done'});
     assert.equal(result.requiredTrainingHold,row?.lifecycle_state==='fallback_blocked'&&row.needs_attention_reason==='manager_required_reference_training_missing');
     assert.equal(result.controlPlaneRetryRequestId,row?.lifecycle_state==='failed'?'request':null);
@@ -76,6 +77,37 @@ test('a settled missing-training hold shows Training without offering the bootst
   assert.match(page,/requiredTrainingHold && <div role="status"/);
   assert.match(page,/href=\{`\/training\/\$\{encodeURIComponent\(r\.skill_slug\)\}`\}/);
   assert.match(page,/Accept replacement training before starting a new run/);
+});
+
+test('a setup refusal follows the exact owner-readable context when Work opened a different run than the request pointer', async () => {
+  const failure = 'capability_setup_required:attestation_unavailable';
+  const context = { request_id: 'request', run_id: 'worker-run', user_id: 'buyer', superseded_at: '2026-12-03T12:15:04.367Z' };
+  const request = { id: 'request', run_id: 'fallback-run', user_id: 'buyer', status: 'done', lifecycle_state: 'failed',
+    fallback_from_attempt_id: 'attempt', fallback_reason: failure };
+  const fixture = (contexts: unknown[], requests: unknown[]) => ({ from(table: string) {
+    assert.ok(table === 'run_execution_contexts' || table === 'run_requests', 'the authenticated owner cannot read the attempt ledger');
+    const rows: any[] = [...(table === 'run_execution_contexts' ? contexts : requests)];
+    let selected = rows;
+    return { select() { return this; }, eq(key: string, value: unknown) { selected = selected.filter(row => row[key] === value); return this; },
+      not(key: string, comparator: string, value: unknown) { assert.equal(comparator, 'is'); selected = selected.filter(row => row[key] !== value); return this; },
+      limit(n: number) { return Promise.resolve({ data: selected.slice(0, n), count: selected.length, error: null }); },
+      async maybeSingle() { return { data: selected.length === 1 ? selected[0] : null, error: null }; } };
+  } }) as unknown as Parameters<typeof readCapabilityRetryOrigin>[0];
+  const read = (contexts: unknown[], requests: unknown[], owner = 'buyer', reason = failure) =>
+    readCapabilityRetryOrigin(fixture(contexts, requests), owner, 'worker-run', reason);
+  assert.deepEqual(await read([context], [request]), { requestId: 'request', sourceCheckRunId: 'fallback-run' });
+  assert.deepEqual(await read([context, { ...context, superseded_at: null }], [{ ...request, run_id: null }], 'buyer', 'capability_setup_required'),
+    { requestId: 'request', sourceCheckRunId: 'worker-run' });
+  assert.equal(await read([context], [request], 'other'), null);
+  assert.equal(await read([context], [request], 'buyer', 'exit_timeout'), null);
+  assert.equal(await read([context, { ...context, request_id: 'other' }], [request]), null);
+  assert.equal(await read(Array(9).fill(context), [request]), null, 'a truncated context read is never authority');
+  for (const change of [{ status: 'pending' }, { fallback_from_attempt_id: null }, { fallback_reason: 'other' },
+    { fallback_reason: 'capability_setup_required:different' }, { user_id: 'other' }]) {
+    assert.equal(await read([context], [{ ...request, ...change }]), null);
+  }
+  assert.match(page, /readCapabilityRetryOrigin\(supabase, session\.user\.id, r\.id, closeReason\)/,
+    'the actual run page resolves the historical run before mounting the existing recovery control');
 });
 
 test('the delivered page offers only its latest failed ordinary Judge for backend-checked recovery', async () => {

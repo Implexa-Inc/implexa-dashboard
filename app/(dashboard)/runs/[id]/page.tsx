@@ -32,6 +32,7 @@ import { supersedesFailureNarrative } from '../../_components/production-lineage
 import { loadProductionLineage } from '@/lib/outcome-production-load';
 import { RunStateBadge } from '../../_components/run-state-badge';
 import ControlPlaneRetry from '../../_components/control-plane-retry';
+import { readCapabilityRetryOrigin } from './capability-retry-origin';
 import { RunVerificationBadge, type VerificationStatus } from '../../_components/run-verification-badge';
 import BackLink from '../../_components/back-link';
 import OpenInAppPrompt from '../../_components/open-in-app-prompt';
@@ -898,6 +899,7 @@ export default async function RunDetailPage({
   // query: absent column/row ⇒ no control. The backend decides eligibility; the
   // page only finds the request this run was surfaced for.
   let controlPlaneRetryRequestId: string | null = null;
+  let controlPlaneRetrySourceRunId = r.id;
   let requiredTrainingHold = false;
   try {
     const { data: surfaced } = await supabase
@@ -913,6 +915,13 @@ export default async function RunDetailPage({
     if (surfaced?.id && surfaced.lifecycle_state === 'failed') controlPlaneRetryRequestId = surfaced.id as string;
     requiredTrainingHold = surfaced?.lifecycle_state === 'fallback_blocked'
       && surfaced.needs_attention_reason === 'manager_required_reference_training_missing';
+    if (!surfaced && showRunProblem) {
+      const origin = await readCapabilityRetryOrigin(supabase, session.user.id, r.id, closeReason);
+      if (origin) {
+        controlPlaneRetryRequestId = origin.requestId;
+        controlPlaneRetrySourceRunId = origin.sourceCheckRunId;
+      }
+    }
   } catch { /* pre-migration schema or unreadable → no control */ }
   // A submitted/uncertain subscription shot is consequential work, so the
   // no-action retry is inappropriate. Reuse the existing managed Continue CTA;
@@ -1133,7 +1142,7 @@ export default async function RunDetailPage({
                 ? <p role="alert" className="mt-3 text-reading text-ink-400">Saved media could not be checked. <a href={`/runs/${r.id}`} className="underline">Check again</a></p>
                 : hasRetainedCreditOperation
                 ? <PreservedWorkContinuation runId={r.id} slug={r.skill_slug} workflowVersionId={runWorkflowVersionId} />
-                : <ControlPlaneRetry requestId={controlPlaneRetryRequestId} runId={params.id} />
+                : <ControlPlaneRetry requestId={controlPlaneRetryRequestId} runId={controlPlaneRetrySourceRunId} />
             )}
             <div className="mt-4 flex flex-wrap gap-3">
               {/* Restarting a superseded attempt would race the run that is
