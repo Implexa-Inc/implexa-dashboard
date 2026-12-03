@@ -30,3 +30,23 @@ test('restricted listing wording can be rejected without displaying its private 
  const r=await render('../admin/marketplace/review.tsx',{}, {fetch:(async(url:string)=>({ok:true,json:async()=>url.includes('?id=')?{ok:true,submission:s}:{ok:true,submissions:[s]}})) as typeof fetch});
  try{await r.click(r.getByText('Restricted content'));assert.match(r.text(),/wording is hidden/);assert.equal((r.getByText('Approve beta listing') as HTMLButtonElement).disabled,true);assert.equal((r.getByText('Reject proposed listing') as HTMLButtonElement).disabled,false);}finally{r.cleanup();}
 });
+
+test('explicit Marketplace approval sends the selected free revision and never changes beta approval defaults',async t=>{
+ const entry={id:'native',name:'Orbit',studioName:'Trainer',revision:2,versionId:'version'};
+ const selected={...entry,payloadDigest:'d'.repeat(64),canApprove:true,latestSubmitted:true,
+  review:null,effectiveReview:null,targetReview:null,
+  listing:{...entry,category:'Video',input:'One short file',output:'An animation',servicePriceCents:0,pricePeriod:'per_run',tools:[]},samples:[]};
+ const bodies:any[]=[];
+ const r=await render('../admin/marketplace/review.tsx',{}, {fetch:(async(url:string,init:any={})=>({
+  ok:true,json:async()=>{if(init.method==='POST'){bodies.push(JSON.parse(init.body));return {ok:true,reviewId:'review',decision:'approved',nativePublished:true};}
+   return url.includes('?id=')?{ok:true,submission:selected}:{ok:true,submissions:[entry]};}
+ })) as typeof fetch});
+ t.after(()=>r.cleanup());
+ await r.click(r.getByText('Orbit'));
+ await r.click(r.getByText('Approve and publish to Marketplace'));
+ assert.equal(bodies.length,1);
+ assert.equal(bodies[0].submissionId,'native');
+ assert.equal(bodies[0].payloadDigest,selected.payloadDigest);
+ assert.equal(bodies[0].publishNative,true);
+ assert.match(r.text(),/Customers can now use this agent/);
+});

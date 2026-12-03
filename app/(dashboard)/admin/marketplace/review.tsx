@@ -9,12 +9,12 @@ export default function MarketplaceReview(){
   if(!r.ok||v.ok!==true)throw Error();if(id)setSelected(v.submission);else setEntries(v.submissions);
  }catch{setError('The review could not be loaded. Try again.');}finally{setBusy(false);}}
  useEffect(()=>{void load();},[]);
- async function decide(decision:'approved'|'rejected'|'revoked'){
+ async function decide(decision:'approved'|'rejected'|'revoked',publishNative=false){
   if(!selected)return;setBusy(true);setError('');setNote('');try{
-   const r=await fetch('/api/admin/marketplace-submissions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({submissionId:selected.id,expectedReviewId:selected.review?.id||null,payloadDigest:selected.payloadDigest,decision,reason:decision==='approved'?'Approved metadata for the two-account beta.':'Kept off the beta marketplace.'})}),v=await r.json();
-   if(!r.ok||!v.ok){setError(v.reason==='submission_changed'?'This submission is no longer current. Reopen it before approving.':v.reason==='review_changed'?'Another review was saved. Reopen this submission.':'The review could not be saved. Try again.');return;}
+   const r=await fetch('/api/admin/marketplace-submissions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({submissionId:selected.id,expectedReviewId:selected.review?.id||null,payloadDigest:selected.payloadDigest,decision,...(publishNative?{publishNative:true}:{}),reason:publishNative?'Approved this tested local-tool agent for public Marketplace.':decision==='approved'?'Approved metadata for the two-account beta.':'Removed or rejected by Marketplace review.'})}),v=await r.json();
+   if(!r.ok||!v.ok){setError(v.reason==='submission_changed'?'This submission is no longer current. Reopen it before approving.':v.reason==='review_changed'?'Another review was saved. Reopen this submission.':v.reason==='native_publication_ineligible'?'This version does not qualify for self-serve Marketplace use. Confirm its local tools, successful test, and free offer.':'The review could not be saved. Try again.');return;}
    const next={id:v.reviewId,submission_id:selected.id,decision:v.decision};
-   setSelected({...selected,review:next,targetReview:next,effectiveReview:decision==='rejected'?selected.effectiveReview:next});setNote(decision==='approved'?'Approved for the beta marketplace.':decision==='rejected'?'Proposed listing rejected. Any earlier approved listing is unchanged.':'Removed from the beta marketplace.');
+   setSelected({...selected,review:next,targetReview:next,effectiveReview:decision==='rejected'?selected.effectiveReview:next});setNote(v.nativePublished===true?'Published to Marketplace. Customers can now use this agent.':decision==='approved'?'Approved for the beta marketplace.':decision==='rejected'?'Proposed listing rejected. Any earlier approved listing is unchanged.':'Removed from Marketplace.');
   }catch{setError('The review could not be saved. Reopen it to check the result.');}finally{setBusy(false);}
  }
  return <section className="mt-8 space-y-5">{error&&<p role="alert" className="text-state-needs">{error}</p>}{note&&<p role="status" className="text-state-ok">{note}</p>}
@@ -30,6 +30,7 @@ export default function MarketplaceReview(){
  {!selected.canApprove&&<p className="text-state-needs">The submitted agent or sample is no longer eligible. It cannot be approved.</p>}
  {selected.targetReview&&selected.targetReview.decision!=='approved'&&<p className="text-reading text-ink-400">A new submission is needed before this listing can be approved again.</p>}
  <div className="flex flex-wrap gap-3"><button disabled={busy||!selected.canApprove||!!selected.targetReview&&selected.targetReview.decision!=='approved'} className="btn-primary" onClick={()=>void decide('approved')}>Approve beta listing</button>
+ {selected.listing?.servicePriceCents===0&&selected.listing.tools.length===0&&<button disabled={busy||!selected.canApprove||!!selected.targetReview&&selected.targetReview.decision!=='approved'} className="btn-secondary" onClick={()=>void decide('approved',true)}>Approve and publish to Marketplace</button>}
  {selected.effectiveReview?.submission_id===selected.id&&selected.effectiveReview?.decision==='approved'?<button disabled={busy} className="btn-secondary" onClick={()=>void decide('revoked')}>Remove approved listing</button>:<button disabled={busy||!selected.latestSubmitted||!!selected.targetReview} className="btn-secondary" onClick={()=>void decide('rejected')}>Reject proposed listing</button>}
  <button disabled={busy} className="btn-secondary" onClick={()=>void load(selected.id)}>Reopen submission</button></div></article>}
  </section>;

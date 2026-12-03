@@ -31,3 +31,16 @@ test('empty Find states use plain list-state wording, and an empty search does n
  const cover={id:'12000000-0000-4000-8000-000000000099',kind:'uploaded',name:'Sample movie',mediaType:'video/mp4',width:320,height:180,durationMs:2000,provenance:'trainer_uploaded'};
  const r=await render('marketplace-sample-gallery.tsx',{listings:[],approved:{status:'ready',listings:[{...actual,samples:[cover],cover,samplePlayback:'hosted_examples'}]}});t.after(()=>r.cleanup());await r.click(r.getByText('▶').closest('button')!);assert.match(r.document.querySelector('[role="dialog"]')!.textContent!,/not a verified result/);assert.match(r.document.querySelector('video')!.getAttribute('src')!,/id=12000000-0000-4000-8000-000000000099&variant=preview/);assert.equal(r.calls.backend.length,0);
  });
+
+test('a runnable reviewed listing wins over its beta card and keeps its reviewed buyer copy',async t=>{
+ const native={...generated.available,id:actual.id,slug:actual.slug,name:'Runnable Orbit',
+  job:'A synthetic animation',nativeFirstRun:true,listing:{category:'Video',input:'One sample video',sampleCount:1}};
+ const r=await render('marketplace-sample-gallery.tsx',{listings:[video],approved:{status:'ready',listings:[actual]},discovery:{status:'ready',agents:[native]}});
+ t.after(()=>r.cleanup());
+ assert.equal(r.document.querySelectorAll('article').length,1);
+ assert.match(r.text(),/Runnable Orbit/);
+ assert.match(r.text(),/One sample video/);
+ assert.match(r.text(),/1 sample/);
+ assert.doesNotMatch(r.text(),/planned price/);
+ assert.equal(r.getByText('View agent').getAttribute('href'),'/workflows/trained-studio');
+});
