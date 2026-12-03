@@ -15,7 +15,7 @@ export async function POST(request: Request) {
       return NextResponse.redirect(login, { status: 303 });
     }
   }
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: 'local' });
   // 303 See Other forces the browser to follow with GET, regardless of the
   // original request method. NextResponse.redirect() defaults to 307 which
   // preserves POST — that would land at /login as a POST, which has no
