@@ -26,6 +26,7 @@ export type DesktopBridge = OwnerBridge & {
   openAgentSetup?: (target: AgentSetupTarget) => Promise<{ ok: boolean; reason?: string }>;
 
   openSetup?: () => Promise<{ ok: boolean; reason?: string }>;
+  openAccountSetup?: () => Promise<{ ok: boolean; reason?: string }>;
   computerUsePermissionsStatus?: () => Promise<{
     supported: boolean;
     screenRecording: string;

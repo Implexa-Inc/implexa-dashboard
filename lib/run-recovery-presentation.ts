@@ -7,6 +7,10 @@ export type RecoveryPresentation = {
 };
 
 export function closeReasonMessage(reason: string | null | undefined): string | null {
+  if (reason === 'capability_setup_required:attestation_unavailable') return 'Tukido could not verify setup on this Mac before starting the agent.';
+  if (reason === 'capability_setup_required' || reason?.startsWith('capability_setup_required:')) {
+    return 'Tukido paused this run before starting the agent because it could not verify the required setup.';
+  }
   switch (reason) {
     case 'exact_video_duration_mismatch':
       return 'The exported video did not match the exact duration in your brief.';
