@@ -1,4 +1,5 @@
 import type { ReviewArtifact } from './review.ts';
+import { isValidatedVideoOutput } from './generation-entry-eligibility.ts';
 
 export type ReviewVersion = {
   runId: string;
@@ -12,7 +13,9 @@ export function versionForRun(runId: string, versions: ReviewVersion[]): ReviewV
 }
 
 export function latestValidatedFinalOutput(artifacts: ReviewArtifact[]): ReviewArtifact | null {
-  const finals = artifacts.filter((artifact) => artifact.status === 'validated' && artifact.role === 'final_output');
+  const outputs = artifacts.filter((artifact) => artifact.status === 'validated' && artifact.role === 'final_output');
+  const videos = outputs.filter(isValidatedVideoOutput);
+  const finals = videos.length ? videos : outputs;
   if (finals.length <= 1) return finals[0] ?? null;
   const dated = finals.map((artifact) => ({
     artifact,

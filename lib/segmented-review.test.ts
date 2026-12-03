@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { ReviewArtifact, ReviewProduction } from './review.ts';
 import {
   finalRenderControl,
+  finishedResultArtifacts,
   preferredReviewArtifact,
   previewRequestIdentity,
   reviewableArtifacts,
@@ -10,6 +11,7 @@ import {
   segmentPlaybackClock,
 } from './segmented-review.ts';
 import { resolveInitialArtifact } from './review-room-state.ts';
+import { decidePreview } from './review-preview.ts';
 
 const proxy: ReviewArtifact = {
   id: 'proxy-1', runId: 'worker-run-1', relativePath: '.implexa/segments/segment-01.mp4',
@@ -33,6 +35,20 @@ const production: NonNullable<ReviewProduction> = {
     })),
   ],
 };
+
+test('a delivered video opens inline even when its editable ZIP and verification report are also final outputs', () => {
+  const archive: ReviewArtifact = { ...proxy, id: 'editable', relativePath: 'out/editable.zip', role: 'final_output' };
+  const report: ReviewArtifact = { ...proxy, id: 'report', relativePath: 'out/verification.md', role: 'final_output' };
+  const video: ReviewArtifact = { ...proxy, id: 'movie', relativePath: 'out/review.mp4', role: 'final_output' };
+  const files = [archive, report, video];
+  const picker = finishedResultArtifacts(files);
+  assert.deepEqual(picker, [report, video]);
+  const preferred = preferredReviewArtifact(picker, null);
+  assert.equal(resolveInitialArtifact(archive.id, picker, preferred?.id ?? null), video.id);
+  assert.equal(decidePreview({ artifact: preferred, inDesktop: true, bridgeSupported: true }).kind, 'video');
+  assert.equal(decidePreview({ artifact: preferred, inDesktop: true, bridgeSupported: true }).state, 'loading');
+  assert.deepEqual(finishedResultArtifacts([archive]), [archive]);
+});
 
 test('the segment proxy is preferred and previewed through its worker run identity', () => {
   const parent: ReviewArtifact = { ...proxy, id: 'final', runId: 'parent-run', role: 'final_output' };

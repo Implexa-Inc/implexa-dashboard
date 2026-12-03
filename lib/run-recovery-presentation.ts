@@ -8,6 +8,10 @@ export type RecoveryPresentation = {
 
 export function closeReasonMessage(reason: string | null | undefined): string | null {
   switch (reason) {
+    case 'exact_video_duration_mismatch':
+      return 'The exported video did not match the exact duration in your brief.';
+    case 'exact_video_duration_unverified':
+      return 'Tukido could not verify that a final video matched the exact duration in your brief.';
     case 'continuation_successor_never_opened':
       return 'The continuation could not start. Earlier verified work is preserved.';
     case 'silence_ceiling_forced':

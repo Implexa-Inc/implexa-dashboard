@@ -32,6 +32,14 @@ test('multiple finals without authoritative chronology do not invent a latest fi
   ]), null);
 });
 
+test('an editable archive and report never displace the only final video in the revision editor', () => {
+  const video = artifact({ id: 'video' });
+  const archive = artifact({ id: 'archive', relativePath: 'out/editable.zip', validatedAt: video.validatedAt });
+  const report = artifact({ id: 'report', relativePath: 'out/verification.md', validatedAt: '2026-08-27T17:00:00Z' });
+  assert.equal(latestValidatedFinalOutput([archive, report, video]), video);
+  assert.equal(latestValidatedFinalOutput([archive, report, video, artifact({ id: 'another' })]), null);
+});
+
 test('artifact selector identifies revision, file role and verification time', () => {
   const label = artifactOptionLabel(artifact({}), 'Revision 2');
   assert.match(label, /Revision 2/);

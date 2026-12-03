@@ -1,4 +1,5 @@
 import type { ReviewArtifact, ReviewProduction, ReviewProductionSegment } from './review.ts';
+import { previewKind } from './review-preview.ts';
 
 export function reviewableArtifacts(
   parentArtifacts: ReviewArtifact[],
@@ -32,13 +33,26 @@ export function preferredReviewArtifact(
     parentArtifacts, production, supportingArtifactIds, historicalCandidateArtifactIds, historicalSelectionRestricted,
   )
     .filter((artifact) => artifact.status === 'validated');
+  const finals = all.filter((artifact) => artifact.role === 'final_output');
   return (historicalCandidateArtifactIds.size > 0
     ? all.find((artifact) => historicalCandidateArtifactIds.has(artifact.id))
     : null)
     ?? all.find((artifact) => artifact.role === 'review_proxy')
-    ?? all.find((artifact) => artifact.role === 'final_output')
+    ?? finals.find((artifact) => previewKind(artifact.relativePath) === 'video')
+    ?? finals.find((artifact) => previewKind(artifact.relativePath) !== 'unsupported')
+    ?? finals[0]
     ?? all[0]
     ?? null;
+}
+
+export function finishedResultArtifacts(artifacts: ReviewArtifact[]): ReviewArtifact[] {
+  const validated = artifacts.filter((artifact) => artifact.status === 'validated');
+  const finals = validated.filter((artifact) => artifact.role === 'final_output');
+  const results = finals.length ? finals : validated;
+  const viewable = results.filter((artifact) => previewKind(artifact.relativePath) !== 'unsupported');
+  // When inline is available, the picker and player must select from the same set.
+  // Keep external-only deliveries reachable when there is no inline result at all.
+  return viewable.length ? viewable : results;
 }
 
 export function segmentForArtifact(
