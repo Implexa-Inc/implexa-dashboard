@@ -4,6 +4,8 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { agentSharePath, readSharedAgent, sharedAgentSetupPath } from '@/lib/agent-share';
+import { readUserProfile } from '@/lib/profile-read';
+import { computeSetupStatus, hasUsedSetupKey } from '@/lib/setup-status';
 
 export const dynamic = 'force-dynamic';
 const load = cache(readSharedAgent);
@@ -30,8 +32,17 @@ export default async function SharedAgentPage({ params, searchParams }: {
   );
 
   const { agent } = result;
-  const { data: { session } } = await createClient().auth.getSession();
-  if (session?.user && searchParams.open === '1') redirect(sharedAgentSetupPath(agent));
+  const supabase = createClient();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (searchParams.open === '1') {
+    if (!session?.user) redirect(`/login?next=${encodeURIComponent(`${agentSharePath(agent.id)}?open=1`)}`);
+    const profile = await readUserProfile(supabase.from('users')
+      .select('last_mcp_call_at, last_hook_event_at').eq('id', session.user.id));
+    const connected = computeSetupStatus(profile?.last_mcp_call_at, profile?.last_hook_event_at).status !== 'never'
+      || await hasUsedSetupKey(supabase, session.user.id);
+    if (!connected) redirect(`/get-app?agent=${agent.id}&fromApp=1`);
+    redirect(sharedAgentSetupPath(agent));
+  }
   const href = session?.user
     ? `/get-app?agent=${agent.id}`
     : `/login?next=${encodeURIComponent(agentSharePath(agent.id))}`;

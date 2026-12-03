@@ -31,6 +31,6 @@ export async function readSharedAgent(id: string): Promise<
 }
 
 export function sharedAgentSetupPath(agent: SharedAgent): string {
-  const query = new URLSearchParams({ source: agent.source, shared: agent.id, tab: 'setup' });
+  const query = new URLSearchParams({ source: agent.source, shared: agent.id, tab: 'setup', fromApp: '1' });
   return `/workflows/${encodeURIComponent(agent.slug)}?${query}`;
 }

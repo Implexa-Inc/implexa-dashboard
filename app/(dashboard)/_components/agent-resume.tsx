@@ -6,6 +6,7 @@ import AgentOverview from './agent-overview';
 import ShareAgentButton from './share-agent-button';
 import AgentPageHeader from './agent-page-header';
 import AgentTabs from './agent-tabs';
+import { desktopBridge } from './api-key-row';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
@@ -42,7 +43,19 @@ function stableJson(value: unknown): string {
 export default function AgentResume({ agent,surface='page',detailUnavailable=false }: { agent: DiscoveredAgent;surface?:'page'|'setup'|'action';detailUnavailable?:boolean }) {
   const query=useSearchParams();
   const activeTab=query.get('tab')==='setup'?'setup':query.get('tab')==='runs'?'runs':'overview';
-  const setupHref=`/workflows/${encodeURIComponent(agent.slug)}?tab=setup`;
+  const setupQuery = new URLSearchParams({ tab: 'setup' });
+  const exactSource = agent.marketplaceSource || (query.get('shared') === agent.id ? query.get('source') : null);
+  if (exactSource) {
+    setupQuery.set('shared', agent.id);
+    setupQuery.set('source', exactSource);
+  }
+  const setupHref = `/workflows/${encodeURIComponent(agent.slug)}?${setupQuery}`;
+  setupQuery.set('run', '1');
+  const firstRunHref = `/workflows/${encodeURIComponent(agent.slug)}?${setupQuery}`;
+  const appHandoffHref = `/get-app?agent=${encodeURIComponent(agent.id)}`;
+  function continueNativeSetup() {
+    router.push(desktopBridge() ? firstRunHref : appHandoffHref);
+  }
   const projectedAuditionConfiguration = agent.auditionConfiguration;
   const ownerAuditionConfiguration = projectedAuditionConfiguration
     && Number.isInteger(projectedAuditionConfiguration.allowance)
@@ -85,12 +98,21 @@ export default function AgentResume({ agent,surface='page',detailUnavailable=fal
         router.push('/work');
         return;
       }
+      if (agent.nativeFirstRun && path.endsWith('/acquire')) {
+        continueNativeSetup();
+        router.refresh();
+        return;
+      }
       router.refresh();
     } catch (e) { setError(e instanceof Error ? e.message : 'The agent could not be updated.'); }
     finally { inFlight.current = false; setBusy(false); }
   }
   const update = agent.update;
-  const action = agent.readiness.state === 'Available'
+  const canContinueNativeSetup = agent.nativeFirstRun && agent.acquisition?.lifecycle === 'installed'
+    && (agent.readiness.state === 'Needs setup' || agent.readiness.state === 'Blocked');
+  const action = canContinueNativeSetup
+    ? <button type="button" onClick={continueNativeSetup} className="btn-primary px-4 py-2 text-secondary">Continue setup</button>
+    : agent.readiness.state === 'Available'
     ? <button disabled={busy} onClick={() => mutate(`/api/v2/agents/discovery/${agent.id}/acquire`)} className="btn-primary px-4 py-2 text-ui disabled:opacity-50">{busy ? 'Adding agent…' : agent.ownership === 'Owned' ? 'Finish setup' : 'Use agent'}</button>
     : agent.readiness.state === 'Needs setup'
       ? hasRequiredFile
@@ -158,16 +180,16 @@ export default function AgentResume({ agent,surface='page',detailUnavailable=fal
 </>;
   const setupContent=<section className="agent-setup-column" aria-label="Marketplace setup">
     {error&&<p role="alert" className="text-state-fail">{error}</p>}
-        <section><h2 className="text-ui font-semibold uppercase tracking-wide text-ink-300">Required inputs</h2>{fields.length ? <ul className="mt-3 space-y-3">{fields.map((field) => <li key={field.key} className="text-secondary text-ink-300"><label className="font-medium" htmlFor={`agent-input-${field.key}`}>{field.label}{field.required ? ' · required' : ' · optional'}</label><p className="text-secondary text-ink-500">{field.description}</p>{field.kind === 'choice' ? <select id={`agent-input-${field.key}`} value={inputBindings[field.key] || ''} onChange={(event) => setInputBindings((current) => ({ ...current, [field.key]: event.target.value }))} className="mt-2 w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-ui"><option value="">Choose…</option>{field.options?.map((option) => <option key={option} value={option}>{option}</option>)}</select> : field.kind === 'text' ? <input id={`agent-input-${field.key}`} value={inputBindings[field.key] || ''} onChange={(event) => setInputBindings((current) => ({ ...current, [field.key]: event.target.value }))} className="mt-2 w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-ui" /> : <p id={`agent-input-${field.key}`} className="mt-2 text-secondary text-state-needs">Choose and verify this file in the Desktop setup flow. Local paths are never sent to the server.</p>}</li>)}</ul> : <p className="mt-3 text-reading text-ink-500">No per-run inputs declared.</p>}</section>
+        {!agent.nativeFirstRun && <section><h2 className="text-ui font-semibold uppercase tracking-wide text-ink-300">Required inputs</h2>{fields.length ? <ul className="mt-3 space-y-3">{fields.map((field) => <li key={field.key} className="text-secondary text-ink-300"><label className="font-medium" htmlFor={`agent-input-${field.key}`}>{field.label}{field.required ? ' · required' : ' · optional'}</label><p className="text-secondary text-ink-500">{field.description}</p>{field.kind === 'choice' ? <select id={`agent-input-${field.key}`} value={inputBindings[field.key] || ''} onChange={(event) => setInputBindings((current) => ({ ...current, [field.key]: event.target.value }))} className="mt-2 w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-ui"><option value="">Choose…</option>{field.options?.map((option) => <option key={option} value={option}>{option}</option>)}</select> : field.kind === 'text' ? <input id={`agent-input-${field.key}`} value={inputBindings[field.key] || ''} onChange={(event) => setInputBindings((current) => ({ ...current, [field.key]: event.target.value }))} className="mt-2 w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-ui" /> : <p id={`agent-input-${field.key}`} className="mt-2 text-secondary text-state-needs">Choose and verify this file in the Desktop setup flow. Local paths are never sent to the server.</p>}</li>)}</ul> : <p className="mt-3 text-reading text-ink-500">No per-run inputs declared.</p>}</section>}
         <section><h2 className="text-ui font-semibold uppercase tracking-wide text-ink-300">Integrations and permissions</h2>{agent.requirements?.requirements.length ? <ul className="mt-3 space-y-3">{agent.requirements.requirements.map((requirement) => <li key={requirement.id} className="text-secondary text-ink-300"><span className="font-medium">{requirement.setup.title}</span><p className="text-secondary text-ink-500">{requirement.permission_category.replaceAll('_', ' ')} · {requirement.requirement_type.replaceAll('_', ' ')}</p><ol className="mt-1 list-decimal space-y-1 pl-4 text-secondary text-ink-400">{requirement.setup.instructions.map((instruction) => <li key={instruction}>{instruction}</li>)}</ol></li>)}</ul> : <p className="mt-3 text-reading text-ink-500">No integration requirements declared.</p>}</section>
     <div id="published-settings">{auditionConfiguration}{auditionAction}</div>
     {update && <div className="mt-4 rounded-md border border-ink-700 p-3 text-secondary text-ink-300"><p className="font-medium">Update {update.fromVersion || 'current'} → {update.toVersion}</p><p className="mt-1 text-secondary text-ink-500">Added capabilities: {update.authorityDiff.addedCapabilities.join(', ') || 'none'} · Removed capabilities: {update.authorityDiff.removedCapabilities.join(', ') || 'none'} · Added permissions: {update.authorityDiff.addedPermissions.join(', ') || 'none'} · Removed permissions: {update.authorityDiff.removedPermissions.join(', ') || 'none'}</p>{update.authorityDiff.changesAuthority && <label className="mt-3 flex items-start gap-2 text-ui"><input type="checkbox" checked={acceptedUpdate} onChange={(event) => setAcceptedUpdate(event.target.checked)} /><span>I accept the capability and permission changes for this exact version.</span></label>}</div>}
     {agent.acquisition && agent.acquisition.lifecycle !== 'uninstalled' && <div className="mt-5 border-t border-ink-800 pt-4"><p className="text-reading text-ink-500">Disabling or removing this agent pauses schedules. Prior runs, receipts, reviews, learning evidence, and version provenance stay intact.</p><div className="mt-3 flex flex-wrap items-center gap-3">{agent.acquisition.lifecycle === 'disabled' ? <button className="btn-outline px-3 py-1.5 text-ui" disabled={busy} onClick={() => mutate(`/api/v2/agents/discovery/${agent.id}/enable`)}>Resume agent</button> : <button className="btn-outline px-3 py-1.5 text-ui" disabled={busy} onClick={() => mutate(`/api/v2/agents/discovery/${agent.id}/disable`)}>Pause agent</button>}<label className="flex items-center gap-2 text-ui text-ink-400"><input aria-label="Confirm removing this agent without deleting history" type="checkbox" checked={confirmUninstall} onChange={(event) => setConfirmUninstall(event.target.checked)} />I understand this removes access, not history</label><button className="rounded border border-rose-500/40 px-3 py-1.5 text-ui text-state-fail disabled:opacity-50" disabled={busy || !confirmUninstall} onClick={() => mutate(`/api/v2/agents/discovery/${agent.id}/uninstall`)}>Remove agent</button></div></div>}
-    <div className="mt-6">{action}</div>
+    {(!canContinueNativeSetup || surface === 'page') && <div className="mt-6">{action}</div>}
     {!hasEvidence&&<div className="mt-6">{evidenceSection}</div>}
   </section>;
   if(surface==='setup')return setupContent;
-  if(surface==='action')return agent.readiness.state==='Available'?<>{error&&<p role="alert">{error}</p>}{action}</>:<Link href={setupHref} className="btn-primary px-4 py-2 text-secondary">{agent.readiness.state==='Update available'?'Review update':'Finish setup'}</Link>;
+  if(surface==='action')return agent.readiness.state==='Available'||canContinueNativeSetup?<>{error&&<p role="alert">{error}</p>}{action}</>:<Link href={setupHref} className="btn-primary px-4 py-2 text-secondary">{agent.readiness.state==='Update available'?'Review update':'Finish setup'}</Link>;
   const overview=<AgentOverview inputs={fields} output={agent.job} limitations={agent.limitations}
     needs={<div className="card"><p>{agent.readiness.state}{agent.readiness.reason?` · ${agent.readiness.reason}`:''}</p><Link href={setupHref} className="agent-setup-link">Open setup →</Link></div>}
     trust={hasEvidence?evidenceSection:undefined}
@@ -187,6 +209,6 @@ export default function AgentResume({ agent,surface='page',detailUnavailable=fal
       ...(agent.ownership==='Owned'?[{key:'training',label:'Training',href:`/training/${encodeURIComponent(agent.slug)}`}]:[]),
       {key:'setup',label:'Setup',href:setupHref},
     ]} panel={activeTab==='setup'?setupContent:activeTab==='runs'?<p role="status">Run history could not be loaded. Reload to try again.</p>:overview}/>
-    <div className="agent-action-bar"><p className="min-w-0 text-reading text-ink-100">{agent.readiness.state==='Ready'?(detailUnavailable?'Run status unavailable':'Ready for your next run'):agent.readiness.state==='Available'?'Add this agent to get started':'Finish the required setup'}</p><div className="flex items-center gap-3"><Link href={setupHref} className="btn-outline px-4 py-2 text-secondary">Setup</Link>{agent.readiness.state==='Ready'||agent.readiness.state==='Available'?action:<Link href={setupHref} className="btn-primary px-4 py-2 text-secondary">Finish setup</Link>}</div></div>
+    <div className="agent-action-bar"><p className="min-w-0 text-reading text-ink-100">{agent.readiness.state==='Ready'?(detailUnavailable?'Run status unavailable':'Ready for your next run'):agent.readiness.state==='Available'?'Add this agent to get started':'Finish the required setup'}</p><div className="flex items-center gap-3"><Link href={setupHref} className="btn-outline px-4 py-2 text-secondary">Setup</Link>{agent.readiness.state==='Ready'||agent.readiness.state==='Available'||canContinueNativeSetup?action:<Link href={setupHref} className="btn-primary px-4 py-2 text-secondary">Finish setup</Link>}</div></div>
   </article></main>;
 }

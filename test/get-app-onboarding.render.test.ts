@@ -42,3 +42,29 @@ test('an iPad presenting as a Mac gets the computer handoff and no installer',as
   assert.equal(view.queryByText('Copy setup command'),null);
  }finally{view.cleanup();}
 });
+
+test('Open Tukido carries the exact selected Agent into Desktop', async () => {
+  const id = '129f9893-24e6-4531-b374-06bb60c83416';
+  const view = await render(fixture, { platform: 'MacIntel', userAgent: 'Macintosh', destination: `/s/agent/${id}?open=1` });
+  try {
+    const download = view.document.querySelector<HTMLAnchorElement>('a.btn-primary')!;
+    download.addEventListener('click', event => event.preventDefault());
+    await view.click(download);
+    assert.equal(view.document.querySelector('a.btn-primary')?.getAttribute('href'), `implexa://s/agent/${id}`);
+  } finally { view.cleanup(); }
+});
+
+test('a connected browser offers Open Tukido and a cold app waits for its check-in', async () => {
+  const id = '129f9893-24e6-4531-b374-06bb60c83416';
+  const props = { platform: 'MacIntel', userAgent: 'Macintosh', destination: `/s/agent/${id}?open=1` };
+  const web = await render(fixture, { ...props, preferOpen: true });
+  try {
+    assert.equal(web.document.querySelector('a.btn-primary')?.getAttribute('href'), `implexa://s/agent/${id}`);
+    assert.deepEqual(web.calls.replace, []);
+  } finally { web.cleanup(); }
+  const native = await render(fixture, { ...props, nativeHandoff: true });
+  try {
+    assert.match(native.text(), /Your agent will open when Tukido checks in/);
+    assert.equal(native.document.querySelector('a[href$=".dmg"]'), null);
+  } finally { native.cleanup(); }
+});

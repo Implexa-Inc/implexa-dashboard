@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 class BackendError extends Error { status: number; body: unknown; constructor(m: string, status: number, body: unknown) { super(m); this.status = status; this.body = body; } }
-import { parseSetupRequired, setupRequiredFromBody, setupReasonCopy, machineCopy, blockingItems, isExactMachineOfflineSetupRefusal, isProbeOnlySetupRefusal, machineSetupPath, appMachineSetupUrl, parseSetupScope, setupTargetFor,
+import { parseSetupRequired, setupRequiredFromBody, setupReasonCopy, machineCopy, blockingItems, isExactMachineOfflineSetupRefusal, isManagedVideoToolsSetupRefusal, isProbeOnlySetupRefusal, machineSetupPath, appMachineSetupUrl, parseSetupScope, setupTargetFor,
   parseVersionContractRefusal, versionContractRefusalFromBody, VERSION_CONTRACT_REASON } from './setup-required.ts';
 import fixture from '../test-fixtures/generated/capability-admission.v1.json' with { type: 'json' };
 
@@ -28,7 +28,7 @@ test('the modal copy names WHICH computer is checked and why, from the backendâ€
   assert.match(setupReasonCopy(missing), /Set them up, then Recheck to continue the same run/);
   const offline = parseSetupRequired(new BackendError('x', 409, { setupRequired: scenario('machine_offline').verdict.setupRequired }))!;
   assert.equal(machineCopy(offline), 'Mac mini (studio) (offline)');
-  assert.match(setupReasonCopy(offline), /has not reported to Implexa/);
+  assert.match(setupReasonCopy(offline), /has not reported to Tukido/);
   const foreign = parseSetupRequired(new BackendError('x', 409, { setupRequired: scenario('cli_on_mac_a_selected_mac_b').verdict.setupRequired }))!;
   assert.equal(machineCopy(foreign), 'MacBook Pro', 'the SELECTED machine, not the one that happens to be ready');
   assert.match(setupReasonCopy(foreign), /belongs to a different computer/);
@@ -177,4 +177,15 @@ test('untrusted fields are shape-checked, not passed through', () => {
   assert.equal(refused!.workflowVersionId, null);
   assert.equal(refused!.retrySafe, false, 'only a literal true is retry-safe');
   assert.match(refused!.message, /Its publisher needs/, 'a blank sentence falls back');
+});
+
+test('automatic media setup accepts only the missing supported video tools on the named Mac', () => {
+  const base = setupRequiredFromBody({ setupRequired: scenario('required_cli_missing').verdict.setupRequired })!;
+  const video = { id: 'ffmpeg', label: 'Video tools', state: 'missing', required: true,
+    stateLabel: 'Not installed', actions: ['install_media_tools'] };
+  const missing = { ...base, items: [video, { ...video, id: 'ffprobe' }] };
+  assert.equal(isManagedVideoToolsSetupRefusal(missing), true);
+  assert.equal(isManagedVideoToolsSetupRefusal({ ...missing, machine: { ...missing.machine, online: false } }), false);
+  assert.equal(isManagedVideoToolsSetupRefusal({ ...missing, items: [...missing.items, ...base.items] }), false);
+  assert.equal(isManagedVideoToolsSetupRefusal({ ...missing, items: [{ ...video, state: 'not_executable' }] }), false);
 });

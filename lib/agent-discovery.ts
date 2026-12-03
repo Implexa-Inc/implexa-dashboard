@@ -26,6 +26,8 @@ export type DiscoveredAgent = {
   version: { id: string; number: string; updatedAt: string };
   readiness: { state: 'Available' | 'Installed' | 'Needs setup' | 'Ready' | 'Update available' | 'Disabled' | 'Incompatible' | 'Blocked'; reason: string | null };
   primaryAction: 'View agent' | 'Use agent' | 'Finish setup';
+  nativeFirstRun?: true;
+  marketplaceSource?: string;
   testedCompatibility: { executionEngines: string[] };
   update?: null | { fromVersion: string | null; toVersion: string; authorityDiff: { addedCapabilities: string[]; removedCapabilities: string[]; addedPermissions: string[]; removedPermissions: string[]; changesAuthority: boolean; broadensAuthority: boolean } };
   acquisition?: null | { id: string; pinnedVersionId: string; activeVersionId: string; lifecycle: 'installed' | 'disabled' | 'uninstalled' };
