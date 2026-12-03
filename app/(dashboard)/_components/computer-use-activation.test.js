@@ -54,6 +54,46 @@ test('returning to the Agent rechecks access without another consent action', as
   } finally { await f.close(); }
 });
 
+test('account mismatch opens the native account screen and clears when the user relinks', async () => {
+  let next = { ok: false, reason: 'account_mismatch' };
+  const opened = [];
+  const f = await fixture({
+    agentSetupReadiness: async () => next,
+    openAgentSetup: async () => { throw new Error('wrong setup'); },
+    openAccountSetup: async () => { opened.push('signin'); return { ok: true }; },
+    openSetup: async () => { throw new Error('wrong entry'); },
+  });
+  try {
+    await f.render();
+    const action = document.querySelector('[data-computer-use-setup]');
+    assert.equal(action.textContent, 'Switch Desktop account');
+    assert.deepEqual(opened, []);
+    assert.match(f.text(), /Desktop is linked to a different Tukido account/);
+    await React.act(async () => action.click());
+    assert.deepEqual(opened, ['signin']);
+    assert.equal(f.evidence.includes(true), false);
+    next = ready;
+    await f.focus();
+    assert.equal(f.evidence.at(-1), true);
+    assert.equal(action.textContent, 'View access');
+  } finally { await f.close(); }
+});
+
+test('older Desktop opens general setup with the right account-switch instructions', async () => {
+  let opens = 0;
+  const f = await fixture({
+    agentSetupReadiness: async () => ({ ok: false, reason: 'account_mismatch' }),
+    openSetup: async () => { opens++; return { ok: true }; },
+  });
+  try {
+    await f.render();
+    assert.match(f.text(), /select Back, then Switch account/);
+    await React.act(async () => document.querySelector('[data-computer-use-setup]').click());
+    assert.equal(opens, 1);
+    assert.equal(f.evidence.includes(true), false);
+  } finally { await f.close(); }
+});
+
 test('missing bridge and unresolved browser transport never claim ready', async () => {
   for (const bridge of [{}, { agentSetupReadiness: async () => ({ ...ready, routeResolved: false }) }, { agentSetupReadiness: async () => { throw Error('offline'); } }]) {
     const f = await fixture(bridge);
