@@ -17,8 +17,9 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { ProviderBrowserSignIn, usesProviderBrowserSession } from './provider-browser-sign-in';
 import { mapActivationChecklist } from '@/lib/activation-core';
-import { commandApprovalAccountMatches, saveAgentCommandApproval } from '@/lib/agent-command-approval';
+import { commandApprovalAccountMatches, commandApprovalError } from '@/lib/agent-command-approval';
 import { callBackend } from '@/lib/api';
+import AgentCommandConfirmation from './agent-command-confirmation';
 import AgentActions from './agent-actions';
 import AgentSetupCard from './agent-setup-card';
 import { ActivationRequirements, DeclaredMachineTools } from './activation-requirements';
@@ -51,19 +52,31 @@ function StatusDot({ status }: { status: ActivationStep['status'] }) {
   return <span className="flex-none mt-0.5 inline-flex w-5 h-5 rounded-full border-2 border-ink-600" aria-hidden />;
 }
 
-function PermissionList({ items, optIns, onToggle, savingGroup, isActive }: {
+function hasAgentOnlyCommandChoice(item: PermissionItem, versionBound: boolean) {
+  return item.group === 'shell' && item.reusableCommandApproval === true && item.agentOnlyCommandConsent === true && versionBound;
+}
+
+function permissionAllowed(item: PermissionItem, optIns: Record<string, boolean>, versionBound: boolean) {
+  if (!item.reusableCommandApproval) return !!optIns[item.group];
+  return item.granted === true || (hasAgentOnlyCommandChoice(item, versionBound) && !!optIns[item.group]);
+}
+
+function PermissionList({ items, optIns, onToggle, savingGroup, isActive, versionBound, onConfirm }: {
   items: PermissionItem[];
   optIns: Record<string, boolean>;
   onToggle: (group: string, on: boolean) => void;
   savingGroup?: string | null;
   isActive: boolean;
+  versionBound: boolean;
+  onConfirm?: () => void;
 }) {
   return (
     <ul className="mt-3 space-y-2 rounded-lg border border-ink-800 bg-ink-950/40 p-3">
       {items.map((it) => {
         const inherited = it.group === 'shell' && it.granted === true && it.grantScope === 'account_until_revoked';
         const reusable = it.reusableCommandApproval && !it.commandApprovalDisabledForAgent;
-        const allowed = it.reusableCommandApproval ? it.granted === true : !!optIns[it.group];
+        const agentOnlyChoice = hasAgentOnlyCommandChoice(it, versionBound);
+        const allowed = permissionAllowed(it, optIns, versionBound);
         const spec = TIER_PRESENTATION[inherited ? 0 : it.tier];
         const isOptIn = it.tier === 2;
         const required = isOptIn && !it.optional;
@@ -88,11 +101,13 @@ function PermissionList({ items, optIns, onToggle, savingGroup, isActive }: {
                 </p>
               ) : required && (
                 <p className="text-reading text-state-needs mt-1 ">
-                  {reusable && !allowed
-                    ? 'Allow this once to let your Tukido agents run commands when they need to.'
+                  {reusable && !agentOnlyChoice && !allowed
+                    ? 'Confirm once to allow your agents to run the commands they need on linked computers.'
                     : 'Grant once to this agent. It stays available for its future runs until you revoke it.'}
                 </p>
               )}
+              {reusable && agentOnlyChoice && !allowed && onConfirm && <button type="button" className="mt-2 text-secondary underline text-ink-400"
+                onClick={onConfirm}>Allow commands for all agents</button>}
             </div>
             {isOptIn && (!inherited || isActive) ? (
               <button
@@ -109,7 +124,7 @@ function PermissionList({ items, optIns, onToggle, savingGroup, isActive }: {
                 {savingGroup === it.group ? 'Saving…'
                   : inherited ? 'Turn off for this agent'
                   : allowed ? 'Allowed for this agent'
-                  : reusable ? 'Allow commands for my agents' : required ? 'Allow for this agent' : 'Allow'}
+                  : reusable && !agentOnlyChoice ? 'Allow commands for my agents' : required ? 'Allow for this agent' : 'Allow'}
               </button>
             ) : (
               <span className="flex-none text-secondary text-state-ok mt-1">granted</span>
@@ -561,7 +576,7 @@ export function SchedulePicker({ slug, onSaved, initial }: { slug: string; onSav
   );
 }
 
-function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerified, defaultOpen, savingGroup, workedAround, onToggleWorkAround, permissionNote, isActive = false }: {
+function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerified, defaultOpen, savingGroup, workedAround, onToggleWorkAround, permissionNote, isActive = false, versionBound = false, onConfirmCommands }: {
   step: ActivationStep;
   slug: string;
   optIns: Record<string, boolean>;
@@ -572,6 +587,8 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
   savingGroup?: string | null;
   permissionNote?: string | null;
   isActive?: boolean;
+  versionBound?: boolean;
+  onConfirmCommands?: () => void;
   workedAround: Set<string>;
   onToggleWorkAround: (key: string, on: boolean) => void;
 }) {
@@ -579,7 +596,7 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
   const items = (step.data?.items ?? []) as PermissionItem[];
   const requiredItems = step.id === 'permissions' ? items.filter((it) => it.tier === 2 && !it.optional) : [];
   const permissionLocallyComplete = step.id === 'permissions' && requiredItems.length > 0
-    && requiredItems.every((it) => it.reusableCommandApproval ? it.granted : optIns[it.group]);
+    && requiredItems.every((it) => permissionAllowed(it, optIns, versionBound));
   const needed = (step.data?.needed ?? []) as NeededConnection[];
   const [confirmations, setConfirmations] = useState<Set<string>>(() => new Set());
   const unconfirmedAccounts = step.id === 'connections'
@@ -651,7 +668,8 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
       </div>
       {step.id === 'permissions' && open && items.length > 0 && (
         <>
-          <PermissionList items={items} optIns={optIns} onToggle={onToggleOptIn} savingGroup={savingGroup} isActive={isActive} />
+          <PermissionList items={items} optIns={optIns} onToggle={onToggleOptIn} savingGroup={savingGroup} isActive={isActive}
+            versionBound={versionBound} onConfirm={onConfirmCommands} />
           {permissionNote && (
             <p className="mt-2 text-reading text-state-ok ">{permissionNote}</p>
           )}
@@ -800,6 +818,8 @@ export function ActivationCard({
   const [error, setError] = useState<string | null>(null);
   const [localGrantNote, setLocalGrantNote] = useState<string | null>(null);
   const [savingGroup, setSavingGroup] = useState<string | null>(null);
+  const [commandConfirmation, setCommandConfirmation] = useState<{ accountId: string; target: string } | null>(null);
+  const [agentOnlyConsentTarget, setAgentOnlyConsentTarget] = useState<string | null>(null);
   const [macAccessEvidence, setMacAccessEvidence] = useState<{ key: string; ready: boolean } | null>(null);
   const setupTarget: AgentSetupTarget | null = checklist.setupContext ? {
     slug: checklist.slug, accountId: checklist.setupContext.accountId,
@@ -819,8 +839,16 @@ export function ActivationCard({
     const { data: { session } } = await supabase.auth.getSession();
     const jwt = session?.access_token;
     if(setupSurface&&boundSetupVersion&&(!mounted.current||currentCompletion.current!==completionKey||session?.user?.id!==checklist.setupContext?.accountId))throw new Error('The account or agent changed. Reload Setup.');
+    const shellConsent = setupSurface && boundSetupVersion && opts.shell === true && agentOnlyConsentTarget === completionKey
+      ? 'agent_only' : undefined;
     const result=await callBackend(`/api/v2/agents/${encodeURIComponent(checklist.slug)}/activate`, {
-      jwt, method: 'POST', body: { optIns: opts, ...(workAround ? { workAround: true } : {}), ...(onDemand||setupSurface ? { onDemand: true } : {}),...(setupSurface&&boundSetupVersion?{completeSetup:true,expectedVersionId}: {}) },
+      jwt, method: 'POST', body: {
+        optIns: opts,
+        ...(workAround ? { workAround: true } : {}),
+        ...(onDemand || setupSurface ? { onDemand: true } : {}),
+        ...(setupSurface && boundSetupVersion ? { completeSetup: true, expectedVersionId } : {}),
+        ...(shellConsent ? { shellConsent } : {}),
+      },
     });
     if(result?.ok!==true)throw new Error('Setup could not be completed. Try again.');
     if (mounted.current&&currentCompletion.current===completionKey&&requiredTier2.some((item) => opts[item.group])) {
@@ -841,7 +869,7 @@ export function ActivationCard({
       setSavedLocally(true);
       router.refresh();
     } catch (e) {
-      if(mounted.current&&currentCompletion.current===startedFor)setError(e instanceof Error ? e.message : 'Could not save. Try again.');
+      if(mounted.current&&currentCompletion.current===startedFor)setError(commandApprovalError(e, e instanceof Error ? e.message : 'Could not save. Try again.'));
     } finally {
       if(mounted.current&&currentCompletion.current===startedFor)setActivating(false);
     }
@@ -851,9 +879,11 @@ export function ActivationCard({
   // Manifest-declared shell/external access is required and gates activation.
   const requiredTier2 = tier2.filter((i) => !i.optional);
   const allSavedGranted = requiredTier2.every((i) => i.granted || (savedLocally && i.group !== 'shell'));
-  const allLocalGranted = requiredTier2.every((i) => i.reusableCommandApproval ? i.granted : optIns[i.group]);
-  const firstMissingPermission = requiredTier2.find((item) => item.reusableCommandApproval ? !item.granted : !optIns[item.group]);
-  const firstMissingUsesSharedApproval = firstMissingPermission?.reusableCommandApproval && !firstMissingPermission.commandApprovalDisabledForAgent;
+  const scopedConsentSupported = setupSurface && boundSetupVersion;
+  const allLocalGranted = requiredTier2.every((item) => permissionAllowed(item, optIns, scopedConsentSupported));
+  const firstMissingPermission = requiredTier2.find((item) => !permissionAllowed(item, optIns, scopedConsentSupported));
+  const firstMissingHasScopedChoice = firstMissingPermission && hasAgentOnlyCommandChoice(firstMissingPermission, scopedConsentSupported);
+  const firstMissingUsesSharedApproval = firstMissingPermission?.reusableCommandApproval && !firstMissingPermission.commandApprovalDisabledForAgent && !firstMissingHasScopedChoice;
   const computerUseRequired = checklist.setupContext?.requiredRouteClass === 'computer_use'
     || (!checklist.setupContext && checklist.steps.some((step) => step.id === 'computer-use'));
   const showMacSetup = computerUseRequired || checklist.setupContext?.requiredRouteClass === 'browser'
@@ -882,6 +912,7 @@ export function ActivationCard({
     const missing = firstMissingPermission;
     if (!missing) return;
     toggleOptIn(missing.group, true);
+    if (firstMissingUsesSharedApproval) return;
     const selector = `[data-permission-action="${CSS.escape(missing.group)}"]`;
     const button = document.querySelector<HTMLButtonElement>(selector);
     button?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -912,7 +943,7 @@ export function ActivationCard({
     completionAttempts.current.add(attempt);
     void activate(anyWorkedAround,true);
   },[automaticReady,completionKey,completionRetry]); // Existing activation writer, once per reviewed version or explicit retry.
-  useEffect(()=>{setActivated(checklist.state==='active');setSavedLocally(false);setError(null);setActivating(false);setOptIns(Object.fromEntries(tier2.filter(item=>item.granted && item.grantScope!=='account_until_revoked').map(item=>[item.group,true])));},[completionKey]);
+  useEffect(()=>{setActivated(checklist.state==='active');setSavedLocally(false);setError(null);setActivating(false);setCommandConfirmation(null);setAgentOnlyConsentTarget(null);setOptIns(Object.fromEntries(tier2.filter(item=>item.granted && item.grantScope!=='account_until_revoked').map(item=>[item.group,true])));},[completionKey]);
   const verifiedHandsFree = isActive && verification.verified && computerUseSatisfied && capabilityReady;
   const needsOutputEdit = checklist.executionOutputReadiness === 'needs_edit';
   const setupReadUnknown=!!statusUnavailable||checklist.setupReadAvailable!==true||checklist.executionOutputReadiness==='unavailable';
@@ -935,31 +966,25 @@ export function ActivationCard({
   // one capability through the dedicated grant endpoint. This is what makes
   // revocation real: the activation endpoint only turns an agent on and must not
   // double as a misleading grant store.
+  function openCommandConfirmation() {
+    if(setupSurface&&versionedSetup&&!boundSetupVersion){setError('The agent changed. Reload Setup.');return;}
+    if (savingGroup) return;
+    const accountId = checklist.commandApprovalAccountId;
+    if (!accountId) { setError('The account changed. Reload Setup.'); return; }
+    setError(null);
+    setCommandConfirmation({ accountId, target: completionKey });
+  }
+
   async function toggleOptIn(group: string, on: boolean) {
     if(setupSurface&&versionedSetup&&!boundSetupVersion){setError('The agent changed. Reload Setup.');return;}
     const permission = tier2.find((item) => item.group === group);
-    if (on && permission?.reusableCommandApproval && !permission.commandApprovalDisabledForAgent) {
-      if (savingGroup) return;
-      setSavingGroup(group);
-      setError(null);
-      const startedFor = completionKey;
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const accountId = checklist.commandApprovalAccountId;
-        if (!accountId || session?.user.id !== accountId || !mounted.current
-          || currentCompletion.current !== startedFor) throw Error('The account changed. Reload Setup.');
-        await saveAgentCommandApproval(accountId, true, session.access_token);
-        if (!mounted.current || currentCompletion.current !== startedFor) return;
-        await refreshConnectionsInPlace();
-        router.refresh();
-      } catch (error) {
-        if (mounted.current && currentCompletion.current === startedFor) {
-          setError(error instanceof Error ? error.message : 'Could not save command permission. Try again.');
-        }
-      } finally {
-        if (mounted.current && currentCompletion.current === startedFor) setSavingGroup(null);
-      }
+    const agentOnlyChoice = permission && hasAgentOnlyCommandChoice(permission, scopedConsentSupported);
+    if (on && !agentOnlyChoice && permission?.reusableCommandApproval && !permission.commandApprovalDisabledForAgent) {
+      openCommandConfirmation();
       return;
+    }
+    if (agentOnlyChoice && !isActive && !permission.commandApprovalDisabledForAgent) {
+      setAgentOnlyConsentTarget(on ? completionKey : null);
     }
     const next = { ...optIns, [group]: on };
     setOptIns(next);
@@ -996,7 +1021,7 @@ export function ActivationCard({
         })
         .catch((error) => {
           if (mounted.current && currentCompletion.current === startedFor) {
-            setError(error instanceof Error ? error.message : 'Could not save that grant. Try again.');
+            setError(commandApprovalError(error, error instanceof Error ? error.message : 'Could not save that grant. Try again.'));
             setOptIns((s) => ({ ...s, [group]: !on }));
           }
         })
@@ -1006,6 +1031,12 @@ export function ActivationCard({
 
   return (
     <div className={setupSurface ? 'card mb-6 agent-required-setup' : 'card max-w-2xl'}>
+      {commandConfirmation?.target === completionKey && <AgentCommandConfirmation accountId={commandConfirmation.accountId}
+        onClose={() => setCommandConfirmation(null)} onGranted={() => {
+          if (!mounted.current || currentCompletion.current !== commandConfirmation.target) return;
+          setCommandConfirmation(null);
+          void refreshConnectionsInPlace().then(() => router.refresh());
+        }} />}
       {setupSurface && <div role="status" className={`agent-setup-readiness ${setupReadUnknown ? 'unknown' : setupReady ? 'ready' : 'needed'}`}>
         <strong>{setupReadUnknown ? 'Setup status unavailable' : needsOutputEdit ? 'Agent needs an edit' : setupReady ? 'Ready to run' : 'Complete required setup'}</strong>
         <span>{setupReadUnknown ? 'Reload to check what this agent needs.' : needsOutputEdit ? 'Tukido could not verify where this agent saves its outputs.' : setupReady ? 'Run whenever you’re ready. Scheduled runs are controlled separately below.' : 'The rows below show what still needs your attention.'}</span>
@@ -1065,9 +1096,11 @@ export function ActivationCard({
             savingGroup={savingGroup}
             isActive={isActive}
             permissionNote={localGrantNote}
+            versionBound={scopedConsentSupported}
+            onConfirmCommands={openCommandConfirmation}
             workedAround={workedAround}
             onToggleWorkAround={toggleWorkAround}
-            defaultOpen={(needsGrant && s.id === 'permissions') || (showStallNudge && s.id === 'permissions') || (s.id === 'connections' && s.status === 'todo')}
+            defaultOpen={((needsGrant || showStallNudge || firstMissingHasScopedChoice) && s.id === 'permissions') || (s.id === 'connections' && s.status === 'todo')}
           />
         ))}
       </ul>
@@ -1229,11 +1262,11 @@ export function ActivationCard({
               disabled={!!savingGroup}
               className="btn-outline border-amber-500/50 text-state-needs"
             >
-              {firstMissingUsesSharedApproval ? 'Allow commands for my agents' : 'Allow required permission'}
+              {firstMissingUsesSharedApproval ? 'Allow commands for my agents' : firstMissingHasScopedChoice ? 'Allow for this agent' : 'Allow required permission'}
             </button>
             <span className="text-secondary text-state-needs max-w-md leading-snug">
               {firstMissingUsesSharedApproval
-                ? 'This lets agents on your Tukido account run commands when they need to. You can turn it off in Settings.'
+                ? 'Confirm once to allow commands on your account. You can turn it off in Settings.'
                 : 'This agent cannot deliver its final output without the highlighted permission. Grant it once to this agent, or leave the agent inactive.'}
             </span>
           </div>

@@ -24,6 +24,7 @@ export type PermissionItem = {
   required?: boolean;
   grantScope?: 'agent_until_revoked' | 'account_until_revoked' | 'automatic';
   reusableCommandApproval?: boolean;
+  agentOnlyCommandConsent?: boolean;
   commandApprovalDisabledForAgent?: boolean;
 };
 export type StepStatus = 'done' | 'todo' | 'auto';
