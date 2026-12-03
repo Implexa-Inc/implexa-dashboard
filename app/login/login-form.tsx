@@ -23,6 +23,7 @@ export default function LoginForm({
 }) {
   const router = useRouter();
   const next   = initialNext || '';
+  const isDesktopSignIn = /^\/cli-auth\?code=[A-Z0-9]{4}-[A-Z0-9]{4}&source=app$/.test(next);
 
   const supabase = createClient();
   const [email, setEmail] = useState('');
@@ -154,14 +155,14 @@ export default function LoginForm({
           </form>
 
           <div className="flex items-center justify-between text-secondary pt-1">
-            <button
+            {!isDesktopSignIn && <button
               type="button"
               onClick={handleMagicLink}
               disabled={!!loading}
               className="text-action-accent hover:underline disabled:opacity-50"
             >
               {loading === 'magic' ? 'Sending…' : 'Email me a sign-in link'}
-            </button>
+            </button>}
             <Link href="/forgot-password" className="text-ink-400 hover:text-ink-200 hover:underline">
               Forgot password?
             </Link>

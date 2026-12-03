@@ -11,10 +11,10 @@ test('Mac setup has one download button and advances to opening the app after th
   const download=view.document.querySelector<HTMLAnchorElement>('a.btn-primary');
   assert.equal(download?.textContent,'Download Tukido for Mac');
   assert.equal(view.document.querySelectorAll('.btn-primary').length,1);
-  assert.ok(view.document.querySelector('a[href="implexa://start"]'));
+  assert.ok(view.document.querySelector('a[href="implexa://start?browser=1"]'));
   download!.addEventListener('click',event=>event.preventDefault());
   await view.click(download!);
-  assert.equal(view.document.querySelector('a.btn-primary')?.getAttribute('href'),'implexa://start');
+  assert.equal(view.document.querySelector('a.btn-primary')?.getAttribute('href'),'implexa://start?browser=1');
   assert.match(view.text(),/open your workspace when this computer connects/);
  }finally{view.cleanup();}
 });
@@ -50,7 +50,7 @@ test('Open Tukido carries the exact selected Agent into Desktop', async () => {
     const download = view.document.querySelector<HTMLAnchorElement>('a.btn-primary')!;
     download.addEventListener('click', event => event.preventDefault());
     await view.click(download);
-    assert.equal(view.document.querySelector('a.btn-primary')?.getAttribute('href'), `implexa://s/agent/${id}`);
+    assert.equal(view.document.querySelector('a.btn-primary')?.getAttribute('href'), `implexa://s/agent/${id}?browser=1`);
   } finally { view.cleanup(); }
 });
 
@@ -59,7 +59,7 @@ test('a connected browser offers Open Tukido and a cold app waits for its check-
   const props = { platform: 'MacIntel', userAgent: 'Macintosh', destination: `/s/agent/${id}?open=1` };
   const web = await render(fixture, { ...props, preferOpen: true });
   try {
-    assert.equal(web.document.querySelector('a.btn-primary')?.getAttribute('href'), `implexa://s/agent/${id}`);
+    assert.equal(web.document.querySelector('a.btn-primary')?.getAttribute('href'), `implexa://s/agent/${id}?browser=1`);
     assert.deepEqual(web.calls.replace, []);
   } finally { web.cleanup(); }
   const native = await render(fixture, { ...props, nativeHandoff: true });

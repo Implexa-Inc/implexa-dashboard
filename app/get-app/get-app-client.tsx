@@ -28,7 +28,7 @@ export default function GetAppClient({ accountId, dmgUrl, firstName, destination
 }) {
   const router = useRouter();
   const sharedAgent = /^\/s\/agent\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\?open=1$/.exec(destination || '');
-  const openApp = sharedAgent ? `implexa://s/agent/${sharedAgent[1]}` : 'implexa://start';
+  const openApp = sharedAgent ? `implexa://s/agent/${sharedAgent[1]}?browser=1` : 'implexa://start?browser=1';
   const hasSelectedAgent = sharedAgent !== null;
   const [platform, setPlatform] = useState<Platform | null>(null);
   const [downloaded, setDownloaded] = useState(false);
@@ -127,7 +127,7 @@ export default function GetAppClient({ accountId, dmgUrl, firstName, destination
           {preferOpen
             ? <p className="text-reading text-ink-400">Need the app on this Mac? <a className="underline" href={dmgUrl}>Download Tukido</a>.</p>
             : downloaded
-            ? <p className="text-reading text-ink-400">Open the downloaded file, drag Tukido into Applications, then open it and sign in with this account.</p>
+            ? <p className="text-reading text-ink-400">Open the downloaded file, drag Tukido into Applications, then choose Open Tukido to continue with this account.</p>
             : <p className="text-reading text-ink-400">Already installed? <a className="underline" href={openApp}>Open Tukido</a>.</p>}
           {!downloaded && <p className="text-secondary text-ink-400">macOS 12 or later. Signed and notarized by Apple.</p>}
           <p className="text-secondary text-ink-400" role="status">{sharedAgent ? 'Open Tukido to continue with the agent you selected.' : 'Tukido will open your workspace when this computer connects.'}</p>

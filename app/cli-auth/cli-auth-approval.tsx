@@ -1,23 +1,27 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { callBackend } from '@/lib/api';
+import { BackendError, callBackend } from '@/lib/api';
 
 type SessionInfo = { status: string; expiresAt: string; createdAt: string } | null;
 
 export default function CliAuthApproval({
   verificationCode,
   email,
+  displayName,
   sessionInfo,
   accessToken,
   isApp = false,
+  inSystemBrowser = false,
 }: {
   verificationCode: string;
   email:            string;
+  displayName:      string;
   sessionInfo:      SessionInfo;
   accessToken:      string;
   isApp?:           boolean;
+  inSystemBrowser?: boolean;
 }) {
   // UI states:
   //   - idle:     showing the code + Approve/Deny buttons
@@ -27,35 +31,19 @@ export default function CliAuthApproval({
   //   - error:    show what went wrong + retry / dashboard links
   const [state, setState] = useState<'idle' | 'approving' | 'denying' | 'approved' | 'denied' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // Pre-load state from session info we fetched server-side. If the session
-  // already moved past pending (approved/denied/expired) we go straight to
-  // the matching terminal state.
-  if (sessionInfo) {
-    if (sessionInfo.status === 'approved' && state === 'idle') {
-      // (Edge case: user reloaded after approving. Show success.)
-      // No setState during render — but we can branch render below.
-    }
-  }
+  const [ownerSignInRequired, setOwnerSignInRequired] = useState(false);
 
   // If the session doesn't exist at all on the backend, show a clear error.
   const sessionMissing = sessionInfo === null;
 
-  // Auto-approve when opened from the desktop app (source=app). It's safe to skip
-  // the manual confirm here: the APP generated this device code and opened this
-  // window itself, in-app — there's no untrusted terminal to phish a code from,
-  // which is the only thing the manual Approve step guards against. This is what
-  // makes the app flow "just sign in and done" — no extra click.
-  const autoApproveFired = useRef(false);
-  useEffect(() => {
-    if (!isApp || autoApproveFired.current) return;
-    const pending = sessionInfo && sessionInfo.status === 'pending';
-    if (pending && state === 'idle') {
-      autoApproveFired.current = true;
-      handleApprove();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isApp, sessionInfo, state]);
+  if (sessionInfo?.status === 'used') {
+    return (
+      <div className="card text-center">
+        <h1 className="text-xl font-semibold text-ink-50">This code was already used</h1>
+        <p className="mt-3 text-reading text-ink-300">{isApp ? 'Return to Tukido to start again.' : 'Restart the install to get a new code.'}</p>
+      </div>
+    );
+  }
 
   async function handleApprove() {
     setState('approving');
@@ -67,8 +55,11 @@ export default function CliAuthApproval({
         body:   { verificationCode },
       });
       setState('approved');
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Approval failed');
+    } catch (err) {
+      const ownerRequired = err instanceof BackendError && err.body?.code === 'desktop_owner_sign_in_required';
+      setOwnerSignInRequired(ownerRequired);
+      setErrorMsg(ownerRequired ? 'Sign in with your password or a connected provider to confirm this Mac.'
+        : 'We couldn’t connect this sign-in. Please try again.');
       setState('error');
     }
   }
@@ -94,16 +85,16 @@ export default function CliAuthApproval({
     return (
       <div className="card text-center">
         <div className="text-5xl mb-4" aria-hidden>✓</div>
-        <h1 className="text-2xl font-semibold text-ink-50 mb-3">You&apos;re signed in.</h1>
+        <h1 className="text-2xl font-semibold text-ink-50 mb-3">{isApp ? 'Approved' : 'You’re signed in'}</h1>
         <p className="text-ink-200 leading-relaxed mb-6">
-          {isApp
-            ? 'All set — this window closes itself and Tukido picks up from here.'
+          {inSystemBrowser ? 'Return to Tukido to finish connecting.' : isApp
+            ? 'Tukido will close this window when the connection is ready.'
             : 'Return to your terminal — the install will continue automatically. You can close this tab.'}
         </p>
-        <div className="text-secondary text-ink-400 border-t border-ink-700 pt-4 leading-relaxed">
+        {!isApp && <div className="text-secondary text-ink-400 border-t border-ink-700 pt-4 leading-relaxed">
           Signed in as <strong className="text-ink-200">{email}</strong>. We minted a fresh API key for this install — view or revoke it any time from{' '}
           <Link href="/settings/api-keys" className="text-action-accent hover:underline">Settings → API keys</Link>.
-        </div>
+        </div>}
       </div>
     );
   }
@@ -115,7 +106,7 @@ export default function CliAuthApproval({
         <div className="text-4xl mb-4" aria-hidden>✗</div>
         <h1 className="text-2xl font-semibold text-ink-50 mb-3">Login request denied.</h1>
         <p className="text-reading text-ink-200 leading-relaxed">
-          Your terminal will show a denied message. You can close this tab and re-run the install command if you want to try again.
+          {isApp ? 'Return to Tukido to start again.' : 'Return to your terminal and restart the install when you’re ready.'}
         </p>
       </div>
     );
@@ -127,16 +118,16 @@ export default function CliAuthApproval({
       <div className="card text-center">
         <h1 className="text-2xl font-semibold text-ink-50 mb-3">This login request expired.</h1>
         <p className="text-ink-200 leading-relaxed mb-6">
-          {sessionInfo?.status === 'expired'
-            ? 'The 10-minute timeout passed before you approved. No worries — just run the install command again to start fresh.'
+          {isApp ? 'Return to Tukido to start again.' : sessionInfo?.status === 'expired'
+            ? (isApp ? 'Return to Tukido to start again.' : 'Restart the install to get a fresh verification code.')
             : 'We couldn\'t find this login session. It may have expired or the verification code might be wrong.'}
         </p>
-        <code className="block text-micro bg-ink-900 border border-ink-700 rounded p-3 font-mono text-ink-200 mb-4 overflow-x-auto">
+        {!isApp && <code className="block text-micro bg-ink-900 border border-ink-700 rounded p-3 font-mono text-ink-200 mb-4 overflow-x-auto">
           curl -fsSL https://core.implexa.ai/install.sh | bash
-        </code>
-        <p className="text-secondary text-ink-400">
+        </code>}
+        {!isApp && <p className="text-secondary text-ink-400">
           Or visit <Link href="/install" className="text-action-accent hover:underline">/install</Link> for the full guide.
-        </p>
+        </p>}
       </div>
     );
   }
@@ -147,23 +138,46 @@ export default function CliAuthApproval({
       <div className="card">
         <h1 className="text-xl font-semibold text-ink-50 mb-3">Couldn&apos;t complete approval.</h1>
         <p className="text-state-fail text-reading mb-4">{errorMsg}</p>
-        <p className="text-ink-300 text-reading mb-4 ">
+        {ownerSignInRequired && <form action="/auth/signout" method="post">
+          <input type="hidden" name="desktopSignInCode" value={verificationCode} />
+          <button type="submit" className="btn-primary w-full">Sign in again</button>
+        </form>}
+        {!ownerSignInRequired && <p className="text-ink-300 text-reading mb-4 ">
           If you just signed up, you may need to{' '}
           <Link href="/onboarding" className="text-action-accent hover:underline">finish onboarding</Link>{' '}
           first (create or join an organization). Then come back here and click Approve again.
-        </p>
-        <button
+        </p>}
+        {!ownerSignInRequired && <button
           type="button"
           onClick={() => { setState('idle'); setErrorMsg(null); }}
           className="btn-outline w-full"
         >
           Try again
-        </button>
+        </button>}
       </div>
     );
   }
 
-  // ── State: idle (default — show approval UI) ──────────────────────
+  if (isApp) {
+    const accountName = displayName.trim() || email;
+    return (
+      <div className="card space-y-4">
+        <h1 className="text-xl font-semibold text-ink-50">Continue to Tukido</h1>
+        <p className="text-reading text-ink-300">Connect this Mac to <strong className="text-ink-100">{email}</strong>.</p>
+        <p className="text-reading text-ink-400">Confirm the code shown in Tukido matches <strong>{verificationCode}</strong>.</p>
+        <button type="button" className="btn-primary w-full" disabled={state !== 'idle'} onClick={handleApprove}>
+          {state === 'approving' ? 'Connecting…' : `Continue as ${accountName}`}
+        </button>
+        <form action="/auth/signout" method="post">
+          <input type="hidden" name="desktopSignInCode" value={verificationCode} />
+          <button type="submit" className="btn-outline w-full" disabled={state !== 'idle'}>Use a different account</button>
+        </form>
+        {inSystemBrowser && <button type="button" className="btn-outline w-full" disabled={state !== 'idle'}
+          onClick={handleDeny}>Cancel</button>}
+      </div>
+    );
+  }
+
   return (
     <div className="card">
       <h1 className="text-xl font-semibold text-ink-50 mb-2">Authorize CLI install</h1>

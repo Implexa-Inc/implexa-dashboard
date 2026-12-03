@@ -13,6 +13,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { readUserProfile } from '@/lib/profile-read';
 import { callBackend } from '@/lib/api';
+import { readAgentCommandApproval } from '@/lib/agent-command-approval';
 import RunEnvForm from './run-env-form';
 import ConnectTelegram from './connect-telegram';
 import AgentCommandApproval from './agent-command-approval';
@@ -31,9 +32,7 @@ export default async function RunEnvironmentPage() {
   // Current run-env (default machine). Degrades to empty on any error so the
   // page always renders (the column/table may not be migrated yet).
   let current: { workspace_root?: string | null; chrome_profile?: string | null } = {};
-  const approval = callBackend('/api/v2/me/agent-command-approval', { jwt: session.access_token })
-    .then(result => result?.ok === true && typeof result.granted === 'boolean' ? result.granted : null)
-    .catch(() => null);
+  const approval = readAgentCommandApproval(session.access_token).catch(() => null);
   try {
     const res = await callBackend('/api/v2/me/run-env', { jwt: session.access_token });
     const def = (res?.machines || []).find((m: { machine_label?: string }) => m.machine_label === 'default') || (res?.machines || [])[0];
@@ -51,7 +50,7 @@ export default async function RunEnvironmentPage() {
           </p>
         </PageHeader>
 
-        <AgentCommandApproval key={session.user.id} initialGranted={commandApproval} accountId={session.user.id} />
+        <AgentCommandApproval key={session.user.id} initialApproval={commandApproval} accountId={session.user.id} />
 
         <details className="mb-6 rounded-lg border border-ink-700 p-4">
           <summary className="cursor-pointer font-medium text-ink-100">Working folder and browser</summary>
