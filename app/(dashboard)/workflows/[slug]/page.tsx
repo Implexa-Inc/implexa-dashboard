@@ -99,7 +99,7 @@ export default async function WorkflowDetailPage({
   searchParams,
 }: {
   params: { slug: string };
-  searchParams: { source?: string; shared?: string; run?:string; tab?: string; legacy?: string; trainingPreparationId?:string;trainingPreparationDigest?:string };
+  searchParams: { source?: string; shared?: string; run?:string; fromApp?: string; tab?: string; legacy?: string; trainingPreparationId?:string;trainingPreparationDigest?:string };
 }) {
   if(searchParams.legacy){const query=new URLSearchParams(Object.entries(searchParams).filter(([key,value])=>key!=='legacy'&&typeof value==='string') as Array<[string,string]>);redirect(`/workflows/${encodeURIComponent(params.slug)}${query.size?'?'+query:''}`);}
   const supabase = createClient();
@@ -277,6 +277,13 @@ export default async function WorkflowDetailPage({
   const checklist = detail!.checklist;
   const outputReadiness = checklist?.executionOutputReadiness;
   const isActive = checklist?.state === 'active';
+  const canRunThroughNativeSetup = marketplaceAgent?.nativeFirstRun === true
+    && marketplaceAgent.acquisition?.lifecycle === 'installed'
+    && marketplaceAgent.acquisition.pinnedVersionId === workflow.workflow_version_id
+    && (['Needs setup', 'Ready'].includes(marketplaceAgent.readiness.state)
+      || (marketplaceAgent.readiness.state === 'Blocked' && marketplaceAgent.readiness.reason === 'desktop_readiness_not_proven'));
+  const blockedByMarketplaceSetup = !!marketplaceAgent
+    && marketplaceAgent.readiness.state !== 'Ready' && !canRunThroughNativeSetup;
   const pendingQuestions = checklist?.pendingQuestions ?? 0;
   // Required-only — the same predicate Run gates on, so Overview can never claim
   // "ready" while Run would stop you. Falls back to the total on an older backend
@@ -337,6 +344,10 @@ export default async function WorkflowDetailPage({
   // the other two used to ride every page view even though one tab is visible.
   const tabKeys = ['overview', 'runs', 'setup'];
   const activeTab = searchParams.tab && tabKeys.includes(searchParams.tab) ? searchParams.tab : 'overview';
+  const openRunForm = searchParams.run === '1'
+    || (canRunThroughNativeSetup && searchParams.fromApp === '1' && sharedId === marketplaceAgent.id);
+  const completingFirstRunSetup = canRunThroughNativeSetup && activeTab === 'setup'
+    && openRunForm && !isActive;
 
   const canTrain = detail!.canInspectOwnLearningInfluence === true;
   const setupHref=`/workflows/${encodeURIComponent(workflow.slug)}?${new URLSearchParams({...(searchParams.source?{source:searchParams.source}:{}),tab:'setup'})}`;
@@ -508,18 +519,23 @@ export default async function WorkflowDetailPage({
     <InboxList initialItems={agentRuns} basePath={`/workflows/${workflow.slug}`} heading={null} />
   );
 
-  const setupPanel = () => (
-    <section className="agent-setup-column">
-      {marketplaceAgent&&<AgentResume agent={marketplaceAgent} surface="setup"/>}
-      {checklist && <ActivationCard checklist={checklist} surface="setup" setupBlockedReason={marketplaceAgent&&marketplaceAgent.readiness.state!=='Ready'?'Finish the marketplace setup or update above first.':undefined} runInputs={workflowRunInputs(workflow)} statusUnavailable={actionsBlocked} revisePending={revisePending} />}
-
-      {/* The agent's config interview — answer its questions here so it runs
-       * unattended (no stopping to ask in Claude Code). Renders nothing when
-       * the agent declares no questions. */}
-      <div id="agent-setup" className="mb-6 scroll-mt-20">
-        <AgentSetupCard slug={workflow.slug} source={workflow.source} />
-
-      </div>
+  const setupPanel = () => {
+    const activation = checklist && <ActivationCard checklist={checklist} surface="setup"
+      setupBlockedReason={blockedByMarketplaceSetup ? 'Finish the marketplace setup or update above first.' : undefined}
+      runInputs={workflowRunInputs(workflow)} statusUnavailable={actionsBlocked} revisePending={revisePending} />;
+    const setupQuestions = <div id="agent-setup" className="mb-6 scroll-mt-20">
+      <AgentSetupCard slug={workflow.slug} source={workflow.source} />
+    </div>;
+    if (completingFirstRunSetup) {
+      return <section className="agent-setup-column">
+        {activation || <p role="status" className="text-reading text-ink-400">Setup is temporarily unavailable. Reload this page to continue.</p>}
+        {blockingQuestions > 0 && setupQuestions}
+      </section>;
+    }
+    return <section className="agent-setup-column">
+      {marketplaceAgent && <AgentResume agent={marketplaceAgent} surface="setup"/>}
+      {activation}
+      {setupQuestions}
 
       {!!workflow.input_contract?.fields.length&&<section className="card mb-6"><h2 className="mb-3">Each run</h2><p className="text-reading text-ink-400 mb-4">You provide these when you choose Run.</p><AgentInputSummary inputs={workflow.input_contract.fields}/></section>}
 
@@ -566,8 +582,8 @@ export default async function WorkflowDetailPage({
 
       {/* "Or have feedback? Tell Claude to change it." */}
       <details className="proof-disclosure"><summary>Advanced edit handoff</summary><AgentFeedback slug={workflow.slug} name={workflow.name} statusUnavailable={lifecycleUnavailable} revisePending={revisePending}/></details>
-    </section>
-  );
+    </section>;
+  };
 
   const tabs: TabDef[] = [
     { key: 'overview', label: 'Overview' },
@@ -663,9 +679,11 @@ export default async function WorkflowDetailPage({
           <div className="flex flex-wrap items-center justify-end gap-3">
               {outputReadiness==='needs_edit' && !actionsBlocked
                 ? canTrain ? <AgentEditButton slug={workflow.slug} revisePending={revisePending} /> : null
-                : marketplaceAgent&&marketplaceAgent.readiness.state!=='Ready'&&!outputReadiness?<AgentResume agent={marketplaceAgent} surface="action"/>:<AgentActions
+                : completingFirstRunSetup ? null
+                : marketplaceAgent&&blockedByMarketplaceSetup&&!outputReadiness?<AgentResume agent={marketplaceAgent} surface="action"/>:<AgentActions
                 runLabel="Run" presentation="dock"
-                openOnArrival={searchParams.run==='1'}
+                consumerMarketplace={canRunThroughNativeSetup}
+                openOnArrival={openRunForm && (!canRunThroughNativeSetup || isActive)}
                 trainingTest={trainingTest.state==='prepared'?trainingTest.binding:null}
                 slug={workflow.slug}
                 name={workflow.name}

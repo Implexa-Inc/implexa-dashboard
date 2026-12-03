@@ -191,6 +191,48 @@ test('an online all-probe-failed pre-admission rechecks this exact Desktop once 
   } finally { r.cleanup(); }
 });
 
+test('a cold Mac renews readiness and prepares video tools before creating one request', async () => {
+  const state = { admitAfter: 0, admissionCalls: 0, runRequests: [] as Array<Record<string, unknown>>, rechecks: 0 };
+  const base = backendFor(state);
+  let installs = 0;
+  const mediaCard = { ...probeOnlyCard(), reason: 'required_capability_not_ready',
+    agent: { slug: props.slug, workflow_version_id: props.workflowVersionId },
+    items: [{ id: 'ffmpeg', label: 'Video tools', required: true, state: 'missing',
+      stateLabel: 'Not installed', actions: ['install_media_tools'] }] };
+  const r = await render('agent-actions.tsx', props, {
+    backend: (path: string, init: { method?: string; body?: Record<string, unknown> }) => {
+      if (path === '/api/v2/me/run-admission' && state.admissionCalls < 2) {
+        const card = state.admissionCalls++ === 0 ? OFFLINE_CARD : mediaCard;
+        throw refusal({ ok: false, setupRequired: card });
+      }
+      return base(path, init);
+    },
+    bridge: {
+      executionMachineId: async () => 'mac-mini-a',
+      prepareRunMediaTools: async (target: { slug: string; versionId: string; machineId: string }) => {
+        assert.equal(target.slug, props.slug);
+        assert.equal(target.versionId, props.workflowVersionId);
+        assert.equal(target.machineId, 'mac-mini-a');
+        installs++;
+        return { ok: true };
+      },
+      recheckMachineCapabilities: async () => {
+        state.rechecks++;
+        return { ok: true, machineId: 'mac-mini-a' };
+      },
+    },
+  });
+  try {
+    await r.click(r.getByText('▶ Run now'));
+    await r.click(r.getByText('▶ Run now'));
+    assert.equal(installs, 1, JSON.stringify({ state, text: r.text() }));
+    assert.equal(state.rechecks, 2);
+    assert.equal(state.admissionCalls, 3);
+    assert.equal(state.runRequests.length, 1);
+    assert.equal(r.queryByText('Setup required before this agent can run.'), null);
+  } finally { r.cleanup(); }
+});
+
 test('permanent or mixed pre-admission capability failures remain explicit and never auto-recheck', async (t) => {
   for (const stateName of ['missing', 'unauthenticated', 'model_unavailable', 'tls_failed', 'probe_unsupported', 'mixed'] as const) {
     await t.test(stateName, async () => {

@@ -77,6 +77,7 @@ export type DesktopBridge = TrialRuntimeBridge & {
     machineId?: string | null;
     state?: unknown;
   }>;
+  prepareRunMediaTools?: (target: { slug: string; versionId: string; machineId: string }) => Promise<{ ok: boolean }>;
   executionMachineId?: () => Promise<string>;
   handoffAgent?: (prompt: string, surface?: string, target?: string) => Promise<{ ok: boolean; mode?: string }>;
   pickFile?: (opts?: unknown) => Promise<{ ok: boolean; path?: string }>;

@@ -23,20 +23,34 @@ function detectPlatform(): Platform {
   return /mac|darwin/i.test(platform || ua) ? 'mac' : 'computer';
 }
 
-export default function GetAppClient({ accountId, dmgUrl, firstName, destination }: { accountId: string; dmgUrl: string; firstName: string | null; destination?: string }) {
+export default function GetAppClient({ accountId, dmgUrl, firstName, destination, preferOpen = false, nativeHandoff = false }: {
+  accountId: string; dmgUrl: string; firstName: string | null; destination?: string; preferOpen?: boolean; nativeHandoff?: boolean;
+}) {
   const router = useRouter();
+  const sharedAgent = /^\/s\/agent\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\?open=1$/.exec(destination || '');
+  const openApp = sharedAgent ? `implexa://s/agent/${sharedAgent[1]}` : 'implexa://start';
+  const hasSelectedAgent = sharedAgent !== null;
   const [platform, setPlatform] = useState<Platform | null>(null);
   const [downloaded, setDownloaded] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [connectionSlow, setConnectionSlow] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showCommand, setShowCommand] = useState(false);
   const alternateSetup = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => { setPlatform(detectPlatform()); }, []);
+  useEffect(() => {
+    if (!nativeHandoff || connected) return;
+    const hint = setTimeout(() => setConnectionSlow(true), 25_000);
+    return () => clearTimeout(hint);
+  }, [nativeHandoff, connected]);
 
   // Poll connection status. The dashboard is gated on the same signal, so the
   // moment the app/plugin talks to the backend we advance them straight in.
   useEffect(() => {
+    // A selected Marketplace agent belongs in the native workspace, even
+    // when this account has previously connected a computer.
+    if (hasSelectedAgent && !nativeHandoff && (!platform || platform === 'mac')) return;
     const supabase = createClient();
     let alive = true;
     let checking = false;
@@ -64,7 +78,7 @@ export default function GetAppClient({ accountId, dmgUrl, firstName, destination
     const timer = setInterval(check, POLL_MS);
     document.addEventListener('visibilitychange', check);
     return () => { alive = false; clearInterval(timer); clearTimeout(navigation); document.removeEventListener('visibilitychange', check); };
-  }, [accountId, destination, router]);
+  }, [accountId, destination, hasSelectedAgent, nativeHandoff, platform, router]);
 
   async function copyCurl() {
     try {
@@ -76,15 +90,16 @@ export default function GetAppClient({ accountId, dmgUrl, firstName, destination
     }
   }
 
-  if (connected) {
+  if (connected || nativeHandoff) {
     return (
       <main className="min-h-screen flex items-center justify-center px-6 bg-ink-950">
         <div className="text-center">
-          <div className="mx-auto mb-5 h-14 w-14 rounded-full bg-success-500/15 flex items-center justify-center">
+          {connected ? <div className="mx-auto mb-5 h-14 w-14 rounded-full bg-success-500/15 flex items-center justify-center">
             <svg viewBox="0 0 24 24" className="h-7 w-7 text-success-400" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </div>
-          <h1 className="text-xl font-semibold text-ink-50">You&apos;re connected</h1>
-          <p className="mt-2 text-ink-400">Opening Tukido…</p>
+          </div> : <div aria-hidden className="mx-auto mb-5 h-8 w-8 animate-spin rounded-full border-2 border-ink-700 border-t-ink-200" />}
+          <h1 className="text-xl font-semibold text-ink-50">{connected ? 'You’re connected' : 'Connecting Tukido'}</h1>
+          <p className="mt-2 text-ink-400" role="status">{connected ? 'Opening your workspace…' : 'Your agent will open when Tukido checks in.'}</p>
+          {connectionSlow && !connected && <p className="mt-3 text-reading text-ink-400">Still waiting. Keep Tukido open and check that Claude or Codex is signed in.</p>}
         </div>
       </main>
     );
@@ -106,14 +121,16 @@ export default function GetAppClient({ accountId, dmgUrl, firstName, destination
         </p>
 
         {platform==='mac' && <div className="mt-7 space-y-4">
-          {downloaded
-            ? <a href="implexa://start" className="btn-primary inline-flex">Open Tukido</a>
+          {downloaded || preferOpen
+            ? <a href={openApp} className="btn-primary inline-flex">Open Tukido</a>
             : <a href={dmgUrl} onClick={()=>setDownloaded(true)} className="btn-primary inline-flex">Download Tukido for Mac</a>}
-          {downloaded
+          {preferOpen
+            ? <p className="text-reading text-ink-400">Need the app on this Mac? <a className="underline" href={dmgUrl}>Download Tukido</a>.</p>
+            : downloaded
             ? <p className="text-reading text-ink-400">Open the downloaded file, drag Tukido into Applications, then open it and sign in with this account.</p>
-            : <p className="text-reading text-ink-400">Already installed? <a className="underline" href="implexa://start">Open Tukido</a>.</p>}
+            : <p className="text-reading text-ink-400">Already installed? <a className="underline" href={openApp}>Open Tukido</a>.</p>}
           {!downloaded && <p className="text-secondary text-ink-400">macOS 12 or later. Signed and notarized by Apple.</p>}
-          <p className="text-secondary text-ink-400" role="status">Tukido will open your workspace when this computer connects.</p>
+          <p className="text-secondary text-ink-400" role="status">{sharedAgent ? 'Open Tukido to continue with the agent you selected.' : 'Tukido will open your workspace when this computer connects.'}</p>
         </div>}
         {platform==='computer' && <div className="mt-7">
           <p className="mb-2 text-reading text-ink-400">The desktop app runs on a Mac. You can set up a connection from your terminal.</p>

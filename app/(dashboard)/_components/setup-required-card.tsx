@@ -162,7 +162,7 @@ export default function SetupRequiredCard({ card, slug = null, workflowVersionId
         </button>
         <button type="button" disabled={checking} className="text-ui text-ink-500 hover:underline disabled:opacity-60" onClick={onCancel}>Cancel</button>
       </div>
-      <p className="mt-3 text-reading text-ink-500">Nothing was queued. Installation and sign-in happen only when you choose them in Tukido; Tukido never installs software or captures credentials on its own.</p>
+      <p className="mt-3 text-reading text-ink-500">Sign in directly with the provider if prompted.</p>
       {note ? <p className="mt-2 text-secondary text-state-fail">{note}</p> : null}
     </div>
   );

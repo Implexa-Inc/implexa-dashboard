@@ -199,6 +199,15 @@ export function isExactMachineOfflineSetupRefusal(card: SetupRequiredCard): bool
     && blockers.every((item) => item.state === 'not_checked');
 }
 
+/** A compatible packaged dependency can be prepared as part of Run. */
+export function isManagedVideoToolsSetupRefusal(card: SetupRequiredCard): boolean {
+  const blockers = blockingItems(card);
+  return card.reason === 'required_capability_not_ready' && card.machine.online === true
+    && isMachineId(card.machine.id) && blockers.length > 0
+    && blockers.every(item => ['ffmpeg', 'ffprobe'].includes(item.id)
+      && item.state === 'missing' && item.actions?.includes('install_media_tools'));
+}
+
 export type SetupScope = { machineId?: string | null; workflowVersionId?: string | null };
 
 /** `machine/<id>` and `version/<id>` named segments — path segments only,

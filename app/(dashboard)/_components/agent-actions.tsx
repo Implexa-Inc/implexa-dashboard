@@ -36,7 +36,7 @@ import { AttachFiles, composeNoteWithFiles, desktopBridge, fileName, useRunAttac
   type DeferredRunInputSelection } from './run-attachments';
 import CapabilityCard, { type CapabilityCardData } from './capability-card';
 import { SetupRequiredModal } from './setup-required-gate';
-import { isExactMachineOfflineSetupRefusal, isProbeOnlySetupRefusal, parseSetupRequired, parseVersionContractRefusal, type SetupRequiredCard as SetupRequiredCardData, type VersionContractRefusal } from '@/lib/setup-required';
+import { isExactMachineOfflineSetupRefusal, isManagedVideoToolsSetupRefusal, isProbeOnlySetupRefusal, parseSetupRequired, parseVersionContractRefusal, type SetupRequiredCard as SetupRequiredCardData, type VersionContractRefusal } from '@/lib/setup-required';
 import {
   acceptsDirectorySnapshot, bindInputValue, missingRequiredInputs, orderedInputFields, reusablePreferences,
   playbookFileSelected,
@@ -109,9 +109,10 @@ const POLL_MAX_MS = 5 * 60 * 1000; // stop after 5 min; the run still lands in t
 // ./run-attachments. The per-run note rides the run-request `note` (a one-off
 // channel), never the saved standing note.
 
-export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,runLabel='▶ Run now',runButtonAppearance }: {
+export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,consumerMarketplace=false,runLabel='▶ Run now',runButtonAppearance }: {
   /** Opens the existing input/review gate only; submission remains explicit. */
   openOnArrival?:boolean;
+  consumerMarketplace?: boolean;
   slug: string;
   /** Display name; the prefilled run command quotes it ("Run my Implexa agent ..."). */
   name?: string;
@@ -349,8 +350,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // Next's native-history integration updates the URL/search params without
     // re-fetching this agent page or leaving a replayable launch intent.
     const target=new URL(window.location.href);
-    if(target.searchParams.get('run')==='1'){
+    if(target.searchParams.get('run')==='1' || target.searchParams.get('fromApp')==='1'){
       target.searchParams.delete('run');
+      target.searchParams.delete('fromApp');
       window.history.replaceState(null,'',target.pathname+target.search+target.hash);
     }
     void runNow().catch(error=>setMsg(error instanceof Error?error.message:'Could not open the run form.'));
@@ -893,26 +895,31 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       // against its own reports, never a readiness claim. Absent on plain web.
       // After a Recheck admission, THE machine the admission was proven on wins.
       const executionMachineId = opts?.executionMachineId ?? (await desktopBridge()?.executionMachineId?.().catch(() => null) ?? null);
-      // ONE automatic freshness repair for this whole Run submission. It is
-      // shared by the pre-admission and request-birth boundaries: consuming it
-      // at either boundary makes every later refusal explicit. This prevents an
-      // admission race followed by a birth race from silently probing twice.
-      let automaticRefreshAvailable = true;
+      // Readiness and a missing packaged dependency can be discovered on
+      // successive reads of a fresh Mac. Give each task one attempt per click.
+      let freshnessRefreshAvailable = true;
+      let mediaPreparationAvailable = true;
       let automaticRecoveryError: unknown = null;
       const refreshExactLocalAdmissionEvidence = async (card: SetupRequiredCardData) => {
-        // Both supported automatic classes are exact-machine freshness repairs:
-        // a contradictory stale presence lease, or an otherwise-online machine
-        // whose required probes were all inconclusive. Missing, signed-out,
-        // unsupported, model-unavailable, TLS and mixed cards do not match.
-        const eligible = isExactMachineOfflineSetupRefusal(card)
-          || isProbeOnlySetupRefusal(card);
-        if (!automaticRefreshAvailable || !eligible || !executionMachineId
-            || card.machine.id !== executionMachineId) return false;
+        const prepareTools = isManagedVideoToolsSetupRefusal(card);
+        if (prepareTools ? !mediaPreparationAvailable
+          : !freshnessRefreshAvailable || (!isExactMachineOfflineSetupRefusal(card) && !isProbeOnlySetupRefusal(card))) return false;
+        if (!executionMachineId || card.machine.id !== executionMachineId) return false;
         const native = desktopBridge();
         if (!native?.executionMachineId || !native.recheckMachineCapabilities) return false;
         const bridgeMachine = await native.executionMachineId().catch(() => null);
         if (bridgeMachine !== executionMachineId) return false;
-        automaticRefreshAvailable = false;
+        if (prepareTools && (!workflowVersionId || !native.prepareRunMediaTools
+            || card.agent?.workflow_version_id !== workflowVersionId || card.agent.slug !== slug)) return false;
+        if (prepareTools && workflowVersionId && native.prepareRunMediaTools) {
+          mediaPreparationAvailable = false;
+          setMsg('Preparing video tools on this Mac…');
+          const prepared = await native.prepareRunMediaTools({ slug, versionId: workflowVersionId, machineId: executionMachineId })
+            .catch(() => ({ ok: false }));
+          if (!prepared.ok) return false;
+        } else {
+          freshnessRefreshAvailable = false;
+        }
         setMsg('Rechecking this Mac…');
         const refreshed = await native.recheckMachineCapabilities().catch(() => ({ ok: false, machineId: null }));
         // The full Desktop transaction echoes the exact machine whose presence,
@@ -922,12 +929,25 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           && refreshed.machineId === executionMachineId;
       };
       const admissionBody = { workflowSlug: slug, ...(workflowVersionId ? { workflowVersionId } : {}), ...(executionMachineId ? { executionMachineId } : {}) };
-      const requireExactBackendReadmission = async () => {
-        const admission = await callBackend('/api/v2/me/run-admission', {
+      const readAdmission = () => callBackend('/api/v2/me/run-admission', {
           jwt: session?.access_token, method: 'POST', body: admissionBody,
-        });
-        return admission?.ok === true && admission?.admitted === true
-          && admission?.machine?.id === executionMachineId;
+      });
+      const requireExactBackendReadmission = async (originalError: unknown) => {
+        let refusal = originalError;
+        while (true) {
+          const setup = parseSetupRequired(refusal);
+          if (!setup || !(await refreshExactLocalAdmissionEvidence(setup))) throw refusal;
+          automaticRecoveryError ??= originalError;
+          try {
+            const admission = await readAdmission();
+            if (!(admission?.ok === true && admission?.admitted === true
+                && admission?.machine?.id === executionMachineId)) throw refusal;
+            return admission;
+          } catch (error) {
+            if (error === refusal || !parseSetupRequired(error)) throw refusal;
+            refusal = error;
+          }
+        }
       };
       // ADMISSION BEFORE CREATION (0346). Ask the backend whether the selected
       // machine can run this version before a request, run or launch exists.
@@ -936,25 +956,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       if (!opts?.admitted) {
         let admission;
         try {
-          admission = await callBackend('/api/v2/me/run-admission', {
-            jwt: session?.access_token, method: 'POST', body: admissionBody,
-          });
+          admission = await readAdmission();
         } catch (firstAdmissionError) {
-          const setupRefusal = parseSetupRequired(firstAdmissionError);
-          const refreshed = setupRefusal
-            ? await refreshExactLocalAdmissionEvidence(setupRefusal)
-            : false;
-          if (!refreshed) throw firstAdmissionError;
-          automaticRecoveryError = firstAdmissionError;
-          try {
-            if (!(await requireExactBackendReadmission())) throw firstAdmissionError;
-            admission = { ok: true, admitted: true, machine: { id: executionMachineId } };
-          } catch (secondAdmissionError) {
-            // A newer typed card is more useful. Transport ambiguity and 5xx
-            // retain the original setup card: nothing was queued and the
-            // owner can still use its explicit Recheck action.
-            throw parseSetupRequired(secondAdmissionError) ? secondAdmissionError : firstAdmissionError;
-          }
+          admission = await requireExactBackendReadmission(firstAdmissionError);
           setMsg('');
         }
         if (!(admission?.ok === true && admission?.admitted === true)) {
@@ -1019,18 +1023,14 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         if (preparedTrial) throw firstError; // No birth replay or replacement after a trial POST.
         if (projectBundleRefusal(firstError)) throw firstError;
         const transient = parseSetupRequired(firstError);
-        // A typed no-birth refusal may use the same ONE freshness repair, if it
-        // was not already consumed by pre-admission. Offline and probe-only are
-        // separate pure predicates; permanent/mixed cards never enter here.
+        // Only typed no-birth refusals can use any remaining automatic setup.
         if (!transient) throw automaticRecoveryError ?? firstError;
-        if (!(await refreshExactLocalAdmissionEvidence(transient))) throw firstError;
-        automaticRecoveryError = firstError;
         // The Desktop refresh is evidence, never an admission decision. Ask the
         // backend again for the exact frozen slug/version/machine before the
         // single immutable birth replay. Any non-typed or ambiguous response
         // retains the original no-birth card.
         try {
-          if (!(await requireExactBackendReadmission())) throw firstError;
+          await requireExactBackendReadmission(firstError);
         } catch (readmissionError) {
           throw parseSetupRequired(readmissionError) ? readmissionError : firstError;
         }
@@ -1110,7 +1110,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       // see the loader starting"). EXCEPTION: on the very first queued run ever,
       // show the one-time permissions heads-up modal first, then redirect when they
       // acknowledge — so that crucial note isn't skipped past.
-      if (!firstRunPermsSeen()) {
+      if (!consumerMarketplace && !firstRunPermsSeen()) {
         setShowPermsNote(true);
         markFirstRunPermsSeen();
         setShowRunModal(true);

@@ -35,20 +35,20 @@ test('admission is asked BEFORE the run request is created, and the request carr
 
 test('offline/probe freshness recovery is exact-machine, shared-budget, immutable, and synchronously single-flight', () => {
   const fn = actions.slice(actions.indexOf('async function doQueue('), actions.indexOf('async function doWatch('));
-  assert.match(fn, /if \(queueInFlightRef\.current \|\| state === 'queuing' \|\| state === 'running'\) return;\n\s+queueInFlightRef\.current = true;/,
+  assert.match(fn, /if \(queueInFlightRef\.current \|\| runActionBusy\) return;\n\s+queueInFlightRef\.current = true;/,
     'React state is not the duplicate-submission lock');
   assert.match(fn, /finally \{\n\s+queueInFlightRef\.current = false;/, 'the lock releases on every exit');
   assert.match(fn, /const requestBody = \{[\s\S]*inputBindings: serializeArtifactBindings\(opts\?\.inputBindingsOverride \?\? inputBindings\)[\s\S]*inputSessionId,[\s\S]*deferredInputManifest:[\s\S]*executionMachineId[\s\S]*\};/,
     'the complete selected-input submission is frozen before request birth');
   assert.match(fn, /isExactMachineOfflineSetupRefusal\(card\)[\s\S]*isProbeOnlySetupRefusal\(card\)/,
     'offline and probe-only exact-machine freshness refusals share the one automatic-recovery budget');
-  assert.match(fn, /!automaticRefreshAvailable[\s\S]*card\.machine\.id !== executionMachineId[\s\S]*bridgeMachine !== executionMachineId/,
-    'the one budget, refusal, and answering Desktop all bind the exact selected machine');
-  assert.match(fn, /automaticRefreshAvailable = false;[\s\S]*setMsg\('Rechecking this Mac…'\)[\s\S]*recheckMachineCapabilities\(\)[\s\S]*refreshed\.ok === true/,
+  assert.match(fn, /!mediaPreparationAvailable[\s\S]*!freshnessRefreshAvailable[\s\S]*card\.machine\.id !== executionMachineId[\s\S]*bridgeMachine !== executionMachineId/,
+    'both automatic tasks and the answering Desktop bind the exact selected machine');
+  assert.match(fn, /freshnessRefreshAvailable = false;[\s\S]*setMsg\('Rechecking this Mac…'\)[\s\S]*recheckMachineCapabilities\(\)[\s\S]*refreshed\.ok === true/,
     'Desktop must complete one visible fresh presence/readiness transaction');
-  assert.equal((fn.match(/body: admissionBody/g) || []).length, 2, 'offline pre-admission repeats the identical backend question once');
+  assert.equal((fn.match(/body: admissionBody/g) || []).length, 1, 'both admission paths share the identical backend question');
   assert.match(fn, /admission\?\.machine\?\.id === executionMachineId/, 're-admission must return the exact frozen machine');
-  assert.equal((fn.match(/requireExactBackendReadmission\(\)/g) || []).length, 2,
+  assert.equal((fn.match(/requireExactBackendReadmission\((?:firstAdmissionError|firstError)\)/g) || []).length, 2,
     'the shared exact re-admission helper is required after refresh at both refusal boundaries');
   const births = [...fn.matchAll(/callBackend\('\/api\/v2\/me\/run-requests'/g)];
   assert.equal(births.length, 2, 'one initial birth and one statically bounded replay');
@@ -74,12 +74,12 @@ test('the typed 409 becomes the modal, not an error sentence; Recheck continues 
   assert.match(card, /if \(!preAdmit \|\| !target\) \{/, 'a continuation retries its own request (frozen version), only Run pre-admits');
 });
 
-test('the modal offers exactly Open setup in Implexa / Recheck / Cancel, shows the computer, and promises no silent install or credential capture', () => {
+test('the modal offers Open setup, Recheck and Cancel, and directs sign-in to the provider', () => {
   assert.match(card, />Open setup in Tukido</);
   assert.match(card, /\{checking \? 'Rechecking…' : 'Recheck'\}/);
   assert.match(card, /onClick=\{onCancel\}>Cancel</);
   assert.match(card, /data-testid="setup-required-machine"/);
-  assert.match(card, /Tukido never installs software or captures credentials on its own/);
+  assert.match(card, /Sign in directly with the provider if prompted/);
   assert.doesNotMatch(card, /installTool|npm install|brew install/, 'the modal never installs; the setup page does, on an explicit click');
 });
 

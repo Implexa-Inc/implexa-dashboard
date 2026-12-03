@@ -267,3 +267,34 @@ test('mutation errors remain visible and empty requirement states are explicit',
     assert.ok(rendered.document.querySelector('[role="alert"]')); assert.match(rendered.text(), /The agent could not be updated/);
   } finally { rendered.cleanup(); }
 });
+
+test('native Marketplace first run acquires once and opens regular Setup for the Work form', async () => {
+  const nativeAgent = agent('Available', {
+    nativeFirstRun: true,
+    marketplaceSource: 'generated',
+    requiredInputs: { version: 1, fields: [{ key: 'video', label: 'Video', kind: 'file', required: true }] },
+  });
+  const rendered = await render('agent-resume.tsx', { agent: nativeAgent, surface: 'action' });
+  try {
+    Object.defineProperty(rendered.window, 'implexaDesktop', { value: {} });
+    await rendered.click(rendered.getByText('Use agent'));
+    assert.equal(rendered.calls.backend.length, 1);
+    assert.match(rendered.calls.backend[0].path, /\/acquire$/);
+    assert.deepEqual(rendered.calls.push, [`/workflows/${nativeAgent.slug}?tab=setup&shared=${nativeAgent.id}&source=generated&run=1`]);
+  } finally { rendered.cleanup(); }
+  const web = await render('agent-resume.tsx', { agent: nativeAgent, surface: 'action' });
+  try {
+    await web.click(web.getByText('Use agent'));
+    assert.equal(web.calls.backend.length, 1);
+    assert.deepEqual(web.calls.push, [`/get-app?agent=${nativeAgent.id}`]);
+  } finally { web.cleanup(); }
+  const setup = await render('agent-resume.tsx', {
+    agent: { ...nativeAgent, readiness: { state: 'Needs setup', reason: null }, acquisition: { lifecycle: 'installed' } },
+    surface: 'setup',
+  });
+  try {
+    assert.doesNotMatch(setup.text(), /Choose and verify this file/);
+    assert.equal(setup.queryByText('Finish setup'), null);
+    assert.equal(setup.calls.backend.length, 0);
+  } finally { setup.cleanup(); }
+});
