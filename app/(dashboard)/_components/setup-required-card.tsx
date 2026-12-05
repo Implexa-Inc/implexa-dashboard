@@ -22,11 +22,13 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
-import { blockingItems, machineCopy, parseSetupRequired, parseVersionContractRefusal, setupReasonCopy, setupTargetFor, type SetupRequiredCard as Card } from '@/lib/setup-required';
+import { blockingItems, machineCopy, parseSetupRequired, parseVersionContractRefusal, setupReasonCopy, setupTargetFor, videoToolsStorageCard,
+  VIDEO_TOOLS_STORAGE_REASON, type NativeVideoToolsResult, type SetupRequiredCard as Card } from '@/lib/setup-required';
 
 type Bridge = {
-  recheckMachineCapabilities?: () => Promise<{ ok: boolean; reason?: string | null }>;
+  recheckMachineCapabilities?: () => Promise<{ ok: boolean; reason?: string | null; machineId?: string | null }>;
   executionMachineId?: () => Promise<string>;
+  prepareRunMediaTools?: (target: { slug: string; versionId: string; machineId: string }) => Promise<NativeVideoToolsResult>;
 };
 function bridge(): Bridge | null {
   if (typeof window === 'undefined') return null;
@@ -69,17 +71,40 @@ export default function SetupRequiredCard({ card, slug = null, workflowVersionId
     // THE machine this card was raised for. Recheck asks about it — not about
     // whichever computer is answering the bridge right now.
     const machineId: string | null = current.machine.id;
+    const storageRecheck = preAdmit && current.reason === VIDEO_TOOLS_STORAGE_REASON;
     try {
       const native = bridge();
+      if (storageRecheck) {
+        const selected = await native?.executionMachineId?.().catch(() => null);
+        if (!native?.prepareRunMediaTools || !native.recheckMachineCapabilities || !target?.workflowVersionId ||
+            !machineId || selected !== machineId || current.agent?.slug !== target.slug ||
+            current.agent.workflow_version_id !== target.workflowVersionId) {
+          setNote('Open Tukido on the computer named here and recheck.');
+          return;
+        }
+        const prepared = await native.prepareRunMediaTools({
+          slug: target.slug, versionId: target.workflowVersionId, machineId,
+        }).catch(() => ({ ok: false }));
+        if (!prepared.ok) {
+          const updated = videoToolsStorageCard(current, prepared);
+          if (updated) setCurrent(updated);
+          else setNote('Tukido could not prepare the video tools. Try rechecking again.');
+          return;
+        }
+      }
       if (native?.recheckMachineCapabilities) {
         // Only this computer can re-probe itself: ask the bridge to re-probe
         // when it IS the selected machine (or the card named none).
         const bridgeMachine = native.executionMachineId ? await native.executionMachineId().catch(() => null) : null;
         if (!machineId || !bridgeMachine || bridgeMachine === machineId) {
-          const r = await native.recheckMachineCapabilities().catch(() => ({ ok: false, reason: 'recheck_failed' }));
-          if (!r.ok) setNote('The Tukido app could not re-check this computer. Make sure it is signed in, then try again.');
+          const r = await native.recheckMachineCapabilities().catch(() => ({ ok: false, reason: 'recheck_failed', machineId: null }));
+          if (!r.ok || (storageRecheck && r.machineId !== machineId)) {
+            setNote('The Tukido app could not re-check this computer. Make sure it is signed in, then try again.');
+            if (storageRecheck) return;
+          }
         } else {
           setNote(`This check is for ${machineCopy(current)}. Open Tukido on that computer to re-probe it; its last report is used here.`);
+          if (storageRecheck) return;
         }
       }
       if (admittedRef.current) return;

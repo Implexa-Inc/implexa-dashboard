@@ -36,7 +36,7 @@ import { AttachFiles, composeNoteWithFiles, desktopBridge, fileName, useRunAttac
   type DeferredRunInputSelection } from './run-attachments';
 import CapabilityCard, { type CapabilityCardData } from './capability-card';
 import { SetupRequiredModal } from './setup-required-gate';
-import { isExactMachineOfflineSetupRefusal, isManagedVideoToolsSetupRefusal, isProbeOnlySetupRefusal, parseSetupRequired, parseVersionContractRefusal, type SetupRequiredCard as SetupRequiredCardData, type VersionContractRefusal } from '@/lib/setup-required';
+import { isExactMachineOfflineSetupRefusal, isManagedVideoToolsSetupRefusal, isProbeOnlySetupRefusal, parseSetupRequired, parseVersionContractRefusal, videoToolsStorageCard, type SetupRequiredCard as SetupRequiredCardData, type VersionContractRefusal } from '@/lib/setup-required';
 import {
   acceptsDirectorySnapshot, bindInputValue, missingRequiredInputs, orderedInputFields, reusablePreferences,
   playbookFileSelected,
@@ -889,6 +889,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     setMsg('');
     setCapCard(null);
     setSetupCard(null);
+    let videoToolsRefusal: SetupRequiredCardData | null = null;
     try {
       const { data: { session } } = await supabase.auth.getSession();
       // The machine the Desktop bridge says it is — a NAME the backend resolves
@@ -916,7 +917,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           setMsg('Preparing video tools on this Mac…');
           const prepared = await native.prepareRunMediaTools({ slug, versionId: workflowVersionId, machineId: executionMachineId })
             .catch(() => ({ ok: false }));
-          if (!prepared.ok) return false;
+          if (!prepared.ok) {
+            videoToolsRefusal = videoToolsStorageCard(card, prepared);
+            return false;
+          }
         } else {
           freshnessRefreshAvailable = false;
         }
@@ -1137,7 +1141,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       }
       // "Setup required before this agent can run." — a decision, not an error.
       // The modal shows what is missing on WHICH computer; nothing was queued.
-      const setup = parseSetupRequired(e);
+      const setup = videoToolsRefusal || parseSetupRequired(e);
       if (setup) {
         setState('idle');
         setMsg('');
