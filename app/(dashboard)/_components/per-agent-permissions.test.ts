@@ -15,7 +15,7 @@ test('required high-trust access is visibly agent-scoped and blocks the activati
 
 test('bottom required-permission CTA grants instead of only focusing another control', () => {
   assert.match(src, /function allowFirstRequiredPermission\(\)/);
-  assert.match(src, /toggleOptIn\(missing\.group, true\)/,
+  assert.match(src, /requestPermissionChange\(missing\.group, true\)/,
     'the large CTA must actually grant the first missing required permission');
   assert.match(src, /onClick=\{allowFirstRequiredPermission\}/,
     'the visible "Allow required permission" button must use the grant helper');
@@ -26,7 +26,7 @@ test('bottom required-permission CTA grants instead of only focusing another con
 test('permissions row reflects a local required grant immediately', () => {
   assert.match(src, /permissionLocallyComplete = step\.id === 'permissions'/,
     'the parent row must derive completion from local opt-in state');
-  assert.match(src, /step\.id === 'computer-use'\s*\? \(computerUseLocallyComplete \? 'done' : 'todo'\)/,
+  assert.match(src, /const effectiveStatus = [^;]*permissionLocallyComplete \? 'done' : step\.status/,
     'local completion should flip the row checkmark before the server refresh returns');
   assert.match(src, /<StatusDot status=\{effectiveStatus\} \/>/,
     'the row dot must render the locally-derived status');
@@ -56,7 +56,7 @@ test('shared command approval shows Auto and is excluded from saved agent opt-in
   assert.match(src, /TIER_PRESENTATION\[inherited \? 0 : it\.tier\]/);
   assert.match(src, /i\.granted && i\.grantScope !== 'account_until_revoked'/);
   assert.match(src, /Allow commands for my agents/);
-  assert.match(src, /setCommandConfirmation\(\{ accountId, target: completionKey \}\)/);
+  assert.match(src, /setCommandConfirmation\(\{ accountId, target: completionKey, allowAgentOnly \}\)/);
   assert.match(src, /<AgentCommandConfirmation accountId=\{commandConfirmation\.accountId\}/);
   assert.match(src, /const accountId = checklist\.commandApprovalAccountId/);
 });
