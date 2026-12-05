@@ -17,11 +17,13 @@ export async function getCommandApprovalSession(accountId: string) {
   return session;
 }
 
-export default function AgentCommandConfirmation({ accountId, onClose, onGranted }: {
+export default function AgentCommandConfirmation({ accountId, onClose, onGranted, onAgentOnly }: {
   accountId: string;
   onClose: () => void;
   onGranted: () => void;
+  onAgentOnly?: () => void;
 }) {
+  const [allAgents, setAllAgents] = useState(true);
   const [account, setAccount] = useState<{ email?: string; approval: CommandApproval } | null>(null);
   const [challenge, setChallenge] = useState<{ challengeId: string; expiresAt: string } | null>(null);
   const [code, setCode] = useState('');
@@ -31,6 +33,7 @@ export default function AgentCommandConfirmation({ accountId, onClose, onGranted
   const [readAttempt, setReadAttempt] = useState(0);
   const request = useRef<AbortController | null>(null);
   const codeInput = useRef<HTMLInputElement | null>(null);
+  const accountWide = !onAgentOnly || allAgents;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -49,7 +52,7 @@ export default function AgentCommandConfirmation({ accountId, onClose, onGranted
   }, [accountId, readAttempt]);
 
   useEffect(() => {
-    if (!challenge) return;
+    if (!challenge || !accountWide) return;
     const remaining = Date.parse(challenge.expiresAt) - Date.now();
     if (remaining <= 0) {
       setExpired(true);
@@ -58,10 +61,10 @@ export default function AgentCommandConfirmation({ accountId, onClose, onGranted
     const timer = window.setTimeout(() => setExpired(true), remaining);
     codeInput.current?.focus();
     return () => window.clearTimeout(timer);
-  }, [challenge]);
+  }, [challenge, accountWide]);
 
   async function act(operation: 'send' | 'verify') {
-    if (request.current || !account?.approval.available) return;
+    if (!accountWide || request.current || !account?.approval.available) return;
     if (operation === 'verify' && (!challenge || expired || !/^[0-9]{8}$/.test(code))) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
@@ -105,13 +108,21 @@ export default function AgentCommandConfirmation({ accountId, onClose, onGranted
   }
 
   return (
-    <Modal open onClose={close} title="Allow account-wide commands">
-      <p className="text-ink-300">
-        Allow agents on {account?.email ? <strong>{account.email}</strong> : 'this Tukido account'} to run the commands their work needs on linked computers.
-        This applies to future runs. You can turn it off in Settings.
-      </p>
-      {error && <p className="mt-3 text-state-needs" role="alert">{error}</p>}
-      {!account ? (error ? <button type="button" className="btn btn-primary mt-4" onClick={() => setReadAttempt(readAttempt + 1)}>Try again</button>
+    <Modal open onClose={close} title={onAgentOnly ? 'Allow command access' : 'Allow account-wide commands'}>
+      {onAgentOnly && !account?.approval.granted && (
+        <label className="flex items-start gap-2 text-ink-100">
+          <input type="checkbox" className="mt-1" checked={allAgents} disabled={!!pending}
+            onChange={event => setAllAgents(event.target.checked)} />
+          Allow commands for all my Tukido agents
+        </label>
+      )}
+      {accountWide ? <p className={onAgentOnly ? 'mt-2 text-ink-300' : 'text-ink-300'}>
+        Confirming lets agents on {account?.email ? <strong>{account.email}</strong> : 'this Tukido account'} run the commands their work needs on linked computers.
+        This applies to current and future agents. You can turn it off in Settings.
+      </p> : <p className="mt-2 text-ink-300">Command access applies only to this agent’s runs until you revoke it.</p>}
+      {accountWide && error && <p className="mt-3 text-state-needs" role="alert">{error}</p>}
+      {!accountWide ? <button type="button" className="btn btn-primary mt-4" onClick={onAgentOnly}>Allow commands for this agent</button>
+        : !account ? (error ? <button type="button" className="btn btn-primary mt-4" onClick={() => setReadAttempt(readAttempt + 1)}>Try again</button>
         : <p className="mt-3 text-secondary" role="status">Checking command access…</p>)
         : account.approval.granted ? <div className="mt-4">
           <p className="text-secondary text-ink-400">Already allowed for your account.</p>
@@ -133,7 +144,7 @@ export default function AgentCommandConfirmation({ accountId, onClose, onGranted
               required maxLength={8} inputMode="numeric" autoComplete="one-time-code" aria-describedby="agent-command-confirmation-hint"
               className="mt-1 block w-full rounded border border-ink-700 bg-ink-900 px-3 py-2 text-ink-50" disabled={pending === 'verify'} />
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button type="submit" className="btn btn-primary" disabled={!!pending || code.length !== 8}>{pending === 'verify' ? 'Confirming…' : 'Allow commands'}</button>
+              <button type="submit" className="btn btn-primary" disabled={!!pending || code.length !== 8}>{pending === 'verify' ? 'Confirming…' : 'Allow commands for all agents'}</button>
               <button type="button" className="text-secondary underline" disabled={!!pending} onClick={() => void act('send')}>{pending === 'send' ? 'Sending…' : 'Send a new code'}</button>
             </div>
           </form>
