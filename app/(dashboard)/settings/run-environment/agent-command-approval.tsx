@@ -1,18 +1,20 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { commandApprovalAccountMatches, commandApprovalError, revokeAgentCommandApproval, type CommandApproval } from '@/lib/agent-command-approval';
+import { commandApprovalAccountMatches, commandApprovalError, revokeAgentCommandApproval, verifiedCommandSignInMessage, type CommandApproval } from '@/lib/agent-command-approval';
 import AgentCommandConfirmation, { getCommandApprovalSession } from '../../_components/agent-command-confirmation';
 
-export default function AgentCommandApproval({ initialApproval, accountId }: {
+export default function AgentCommandApproval({ initialApproval, accountId, openForReview = false }: {
   initialApproval: CommandApproval | null;
   accountId: string;
+  openForReview?: boolean;
 }) {
   const [approval, setApproval] = useState(initialApproval);
   const [saving, setSaving] = useState(false);
   const revokeInFlight = useRef(false);
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState('');
+  const reviewedFromSetup = useRef(false);
   const [accountMatches, setAccountMatches] = useState<boolean | null>(null);
   useEffect(() => {
     let current = true;
@@ -23,6 +25,13 @@ export default function AgentCommandApproval({ initialApproval, accountId }: {
     window.addEventListener('focus', check);
     return () => { current = false; window.removeEventListener('focus', check); };
   }, [accountId]);
+
+  useEffect(() => {
+    if (!openForReview || reviewedFromSetup.current || accountMatches !== true
+      || !approval?.available || approval.granted) return;
+    reviewedFromSetup.current = true;
+    setConfirming(true);
+  }, [openForReview, accountMatches, approval]);
 
   async function revokeApproval() {
     if (!approval?.granted || revokeInFlight.current || accountMatches !== true) return;
@@ -61,7 +70,8 @@ export default function AgentCommandApproval({ initialApproval, accountId }: {
             onClick={() => { setMessage(''); setConfirming(true); }}>
             {approval.needsConfirmation ? 'Confirm command access again' : 'Allow commands for my agents'}
           </button>
-          : <p role="status" className="text-state-needs">Account-wide command access is unavailable.</p>}
+          : <p role="status" className="text-state-needs">{approval.needsVerifiedSignIn
+            ? verifiedCommandSignInMessage : 'Account-wide command access is unavailable.'}</p>}
       </div>
       {approval?.needsConfirmation && <p className="mt-2 text-secondary text-ink-400" role="status">Your earlier approval is paused. Confirm once to use it for future runs.</p>}
       <p role="status" className="text-secondary mt-2">{message}</p>

@@ -20,7 +20,7 @@ import AgentCommandApproval from './agent-command-approval';
 
 export const dynamic = 'force-dynamic';
 
-export default async function RunEnvironmentPage() {
+export default async function RunEnvironmentPage({ searchParams }: { searchParams?: { reviewCommands?: string } }) {
   const supabase = createClient();
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user) redirect('/login');
@@ -50,7 +50,8 @@ export default async function RunEnvironmentPage() {
           </p>
         </PageHeader>
 
-        <AgentCommandApproval key={session.user.id} initialApproval={commandApproval} accountId={session.user.id} />
+        <AgentCommandApproval key={session.user.id} initialApproval={commandApproval}
+          accountId={session.user.id} openForReview={searchParams?.reviewCommands === '1'} />
 
         <details className="mb-6 rounded-lg border border-ink-700 p-4">
           <summary className="cursor-pointer font-medium text-ink-100">Working folder and browser</summary>

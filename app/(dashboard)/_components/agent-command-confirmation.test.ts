@@ -4,12 +4,11 @@ import { render, type Rendered } from '../../../lib/test/render.ts';
 
 const path = '/api/v2/me/agent-command-approval';
 const accountId = '11111111-1111-4111-8111-111111111111';
-const challengeId = '22222222-2222-4222-8222-222222222222';
 const versionId = '33333333-3333-4333-8333-333333333333';
 const available = { granted: false, available: true, needsConfirmation: false };
+const verifiedStatus = { ok: true, ...available, confirmationMode: 'verified_session' };
 const session = { access_token: 'test-dashboard-session', user: { id: accountId, email: 'owner@example.test' } };
 const auth = { getSession: async () => ({ data: { session } }) };
-const challenge = () => ({ ok: true, challengeId, expiresAt: new Date(Date.now() + 60000).toISOString() });
 const refusal = (code: string) => Object.assign(new Error('test refusal'), { body: { code } });
 const settings = '../settings/run-environment/agent-command-approval.tsx';
 
@@ -18,27 +17,16 @@ function writes(r: Rendered) {
     .map(call => ({ path: call.path, body: structuredClone((call.init as { body?: unknown }).body) }));
 }
 
-async function enterCode(r: Rendered, code: string) {
-  const input = r.document.querySelector<HTMLInputElement>('#agent-command-confirmation-code')!;
-  const setValue = Object.getOwnPropertyDescriptor(r.window.HTMLInputElement.prototype, 'value')!.set!;
-  await r.act(() => {
-    setValue.call(input, code);
-    input.dispatchEvent(new r.window.Event('input', { bubbles: true }));
-  });
-}
-
-test('Settings scopes the authority, requires the emailed code, and revokes in one click', async (t) => {
+test('Settings scopes the authority, confirms in one click, and revokes in one click', async (t) => {
   let verified = false;
   const r = await render(settings, { accountId, initialApproval: available }, {
-    auth, backend(endpoint, init) {
-      if (endpoint.endsWith('/challenge')) return challenge();
+    auth, backend(_endpoint, init) {
       if ((init as { method?: string }).method === 'POST') {
-        const request = (init as { body: { granted: boolean; code?: string } }).body;
-        if (request.granted && request.code !== '01234567') throw refusal('command_confirmation_invalid');
+        const request = (init as { body: { granted: boolean } }).body;
         verified = request.granted;
         return { ok: true, granted: verified };
       }
-      return { ok: true, ...available, granted: verified };
+      return { ...verifiedStatus, granted: verified };
     },
   });
   t.after(() => r.cleanup());
@@ -48,19 +36,10 @@ test('Settings scopes the authority, requires the emailed code, and revokes in o
   assert.equal(r.document.querySelector('[role="dialog"]')?.getAttribute('aria-label'), 'Allow account-wide commands');
   assert.match(r.text(), /owner@example\.test.*linked computers/);
   assert.deepEqual(writes(r), []);
-  await r.click(r.getByText('Send confirmation code'));
-  await r.click(r.getByText('Allow commands for all agents'));
-  assert.deepEqual(writes(r), [{ path: `${path}/challenge`, body: { accountId } }]);
-  assert.equal(r.document.activeElement?.id, 'agent-command-confirmation-code');
-  await enterCode(r, '00000000');
-  await r.click(r.getByText('Allow commands for all agents'));
-  assert.match(r.text(), /code didn’t match/);
-  assert.equal(verified, false);
-  await enterCode(r, '01234567');
   await r.click(r.getByText('Allow commands for all agents'));
   assert.equal(r.document.querySelector('[role="dialog"]'), null);
   assert.ok(r.queryByText('Account-wide command access is on.'));
-  assert.deepEqual(writes(r).at(-1), { path, body: { accountId, granted: true, challengeId, code: '01234567' } });
+  assert.deepEqual(writes(r), [{ path, body: { accountId, granted: true, confirmationMode: 'verified_session' } }]);
   await r.click(r.getByText('Turn off for my account'));
   assert.deepEqual(writes(r).at(-1), { path, body: { accountId, granted: false } });
   assert.ok(r.queryByText('Account-wide command access is off.'));
@@ -70,7 +49,7 @@ test('Settings scopes the authority, requires the emailed code, and revokes in o
 test('a paused legacy approval does not start confirmation or silently restore on load or cancel', async (t) => {
   const paused = { ...available, needsConfirmation: true };
   const r = await render(settings, { accountId, initialApproval: paused }, {
-    auth, backend: () => ({ ok: true, ...paused }),
+    auth, backend: () => ({ ...verifiedStatus, ...paused }),
   });
   t.after(() => r.cleanup());
   assert.ok(r.queryByText('Your earlier approval is paused.'));
@@ -84,29 +63,25 @@ test('a paused legacy approval does not start confirmation or silently restore o
   assert.deepEqual(writes(r), []);
 });
 
-test('expired proof can request a replacement and a Desktop account mismatch never starts a write', async (t) => {
+test('a changed sign-in is explained and a Desktop account mismatch cannot submit', async (t) => {
   let matches = true;
   const r = await render(settings, { accountId, initialApproval: available }, {
-    auth, bridge: { commandApproval: async () => ({ ok: matches }) }, backend(endpoint, init) {
-      if (endpoint.endsWith('/challenge')) return challenge();
-      if ((init as { method?: string }).method === 'POST') throw refusal('command_confirmation_expired');
-      return { ok: true, ...available };
+    auth, bridge: { commandApproval: async () => ({ ok: matches }) }, backend(_endpoint, init) {
+      if ((init as { method?: string }).method === 'POST') throw refusal('command_approval_verified_sign_in_required');
+      return verifiedStatus;
     },
   });
   t.after(() => r.cleanup());
   await r.click(r.getByText('Allow commands for my agents'));
-  await r.click(r.getByText('Send confirmation code'));
-  await enterCode(r, '01234567');
   await r.click(r.getByText('Allow commands for all agents'));
-  assert.ok(r.queryByText('This code has expired.'));
-  assert.equal(r.document.querySelector('#agent-command-confirmation-code'), null);
+  assert.ok(r.queryByText(/Sign in with your password or a connected sign-in provider/));
   matches = false;
-  await r.click(r.getByText('Send a new code'));
+  await r.click(r.getByText('Allow commands for all agents'));
   assert.ok(r.queryByText('The account changed.'));
-  assert.equal(writes(r).length, 2);
+  assert.equal(writes(r).length, 1);
 });
 
-test('Agent Setup only opens the same modal on request and fails closed against the containment response', async (t) => {
+test('Agent Setup only opens the modal on request and fails closed against an older Backend', async (t) => {
   const checklist = {
     slug: 'test-agent', name: 'Test agent', state: 'created', stepsLeft: 1, commandApprovalAccountId: accountId,
     steps: [{ id: 'permissions', status: 'todo', title: 'Permissions', cta: 'Review', detail: 'Allow commands.', data: {
@@ -115,14 +90,14 @@ test('Agent Setup only opens the same modal on request and fails closed against 
   };
   const r = await render('activation-card.tsx', {
     checklist, surface: 'setup', runInputs: null, statusUnavailable: false, revisePending: false,
-  }, { exportName: 'ActivationCard', auth, backend: () => ({ ok: true, available: false, granted: false }) });
+  }, { exportName: 'ActivationCard', auth, backend: () => ({ ok: true, ...available }) });
   t.after(() => r.cleanup());
   assert.equal(r.document.querySelector('[role="dialog"]'), null);
   assert.equal(r.calls.backend.filter(call => call.path.startsWith(path)).length, 0);
   await r.click(r.getByText('Allow commands for my agents'));
   assert.equal(r.document.querySelector('[role="dialog"]')?.getAttribute('aria-label'), 'Allow account-wide commands');
   assert.ok(r.queryByText('Account-wide command access is unavailable.'));
-  assert.equal(r.queryByText('Send confirmation code'), null);
+  assert.equal(r.queryByText('Allow commands for all agents'), null);
   assert.deepEqual(writes(r), []);
 });
 
@@ -142,11 +117,10 @@ function versionedSetup(shell: Record<string, boolean | string>) {
   };
 }
 
-test('ordinary versioned Setup defaults to account-wide scope but requires an emailed code and explicit confirmation', async (t) => {
+test('ordinary versioned Setup defaults to account-wide scope and requires an explicit click', async (t) => {
   const r = await render('activation-card.tsx', versionedSetup({}), { exportName: 'ActivationCard', auth, backend(endpoint, init) {
-    if (endpoint === path + '/challenge') return challenge();
     if (endpoint === path && (init as { method?: string }).method === 'POST') return { ok: true, granted: true };
-    return { ok: true, ...available };
+    return verifiedStatus;
   } });
   t.after(() => r.cleanup());
   const open = r.getByText('Review command access');
@@ -160,24 +134,22 @@ test('ordinary versioned Setup defaults to account-wide scope but requires an em
   assert.deepEqual(writes(r), []);
   await r.click(open);
   assert.equal(r.document.querySelector<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')?.checked, true);
-  await r.click(r.getByText('Send confirmation code'));
-  assert.deepEqual(writes(r), [{ path: path + '/challenge', body: { accountId } }]);
-  await enterCode(r, '01234567');
+  assert.equal(r.document.querySelector('[autocomplete="one-time-code"]'), null);
   await r.click(r.getByText('Allow commands for all agents'));
   assert.equal(r.document.querySelector('[role="dialog"]'), null);
-  assert.deepEqual(writes(r).at(-1), { path, body: { accountId, granted: true, challengeId, code: '01234567' } });
+  assert.deepEqual(writes(r), [{ path, body: { accountId, granted: true, confirmationMode: 'verified_session' } }]);
 });
 
-test('clearing the scope checkbox sends one bounded agent activation without requesting a code', async (t) => {
+test('clearing the scope checkbox sends only one bounded agent activation', async (t) => {
   const r = await render('activation-card.tsx', versionedSetup({}), { exportName: 'ActivationCard', auth, backend: (endpoint) => {
     if (endpoint === '/api/v2/agents/test-agent/activate') return { ok: true };
-    return { ok: true, ...available };
+    return verifiedStatus;
   } });
   t.after(() => r.cleanup());
   assert.deepEqual(writes(r), []);
   await r.click(r.getByText('Review command access'));
   await r.click(r.getByText('Allow commands for all my Tukido agents'));
-  assert.equal(r.queryByText('Send confirmation code'), null);
+  assert.equal(r.queryByText('Allow commands for all agents'), null);
   assert.deepEqual(writes(r), []);
   await r.click(r.getByText('Allow commands for this agent'));
   assert.equal(r.document.querySelector('[role="dialog"]'), null);
