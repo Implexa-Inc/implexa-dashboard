@@ -141,7 +141,7 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
               href={macDownloadUrl()}
               className="btn-success text-base px-7 py-3.5 inline-flex items-center gap-2"
             >
-              ↓ Download Implexa for Mac
+              ↓ Download Tukido for Mac
             </a>
             <span className="text-secondary text-ink-500">Universal · macOS 11+ · signed &amp; notarized · free · connects your Claude or Codex for you</span>
           </div>

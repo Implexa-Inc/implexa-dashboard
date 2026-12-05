@@ -35,7 +35,7 @@ export const GRANT_PERMISSIONS_PROMPT =
   + '/ install + pin the "Claude for Chrome" extension and pair it. '
   + '(3) REPORT — after I respond, re-check via list_granted_applications + list_connected_browsers and call '
   + 'report_runtime_permissions({ computerUse: <true/false>, chrome: <true/false> }) with what you actually found, so my '
-  + 'Implexa setup screen verifies it. Then tell me in one line what is now granted and what (if anything) I still need '
+  + 'Tukido setup screen verifies it. Then tell me in one line what is now granted and what (if anything) I still need '
   + 'to toggle. (Implexa never sees my logins or credentials.)';
 
 export default function GrantPermissionsButton({

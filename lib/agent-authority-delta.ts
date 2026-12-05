@@ -33,7 +33,7 @@ const GROUP_LABELS: Record<string, string> = {
   web: 'read web pages',
   files_r: 'read your files',
   files_w: 'write files in your workspace',
-  implexa: 'use Implexa’s own tools',
+  implexa: 'use Tukido’s own tools',
   browser: 'act in your browser as you',
   shell: 'run commands on your computer',
   send: 'send or post on your behalf',

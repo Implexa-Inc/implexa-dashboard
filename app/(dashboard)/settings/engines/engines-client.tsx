@@ -108,14 +108,14 @@ function EngineCard({ engine, report }: { engine: 'claude' | 'codex'; report: En
 
       <div className="mt-5 grid grid-cols-2 gap-2">
         <Badge ok={!!report?.app_installed}>Desktop app</Badge><Badge ok={!!report?.cli_installed}>CLI</Badge>
-        <Badge ok={!!report?.authenticated}>Authentication</Badge><Badge ok={!!report?.plugin_connected}>Implexa plugin</Badge>
+        <Badge ok={!!report?.authenticated}>Authentication</Badge><Badge ok={!!report?.plugin_connected}>Tukido plugin</Badge>
       </div>
 
       <dl className="mt-5 space-y-2 text-secondary">
         <Row label="Plan" value={report?.plan_type || 'Unknown'} />
         <Row label="Plugin" value={`${report?.plugin_version ? `v${report.plugin_version}` : 'Unknown'}${report?.latest_plugin_version ? ` · latest v${report.latest_plugin_version}` : ''}`} />
         <Row label="Usage/headroom" value={usage?.usedPercent != null ? `${Math.max(0, 100 - usage.usedPercent)}% remaining (${confidence})` : confidence === 'estimated' ? `${report?.usage_snapshot?.recentRunCount || 0} Tukido runs in 5h (estimate)` : 'Unknown'} />
-        <Row label="Usage source" value={confidence === 'authoritative' ? (engine === 'codex' ? 'Local Codex rate-limit event' : 'Vendor telemetry') : confidence === 'estimated' ? 'Recent Implexa-owned runs' : 'Not available'} />
+        <Row label="Usage source" value={confidence === 'authoritative' ? (engine === 'codex' ? 'Local Codex rate-limit event' : 'Vendor telemetry') : confidence === 'estimated' ? 'Recent Tukido-owned runs' : 'Not available'} />
         <Row label="Last connection" value={when(report?.last_connection_at)} />
         <Row label="Last successful run" value={when(report?.last_successful_run_at)} />
       </dl>

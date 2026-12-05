@@ -60,6 +60,7 @@ function isSignedOutError(error: unknown) {
 
 export async function middleware(request: NextRequest) {
   const response = NextResponse.next({ request });
+  if (request.nextUrl.pathname === '/download/macos') return response;
   const controller = new AbortController();
   const startedAt = performance.now();
   const refreshExpiresAt = startedAt + AUTH_REFRESH_TIMEOUT_MS;

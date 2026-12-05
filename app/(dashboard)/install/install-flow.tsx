@@ -432,7 +432,7 @@ function SurfaceContent({ surface, hasKey, keyPrefix, coworkHooksLive, installCu
                 <li>Installs <strong>jq</strong> + <strong>Node.js</strong> via Homebrew if missing</li>
                 <li>Patches <code className="text-secondary bg-ink-800 px-1 rounded">~/.claude/settings.json</code> to register hooks</li>
                 <li>Registers the MCP server in <code className="text-secondary bg-ink-800 px-1 rounded">claude_desktop_config.json</code></li>
-                <li>Installs the <strong>Implexa plugin</strong> into Claude Code (skills + slash commands)</li>
+                <li>Installs the <strong>Tukido plugin</strong> into Claude Code (skills + slash commands)</li>
                 <li>Runs a smoke test to verify the chain works</li>
               </ul>
             </details>
@@ -465,7 +465,7 @@ source ~/.zshrc`}
         {/* Step B — launch Claude Code. Plugin is already installed by Step A's
          * script so there's no third step inside Claude Code anymore. */}
         <p className="text-reading text-ink-200 mt-5 mb-2 ">
-          <strong className="text-ink-50">B.</strong> Launch Claude Code by typing <code className="bg-ink-800 px-1.5 py-0.5 rounded text-secondary">claude</code> in the same terminal and pressing Enter. The Implexa plugin is already installed — run <code className="bg-ink-800 px-1.5 py-0.5 rounded text-secondary">/implexa:setup</code> to verify, and you&apos;re ready.
+          <strong className="text-ink-50">B.</strong> Launch Claude Code by typing <code className="bg-ink-800 px-1.5 py-0.5 rounded text-secondary">claude</code> in the same terminal and pressing Enter. The Tukido plugin is already installed — run <code className="bg-ink-800 px-1.5 py-0.5 rounded text-secondary">/implexa:setup</code> to verify, and you&apos;re ready.
         </p>
         <p className="text-reading text-ink-400 mt-1 ">
           Already had Claude Code open? Fully quit it (Cmd+Q) and relaunch — plugins load on startup.
@@ -584,7 +584,7 @@ source ~/.zshrc`}
         <details className="text-secondary text-ink-300 mt-4">
           <summary className="cursor-pointer hover:text-ink-100 select-none">Already use Cowork? You probably don&apos;t need this.</summary>
           <div className="mt-2 pl-4 leading-relaxed">
-            <p className="text-reading">Installing the Implexa plugin via Cowork automatically registers a matching Custom Connector in Claude chat. Check Customize → Connectors first — Implexa may already be there as <em>Implexa</em>.</p>
+            <p className="text-reading">Installing the Tukido connection via Cowork automatically registers a matching Custom Connector in Claude chat. Check Customize → Connectors first — Implexa may already be there as <em>Implexa</em>.</p>
           </div>
         </details>
         <details className="text-secondary text-ink-300 mt-2">
@@ -607,7 +607,7 @@ source ~/.zshrc`}
       <div className="rounded-lg border border-brand-500/40 bg-brand-500/5 p-3 mb-3 text-secondary text-ink-200 leading-relaxed">
         <p className="font-medium text-ink-100 mb-1">✨ Bonus: this also enables Claude chat.</p>
         <p className="text-reading">
-          Installing the Implexa plugin in Cowork automatically registers the Custom Connector in your Claude chat (Desktop) too — one install, both surfaces. No extra step for Claude chat.
+          Installing the Tukido plugin in Cowork automatically registers the Custom Connector in your Claude chat (Desktop) too — one install, both surfaces. No extra step for Claude chat.
         </p>
       </div>
       <div className="text-secondary text-ink-200 mb-3 leading-relaxed">
