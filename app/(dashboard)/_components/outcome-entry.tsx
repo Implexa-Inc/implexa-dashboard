@@ -149,7 +149,7 @@ export default function OutcomeEntry() {
     }
     const bridge = desktopBridge();
     if (!bridge?.pickRunInput) {
-      setPickerError('Open Implexa Desktop to add verified artifacts. Browser filenames are not accepted.');
+      setPickerError('Open Tukido Desktop to add verified artifacts. Browser filenames are not accepted.');
       return;
     }
     const inputType = expectedType || artifactType;
@@ -208,7 +208,7 @@ export default function OutcomeEntry() {
     setCancelingVerification(true);
     const result = await bridge.cancelRunInputVerification(operationId).catch(() => null);
     if (!result?.ok) {
-      setPickerError(result?.error || 'Implexa Desktop could not cancel this verification.');
+      setPickerError(result?.error || 'Tukido Desktop could not cancel this verification.');
       setCancelingVerification(false);
     }
   }
@@ -367,7 +367,7 @@ export default function OutcomeEntry() {
 
         <div>
           <span className="block text-secondary font-medium text-ink-200">Verified inputs</span>
-          <p className="text-reading text-ink-500 mt-0.5">Optional. Implexa Desktop verifies each artifact; only its identity, digest, description, and input type are sent.</p>
+          <p className="text-reading text-ink-500 mt-0.5">Optional. Tukido Desktop verifies each artifact; only its identity, digest, description, and input type are sent.</p>
           {artifacts.length > 0 && <ul className="mt-2 space-y-2">{artifacts.map((artifact) => (
             <li key={`${artifact.artifactId}-${artifact.sha256}`} className="flex flex-wrap items-center gap-2 text-secondary text-ink-300">
               <span className="truncate max-w-xs">{artifact.displayName}</span>

@@ -44,7 +44,7 @@ export default function PrerequisitesChecklist({ connected = false }: { connecte
       let ext = false;
       try { const a = await bridge.detectAgents?.(); if (a) agents = !!(a.claude || a.codex) || connected; } catch { /* keep connected */ }
       try { const e = await bridge.detectExtensions?.(); if (e) ext = !!(e.claude || e.codex); } catch { /* leave as to-do */ }
-      if (!cancelled) setDet({ inApp: true, agents, ext }); // bridge present ⇒ the Implexa app is installed
+      if (!cancelled) setDet({ inApp: true, agents, ext }); // bridge present ⇒ the Tukido app is installed
     })();
     return () => { cancelled = true; };
   }, [connected]);

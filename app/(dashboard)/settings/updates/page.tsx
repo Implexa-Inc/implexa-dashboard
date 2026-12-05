@@ -45,7 +45,7 @@ export default async function UpdatesPage() {
 
         <PageHeader title="Updates">
           <p className="text-reading app-page-description">
-            Keep your Implexa plugin and desktop app current. Updates ship new workflows, better recommendations, and fixes.
+            Keep your Tukido plugin and desktop app current. Updates ship new workflows, better recommendations, and fixes.
           </p>
         </PageHeader>
 
@@ -63,7 +63,7 @@ export default async function UpdatesPage() {
             <div className="flex items-start gap-3 min-w-0">
               <div className="text-2xl shrink-0" aria-hidden="true">🖥️</div>
               <div className="min-w-0">
-                <div className="font-medium text-ink-50">Implexa desktop app</div>
+                <div className="font-medium text-ink-50">Tukido desktop app</div>
                 <div className="text-secondary text-ink-300 mt-0.5">
                   Optional menu-bar companion: run notifications, onboarding, and your dashboard in one window.
                 </div>
