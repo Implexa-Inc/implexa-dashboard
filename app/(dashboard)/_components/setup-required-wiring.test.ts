@@ -56,7 +56,8 @@ test('offline/probe freshness recovery is exact-machine, shared-budget, immutabl
 });
 
 test('the typed 409 becomes the modal, not an error sentence; Recheck continues the same doQueue with the remembered note + fingerprint, once', () => {
-  assert.match(actions, /const setup = parseSetupRequired\(e\);\n\s+if \(setup\) \{\n\s+setState\('idle'\);\n\s+setMsg\(''\);\n\s+setSetupCard\(setup\);\n\s+return;/);
+  assert.match(actions, /const setup = videoToolsRefusal \|\| parseSetupRequired\(e\);\n\s+if \(setup\) \{\n\s+setState\('idle'\);\n\s+setMsg\(''\);\n\s+setSetupCard\(setup\);\n\s+return;/,
+    'use the selected Mac’s typed storage refusal when available, with the original Backend card as the fallback');
   assert.match(actions, /onAdmitted=\{async \(machineId\) => \{ setSetupCard\(null\); await doQueue\(lastNote\.current, \{ fingerprint: lastFingerprint\.current, admitted: true, executionMachineId: machineId \}\); \}\}/,
     'the admitted retry carries THE machine the admission was proven on');
   assert.match(actions, /<SetupRequiredModal\n\s+card=\{setupCard\}/, 'the one shared modal shell');

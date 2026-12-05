@@ -45,6 +45,20 @@ export type SetupRequiredCard = {
   actions: SetupAction[] | string[];
 };
 
+export type NativeVideoToolsResult = { ok: boolean; error?: string; diskShortfall?: string | null };
+export const VIDEO_TOOLS_STORAGE_REASON = 'video_tools_storage_insufficient';
+
+export function videoToolsStorageCard(card: SetupRequiredCard, result: NativeVideoToolsResult): SetupRequiredCard | null {
+  if (result.ok || result.error !== 'media_setup_disk_unavailable' ||
+      (!isManagedVideoToolsSetupRefusal(card) && card.reason !== VIDEO_TOOLS_STORAGE_REASON)) return null;
+  const shortfall = typeof result.diskShortfall === 'string' &&
+    /^[1-9][0-9]{0,12} MiB$/.test(result.diskShortfall) ? result.diskShortfall : null;
+  return { ...card, reason: VIDEO_TOOLS_STORAGE_REASON, items: [{
+    id: 'disk_capacity', label: 'Drive used for video tools', required: true, state: 'insufficient',
+    stateLabel: shortfall ? `Free at least ${shortfall}` : 'Free some space', actions: ['free_disk', 'recheck'],
+  }] };
+}
+
 const AGENT_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,159}$/;
 const VERSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MACHINE_ID_RE = /^[a-zA-Z0-9._:-]{1,200}$/;
@@ -139,6 +153,7 @@ export function versionContractRefusalFromBody(body: unknown): VersionContractRe
 
 /** Why the card was raised, in the user's terms. Reason codes are the backend's closed set. */
 export function setupReasonCopy(card: SetupRequiredCard): string {
+  if (card.reason === VIDEO_TOOLS_STORAGE_REASON) return 'Free space on this drive, then recheck to continue with the same inputs.';
   switch (card.reason) {
     case 'machine_offline': return 'This computer has not reported to Tukido in the last few minutes. Open the Tukido app on it, then Recheck.';
     case 'machine_unavailable': return 'No computer has reported to Tukido yet. Open the Tukido app on the Mac that should run this agent.';

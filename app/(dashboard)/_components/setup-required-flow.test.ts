@@ -233,6 +233,49 @@ test('a cold Mac renews readiness and prepares video tools before creating one r
   } finally { r.cleanup(); }
 });
 
+test('video tools show the measured shortfall and Recheck prepares the same version before first birth', async () => {
+  const state = { admitAfter: 0, admissionCalls: 0, runRequests: [] as Array<Record<string, unknown>>, rechecks: 0 };
+  const base = backendFor(state);
+  const mediaCard = { ...probeOnlyCard(), reason: 'required_capability_not_ready',
+    agent: { slug: props.slug, workflow_version_id: props.workflowVersionId },
+    items: [{ id: 'ffmpeg', label: 'Video tools', required: true, state: 'missing',
+      stateLabel: 'Not installed', actions: ['install_media_tools'] }] };
+  let installs = 0;
+  const r = await render('agent-actions.tsx', props, {
+    backend: (path: string, init: { method?: string; body?: Record<string, unknown> }) => {
+      if (path === '/api/v2/me/run-admission' && installs < 2) {
+        state.admissionCalls++;
+        throw refusal({ ok: false, setupRequired: mediaCard });
+      }
+      return base(path, init);
+    },
+    bridge: {
+      executionMachineId: async () => 'mac-mini-a',
+      prepareRunMediaTools: async (target: { slug: string; versionId: string; machineId: string }) => {
+        assert.equal(target.slug, props.slug);
+        assert.equal(target.versionId, props.workflowVersionId);
+        assert.equal(target.machineId, 'mac-mini-a');
+        return ++installs === 1 ? { ok: false, error: 'media_setup_disk_unavailable', diskShortfall: '92 MiB' } : { ok: true };
+      },
+      recheckMachineCapabilities: async () => {
+        state.rechecks++;
+        return { ok: true, machineId: 'mac-mini-a' };
+      },
+    },
+  });
+  try {
+    await r.click(r.getByText('▶ Run now'));
+    await r.click(r.getByText('▶ Run now'));
+    assert.equal(installs, 1);
+    assert.equal(state.runRequests.length, 0);
+    assert.match(r.text(), /Free at least 92 MiB/);
+    await r.click(r.getByText('Recheck'));
+    assert.equal(installs, 2);
+    assert.equal(state.rechecks, 1);
+    assert.equal(state.runRequests.length, 1);
+  } finally { r.cleanup(); }
+});
+
 test('permanent or mixed pre-admission capability failures remain explicit and never auto-recheck', async (t) => {
   for (const stateName of ['missing', 'unauthenticated', 'model_unavailable', 'tls_failed', 'probe_unsupported', 'mixed'] as const) {
     await t.test(stateName, async () => {
