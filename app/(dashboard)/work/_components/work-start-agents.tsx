@@ -22,6 +22,6 @@ export default function WorkStartAgents({agents,loading=false,unavailable=false}
     </div>}
     {loading&&<p className="work-start-status" role="status">Loading your agents…</p>}
     {unavailable&&<p className="work-start-status" role="status">Couldn’t load your agents here.</p>}
-    <p className="work-start-links">Don’t have the right agent? <Link href="/create">Build one</Link> or <Link href="/workflows?tab=rent">find one in Marketplace</Link></p>
+    <p className="work-start-links">Don’t have the right agent? <Link href="/create">Build one</Link> or <Link href="/workflows?tab=rent">browse Expert Agents Marketplace</Link></p>
   </section>;
 }

@@ -44,6 +44,7 @@ export type NeedsYou = {
   /** Display names from the already-read caller roster; no additional lookup. */
   agentNames?:Record<string,string>;
   needGrant: NeedGrant[];
+  setupQuestions?: Array<{slug:string;name:string;count:number}>;
   missed: MissedSchedule[];
   signIns: SignIn[];
   stalled: Stalled[];
@@ -268,7 +269,8 @@ export async function loadNeedsYou(supabase: SupabaseClient, agents = getMyAgent
 
   return {
     agentNames:Object.fromEntries(nameBySlug),
-    needGrant, missed, signIns, stalled, attentionItems, homeAttention, pendingReviews, homeCount, total,
+    needGrant, setupQuestions:allMyAgents.flatMap(agent=>(agent.pendingQuestions??0)>0
+      ?[{slug:agent.slug,name:agent.name,count:agent.pendingQuestions!}]:[]), missed, signIns, stalled, attentionItems, homeAttention, pendingReviews, homeCount, total,
     // Carried all the way to the surface so an empty list can never be mistaken
     // for a verified all-clear. unavailableSources already folds in the endpoint's
     // own (attention.partial ⟺ attention.unavailableSources non-empty), so a

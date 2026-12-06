@@ -7,7 +7,7 @@ test('sample listings retain a safe preview without fabricated prices, performan
  try{assert.match(r.text(),/Sample listing/);assert.doesNotMatch(r.text(),/89%|140|86\/100|\$50|unlimited|Certified|Best match/);await r.click(r.getByText('Preview sample'));assert.match(r.text(),/illustrative, not available to run/);assert.equal(r.calls.backend.length,0);await r.click(r.getByText('Done'));await r.click(r.getByText('List'));assert.equal(r.document.querySelector('[data-view]')?.getAttribute('data-view'),'list');}finally{r.cleanup();}
 });
 test('both Agents tabs always show; each tab has one shared Build action',async()=>{
- for(const selected of ['mine','find']){const r=await render('agent-home-frame.tsx',{selected,count:'58',children:'Existing content'});try{assert.equal(r.document.querySelectorAll('nav a').length,2);assert.equal(r.document.querySelector('a[aria-current="page"]')?.textContent?.trim(),selected==='mine'?'Your agents 58':'Find a trained agent');assert.equal(r.document.querySelectorAll('a[href="/create"]').length,1);assert.equal(r.document.querySelector('details'),null);}finally{r.cleanup();}}
+ for(const selected of ['mine','find']){const r=await render('agent-home-frame.tsx',{selected,count:'58',children:'Existing content'});try{assert.equal(r.document.querySelectorAll('nav a').length,2);assert.equal(r.document.querySelector('a[aria-current="page"]')?.textContent?.trim(),selected==='mine'?'Your agents 58':'Expert Agents Marketplace');assert.equal(r.document.querySelectorAll('a[href="/create"]').length,1);assert.equal(r.document.querySelector('details'),null);}finally{r.cleanup();}}
 });
 test('real approved cards replace duplicate samples and open existing permission-aware setup directly',async()=>{
  const r=await render('marketplace-sample-gallery.tsx',{listings:[video],approved:{status:'ready',listings:[actual]},discovery:{status:'ready',agents:[{...generated.available,slug:actual.slug}]}});
@@ -66,4 +66,16 @@ test('Featured and Hiring For are separate from All and shared-link listings are
  assert.doesNotMatch(r.text(),/Available proof|Link only proof/);
  await r.click(r.getByText('All agents').closest('button')!);
  assert.match(r.text(),/Available proof/);
+});
+
+test('when nothing is featured, eligible listings stay visible as available agents',async t=>{
+ const agent={id:'available',slug:'available',name:'Available video studio',job:'An edited video',
+  builder:{name:'Studio'},listing:{category:'Video',input:'Clips'},capabilities:[]};
+ const shared={...agent,id:'private-link',slug:'private-link',name:'Share-only studio',discovery:{state:'link_only',featuredPosition:null}};
+ const r=await render('marketplace-sample-gallery.tsx',{listings:[],discovery:{status:'ready',agents:[agent,shared],hiring:{status:'ready',briefs:[]}}});
+ t.after(()=>r.cleanup());
+ await r.click(r.getByText('Featured & Hiring For'));
+ assert.match(r.text(),/Available agents/);
+ assert.ok(r.getByText('Available video studio'));
+ assert.doesNotMatch(r.text(),/Share-only studio|Featured agents/);
 });

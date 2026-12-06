@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {TrainingInfo,RunImage,TrainingDialog as Modal} from './training-workspace';
 import type {ReviewArtifact} from '@/lib/review';
+import MarketplaceStripe from './marketplace-stripe';
 import MarketplaceSamples,{sampleUrl,type UploadedSample} from './marketplace-samples';
 
 type ToolOffer={id:string;mode:'customer_connects'|'included'|'not_offered';credits:number;markupPercent:number};
@@ -23,18 +24,20 @@ const errors:Record<string,string>={listing_changed:'Your agent changed. Reload 
 export default function MarketplaceSubmission({slug,versionId}:{slug:string;versionId:string|null}){
  const [context,setContext]=useState<Context|null>(null),[listing,setListing]=useState<Listing|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[note,setNote]=useState(''),[revision,setRevision]=useState(0),[moreSamples,setMoreSamples]=useState(false),[submittedRevision,setSubmittedRevision]=useState<number|null>(null);
  const [dirty,setDirty]=useState(false);
+ const [savedPriceRevision,setSavedPriceRevision]=useState<string|null>(null);
  const [samplePreview,setSamplePreview]=useState<{id:string;scope:string}|null>(null),[previewError,setPreviewError]=useState(false);
  const previewScope=`${slug}:${versionId}`,previewSample=samplePreview?.scope===previewScope?context?.samples.find(sample=>sample.kind==='uploaded'&&sample.id===samplePreview.id):undefined;
  const scope=useRef(0);const [uploadBusy,setUploadBusy]=useState(false),[confirmSubmit,setConfirmSubmit]=useState(false),[confirmUnlist,setConfirmUnlist]=useState(false);
  useEffect(()=>{void load();return()=>{scope.current++;};},[slug,versionId]);
  async function load(){
-  const captured=++scope.current;setBusy(true);setError('');setNote('');setContext(null);setListing(null);setUploadBusy(false);setDirty(false);setRevision(0);setSubmittedRevision(null);setMoreSamples(false);setSamplePreview(null);setPreviewError(false);
+  const captured=++scope.current;setBusy(true);setError('');setNote('');setContext(null);setListing(null);setUploadBusy(false);setDirty(false);setSavedPriceRevision(null);setRevision(0);setSubmittedRevision(null);setMoreSamples(false);setSamplePreview(null);setPreviewError(false);
   try{const response=await fetch(`/api/agent-training/marketplace-submission?slug=${encodeURIComponent(slug)}`,{cache:'no-store'});const c=await response.json();
    if(captured!==scope.current)return;
    if(!response.ok||c.ok!==true||c.contractVersion!=='marketplace-submission.v1'||!c.agent?.versionId||(versionId&&c.agent.versionId!==versionId))throw Error(c.reason||'listing_changed');
    setContext(c);setRevision(c.draft?.revision||0);setSubmittedRevision(c.submission?.revision||null);
    const same=c.draft?.version_id===c.agent.versionId;
    const prior=same?c.draft.payload.listing:null;
+   setSavedPriceRevision(same?c.draft.id:null);
    setListing(prior?{...prior,sampleReleaseConsent:false,sampleIds:prior.sampleIds.filter((id:string)=>c.samples.some((s:{id:string})=>s.id===id)),
     tools:c.defaults.tools.map((t:ToolOffer)=>{const saved=prior.tools.find((p:ToolOffer)=>p.id===t.id),tool=c.tools.find((x:{id:string})=>x.id===t.id);return saved?{id:saved.id,mode:saved.mode==='customer_connects'&&tool.canCustomerConnect===false?'not_offered':saved.mode,credits:saved.credits||60,markupPercent:saved.markupPercent||0}:t;})}:c.defaults);
    if(same&&c.draft.payload.bindingDigest!==c.bindingDigest)setNote('Your agent’s setup changed. Review this draft before saving it again.');
@@ -59,7 +62,7 @@ export default function MarketplaceSubmission({slug,versionId}:{slug:string;vers
    if(captured!==scope.current)return;
    if(result.publication==='public_not_submitted')setContext(c=>c?{...c,publication:{shared:true,status:'public_not_submitted'}}:c);
    if(!response.ok||result.ok!==true||!result.submission||result.submission.revision!==revision+1)throw Error(result.reason||'marketplace_submission_unavailable');
-   setDirty(false);setRevision(result.submission.revision);if(action==='submit'){setSubmittedRevision(result.submission.revision);setContext({...context,publication:{shared:true,status:'submitted'},submission:{...result.submission},submissionReview:{status:'ready',decision:null}});}setNote(action==='submit'?'Your agent is public and your listing is submitted for review.':'Draft saved.');
+   setDirty(false);setSavedPriceRevision(result.submission.id??null);setRevision(result.submission.revision);if(action==='submit'){setSubmittedRevision(result.submission.revision);setContext({...context,publication:{shared:true,status:'submitted'},submission:{...result.submission},submissionReview:{status:'ready',decision:null}});}setNote(action==='submit'?'Your agent is public and your listing is submitted for review.':'Draft saved.');
   }catch(e){if(captured===scope.current)setError(errors[(e as Error).message]||errors.marketplace_submission_unavailable);}
   finally{if(captured===scope.current){setBusy(false);setConfirmSubmit(false);}}
  }
@@ -116,6 +119,8 @@ export default function MarketplaceSubmission({slug,versionId}:{slug:string;vers
     </section>
     <section className="card space-y-4"><ListingHeading number={3} done={Number.isSafeInteger(listing.servicePriceCents)&&listing.servicePriceCents>=0}>Your price</ListingHeading>
      <div className="grid gap-4 sm:grid-cols-2"><label className="text-ui">Service price (USD)<input type="number" aria-label="Service price (USD)" min="0" max="10000" step="0.01" className={field} value={listing.servicePriceCents/100} onChange={e=>change('servicePriceCents',Math.round(Number(e.target.value)*100))}/></label><label className="text-ui">Charge per<select className={field} value={listing.pricePeriod} onChange={e=>change('pricePeriod',e.target.value as Listing['pricePeriod'])}><option value="per_run">Run</option><option value="per_month">Month</option></select></label></div>
+     <MarketplaceStripe key={slug} slug={slug} submissionId={savedPriceRevision} cents={listing.servicePriceCents}
+      period={listing.pricePeriod} dirty={dirty}/>
     </section>
     <section className="card space-y-4"><ListingHeading number={4} done={listing.tools.every(t=>t.mode!=='included'||estimateTool(t,context.runwayPrice).valid)}>Tools for your customers</ListingHeading>{context.tools.map(tool=>{
      const offer=listing.tools.find(t=>t.id===tool.id)!;const price=context.runwayPrice;

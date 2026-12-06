@@ -49,10 +49,10 @@ test('active roster is capped, Run keeps the normal agent gate, and result links
  const r=await render('agents-list.tsx',{agents});
  try{assert.equal(r.document.querySelectorAll('.agent-roster-row').length,8);const row=r.document.querySelector('.agent-roster-row')!;assert.equal(row.querySelector('a.agent-run')?.textContent,'Run');assert.match(row.querySelector('a.agent-run')?.getAttribute('href')||'',/\/workflows\/video-9\?source=generated&run=1/);assert.equal(row.querySelector('.agent-last-run')?.getAttribute('href'),'/runs/run-9');await r.click(r.getByText('Show all 10'));assert.equal(r.document.querySelectorAll('.agent-roster-row').length,10);assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
 });
-test('attention cards cap at three, favorites at four, and unavailable roster does not claim no agents',async()=>{
+test('Your agents keeps favorites and leaves run attention to Work',async()=>{
  const agents=Array.from({length:6},(_,i)=>agent(`agent-${i}`,{favorite:true,needsIntervention:true,interventionReason:'Connect the account'}));
  const r=await render('agents-list.tsx',{agents});
- try{assert.equal(r.document.querySelectorAll('.agent-need-card').length,3);assert.equal(r.document.querySelectorAll('.agent-favorite-card').length,4);await r.click(r.document.querySelector('section[aria-label="Needs you"] .agent-section-more button')!);assert.equal(r.document.querySelectorAll('.agent-need-card').length,6);}finally{r.cleanup();}
+ try{assert.equal(r.document.querySelectorAll('.agent-need-card').length,0);assert.doesNotMatch(r.text(),/Needs you|Connect the account/);assert.equal(r.document.querySelectorAll('.agent-favorite-card').length,4);}finally{r.cleanup();}
  const missing=await render('agents-list.tsx',{agents:[],rosterKnown:false});try{assert.doesNotMatch(missing.text(),/No agents yet/);assert.equal(missing.document.querySelector('input[type="search"]'),null);assert.equal(missing.document.querySelector('[aria-label="Filter your agents"]'),null);}finally{missing.cleanup();}
 });
 
