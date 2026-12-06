@@ -327,3 +327,13 @@ test('native setup can restore the exact acquired version with missing Desktop p
   assert.deepEqual(rendered.calls.push, [`/get-app?agent=${generated.blocked.id}`]);
   assert.equal(rendered.calls.backend.length, 0);
 });
+
+test('the trainer sees verified buyer progress next to the share action', async t => {
+  const discovery = { state: 'link_only', featuredPosition: null, verifiedBuyers: 2 };
+  const rendered = await render('agent-resume.tsx', { agent: agent('Available', { ownership: 'Owned', discovery }) });
+  t.after(() => rendered.cleanup());
+  const notices = Array.from(rendered.document.querySelectorAll('[role="status"]'));
+  assert.equal(notices.filter(node => node.textContent === 'Shared by link · 2 of 3 verified users').length, 1);
+  await rendered.rerender({ agent: agent('Available', { discovery }) });
+  assert.doesNotMatch(rendered.text(), /2 of 3 verified users/);
+});

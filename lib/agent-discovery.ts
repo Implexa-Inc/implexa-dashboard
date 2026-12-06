@@ -38,6 +38,14 @@ export type DiscoveredAgent = {
   auditionConfiguration?: null | { allowance: number; enabled: boolean; maxAllowance: number; providerCostMode: 'buyer_owned'; disclosure: string };
 };
 
+export function trainerDiscoveryStatus(agent: DiscoveredAgent | null) {
+  if (agent?.ownership !== 'Owned' || !agent.discovery) return null;
+  if (agent.discovery.state === 'discoverable') return 'Discoverable in Marketplace';
+  const verified = agent.discovery.verifiedBuyers;
+  return typeof verified === 'number' && Number.isInteger(verified) && verified >= 0 && verified < 3
+    ? `Shared by link · ${verified} of 3 verified users` : 'Shared by link';
+}
+
 type HiringBrief = { id: string; title: string; category: string; description: string };
 type HiringRead = { status: 'ready'; briefs: HiringBrief[] } | { status: 'unavailable'; briefs: [] };
 

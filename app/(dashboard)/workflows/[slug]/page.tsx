@@ -62,7 +62,7 @@ import StepRow from '../../_components/step-row';
 import ExtendChain from '../../_components/extend-chain';
 import GradeBadge from '../../_components/grade-badge';
 import { isPausableRoutine } from '@/lib/schedule-trigger';
-import { getAgentResume } from '@/lib/agent-discovery';
+import { getAgentResume, trainerDiscoveryStatus } from '@/lib/agent-discovery';
 import AgentResume from '../../_components/agent-resume';
 import MarketplaceReport from '../../_components/marketplace-report';
 import {preparedTrainingTestQuery} from '@/lib/manager-training-run-preflight';
@@ -273,6 +273,7 @@ export default async function WorkflowDetailPage({
   // Any section whose failure makes the primary action unsafe to offer.
   const discoveryUnavailable=readMode.mode==='detail'&&readMode.discoveryUnavailable;
   const marketplaceAgent=resume?.status==='found'?resume.agent:null;
+  const discoveryStatus=trainerDiscoveryStatus(marketplaceAgent);
   const actionsBlocked = activationUnavailable || connectionsUnavailable || lifecycleUnavailable||discoveryUnavailable;
   const safety = remoteSafety(workflow);
   const boundCount = workflow.steps.filter((s) => s.ref && !s.gap).length;
@@ -632,6 +633,7 @@ export default async function WorkflowDetailPage({
               )}
           </>}
         >
+          {discoveryStatus&&<p role="status" className="agent-page-notice">{discoveryStatus}</p>}
           {revisePending&&<div role="status" className="agent-page-notice">Your edit is being prepared. Running is paused until it is ready.{<ReviseLandedPoller revisePending={revisePending}/>}</div>}
           {workflow.update_available?.input_contract_digest&&<AgentUpdateGate workflowId={workflow.id} update={{...workflow.update_available,input_contract_digest:workflow.update_available.input_contract_digest}}/>}
         </AgentPageHeader>

@@ -10,7 +10,7 @@ import { desktopBridge } from './api-key-row';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
-import type { DiscoveredAgent } from '@/lib/agent-discovery';
+import { trainerDiscoveryStatus, type DiscoveredAgent } from '@/lib/agent-discovery';
 import { parseEvidenceChannels, EVIDENCE_CHANNEL_KEYS, EVIDENCE_TYPE_KEYS, type EvidenceChannelKey } from '@/lib/agent-evidence-channels';
 import MarketplaceReport from './marketplace-report';
 
@@ -84,11 +84,7 @@ export default function AgentResume({ agent,surface='page',detailUnavailable=fal
   const fields = agent.requiredInputs?.fields || [];
   const hasRequiredFile = fields.some((field) => field.required && field.kind === 'file');
   const missingRequired = fields.some((field) => field.required && !String(inputBindings[field.key] || '').trim());
-  const discoveryStatus = agent.ownership === 'Owned' && agent.discovery
-    ? (agent.discovery.state === 'discoverable'
-      ? 'Discoverable in Marketplace'
-      : `Shared by link · ${agent.discovery.verifiedBuyers ?? 0} of 3 verified users`)
-    : null;
+  const discoveryStatus = trainerDiscoveryStatus(agent);
   const reportControl = agent.discovery && agent.ownership !== 'Owned'
     ? <MarketplaceReport familyId={agent.id} versionId={agent.version.id}/> : null;
   if (agent.blockedByBuyer) {
@@ -194,7 +190,6 @@ export default function AgentResume({ agent,surface='page',detailUnavailable=fal
 </>;
   const setupContent=<section className="agent-setup-column" aria-label="Marketplace setup">
     {error&&<p role="alert" className="text-state-fail">{error}</p>}
-    {discoveryStatus&&<p role="status" className="text-secondary text-ink-300">{discoveryStatus}</p>}
         {!agent.nativeFirstRun && <section><h2 className="text-ui font-semibold uppercase tracking-wide text-ink-300">Required inputs</h2>{fields.length ? <ul className="mt-3 space-y-3">{fields.map((field) => <li key={field.key} className="text-secondary text-ink-300"><label className="font-medium" htmlFor={`agent-input-${field.key}`}>{field.label}{field.required ? ' · required' : ' · optional'}</label><p className="text-secondary text-ink-500">{field.description}</p>{field.kind === 'choice' ? <select id={`agent-input-${field.key}`} value={inputBindings[field.key] || ''} onChange={(event) => setInputBindings((current) => ({ ...current, [field.key]: event.target.value }))} className="mt-2 w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-ui"><option value="">Choose…</option>{field.options?.map((option) => <option key={option} value={option}>{option}</option>)}</select> : field.kind === 'text' ? <input id={`agent-input-${field.key}`} value={inputBindings[field.key] || ''} onChange={(event) => setInputBindings((current) => ({ ...current, [field.key]: event.target.value }))} className="mt-2 w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-ui" /> : <p id={`agent-input-${field.key}`} className="mt-2 text-secondary text-state-needs">Choose and verify this file in the Desktop setup flow. Local paths are never sent to the server.</p>}</li>)}</ul> : <p className="mt-3 text-reading text-ink-500">No per-run inputs declared.</p>}</section>}
         <section><h2 className="text-ui font-semibold uppercase tracking-wide text-ink-300">Integrations and permissions</h2>{agent.requirements?.requirements.length ? <ul className="mt-3 space-y-3">{agent.requirements.requirements.map((requirement) => <li key={requirement.id} className="text-secondary text-ink-300"><span className="font-medium">{requirement.setup.title}</span><p className="text-secondary text-ink-500">{requirement.permission_category.replaceAll('_', ' ')} · {requirement.requirement_type.replaceAll('_', ' ')}</p><ol className="mt-1 list-decimal space-y-1 pl-4 text-secondary text-ink-400">{requirement.setup.instructions.map((instruction) => <li key={instruction}>{instruction}</li>)}</ol></li>)}</ul> : <p className="mt-3 text-reading text-ink-500">No integration requirements declared.</p>}</section>
     <div id="published-settings">{auditionConfiguration}{auditionAction}</div>
