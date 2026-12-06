@@ -62,8 +62,9 @@ import StepRow from '../../_components/step-row';
 import ExtendChain from '../../_components/extend-chain';
 import GradeBadge from '../../_components/grade-badge';
 import { isPausableRoutine } from '@/lib/schedule-trigger';
-import { getAgentResume } from '@/lib/agent-discovery';
+import { getAgentResume, trainerDiscoveryStatus } from '@/lib/agent-discovery';
 import AgentResume from '../../_components/agent-resume';
+import MarketplaceReport from '../../_components/marketplace-report';
 import {preparedTrainingTestQuery} from '@/lib/manager-training-run-preflight';
 import ForkRunCta from '@/app/s/run/[token]/fork-run-cta';
 
@@ -131,6 +132,11 @@ export default async function WorkflowDetailPage({
     ? { status: 'not_found' as const }
     : detailResult;
   const readMode=agentPageReadMode(scopedDetail,resume);
+  if (resume?.status === 'found' && resume.agent.blockedByBuyer) {
+    return <main className="app-page agent-resume-page"><h1>{resume.agent.name}</h1>
+      <AgentResume agent={resume.agent}/><BackLink fallback="/workflows" label="Back to your agents"/>
+    </main>;
+  }
   if (readMode.mode === 'public') {
     if (sharedId && readMode.agent.id !== sharedId) notFound();
     return <AgentResume agent={readMode.agent} detailUnavailable/>;
@@ -267,6 +273,7 @@ export default async function WorkflowDetailPage({
   // Any section whose failure makes the primary action unsafe to offer.
   const discoveryUnavailable=readMode.mode==='detail'&&readMode.discoveryUnavailable;
   const marketplaceAgent=resume?.status==='found'?resume.agent:null;
+  const discoveryStatus=trainerDiscoveryStatus(marketplaceAgent);
   const actionsBlocked = activationUnavailable || connectionsUnavailable || lifecycleUnavailable||discoveryUnavailable;
   const safety = remoteSafety(workflow);
   const boundCount = workflow.steps.filter((s) => s.ref && !s.gap).length;
@@ -608,6 +615,8 @@ export default async function WorkflowDetailPage({
           actions={workflow.recipient_private_install ? null : <ShareAgentButton key={workflow.id} id={workflow.id} slug={workflow.slug}
             canPublish={canTrain && workflow.source === 'generated'} invitationVersionId={workflow.private_invitation_version_id}/>}
           more={<>
+            {activeTab!=='setup'&&marketplaceAgent?.discovery&&marketplaceAgent.ownership!=='Owned'&&
+              <MarketplaceReport familyId={marketplaceAgent.id} versionId={marketplaceAgent.version.id}/>}
             <Link href={setupHref.replace('tab=setup','tab=overview')+'#agent-history'}>Version history</Link>
             <AgentDefinitionReview definition={workflow.revision_contract ?? null} versionSource={workflow.definition_version_source ?? null} updateAvailable={!!workflow.update_available} revisePending={revisePending} statusUnavailable={lifecycleUnavailable} slug={workflow.slug}/>
             {!workflow.recipient_private_install && <AgentEditButton slug={workflow.slug} statusUnavailable={lifecycleUnavailable} revisePending={revisePending} chainEditor={isChain?<ExtendChain slug={workflow.slug} candidates={chainCandidates}/>:undefined}/>}
@@ -624,6 +633,7 @@ export default async function WorkflowDetailPage({
               )}
           </>}
         >
+          {discoveryStatus&&<p role="status" className="agent-page-notice">{discoveryStatus}</p>}
           {revisePending&&<div role="status" className="agent-page-notice">Your edit is being prepared. Running is paused until it is ready.{<ReviseLandedPoller revisePending={revisePending}/>}</div>}
           {workflow.update_available?.input_contract_digest&&<AgentUpdateGate workflowId={workflow.id} update={{...workflow.update_available,input_contract_digest:workflow.update_available.input_contract_digest}}/>}
         </AgentPageHeader>

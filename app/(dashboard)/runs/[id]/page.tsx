@@ -50,6 +50,8 @@ import FinishRunButton from '../../_components/finish-run-button';
 import GrantPermissionsButton from '../../_components/grant-permissions-button';
 import StuckRunButton from '../../_components/stuck-run-button';
 import RunStopControl from '../../_components/run-stop-control';
+import MarketplaceReport from '../../_components/marketplace-report';
+import { getMarketplaceReportTarget } from '@/lib/agent-discovery';
 import RunShareButton from '../../_components/run-share-button';
 import ClearAlertButton from '../../_components/clear-alert-button';
 import NextAgentCards, { type Recommendation } from '../../_components/next-agent-cards';
@@ -324,6 +326,7 @@ export default async function RunDetailPage({
       .select('workflow_version_id').eq('id', r.id).maybeSingle();
     if (!frozenError && frozen && typeof frozen.workflow_version_id === 'string') runWorkflowVersionId = frozen.workflow_version_id;
   } catch { /* the backend card still names the version */ }
+  const marketplaceReportTarget = runWorkflowVersionId ? getMarketplaceReportTarget(r.id, session.access_token) : null;
   let verifiedArtifacts: VerifiedArtifact[] = [];
   let finalReviewArtifactSha256: string | null = null;
   // The recovery derivation needs identity + integrity (id, sha256, status),
@@ -1213,6 +1216,8 @@ export default async function RunDetailPage({
   const reservedStopAvailable = closeReason === 'launch_identity_reserved' && !!engineRouting?.launch_acknowledged_at
     && engineRouting.lifecycle_state === 'running' && Array.isArray(engineRouting.brokered_local_input_manifest)
     && engineRouting.brokered_local_input_manifest.length === 0;
+  const reportTarget = await marketplaceReportTarget;
+  const reportControl = reportTarget ? <MarketplaceReport {...reportTarget} runId={r.id}/> : null;
   const cancellation = <RunStopControl key={r.id} runId={r.id} runState={r.run_state ?? null}
     cancelRequestedAt={run?.cancel_requested_at} reservedStopAvailable={reservedStopAvailable} compact />;
 
@@ -1418,7 +1423,7 @@ export default async function RunDetailPage({
               </NotInApp>
             )}
           </div>
-        </div>{showFinishedReview&&<details className="finished-more"><summary aria-label="More actions">⋯</summary><div><RunShareButton runId={r.id}/><Link href={`${agentHref}${agentHref.includes('?')?'&':'?'}run=1`}>Run again from scratch →</Link></div></details>}</header>
+        </div>{showFinishedReview&&<details className="finished-more"><summary aria-label="More actions">⋯</summary><div><RunShareButton runId={r.id}/>{reportControl}<Link href={`${agentHref}${agentHref.includes('?')?'&':'?'}run=1`}>Run again from scratch →</Link></div></details>}</header>
 
         {(judgeDecision||searchParams?.attention==='1')&&<section id={`run-attention-${r.id}`} className="run-attention-anchor mt-4" aria-label="Run decision">
           {judgeDecision?<JudgeReviewCard item={judgeDecision}/>:<p role="status">{attention?.partial||!attention?.live
@@ -1453,6 +1458,7 @@ export default async function RunDetailPage({
         {showProgressLayout&&(hasRunDecision ? runChecklist : <WorkPageAction anchor={`run-progress-${r.id}`} label={name} action="View run progress">{runChecklist}</WorkPageAction>)}
         {showProgressLayout&&!recoveredGithubSummary&&heldRunControls&&runProblem}
         {showProgressLayout&&cancellation}
+        {!showFinishedReview&&reportControl&&<div className="mb-4">{reportControl}</div>}
         {!showFinishedReview && !showProgressLayout && !competencePacket.live && <p role="status" className="mb-3 text-reading text-state-needs">Review couldn’t be loaded. <Link href={`/review/${r.id}`} className="underline">Retry review</Link></p>}
         {!showFinishedReview&&competencePacket.live&&r.run_state==='completed'&&verifiedArtifacts.some(artifact=>artifact.role==='final_output')&&<div className="mb-6"><Link href={`/review/${r.id}`} className="btn-primary">Open result</Link></div>}
 
