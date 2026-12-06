@@ -44,3 +44,26 @@ test('a runnable reviewed listing wins over its beta card and keeps its reviewed
  assert.doesNotMatch(r.text(),/planned price/);
  assert.equal(r.getByText('View agent').getAttribute('href'),'/workflows/trained-studio');
 });
+
+test('Featured and Hiring For are separate from All and shared-link listings are absent', async t => {
+ const featured = {...generated.available, id:'featured', slug:'featured', name:'Featured proof',
+  discovery:{state:'discoverable',featuredPosition:2}};
+ const visible = {...generated.available, id:'visible', slug:'visible', name:'Available proof',
+  discovery:{state:'discoverable',featuredPosition:null}};
+ const linked = {...generated.available, id:'linked', slug:'linked', name:'Link only proof',
+  discovery:{state:'link_only',featuredPosition:null}};
+ const r = await render('marketplace-sample-gallery.tsx', {listings:[], discovery:{status:'ready',
+  agents:[featured, visible, linked], hiring:{status:'ready',briefs:[
+   {id:'brief',title:'Caption workflow',category:'Video',description:'Produce an accessible caption track.'}
+  ]}}});
+ t.after(()=>r.cleanup());
+ assert.match(r.text(),/Featured proof/);
+ assert.match(r.text(),/Available proof/);
+ assert.doesNotMatch(r.text(),/Link only proof|Caption workflow/);
+ await r.click(r.getByText('Featured & Hiring For'));
+ assert.match(r.text(),/Featured proof/);
+ assert.match(r.text(),/Caption workflow/);
+ assert.doesNotMatch(r.text(),/Available proof|Link only proof/);
+ await r.click(r.getByText('All agents').closest('button')!);
+ assert.match(r.text(),/Available proof/);
+});

@@ -298,3 +298,28 @@ test('native Marketplace first run acquires once and opens regular Setup for the
     assert.equal(setup.calls.backend.length, 0);
   } finally { setup.cleanup(); }
 });
+
+test('native setup refuses a blocked installed version without a remediable Desktop reason', async t => {
+  const versionId = generated.blocked.version.id;
+  const rendered = await render('agent-resume.tsx', {
+    surface: 'action',
+    agent: agent('Blocked', { nativeFirstRun: true,
+      acquisition: { id: 'installation', pinnedVersionId: versionId, activeVersionId: versionId, lifecycle: 'installed' } }),
+  });
+  t.after(() => rendered.cleanup());
+  assert.equal(rendered.queryByText('Continue setup'), null);
+  assert.equal(rendered.queryByText('Finish setup'), null);
+});
+
+test('native setup can restore the exact acquired version with missing Desktop proof', async t => {
+  const versionId = generated.blocked.version.id;
+  const rendered = await render('agent-resume.tsx', {
+    surface: 'action',
+    agent: agent('Blocked', { nativeFirstRun: true, readiness: { state: 'Blocked', reason: 'desktop_readiness_not_proven' },
+      acquisition: { id: 'installation', pinnedVersionId: versionId, activeVersionId: versionId, lifecycle: 'installed' } }),
+  });
+  t.after(() => rendered.cleanup());
+  await rendered.click(rendered.getByText('Continue setup'));
+  assert.deepEqual(rendered.calls.push, [`/get-app?agent=${generated.blocked.id}`]);
+  assert.equal(rendered.calls.backend.length, 0);
+});

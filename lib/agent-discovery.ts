@@ -29,6 +29,8 @@ export type DiscoveredAgent = {
   nativeFirstRun?: true;
   marketplaceSource?: string;
   listing?: { category: string; input: string; sampleCount: number };
+  discovery?: { state: 'link_only' | 'discoverable'; featuredPosition: number | null; verifiedBuyers?: number };
+  blockedByBuyer?: true;
   testedCompatibility: { executionEngines: string[] };
   update?: null | { fromVersion: string | null; toVersion: string; authorityDiff: { addedCapabilities: string[]; removedCapabilities: string[]; addedPermissions: string[]; removedPermissions: string[]; changesAuthority: boolean; broadensAuthority: boolean } };
   acquisition?: null | { id: string; pinnedVersionId: string; activeVersionId: string; lifecycle: 'installed' | 'disabled' | 'uninstalled' };
@@ -36,14 +38,23 @@ export type DiscoveredAgent = {
   auditionConfiguration?: null | { allowance: number; enabled: boolean; maxAllowance: number; providerCostMode: 'buyer_owned'; disclosure: string };
 };
 
+type HiringBrief = { id: string; title: string; category: string; description: string };
+type HiringRead = { status: 'ready'; briefs: HiringBrief[] } | { status: 'unavailable'; briefs: [] };
+
 export type AgentDiscoveryResult =
-  | { status: 'ready'; agents: DiscoveredAgent[] }
+  | { status: 'ready'; agents: DiscoveredAgent[]; hiring?: HiringRead }
   | { status: 'unavailable'; agents: []; reason: string };
 
 export async function listAgentDiscovery(jwt: string): Promise<AgentDiscoveryResult> {
   try {
     const response = await callBackend('/api/v2/agents/discovery', { jwt });
-    return { status: 'ready', agents: Array.isArray(response?.agents) ? response.agents : [] };
+    if (!Array.isArray(response?.agents)) throw new Error('Agent discovery response was incomplete.');
+    const briefs = response.hiring?.briefs;
+    const hiring: HiringRead = response.hiring?.status === 'ready' && Array.isArray(briefs) && briefs.every(item =>
+      item && [item.id, item.title, item.category, item.description].every(value => typeof value === 'string' && value.trim()))
+      ? { status: 'ready', briefs }
+      : { status: 'unavailable', briefs: [] };
+    return { status: 'ready', agents: response.agents, hiring };
   } catch (error) {
     return { status: 'unavailable', agents: [], reason: error instanceof Error ? error.message : 'Agent discovery is unavailable.' };
   }
@@ -61,5 +72,18 @@ export async function getAgentResume(slug: string, jwt: string): Promise<AgentRe
   } catch (error) {
     if (error instanceof BackendError && error.status === 404) return { status: 'not_marketplace' };
     return { status: 'unavailable', reason: error instanceof Error ? error.message : 'Agent resume is unavailable.' };
+  }
+}
+
+
+export async function getMarketplaceReportTarget(runId: string, jwt: string) {
+  try {
+    const response = await callBackend(`/api/v2/agents/discovery/reportable-run/${encodeURIComponent(runId)}`, { jwt });
+    const target = response?.target;
+    return typeof target?.familyId === 'string' && typeof target.versionId === 'string'
+      ? { familyId: target.familyId, versionId: target.versionId, active: target.active === true }
+      : null;
+  } catch {
+    return null;
   }
 }

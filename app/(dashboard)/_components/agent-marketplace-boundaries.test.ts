@@ -76,8 +76,8 @@ test('an unreadable projection is announced, never rendered as measured zero', (
 test('readiness cannot falsely collapse Blocked or Needs setup into Ready', () => {
   assert.match(resume, /agent\.readiness\.state === 'Available'/);
   assert.match(resume, /agent\.readiness\.state === 'Needs setup'/);
-  assert.doesNotMatch(resume, /agent\.readiness\.state === 'Needs setup' \|\| agent\.readiness\.state === 'Blocked'/,
-    'non-remediable Blocked state must not offer Finish setup');
+  assert.match(resume, /const nativeSetupCanResolveBlock = agent\.readiness\.state === 'Blocked'\s+&& agent\.readiness\.reason === 'desktop_readiness_not_proven'/,
+    'only the missing Desktop proof can be resolved by continuing native setup');
   assert.match(resume, /role="status"/);
   assert.match(resume, /Finish setup/);
   assert.match(resume, /Adding agent…/); assert.match(resume, /Checking setup…/);

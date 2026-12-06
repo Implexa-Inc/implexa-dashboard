@@ -48,5 +48,20 @@ test('explicit Marketplace approval sends the selected free revision and never c
  assert.equal(bodies[0].submissionId,'native');
  assert.equal(bodies[0].payloadDigest,selected.payloadDigest);
  assert.equal(bodies[0].publishNative,true);
- assert.match(r.text(),/Customers can now use this agent/);
+ assert.match(r.text(),/Customers can now use the public link/);
+});
+
+test('safety reports link the reviewer to the exact submitted release', async t => {
+ const report={report_id:'report',version_id:'version',submission_id:'submission',agent_name:'Example agent',
+  reason:'privacy',created_at:'2026-12-05T10:00:00.000Z'};
+ const calls:string[]=[];
+ const r=await render('../admin/marketplace/editorial.tsx',{}, {fetch:(async(url:string)=>{
+  calls.push(url);
+  return {ok:true,json:async()=>({ok:true,reports:[report]})};
+ }) as typeof fetch});
+ t.after(()=>r.cleanup());
+ await r.click(r.getByText('Load recent reports'));
+ assert.deepEqual(calls,['/api/admin/marketplace-editorial/safety-reports']);
+ assert.match(r.text(),/Example agent · Privacy concern/);
+ assert.equal(r.getByText('Open listing review').getAttribute('href'),'/admin/marketplace?submission=submission');
 });
