@@ -157,9 +157,6 @@ export type ListAgent = {
   canTrain?:boolean;
   section: 'scheduled' | 'on_demand' | 'not_activated' | 'paused';
   category: { key: string; label: string; emoji: string };
-  needsIntervention?: boolean;
-  interventionReason?: string | null;
-  pendingQuestions?: number;
   nextRunAt?: string | null;
   scheduleNl?: string | null;
   scheduleOff?:boolean;
@@ -283,7 +280,6 @@ export default function AgentsList({ agents, archived = EMPTY_ARCHIVED, rosterKn
   const [busySlug, setBusySlug] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
-  const [showNeeds,setShowNeeds]=useState(false);
   const [sort,setSort]=useState('recent');
   const [query, setQuery] = useState('');
   // A server refresh can recover a previously unavailable roster without remounting.
@@ -307,7 +303,8 @@ export default function AgentsList({ agents, archived = EMPTY_ARCHIVED, rosterKn
     }
   }
 
-  const activeCat = params.get('cat') || '';
+  const requestedCategory = params.get('cat');
+  const activeCat = requestedCategory === 'needs' ? '' : requestedCategory || '';
 
   async function archive(a: ListAgent) {
     setBusySlug(a.slug);
@@ -429,8 +426,7 @@ export default function AgentsList({ agents, archived = EMPTY_ARCHIVED, rosterKn
   // Owned-agent search stays local and combines with the existing category keys.
   const countLabel=(n:number)=>rosterKnown?n:n?`${n}+`:'?';
   const q = query.trim().toLowerCase();
-  const needsHelp=(a:ListAgent)=>!!a.needsIntervention||(a.pendingQuestions??0)>0;
-  const byCat = activeCat==='needs'?list.filter(needsHelp):activeCat==='scheduled'?list.filter(a=>a.section==='scheduled'):activeCat?list.filter(a=>a.category.key===activeCat):list;
+  const byCat = activeCat==='scheduled'?list.filter(a=>a.section==='scheduled'):activeCat?list.filter(a=>a.category.key===activeCat):list;
   const shown = q
     ? byCat.filter((a) => a.name.toLowerCase().includes(q) || a.category.label.toLowerCase().includes(q))
     : byCat;
@@ -446,7 +442,6 @@ export default function AgentsList({ agents, archived = EMPTY_ARCHIVED, rosterKn
   // The full activated roster (scheduled + on-demand together, scheduler-tagged) —
   // favorites are pulled into their own section above, so exclude them here.
   const activated = [...scheduled, ...onDemand].sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):(Date.parse(b.lastRun?.ranAt||'')||0)-(Date.parse(a.lastRun?.ranAt||'')||0));
-  const attention=shown.filter(needsHelp);
   const rowHandlers={onArchive:archive,onDeactivate:deactivate,onRename:rename,onToggleFavorite:toggleFavorite,busySlug};
   const setCat = (key: string) => {
     const p = new URLSearchParams(params.toString());
@@ -473,22 +468,18 @@ export default function AgentsList({ agents, archived = EMPTY_ARCHIVED, rosterKn
 
       {(rosterKnown||list.length>0)&&<nav className="agent-filter-chips" aria-label="Filter your agents">
         <button type="button" aria-pressed={!activeCat} onClick={()=>setCat('')}>All</button>
-        <button type="button" aria-pressed={activeCat==='needs'} onClick={()=>setCat(activeCat==='needs'?'':'needs')}>Needs you · {countLabel(list.filter(needsHelp).length)}</button>
         <button type="button" aria-pressed={activeCat==='scheduled'} onClick={()=>setCat(activeCat==='scheduled'?'':'scheduled')}>On a schedule · {countLabel(list.filter(a=>a.section==='scheduled').length)}</button>
         {categories.slice(0,3).map(c=><button key={c.key} type="button" aria-pressed={activeCat===c.key} onClick={()=>setCat(activeCat===c.key?'':c.key)}>{c.label} · {c.n}</button>)}
         {categories.length>3&&<details><summary>More</summary><div>{categories.slice(3).map(c=><button key={c.key} type="button" aria-pressed={activeCat===c.key} onClick={()=>setCat(activeCat===c.key?'':c.key)}>{c.label} · {c.n}</button>)}</div></details>}
       </nav>}
-      {attention.length>0&&<section className="agent-section" aria-label="Needs you"><div className="agent-section-head"><h2>Needs you</h2><span className="agent-attention-count">{attention.length} agents</span></div><div className="agent-needs-grid">
-        {(showNeeds?attention:attention.slice(0,3)).map(a=><article key={a.slug} className={`agent-need-card ${a.lastRun?.status==='failed'?'failed':''}`}><h3>{a.name}</h3><p>{(a.pendingQuestions??0)>0?`${a.pendingQuestions} question${a.pendingQuestions===1?' needs':'s need'} your answer.`:a.interventionReason||'Open this agent to see what it needs.'}</p><Link href={`/workflows/${encodeURIComponent(a.slug)}?source=${encodeURIComponent(a.source)}`} className="btn-outline">Open agent</Link></article>)}
-      </div>{attention.length>3&&<p className="agent-section-more">{!showNeeds&&`and ${attention.length-3} more · `}<button type="button" onClick={()=>setShowNeeds(!showNeeds)}>{showNeeds?'Show less':`Show all ${attention.length}`}</button></p>}</section>}
       <Section title="Favorites" agents={favorites} cards limit={4} covers={covers} {...rowHandlers}/>
       {activated.length>0&&<div className="agent-sort"><label>Sort <select value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">Recently run</option><option value="name">Name</option></select></label></div>}
       <Section title="All active agents" agents={activated} {...rowHandlers}/>
       <Section title="Drafts" subtitle="saved but not turned on" agents={notActivated} collapsible limit={3} {...rowHandlers}/>
       <Section title="Paused" agents={paused} collapsible limit={3} {...rowHandlers}/>
       {shown.length===0&&rosterKnown&&(q||activeCat?
-        <CollectionEmpty title="No results" description={<>{list.length===1?'Your agent doesn’t match':`None of your ${list.length} agents match`}{q?` “${query.trim()}”`:''}{activeCat?` in ${activeCat==='needs'?'Needs you':activeCat==='scheduled'?'On a schedule':categories.find(c=>c.key===activeCat)?.label||activeCat}`:''}.</>}><button type="button" className="btn-outline" onClick={()=>{setQuery('');setCat('');}}>Clear search and filters</button></CollectionEmpty>:
-        <CollectionEmpty enso title="No agents yet" description="Agents you build or pick up from a trainer appear here, ready to run."><div><Link href="/create" className="btn-primary">Build an agent</Link> <Link href="/workflows?tab=rent" className="btn-outline">Find a trained agent</Link></div></CollectionEmpty>)}
+        <CollectionEmpty title="No results" description={<>{list.length===1?'Your agent doesn’t match':`None of your ${list.length} agents match`}{q?` “${query.trim()}”`:''}{activeCat?` in ${activeCat==='scheduled'?'On a schedule':categories.find(c=>c.key===activeCat)?.label||activeCat}`:''}.</>}><button type="button" className="btn-outline" onClick={()=>{setQuery('');setCat('');}}>Clear search and filters</button></CollectionEmpty>:
+        <CollectionEmpty enso title="No agents yet" description="Agents you build or pick up from a trainer appear here, ready to run."><div><Link href="/create" className="btn-primary">Build an agent</Link> <Link href="/workflows?tab=rent" className="btn-outline">Expert Agents Marketplace</Link></div></CollectionEmpty>)}
 
 
       {/* Archived — per-user hidden agents, restorable. The shared agents are

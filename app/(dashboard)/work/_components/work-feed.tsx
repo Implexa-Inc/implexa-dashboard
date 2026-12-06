@@ -23,7 +23,6 @@ type WorkSourceData={kind:'needs';value:NeedsYou}|{kind:'review';value:WorkRevie
 const SourceContext=createContext<Dispatch<SetStateAction<SourceState>>|null>(null);
 const unreadNeeds:NeedsYou={needGrant:[],missed:[],signIns:[],stalled:[],attentionItems:[],homeAttention:[],pendingReviews:0,homeCount:0,total:0,partial:true,truncated:false,unavailableSources:[]};
 const unreadQueue:ReviewQueue={items:[],truncated:false,total:null,visibleCount:0,sources:{},live:false};
-const previewLimit=5;
 
 function PublishWorkActivity({rows}:{rows:ShellNotification[]}){
   const publish=useShellActivityPublisher();
@@ -50,7 +49,7 @@ export default function WorkFeed({view,children}:{view:WorkView;children:ReactNo
 
 type WorkRow={
   key:string; title:string; detail?:string; at?:string|null; href?:string|null; action:string;
-  queued?:boolean; timeStyle?:'queued'|'waiting'|'started'|'delivered'; progress?:{value:number;total:number}; toReview?:boolean;
+  queued?:boolean; phase?:'needs'|'running'|'delivered'; lastSeen?:boolean; timeStyle?:'queued'|'waiting'|'started'|'delivered'; progress?:{value:number;total:number}; toReview?:boolean;
 };
 const actionCopy:Record<RequiredAction, {label:string; detail:string}>={
   provide_information:{label:'Choose',detail:'Your agent needs your input to continue.'},
@@ -64,8 +63,7 @@ const runDecisionHref=(id:string,anchor:'decision'|'recovery')=>`${runHref(id)}?
 const rowTime=(row:Pick<WorkRow,'at'|'timeStyle'>)=>row.timeStyle==='queued'?'Starts next':row.at?<LocalTime iso={row.at} mode={row.timeStyle}/>:null;
 const newest=(a:WorkRow,b:WorkRow)=>(Date.parse(b.at||'')||0)-(Date.parse(a.at||'')||0)||a.key.localeCompare(b.key);
 
-function WorkSection({id,title,count,rows,preview,href,note,children}:{id:string;title:string;count?:string;rows:WorkRow[];
-  preview:boolean;href:string;note?:string;children?:ReactNode}){
+function WorkSection({id,title,count,rows,children}:{id:string;title:string;count?:string;rows:WorkRow[];children?:ReactNode}){
   const [heldOrder,setHeldOrder]=useState<string[]|null>(null);
   const pointerInside=useRef(false);
   if(!rows.length&&!children)return null;
@@ -73,21 +71,18 @@ function WorkSection({id,title,count,rows,preview,href,note,children}:{id:string
   // Results that leave this section still disappear, and new rows can still arrive.
   const positions=heldOrder?new Map(heldOrder.map((key,index)=>[key,index])):null;
   const ordered=positions?[...rows].sort((a,b)=>(positions.get(a.key)??positions.size)-(positions.get(b.key)??positions.size)):rows;
-  const shown=preview?ordered.slice(0,previewLimit):ordered;
+  const shown=ordered;
   const rememberOrder=()=>setHeldOrder(previous=>previous??shown.map(row=>row.key));
   return <section className="work-section" aria-labelledby={`work-${id}-heading`}>
-    <header className="work-section-head">
-      <h2 id={`work-${id}-heading`}>{title}{count&&<span>{count}</span>}</h2>
-      {preview&&rows.length>0&&<Link href={href} prefetch={false} aria-label={`See all ${title.toLowerCase()}`}>See all</Link>}
-    </header>
-    {note&&<p className="work-section-note">{note}</p>}
+    <header className="work-section-head"><h2 id={`work-${id}-heading`}>{title}{count&&<span>{count}</span>}</h2></header>
     {rows.length>0&&<ul className="work-rows" onFocus={rememberOrder} onBlur={event=>{
       if(!pointerInside.current&&!event.currentTarget.contains(event.relatedTarget))setHeldOrder(null);
     }} onPointerEnter={()=>{pointerInside.current=true;rememberOrder();}} onPointerLeave={event=>{
       pointerInside.current=false;
       if(!event.currentTarget.contains(document.activeElement))setHeldOrder(null);
-    }}>{shown.map(({key,...row})=><li key={key}>
-      <WorkItemRow {...row} urgent={id==='needs'} when={rowTime(row)}/>
+    }}>{shown.map(({key,...row})=><li key={key} data-phase={row.phase}>
+      <WorkItemRow {...row} urgent={row.phase==='needs'} when={rowTime(row)}
+        status={row.phase==='needs'?'Needs you':row.phase==='delivered'?'Delivered':row.lastSeen?'Last seen running':row.queued?'Queued':'Running'}/>
     </li>)}</ul>}
     {children}
   </section>;
@@ -139,7 +134,7 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
       attentionByRun.set(item.runId,item);
     }
     const needByKey=new Map<string,WorkRow>();
-    function addNeed(row:WorkRow){if(!needByKey.has(row.key))needByKey.set(row.key,{...row,timeStyle:'waiting'});}
+    function addNeed(row:WorkRow){if(!needByKey.has(row.key))needByKey.set(row.key,{...row,phase:'needs',timeStyle:'waiting'});}
     for(const [id,item] of attentionByRun){
       const copy=actionCopy[item.requiredAction]??{label:'View',detail:'This run needs your attention.'};
       const href=item.sourceType==='judge_block'?`${runHref(id)}?keep=1&attention=1#run-attention-${id}`
@@ -163,14 +158,20 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
       addNeed({key:item.id,title:titleFor(item.id,item.slug),detail:'Last recorded as stalled.',at:item.at,href:runDecisionHref(item.id,'recovery'),action:'Retry'});
     }
     for(const item of needs.needGrant)addNeed({key:`grant:${item.slug}`,title:agentName(item.slug,item.name),detail:'Approve the access this agent needs.',href:setupHref(item.slug),action:'Approve'});
+    for(const item of needs.setupQuestions??[]){
+      const existing=needByKey.get(`grant:${item.slug}`);
+      const detail=`${item.count} setup ${item.count===1?'question needs':'questions need'} your answer.`;
+      if(existing){existing.detail=`${existing.detail} ${detail}`;}
+      else addNeed({key:`setup:${item.slug}`,title:agentName(item.slug,item.name),detail,
+        href:`/workflows/${encodeURIComponent(item.slug)}?tab=setup#agent-setup`,action:'Answer'});
+    }
     for(const item of needs.signIns)addNeed({key:`signin:${item.domain}`,title:`${item.label||item.domain} needs a sign-in`,detail:item.who,href:setupHref(item.fixSlug),action:'Sign in'});
     for(const item of needs.missed)addNeed({key:`schedule:${item.id}`,title:agentName(item.slug,item.name),detail:item.failed?'Its schedule didn’t run.':`Check the schedule for ${item.when}.`,href:setupHref(item.slug),action:'View'});
 
-    const inFlight=rows.filter(row=>LIVE_IN_FLIGHT_STATUSES.has(row.status)&&!needByKey.has(row.runId??row.key))
-      .sort((a,b)=>Number(a.status==='queued')-Number(b.status==='queued')||a.orderAt-b.orderAt||a.key.localeCompare(b.key));
+    const inFlight=rows.filter(row=>LIVE_IN_FLIGHT_STATUSES.has(row.status)&&!needByKey.has(row.runId??row.key));
     const runningRows:WorkRow[]=inFlight.map((row:LiveWorkRow)=>({
       key:row.key,title:row.title,detail:[row.title!==row.agentName?row.agentName:null,row.detail].filter(Boolean).join(' · '),
-      href:row.runId?row.href:null,action:'View',progress:row.progress,at:row.at,
+      href:row.runId?row.href:null,action:'View',progress:row.progress,at:row.at,phase:'running',lastSeen:row.freshness!=='fresh',
       queued:row.status==='queued',timeStyle:row.freshness==='fresh'?(row.status==='running'?'started':row.status==='queued'?'queued':undefined):undefined,
     }));
     const runningIds=new Set(inFlight.map(row=>row.runId??row.key));
@@ -181,12 +182,12 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
       if(approvals.includes(item)||needByKey.has(id)||needByKey.has(item.rootRunId)||runningIds.has(id))continue;
       reviewAliases.add(item.rootRunId);reviewAliases.add(id);
       reviewById.set(id,{key:id,title:titleFor(id,item.slug),detail:[agentName(item.slug),reviewDetails[item.rootRunId]].filter(Boolean).join(' · '),
-        at:item.latestAt,href:runHref(id),action:'Review',toReview:true,timeStyle:'delivered'});
+        at:item.latestAt,href:runHref(id),action:'Review',toReview:true,phase:'delivered',timeStyle:'delivered'});
     }
     for(const row of rows){
       const id=row.runId;
       if(row.status==='built'&&id&&!reviewAliases.has(id)&&!needByKey.has(id)){
-        reviewById.set(id,{key:id,title:row.title,detail:'Agent update ready to review',at:row.at,href:runHref(id),action:'Review',toReview:true,timeStyle:'delivered'});
+        reviewById.set(id,{key:id,title:row.title,detail:'Agent update ready to review',at:row.at,href:runHref(id),action:'Review',toReview:true,phase:'delivered',timeStyle:'delivered'});
       }
     }
     const recent:WorkRow[]=delivered.rows.filter(row=>!reviewAliases.has(row.id)&&!reviewById.has(row.id)&&!needByKey.has(row.id)&&!runningIds.has(row.id)).map(row=>{
@@ -194,35 +195,34 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
       const agent=agentName(row.skill_slug);
       return {
         key:row.id,title,detail:[title!==agent?agent:null,row.outputName,row.review_status==='approved'?'Accepted':row.status==='partial'?'Partly delivered':null].filter(Boolean).join(' · '),
-        at:row.ran_at,href:runHref(row.id),action:'Open',timeStyle:'delivered',
+        at:row.delivered_at??row.ran_at,href:runHref(row.id),action:'Open',phase:'delivered',timeStyle:'delivered',
       };
     });
 
     for(const production of productions?.status==='ready'?coalesceUnstartedDrafts(productions.productions):[]){
-      const row={key:`production:${production.id}`,title:production.goal,href:`/runs/productions/${encodeURIComponent(production.id)}`};
+      const at=production.activityAt??production.children.flatMap(child=>[child.finishedAt,child.startedAt])
+        .reduce<string|null>((latest,value)=>value&&(!latest||Date.parse(value)>Date.parse(latest))?value:latest,null);
+      const row={key:`production:${production.id}`,title:production.goal,href:`/runs/productions/${encodeURIComponent(production.id)}`,at};
       const choice=production.blockers.some(block=>block.reasonCode==='document_choice_required');
       const hold=productionHold(production);
-      if(choice)addNeed({...row,detail:'Choose a file to continue',action:'Choose',
-        at:production.children.find(child=>child.order===0)?.finishedAt});
-      else if(hold)addNeed({...row,detail:hold.detail,action:'View',
-        at:production.children.find(child=>child.order===0)?.finishedAt});
-      else if(production.state==='running'&&!production.settled)runningRows.push({...row,detail:'Multi-agent work',action:'View',
+      if(choice)addNeed({...row,detail:'Choose a file to continue',action:'Choose'});
+      else if(hold)addNeed({...row,detail:hold.detail,action:'View'});
+      else if(production.state==='running'&&!production.settled)runningRows.push({...row,detail:'Multi-agent work',action:'View',phase:'running',
         progress:{value:production.progress.completedNodes,total:production.progress.totalNodes}});
       else if(production.settled&&['succeeded','partial'].includes(production.state))
-        recent.push({...row,detail:production.state==='partial'?'Partly delivered · Multi-agent work':'Multi-agent work',action:'Open'});
+        recent.push({...row,detail:production.state==='partial'?'Partly delivered · Multi-agent work':'Multi-agent work',action:'Open',phase:'delivered',timeStyle:'delivered'});
       else if(production.state==='failed')addNeed({...row,detail:'Multi-agent work stopped before delivery.',action:'View'});
     }
-    // Stable within each phase, with every queued request after active work.
-    runningRows.sort((a,b)=>Number(!!a.queued)-Number(!!b.queued));
 
     const needRows=[...needByKey.values()].sort(newest);
     const reviewRows=[...reviewById.values()].sort(newest);
-    const deliveredRows=view==='review'?reviewRows:[...reviewRows,...recent.sort(newest)];
+    const deliveredRows=view==='review'?reviewRows:[...reviewRows,...recent];
     const needsComplete=!loadingNeeds&&!loadingReview&&!loadingProductions&&!needs.partial&&!needs.truncated&&knownLive&&!warning&&!reviewUnavailable
       && !productionsUnavailable&&!(productions?.status==='ready'&&productions.truncated);
     const knownRunning=inFlight.filter(row=>row.freshness==='fresh');
-    const hasRows=overview?needRows.length+runningRows.length+deliveredRows.length
-      :view==='needs'?needRows.length:view==='running'?runningRows.length:deliveredRows.length;
+    const visibleRows=(overview?[...needRows,...runningRows,...deliveredRows]
+      :view==='needs'?needRows:view==='running'?runningRows:deliveredRows).sort(newest);
+    const title=overview?'Recent work':view==='needs'?'Needs you':view==='running'?'Running':view==='review'?'To review':'Delivered';
     const emptyCopy=overview?'No work yet. Pick an agent to start.':view==='needs'?'Nothing needs you right now.'
       :view==='running'?'No work running right now.':view==='review'?'Nothing is waiting for review.':'No delivered work yet.';
     const waitingOnHistory=(overview||view==='delivered')&&delivered.loading;
@@ -253,17 +253,13 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
           if(attentionUnavailable||productionsUnavailable)router.refresh();
         }}>Try again</button>}
       </div>}
-      {(overview||view==='needs')&&<WorkSection id="needs" title="Needs you" count={needRows.length?`${needRows.length}${needsComplete?'':'+'}`:undefined}
-        rows={needRows} preview={overview} href={workViewHref('needs')}/>}
-      {(overview||view==='running')&&<WorkSection id="running" title="Running" count={runningRows.length?`${runningRows.length}${knownLive&&knownRunning.length===inFlight.length?'':'+'}`:undefined}
-        rows={runningRows} preview={overview} href={workViewHref('running')}
-        note={inFlight.length>0&&(!knownLive||knownRunning.length===0)?'Last seen in progress':undefined}/>}
-      {(overview||view==='review'||view==='delivered')&&<WorkSection id="delivered" title="Delivered"
-        count={reviewRows.length?`${reviewRows.length}${reviewUnavailable||queue.truncated?'+':''} to review`:undefined}
-        rows={deliveredRows} preview={overview} href={workViewHref('delivered')}>
-        {view==='delivered'&&delivered.loadMore&&<button type="button" className="btn-outline work-load-more" disabled={delivered.loading} onClick={delivered.loadMore}>Load older results</button>}
-      </WorkSection>}
-      {!hasRows&&!loading&&!waitingOnHistory&&!unread&&!capped&&<p className="work-empty-line">{emptyCopy}</p>}
+      <WorkSection id={overview?'list':view} title={title} rows={visibleRows}
+        count={view==='needs'&&needRows.length?`${needRows.length}${needsComplete?'':'+'}`:undefined}>
+        {(overview||view==='delivered')&&delivered.loadMore
+          ? <button type="button" className="btn-outline work-load-more" disabled={delivered.loading} onClick={delivered.loadMore}>Load older results</button>
+          : null}
+      </WorkSection>
+      {!visibleRows.length&&!loading&&!waitingOnHistory&&!unread&&!capped&&<p className="work-empty-line">{emptyCopy}</p>}
     </>;
   }}/>;
 }

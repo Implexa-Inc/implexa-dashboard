@@ -30,14 +30,18 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
  const needle=query.trim().toLowerCase();
  const matches=(name:string,cat:string,words:string[])=> (category==='all'||categoryFor(name,cat).key===category)&&(!needle||[name,cat,...words].join(' ').toLowerCase().includes(needle));
  const featured=tab==='featured';
- const shownActual=featured?[]:actual.filter(a=>matches(a.name,a.category,[a.output,a.input,a.studioName]));
+ const isFeatured=(agent:typeof admitted[number])=>agent.discovery?.state==='discoverable'&&Number.isInteger(agent.discovery.featuredPosition);
+ const hasFeatured=admitted.some(isFeatured);
+ const showAvailable=featured&&discovery.status==='ready'&&!hasFeatured;
+ const shownActual=featured&&!showAvailable?[]:actual.filter(a=>matches(a.name,a.category,[a.output,a.input,a.studioName]));
  const shownAdmitted=admitted.filter(a=>matches(a.name,a.listing?.category||a.job,[a.job,a.listing?.input||'',a.builder.name,...a.capabilities||[]])
-  &&(!featured||(a.discovery?.state==='discoverable'&&Number.isInteger(a.discovery.featuredPosition))));
- if(featured)shownAdmitted.sort((a,b)=>a.discovery!.featuredPosition!-b.discovery!.featuredPosition!);
+  &&(!featured||showAvailable||isFeatured(a)));
+ if(featured&&!showAvailable)shownAdmitted.sort((a,b)=>a.discovery!.featuredPosition!-b.discovery!.featuredPosition!);
  const shownSamples=featured?[]:samples.filter(a=>matches(a.name,a.category,[a.outcome,a.input,a.owner.handle]));
  const count=shownActual.length+shownAdmitted.length+shownSamples.length;
+ const showView=count>0;
  const art=<div className="marketplace-card-art" aria-hidden="true"><svg><use href="/brand/tukido-icons.svg#agents"/></svg></div>;
- return <section className="marketplace-collection" aria-label="Find a trained agent">
+ return <section className="marketplace-collection" aria-label="Expert Agents Marketplace">
   <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setTab('all');}} placeholder="What do you need done? For example: turn my podcast into Shorts" aria-label="Search trained agents" className="input"/>
   <nav className="agent-filter-chips" aria-label="Agent categories"><button type="button" aria-pressed={category==='all'} onClick={()=>setCategory('all')}>All</button>{Array.from(categories,([key,label])=><button key={key} type="button" aria-pressed={category===key} onClick={()=>setCategory(key)}>{label}</button>)}</nav>
   <nav className="flex flex-wrap gap-3" aria-label="Marketplace sections">
@@ -53,7 +57,8 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
     </article>)}
    </div>:<p role="status" className="text-reading text-ink-400">{hiring?.status==='ready'?'No open briefs right now.':'Hiring briefs are unavailable.'}</p>}
   </section>}
-  <div className="agent-section-head"><h2>{featured?'Featured agents':'All agents'}</h2><div className="marketplace-view" aria-label="Listing view">{(['gallery','list'] as const).map(v=><button key={v} type="button" aria-pressed={view===v} onClick={()=>setView(v)}>{v==='gallery'?'Gallery':'List'}</button>)}</div></div>
+  <div className="agent-section-head"><h2>{showAvailable?'Available agents':featured?'Featured agents':'All agents'}</h2>{showView&&<div className="marketplace-view" aria-label="Listing view">{(['gallery','list'] as const).map(v=><button key={v} type="button" aria-pressed={view===v} onClick={()=>setView(v)}>{v==='gallery'?'Gallery':'List'}</button>)}</div>}</div>
+  {showAvailable&&count>0&&<p className="work-section-note">Tukido hasn’t featured any agents yet.</p>}
   {(approved.status==='unavailable'||discovery.status==='unavailable')&&<p role="status" className="mb-5 text-reading text-state-needs">Some trained agents couldn’t be loaded. Known listings are shown below. <RetryButton appearance="button"/></p>}
   {count>0&&<div className="marketplace-grid" data-view={view}>
    {shownActual.map(a=><article className="marketplace-card" key={a.id}>{a.cover?<button type="button" className="marketplace-card-art relative p-0" aria-label={`Preview ${a.name} example`} onClick={()=>setPreview(a.cover!)}><img src={sampleUrl(a.cover.id)} alt={`${a.name} — trainer-provided example`} className="h-full w-full object-cover"/><span className="absolute inset-0 flex items-center justify-center text-3xl text-white" aria-hidden="true">▶</span></button>:art}<div className="marketplace-card-body"><h3><Link href={`/workflows/${encodeURIComponent(a.slug)}?source=generated`}>{a.name}</Link></h3><p>{a.output}</p><p className="marketplace-meta">You provide: {a.input}</p><p className="marketplace-trainer">Trained by {a.studioName}</p><p className="marketplace-meta">{a.cover&&<>Trainer-provided example · </>}{a.sampleCount} {a.sampleCount===1?'sample':'samples'}</p><div className="marketplace-card-footer"><span>${(a.servicePriceCents/100).toFixed(2)}/{a.pricePeriod==='per_run'?'run':'month'} <small>planned price</small></span><Link href={`/workflows/${encodeURIComponent(a.slug)}?source=generated`} className="btn-outline">View agent</Link></div><small className="marketplace-meta">Check the tools you’ll need before you start.</small></div></article>)}
@@ -61,7 +66,11 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
    {shownSamples.map(a=><article className="marketplace-card" key={a.slug}>{art}<div className="marketplace-card-body"><span className="marketplace-meta">Sample listing</span><h3>{a.name}</h3><p>{a.outcome}</p><p className="marketplace-meta">You provide: {a.input}</p><p className="marketplace-trainer">Sample trainer · {a.owner.handle}</p><button type="button" onClick={()=>setSample(a)} className="btn-outline">Preview sample</button></div></article>)}
    {!featured&&<aside className="marketplace-build-card"><h3>Build yours, free</h3><p>Describe the work you want done. We’ll work out the steps together.</p><Link href="/create" className="btn-outline">Describe the job →</Link></aside>}
   </div>}
-  {!count&&approved.status==='ready'&&discovery.status==='ready'&&<CollectionEmpty title="No results" description={featured?'No featured agents in this view.':needle||category!=='all'?`No trained agents match${needle?` “${query.trim()}”`:''}${category!=='all'?` in ${categories.get(category)||category}`:''}.`:'No trained agents are listed yet. When trainers publish agents they appear here.'}>{(needle||category!=='all')&&<button type="button" className="btn-outline" onClick={()=>{setQuery('');setCategory('all');}}>Clear search and filters</button>}</CollectionEmpty>}
+  {featured&&!count&&discovery.status==='ready'&&<div className="work-section-note">
+    <p>{category==='all'?'Tukido hasn’t featured any agents yet.':`No featured agents in ${categories.get(category)||category}.`}</p>
+    <button type="button" className="btn-outline mt-3" onClick={()=>{setCategory('all');setTab('all');}}>Browse all agents</button>
+  </div>}
+  {!featured&&!count&&approved.status==='ready'&&discovery.status==='ready'&&<CollectionEmpty title="No results" description={needle||category!=='all'?`No trained agents match${needle?` “${query.trim()}”`:''}${category!=='all'?` in ${categories.get(category)||category}`:''}.`:'No trained agents are listed yet. When trainers publish agents they appear here.'}>{(needle||category!=='all')&&<button type="button" className="btn-outline" onClick={()=>{setQuery('');setCategory('all');}}>Clear search and filters</button>}</CollectionEmpty>}
 
   <Modal open={!!preview} onClose={()=>setPreview(null)} title={preview?.name||'Example'}>{preview&&<div className="space-y-4"><p className="text-reading text-ink-400">Trainer-provided example. This is not a verified result from an agent run.</p>{preview.mediaType==='video/mp4'?<video controls playsInline preload="metadata" src={sampleUrl(preview.id,'preview')} poster={sampleUrl(preview.id)} className="max-h-[60vh] w-full rounded-lg"/>:<img src={sampleUrl(preview.id,'preview')} alt={preview.name} className="max-h-[60vh] w-full rounded-lg object-contain"/>}</div>}</Modal>
   <Modal open={!!sample} onClose={()=>setSample(null)} title={sample?.name||'Sample listing'}>{sample&&<div className="space-y-4 text-secondary"><p>Sample listing · illustrative, not available to run.</p><p>{sample.outcome}</p><p>You provide: {sample.input}</p><button type="button" onClick={()=>setSample(null)} className="btn-outline">Done</button></div>}</Modal>

@@ -4,7 +4,7 @@ import {parseRunSummaryCursor,selectRuns,selectRunSummaries} from './run-state.t
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 function client(rows:any[],hidden:string[]=[],error:any=null,classError:any=null){
  const calls:any[]=[];
- return {calls,db:{from:(table:string)=>{const q:any={};
+ return {calls,db:{rpc:async()=>({error:{code:'PGRST202'}}),from:(table:string)=>{const q:any={};
   for(const method of ['select','eq','in','or','not','order','limit'])q[method]=(...args:any[])=>{calls.push([table,method,...args]);return q;};
   q.then=(resolve:any)=>Promise.resolve(table==='skill_runs'?{data:rows,error}:{data:hidden.map(run_id=>({run_id})),error:classError}).then(resolve);return q;
  }} as any};
@@ -66,4 +66,17 @@ test('result names use bounded validated owner metadata without output bodies or
  assert.ok(calls.some(c=>c[0]==='run_artifacts'&&c[1]==='abortSignal'&&c[2] instanceof AbortSignal));
  db.from=(table:string)=>{if(table==='run_artifacts')throw new Error('unavailable');return from(table);};
  assert.equal((await selectRunSummaries(db,'owner')).rows[0].id,id(1),'optional names never hide real results');
+});
+
+test('delivery timestamps drive the opaque cursor across result pages',async()=>{
+ const rows=Array.from({length:6},(_,n)=>({id:id(n),skill_slug:'video',status:'completed',
+  ran_at:'2026-11-01T12:00:00Z',delivered_at:`2026-11-02T12:00:00.12345${n}+00:00`}));
+ const {db}=client([]);
+ const calls:unknown[][]=[];
+ db.rpc=async(...args:unknown[])=>{calls.push(args);return{data:rows,error:null}};
+ const first=await selectRunSummaries(db,'owner');
+ assert.deepEqual(first.nextCursor,{ranAt:rows[4].delivered_at,id:rows[4].id});
+ await selectRunSummaries(db,'owner',first.nextCursor);
+ assert.deepEqual(calls,[['work_delivered_summary_page',{p_before:null,p_id:null}],
+  ['work_delivered_summary_page',{p_before:rows[4].delivered_at,p_id:rows[4].id}]]);
 });

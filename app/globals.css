@@ -481,10 +481,11 @@ html, body {
 .work-rows > li + li { border-top:1px solid var(--border-subtle); }
 .work-item-row { display:grid; grid-template-columns:minmax(0,1fr) auto max-content; align-items:center; gap:8px 16px; min-height:66px; padding:12px 18px; }
 .work-row-main { min-width:0; }
+.work-status-label[data-state="needs"] { color:var(--state-needs-dot); }
 .work-row-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 8px; }
 .work-row-title { font-size:var(--fs-ui); font-weight:700; color:var(--text-strong); overflow-wrap:anywhere; }
 .work-row-sub { margin-top:3px; font-size:var(--fs-secondary); color:var(--text-muted); overflow-wrap:anywhere; }
-.work-review-label { border-radius:var(--r-pill); background:var(--bg-sunken); color:var(--text-strong); padding:1px 7px; font-size:var(--fs-micro); font-weight:700; white-space:nowrap; }
+.work-status-label { border-radius:var(--r-pill); background:var(--bg-sunken); color:var(--text-strong); padding:1px 7px; font-size:var(--fs-micro); font-weight:700; white-space:nowrap; }
 .work-row-when { grid-column:2; font-size:var(--fs-secondary); color:var(--text-muted); white-space:nowrap; text-align:right; }
 .work-row-action { display:inline-flex; align-items:center; justify-content:center; min-height:34px; padding:5px 11px; font-size:var(--fs-ui); font-weight:700; white-space:nowrap; }
 .work-item-row > .work-row-action { grid-column:3; justify-self:end; }
@@ -519,13 +520,6 @@ html, body {
 .agent-section-head {display:flex;align-items:center;gap:12px;margin-bottom:14px;}
 .agent-section-head h2 {font-family:var(--font-display, "Shippori Mincho"), Georgia, serif;font-size:22px;line-height:1.3;}
 .agent-section-head>span,.agent-section-head p {font-size:var(--fs-secondary);color:var(--text-muted);}
-.agent-attention-count {border:1px solid var(--border-subtle);border-radius:999px;padding:3px 8px;}
-.agent-needs-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;}
-.agent-need-card {padding:20px;border:1px solid var(--border-subtle);border-top:3px solid var(--state-needs-dot);border-radius:var(--r-md);background:var(--bg-surface);display:flex;flex-direction:column;align-items:flex-start;gap:12px;}
-.agent-need-card.failed {border-top-color:var(--action-danger);}
-.agent-need-card h3 {font-size:var(--fs-ui);font-weight:600;}
-.agent-need-card p {font-size:var(--fs-reading);line-height:var(--lh-reading);color:var(--text-muted);flex:1;}
-.agent-need-card .btn-outline {font-size:var(--fs-ui);}
 .agent-section-more {font-size:var(--fs-secondary);color:var(--text-muted);margin-top:12px;}
 .agent-section-more button {text-decoration:underline;text-underline-offset:3px;color:var(--text-body);}
 .agent-favorites-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;list-style:none;padding:0;}
@@ -560,7 +554,7 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
 .agent-collapsed-group>div {margin-top:18px;}
 .agent-sort {display:flex;justify-content:flex-end;margin-bottom:-29px;position:relative;z-index:1;font-size:var(--fs-ui);color:var(--text-muted);}
 .agent-sort select {margin-left:8px;background:transparent;color:var(--text-body);}
-@media(max-width:1100px){.agent-favorites-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.agent-roster-row{grid-template-columns:24px minmax(0,1fr) auto 32px;}.agent-row-name{grid-column:2;}.agent-state{grid-column:2;}.agent-when,.agent-row-grade{grid-column:2;}.agent-roster-row>.agent-run{grid-column:3;grid-row:1;}.agent-roster-row>.relative{grid-column:4;grid-row:1;}.agent-star{grid-row:1;}.agent-favorite-card>.agent-state{grid-column:1;}.agent-needs-grid{grid-template-columns:1fr;}.agent-favorite-card>.agent-run{grid-column:2;grid-row:auto;}}
+@media(max-width:1100px){.agent-favorites-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.agent-roster-row{grid-template-columns:24px minmax(0,1fr) auto 32px;}.agent-row-name{grid-column:2;}.agent-state{grid-column:2;}.agent-when,.agent-row-grade{grid-column:2;}.agent-roster-row>.agent-run{grid-column:3;grid-row:1;}.agent-roster-row>.relative{grid-column:4;grid-row:1;}.agent-star{grid-row:1;}.agent-favorite-card>.agent-state{grid-column:1;}.agent-favorite-card>.agent-run{grid-column:2;grid-row:auto;}}
 
 .marketplace-collection {margin-top:24px;}
 .marketplace-view {margin-left:auto;display:flex;padding:3px;border:1px solid var(--border-subtle);border-radius:var(--r-sm);gap:3px;}

@@ -138,6 +138,7 @@ export type ProductionChild = {
 export type Production = {
   id: string;
   workItemId: string;
+  activityAt?: string | null;
   state: string;
   /**
    * Whether this production has settled and therefore HAS a receipt.
@@ -451,6 +452,7 @@ export function parseProduction(v: unknown): Production | null {
   }
   return {
     id: v.id, workItemId: v.workItemId, state: v.state, settled: v.settled,
+    ...(typeof v.activityAt==='string'&&Number.isFinite(Date.parse(v.activityAt))&&{activityAt:v.activityAt}),
     planId, planDigest,
     goal: v.goal, quality: v.quality,
     budget: { reservedCredits: b.reservedCredits, spentCredits: b.spentCredits, maxBudgetCredits: b.maxBudgetCredits },

@@ -548,7 +548,7 @@ async function withoutManagerScaffolds<T extends {id: string}>(supabase: Supabas
 
 
 /** Metadata only: result bodies are read when the user opens a result. */
-export type RunSummary = Pick<RunRow, 'id' | 'skill_slug' | 'status' | 'ran_at' | 'review_status'> & {outputName?: string};
+export type RunSummary = Pick<RunRow, 'id' | 'skill_slug' | 'status' | 'ran_at' | 'review_status'> & {outputName?: string; delivered_at?:string};
 export type RunSummaryCursor = {ranAt: string; id: string};
 export type RunSummaryPage = {rows: RunSummary[]; nextCursor: RunSummaryCursor | null};
 
@@ -566,18 +566,21 @@ export function parseRunSummaryCursor(ranAt: string | null, id: string | null): 
 export async function selectRunSummaries(supabase: SupabaseClient, userId: string, cursor: RunSummaryCursor | null = null): Promise<RunSummaryPage> {
   if (cursor) parseRunSummaryCursor(cursor.ranAt, cursor.id);
   const pageSize = 5;
-  let query = supabase.from('skill_runs')
-    .select('id,skill_slug,status,ran_at,review_status')
-    .eq('user_id', userId)
-    .in('status', ['completed', 'partial'])
-    .or(DELIVERED_RUN_FILTER)
-    .or(DELIVERED_REVIEW_FILTER)
-    .not('output_markdown', 'is', null)
-    .order('ran_at', {ascending: false}).order('id', {ascending: false}).limit(pageSize + 1);
-  if (cursor) query = query.or(`ran_at.lt.${cursor.ranAt},and(ran_at.eq.${cursor.ranAt},id.lt.${cursor.id})`);
-  const {data, error} = await query;
-  if (error) throw new Error('run_history_unavailable');
-  const raw = (data ?? []) as RunSummary[];
+  const ordered = await supabase.rpc('work_delivered_summary_page', {p_before:cursor?.ranAt??null,p_id:cursor?.id??null});
+  let raw:RunSummary[];
+  if (ordered.error?.code==='PGRST202'||ordered.error?.code==='42883') {
+    // A Dashboard preview can still read history during the schema rollout.
+    let query = supabase.from('skill_runs').select('id,skill_slug,status,ran_at,review_status')
+      .eq('user_id',userId).in('status',['completed','partial']).or(DELIVERED_RUN_FILTER).or(DELIVERED_REVIEW_FILTER)
+      .not('output_markdown','is',null).order('ran_at',{ascending:false}).order('id',{ascending:false}).limit(pageSize+1);
+    if(cursor)query=query.or(`ran_at.lt.${cursor.ranAt},and(ran_at.eq.${cursor.ranAt},id.lt.${cursor.id})`);
+    const legacy=await query;
+    if(legacy.error)throw new Error('run_history_unavailable');
+    raw=(legacy.data??[]) as RunSummary[];
+  } else {
+    if(ordered.error||!Array.isArray(ordered.data))throw new Error('run_history_unavailable');
+    raw=ordered.data as RunSummary[];
+  }
   const consumed = raw.slice(0, pageSize);
   const rows = await withoutManagerScaffolds(supabase, consumed, true);
   // Optional, bounded metadata only: never fetch output bodies or absolute paths
@@ -599,5 +602,5 @@ export async function selectRunSummaries(supabase: SupabaseClient, userId: strin
   const last = consumed.at(-1);
   // Pagination follows raw rows, including hidden Manager scaffolds. A short
   // visible page must not strand older customer results.
-  return {rows, nextCursor: raw.length > pageSize && last ? {ranAt: last.ran_at, id: last.id} : null};
+  return {rows, nextCursor: raw.length > pageSize && last ? {ranAt: last.delivered_at??last.ran_at, id: last.id} : null};
 }

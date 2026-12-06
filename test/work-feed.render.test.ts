@@ -16,26 +16,26 @@ const attention={attentionId:'judge-id',sourceType:'judge_block',sourceId:'judgm
 const delivered={id:'result-1',skill_slug:'video-agent',status:'completed',ran_at:'2026-11-22T12:00:00Z',outputName:'interview.mp4'};
 const feedFile='../work/_components/work-feed.tsx';
 const flush=(r:Rendered)=>r.act(()=>new Promise(resolve=>setTimeout(resolve,20)));
-const section=(r:Rendered,id:string)=>r.document.querySelector(`section[aria-labelledby="work-${id}-heading"]`);
-const list=(r:Rendered,id:string)=>Array.from(section(r,id)?.querySelectorAll('li')||[]);
-const body=(r:Rendered,id:string)=>section(r,id)?.textContent||'';
+const list=(r:Rendered,phase:string)=>Array.from(r.document.querySelectorAll(`.work-rows>li[data-phase="${phase}"]`));
+const body=(r:Rendered,phase:string)=>list(r,phase).map(row=>row.textContent).join(' ');
+const match=(r:Rendered,phase:string,selector:string)=>list(r,phase).map(row=>row.querySelector(selector)).find(Boolean);
 const fetchRows=(rows:unknown[]) => (async()=>Response.json({rows,nextCursor:null})) as typeof fetch;
 
-test('one overview composes all three sections and links to the exact decision without performing it',async()=>{
+test('one overview sorts activity across statuses and links to the exact decision without performing it',async()=>{
  const r=await render(feedFile,{...base,needs:{...needs,homeAttention:[attention],attentionItems:[attention]},
   queue:{...queue,items:[result,approval]},reviewDetails:{'root-2':'2 versions'}},
  {exportName:'WorkList',fetch:fetchRows([delivered,{...delivered,id:'root-2'}]),backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?
   {items:[live,{...live,runId:'choice',requestId:'choice-request',headline:'Choose an opening'},{...live,runId:'queued-with-id',requestId:'queued-request',headline:'Queued next',status:'queued'}]}:{ok:true}});
  try{
   await flush(r);
-  assert.deepEqual(Array.from(r.document.querySelectorAll('.work-section h2'),n=>n.textContent),['Needs you2','Running2','Delivered1 to review']);
+  assert.deepEqual(Array.from(r.document.querySelectorAll('.work-section h2'),n=>n.textContent),['Recent work']);
   assert.equal(r.document.querySelector('nav[aria-label="Work filters"]'),null);
-  assert.deepEqual(Array.from(r.document.querySelectorAll('.work-section-head a'),n=>n.getAttribute('href')),['/work?view=needs','/work?view=running','/work?view=delivered']);
-  const choose=section(r,'needs')?.querySelector('a[href^="/runs/choice"]');
+  assert.deepEqual(Array.from(r.document.querySelectorAll('.work-section-head a'),n=>n.getAttribute('href')),[]);
+  const choose=match(r,'needs','a[href^="/runs/choice"]');
   assert.equal(choose?.getAttribute('href'),'/runs/choice?keep=1&attention=1#run-attention-choice');
   assert.equal(choose?.textContent,'Choose');
   assert.match(choose?.className||'',/work-action-primary/);
-  assert.equal(section(r,'needs')?.querySelector('a[href^="/runs/approval"]')?.textContent,'Approve');
+  assert.equal(match(r,'needs','a[href^="/runs/approval"]')?.textContent,'Approve');
   assert.doesNotMatch(r.text(),/Private diagnostic wording/);
   assert.equal(r.document.querySelectorAll('.work-item-row button,.work-item-row details,[role="dialog"]').length,0);
   for(const id of ['needs','running','delivered'])for(const row of list(r,id)){
@@ -44,22 +44,25 @@ test('one overview composes all three sections and links to the exact decision w
   }
   assert.match(body(r,'running'),/Video Studio · Step 2 of 6 · Choosing visuals/);
   assert.doesNotMatch(body(r,'running'),/Working on your request/);
-  assert.equal(section(r,'running')?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'),'1');
-  assert.deepEqual(list(r,'delivered').map(row=>row.querySelector('a')?.getAttribute('href')),['/runs/result-2','/runs/result-1']);
-  assert.deepEqual(list(r,'delivered').map(row=>row.querySelector('a')?.textContent),['Review','Open']);
-  assert.equal(list(r,'delivered')[0].querySelector('.work-review-label')?.textContent,'To review');
+  assert.equal(match(r,'running','[role="progressbar"]')?.getAttribute('aria-valuenow'),'1');
+  assert.deepEqual(list(r,'delivered').map(row=>row.querySelector('a')?.getAttribute('href')),['/runs/result-1','/runs/result-2']);
+  assert.deepEqual(list(r,'delivered').map(row=>row.querySelector('a')?.textContent),['Open','Review']);
+  assert.deepEqual(Array.from(list(r,'delivered')[1].querySelectorAll('.work-status-label'),node=>node.textContent),['Delivered','To review']);
+  assert.equal(r.document.querySelector('.work-rows li a')?.getAttribute('href'),'/runs/result-1');
+  assert.match(list(r,'needs')[0].textContent||'',/Needs you/);
+  assert.match(list(r,'running').find(row=>row.textContent?.includes('Editing the interview'))?.textContent||'',/Running/);
   assert.ok(r.calls.backend.every(call=>!call.path.includes('/cancel')&&!call.path.includes('/resolve')));
  }finally{r.cleanup();}
 });
 
-test('five rows in each preview and compatibility deep links expose exactly the requested full section',async()=>{
+test('unified overview preserves all known rows and legacy filtered links',async()=>{
  const liveRows=Array.from({length:7},(_,i)=>({...live,runId:i===6?null:`run-${i}`,requestId:`request-${i}`,headline:`Run ${i}`,status:i===6?'queued':'running',since:`2026-11-21T12:0${i}:00Z`}));
  const deliveredRows=Array.from({length:7},(_,i)=>({...delivered,id:`result-${10+i}`}));
  const props={...base,needs:{...needs,needGrant:Array.from({length:7},(_,i)=>({slug:`setup-${i}`,name:`Setup ${i}`}))},queue:{...queue,items:[result]}};
  const r=await render(feedFile,props,{exportName:'WorkList',fetch:fetchRows(deliveredRows),backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?{items:liveRows}:{ok:true}});
  try{
   await flush(r);
-  for(const id of ['needs','running','delivered'])assert.equal(list(r,id).length,5,id);
+  assert.deepEqual(['needs','running','delivered'].map(id=>list(r,id).length),[7,7,8]);
   for(const view of ['needs','running','delivered','review']){
    await r.rerender({...props,view});await flush(r);
    assert.equal(r.document.querySelectorAll('.work-section').length,1);
@@ -68,8 +71,8 @@ test('five rows in each preview and compatibility deep links expose exactly the 
    assert.equal(list(r,view==='review'?'delivered':view).length,{needs:7,running:7,delivered:8,review:1}[view]);
   }
   await r.rerender({...props,view:'running'});
-  assert.match(list(r,'running').at(-1)?.textContent||'',/Queued.*Starts next/);
-  assert.equal(list(r,'running').at(-1)?.querySelector('a'),null,'there is no exact run page before a run is created');
+  assert.match(list(r,'running')[0]?.textContent||'',/Queued.*Starts next/);
+  assert.equal(list(r,'running')[0]?.querySelector('a'),null,'there is no exact run page before a run is created');
   assert.equal(r.calls.backend.filter(call=>call.path.startsWith('/api/v2/scheduled-skills/live')).length,1);
  }finally{r.cleanup();}
 });
@@ -86,7 +89,7 @@ test('a held plan is visible in Work with one link and no running claim',async()
   {exportName:'WorkList',fetch:fetchRows([]),backend:()=>({items:[]})});
  try{
   await flush(r);
-  assert.equal(section(r,'running'),null);
+  assert.equal(list(r,'running').length,0);
   assert.match(body(r,'needs'),/Finish training in Coach/);
   assert.deepEqual(list(r,'needs').flatMap(row=>Array.from(row.querySelectorAll('a'),a=>a.getAttribute('href'))),
    [`/runs/productions/${production.id}`]);
@@ -99,7 +102,7 @@ test('empty and single-section states keep the page quiet',async()=>{
  try{await flush(empty);assert.match(empty.text(),/No work yet\. Pick an agent to start\./);assert.equal(empty.document.querySelector('.work-section'),null);}
  finally{empty.cleanup();}
  const running=await render(feedFile,base,{...settings,backend:()=>({items:[live]})});
- try{await flush(running);assert.deepEqual(Array.from(running.document.querySelectorAll('.work-section h2'),n=>n.id),['work-running-heading']);assert.doesNotMatch(running.text(),/No work yet/);}
+ try{await flush(running);assert.deepEqual(Array.from(running.document.querySelectorAll('.work-section h2'),n=>n.id),['work-list-heading']);assert.doesNotMatch(running.text(),/No work yet/);}
  finally{running.cleanup();}
 });
 
@@ -130,11 +133,11 @@ test('multi-agent work has a row in the same sections and opens its existing mon
  const r=await render(feedFile,props,{exportName:'WorkList',fetch:fetchRows([]),backend:()=>({items:[]})});
  try{
   await flush(r);
-  assert.equal(r.document.querySelectorAll('.work-section').length,2);
-  assert.equal(section(r,'needs')?.querySelector('li a')?.getAttribute('href'),'/runs/productions/blocked-production');
-  assert.equal(section(r,'needs')?.querySelector('li a')?.textContent,'Choose');
-  assert.equal(list(r,'needs').length,5);
-  assert.equal(section(r,'running')?.querySelector('li a')?.getAttribute('href'),`/runs/productions/${production.id}`);
+  assert.equal(r.document.querySelectorAll('.work-section').length,1);
+  assert.equal(match(r,'needs','li a')?.getAttribute('href'),'/runs/productions/blocked-production');
+  assert.equal(match(r,'needs','li a')?.textContent,'Choose');
+  assert.equal(list(r,'needs').length,7);
+  assert.equal(match(r,'running','li a')?.getAttribute('href'),`/runs/productions/${production.id}`);
  }finally{r.cleanup();}
 });
 
@@ -154,7 +157,7 @@ test('an unreadable source never claims empty, and a failing live read can be re
   await r.click(r.getByText('Try again'));await flush(r);
   assert.equal(reads,2);
   assert.doesNotMatch(r.text(),/Some work couldn’t be checked|Last recorded as stalled/);
-  for(const id of ['stalled-first','stalled-second','failed-run'])assert.ok(section(r,'needs')?.querySelector(`a[href^="/runs/${id}?"]`),id);
+  for(const id of ['stalled-first','stalled-second','failed-run'])assert.ok(match(r,'needs',`a[href^="/runs/${id}?"]`),id);
   assert.match(body(r,'running'),/No recent progress reported/);
  }finally{r.cleanup();}
 });
@@ -195,8 +198,8 @@ test('real background polls keep a focused row and stable order, then show the l
   await r.act(()=>outage);
   assert.deepEqual(list(r,'running'),before);
   assert.equal(r.document.activeElement,link);
-  assert.match(body(r,'running'),/Last seen in progress/);
-  assert.equal(section(r,'running')?.querySelector('[role="progressbar"]'),null);
+  assert.match(body(r,'running'),/Last seen running/);
+  assert.equal(match(r,'running','[role="progressbar"]')??null,null);
  }finally{r.cleanup();}
 });
 
@@ -213,4 +216,18 @@ test('the picker prioritizes recently used agents, caps at six, and only opens n
   assert.equal(r.document.querySelector('.work-start-agents'),null);
   assert.deepEqual(Array.from(r.document.querySelectorAll('a'),link=>link.getAttribute('href')),['/create','/workflows?tab=rent']);
  }finally{r.cleanup();}
+});
+
+test('setup questions appear in Work and combine with an existing setup action for the same agent',async t=>{
+ const r=await render(feedFile,{...base,needs:{
+  ...needs,needGrant:[{slug:'grant',name:'Grant agent'}],
+  setupQuestions:[{slug:'grant',name:'Grant agent',count:2},{slug:'question',name:'Question agent',count:1}],
+ }},{exportName:'WorkList',fetch:fetchRows([]),backend:()=>({items:[]})});
+ t.after(()=>r.cleanup());
+ await flush(r);
+ assert.equal(list(r,'needs').length,2);
+ const grant=match(r,'needs','a[href="/workflows/grant/activate"]');
+ assert.match(grant?.closest('li')?.textContent||'',/2 setup questions/);
+ const question=match(r,'needs','a[href="/workflows/question?tab=setup#agent-setup"]');
+ assert.equal(question?.textContent,'Answer');
 });
