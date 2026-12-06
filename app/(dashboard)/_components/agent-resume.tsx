@@ -223,7 +223,7 @@ export default function AgentResume({ agent,surface='page',detailUnavailable=fal
       : agent.readiness.state === 'Update available' ? 'An update is available' : 'Finish the required setup';
   const overview=<AgentOverview inputs={fields} output={agent.job} limitations={agent.limitations}
     needs={<div className="card"><p>{agent.readiness.state}{agent.readiness.reason?` · ${agent.readiness.reason}`:''}</p><Link href={setupHref} className="agent-setup-link">Open setup →</Link></div>}
-    trust={hasEvidence?evidenceSection:undefined}
+    trust={hasEvidence || evidenceChannels.status !== 'ready' ? evidenceSection : undefined}
   >        {agent.examples?.length ? <section className="md:col-span-2"><h2 className="text-ui font-semibold uppercase tracking-wide text-ink-300">Examples</h2>{agent.examples.map((example, index) => <div key={index} className="mt-3 rounded-md border border-ink-800 p-4"><p className="text-reading font-medium text-ink-200">{example.title || 'Example result'}</p><p className="mt-2 whitespace-pre-wrap text-reading text-ink-400">{example.body}</p></div>)}</section> : null}
 </AgentOverview>;
   return <main className="app-page agent-resume-page"><article className="app-content">

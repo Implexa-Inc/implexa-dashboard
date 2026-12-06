@@ -45,7 +45,7 @@ test('Blocked and Needs setup never render Use agent or Ready, and only Needs se
 
 test('authority-broadening update is keyboard-focusable and disabled until checked', async () => {
   const update = { fromVersion: '1.0.0', toVersion: '2.0.0', authorityDiff: { addedCapabilities: ['github:write'], removedCapabilities: [], addedPermissions: ['source_control_write'], removedPermissions: [], changesAuthority: true, broadensAuthority: true } };
-  const rendered = await render('agent-resume.tsx', { agent: agent('Update available', { update, acquisition: { id: 'a', pinnedVersionId: 'old', activeVersionId: 'old', lifecycle: 'installed' } }) });
+  const rendered = await render('agent-resume.tsx', { surface: 'setup', agent: agent('Update available', { update, acquisition: { id: 'a', pinnedVersionId: 'old', activeVersionId: 'old', lifecycle: 'installed' } }) });
   try {
     assert.match(rendered.text(), /Added capabilities: github:write/); assert.match(rendered.text(), /Added permissions: source_control_write/);
     const accept = rendered.getByText('Accept update') as HTMLButtonElement;
@@ -98,7 +98,7 @@ test('changing setup inputs creates a different operation key while an exact ret
   const withOptionalInput = agent('Needs setup', {
     requiredInputs: { version: 1, fields: [{ key: 'topic', label: 'Topic', description: 'Subject', kind: 'text', required: false }] },
   });
-  const rendered = await render('agent-resume.tsx', { agent: withOptionalInput });
+  const rendered = await render('agent-resume.tsx', { surface: 'setup', agent: withOptionalInput });
   try {
     const finish = rendered.getByText('Finish setup');
     await rendered.click(finish);
@@ -122,9 +122,9 @@ test('changing setup inputs creates a different operation key while an exact ret
 });
 
 test('Disabled resume has no contradictory Use action and management removal is confirmed', async () => {
-  const rendered = await render('agent-resume.tsx', { agent: agent('Disabled', { acquisition: { id: 'a', pinnedVersionId: 'v', activeVersionId: 'v', lifecycle: 'disabled' } }) });
+  const rendered = await render('agent-resume.tsx', { surface: 'setup', agent: agent('Disabled', { acquisition: { id: 'a', pinnedVersionId: 'v', activeVersionId: 'v', lifecycle: 'disabled' } }) });
   try {
-    assert.equal(rendered.queryByText('Use agent'), null); assert.ok(rendered.queryByText('Enable'));
+    assert.equal(rendered.queryByText('Use agent'), null); assert.ok(rendered.queryByText('Resume agent'));
     const remove = rendered.getByText('Remove agent') as HTMLButtonElement; assert.equal(remove.disabled, true);
     assert.match(rendered.text(), /Prior runs, receipts, reviews, learning evidence, and version provenance stay intact/);
   } finally { rendered.cleanup(); }
@@ -142,7 +142,7 @@ test('Uninstalled acquisition offers reacquisition without contradictory managem
 
 test('free audition discloses buyer-owned provider cost, requires acknowledgment, and opens its exact request', async () => {
   const ready = generated.ready;
-  const rendered = await render('agent-resume.tsx', { agent: ready }, {
+  const rendered = await render('agent-resume.tsx', { surface: 'setup', agent: ready }, {
     backend: async () => ({ ok: true, audition: { requestId: '77777777-7777-4777-8777-777777777777' } }),
   });
   try {
@@ -161,7 +161,7 @@ test('free audition discloses buyer-owned provider cost, requires acknowledgment
 });
 
 test('owner configures the exact-version free audition allowance from the producer packet', async () => {
-  const rendered = await render('agent-resume.tsx', { agent: generated.owned });
+  const rendered = await render('agent-resume.tsx', { surface: 'setup', agent: generated.owned });
   try {
     assert.match(rendered.text(), /Free auditions/);
     assert.equal(rendered.queryByText('Run free audition'), null, 'the publisher must not receive the buyer action');
@@ -186,7 +186,7 @@ test('owner configures the exact-version free audition allowance from the produc
 });
 
 test('owner can turn auditions off and missing owner policy authority fails closed', async () => {
-  const rendered = await render('agent-resume.tsx', { agent: generated.owned });
+  const rendered = await render('agent-resume.tsx', { surface: 'setup', agent: generated.owned });
   try {
     const allowance = rendered.document.querySelector('[aria-label="Free auditions per customer"]') as HTMLSelectElement;
     await rendered.act(() => {
@@ -198,14 +198,14 @@ test('owner can turn auditions off and missing owner policy authority fails clos
     assert.equal((rendered.calls.backend[0].init as { body: { allowance: number } }).body.allowance, 0);
   } finally { rendered.cleanup(); }
 
-  const unavailable = await render('agent-resume.tsx', { agent: { ...generated.owned, auditionConfiguration: undefined } });
+  const unavailable = await render('agent-resume.tsx', { surface: 'setup', agent: { ...generated.owned, auditionConfiguration: undefined } });
   try {
     assert.match(unavailable.text(), /Free audition settings are unavailable/);
     assert.equal(unavailable.queryByText('Save audition setting'), null);
     assert.equal(unavailable.document.querySelector('[aria-label="Free auditions per customer"]'), null);
   } finally { unavailable.cleanup(); }
 
-  const malformed = await render('agent-resume.tsx', { agent: { ...generated.owned, auditionConfiguration: { ...generated.owned.auditionConfiguration, maxAllowance: 5000 } } });
+  const malformed = await render('agent-resume.tsx', { surface: 'setup', agent: { ...generated.owned, auditionConfiguration: { ...generated.owned.auditionConfiguration, maxAllowance: 5000 } } });
   try {
     assert.match(malformed.text(), /Free audition settings are unavailable/);
     assert.equal(malformed.queryByText('Save audition setting'), null);
@@ -217,7 +217,7 @@ test('exhausted audition is visibly unavailable and cannot call the backend', as
     audition: { allowance: 1, remaining: 0, providerCostMode: 'buyer_owned', disclosure: 'Buyer-owned provider usage.', eligible: false },
     acquisition: { id: 'installation-1', pinnedVersionId: generated.available.version.id, activeVersionId: generated.available.version.id, lifecycle: 'installed' },
   });
-  const rendered = await render('agent-resume.tsx', { agent: ready });
+  const rendered = await render('agent-resume.tsx', { surface: 'setup', agent: ready });
   try {
     const unavailable = rendered.getByText('No free auditions remaining') as HTMLButtonElement;
     assert.equal(unavailable.disabled, true);
@@ -254,13 +254,13 @@ test('a malformed channel projection reads as unavailable and never as fabricate
     assert.doesNotMatch(rendered.text(), /undefined/i);
     assert.equal(rendered.queryByText('Builder training'), null);
     // And the rest of the resume is still entirely readable.
-    assert.match(rendered.text(), /What it can and cannot do/);
+    assert.match(rendered.text(), /Keep in mind/);
     assert.ok(rendered.getByText('Use agent'));
   } finally { rendered.cleanup(); }
 });
 
 test('mutation errors remain visible and empty requirement states are explicit', async () => {
-  const rendered = await render('agent-resume.tsx', { agent: agent('Available') }, { backend: () => { throw new Error('Acquisition unavailable'); } });
+  const rendered = await render('agent-resume.tsx', { surface: 'setup', agent: agent('Available') }, { backend: () => { throw new Error('Acquisition unavailable'); } });
   try {
     assert.match(rendered.text(), /No per-run inputs declared/); assert.match(rendered.text(), /Connect source control/);
     await rendered.click(rendered.getByText('Use agent'));
@@ -268,35 +268,39 @@ test('mutation errors remain visible and empty requirement states are explicit',
   } finally { rendered.cleanup(); }
 });
 
-test('native Marketplace first run acquires once and opens regular Setup for the Work form', async () => {
-  const nativeAgent = agent('Available', {
-    nativeFirstRun: true,
-    marketplaceSource: 'generated',
-    requiredInputs: { version: 1, fields: [{ key: 'video', label: 'Video', kind: 'file', required: true }] },
-  });
+const nativeAgent = agent('Available', {
+  nativeFirstRun: true,
+  marketplaceSource: 'generated',
+  requiredInputs: { version: 1, fields: [{ key: 'video', label: 'Video', kind: 'file', required: true }] },
+});
+
+test('native Marketplace acquisition opens the exact regular Work setup', async t => {
+  const rendered = await render('agent-resume.tsx', { agent: nativeAgent, surface: 'action' }, { bridge: {} });
+  t.after(() => rendered.cleanup());
+  await rendered.click(rendered.getByText('Use agent'));
+  assert.equal(rendered.calls.backend.length, 1);
+  assert.match(rendered.calls.backend[0].path, /\/acquire$/);
+  assert.deepEqual(rendered.calls.push, [`/workflows/${nativeAgent.slug}?tab=setup&shared=${nativeAgent.id}&source=generated&run=1`]);
+});
+
+test('web Marketplace acquisition opens the existing Desktop handoff', async t => {
   const rendered = await render('agent-resume.tsx', { agent: nativeAgent, surface: 'action' });
-  try {
-    Object.defineProperty(rendered.window, 'implexaDesktop', { value: {} });
-    await rendered.click(rendered.getByText('Use agent'));
-    assert.equal(rendered.calls.backend.length, 1);
-    assert.match(rendered.calls.backend[0].path, /\/acquire$/);
-    assert.deepEqual(rendered.calls.push, [`/workflows/${nativeAgent.slug}?tab=setup&shared=${nativeAgent.id}&source=generated&run=1`]);
-  } finally { rendered.cleanup(); }
-  const web = await render('agent-resume.tsx', { agent: nativeAgent, surface: 'action' });
-  try {
-    await web.click(web.getByText('Use agent'));
-    assert.equal(web.calls.backend.length, 1);
-    assert.deepEqual(web.calls.push, [`/get-app?agent=${nativeAgent.id}`]);
-  } finally { web.cleanup(); }
-  const setup = await render('agent-resume.tsx', {
-    agent: { ...nativeAgent, readiness: { state: 'Needs setup', reason: null }, acquisition: { lifecycle: 'installed' } },
-    surface: 'setup',
-  });
-  try {
-    assert.doesNotMatch(setup.text(), /Choose and verify this file/);
-    assert.equal(setup.queryByText('Finish setup'), null);
-    assert.equal(setup.calls.backend.length, 0);
-  } finally { setup.cleanup(); }
+  t.after(() => rendered.cleanup());
+  await rendered.click(rendered.getByText('Use agent'));
+  assert.equal(rendered.calls.backend.length, 1);
+  assert.deepEqual(rendered.calls.push, [`/get-app?agent=${nativeAgent.id}`]);
+});
+
+test('native setup leaves file picking to the ordinary Work form', async t => {
+  const rendered = await render('agent-resume.tsx', { agent: {
+    ...nativeAgent, readiness: { state: 'Needs setup', reason: null },
+    acquisition: { id: 'installation', lifecycle: 'installed',
+      pinnedVersionId: nativeAgent.version.id, activeVersionId: nativeAgent.version.id },
+  }, surface: 'setup' });
+  t.after(() => rendered.cleanup());
+  assert.doesNotMatch(rendered.text(), /Choose and verify this file/);
+  assert.equal(rendered.queryByText('Finish setup'), null);
+  assert.equal(rendered.calls.backend.length, 0);
 });
 
 test('native setup refuses a blocked installed version without a remediable Desktop reason', async t => {
