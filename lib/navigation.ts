@@ -100,6 +100,11 @@ export type ShellNotification = {
   phase: 'needs' | 'queued' | 'running' | 'delivered';
 };
 
+export function isRecentWorkDelivery(finishedAt: string | null | undefined, now: number): boolean {
+  const age = typeof finishedAt === 'string' ? now - Date.parse(finishedAt) : NaN;
+  return age >= 0 && age < 30 * 60_000;
+}
+
 export function liveWorkNotifications(items: ReadonlyArray<{
   status?: string | null; runId?: string | null; requestId?: string | null;
   headline?: string | null; finishedAt?: string | null; continuityId?:string;
@@ -108,10 +113,9 @@ export function liveWorkNotifications(items: ReadonlyArray<{
   for (const item of items) {
     const status = item.status ?? '';
     const finished = status === 'finished' || status === 'built';
-    const finishedAge=typeof item.finishedAt==='string'?now-Date.parse(item.finishedAt):NaN;
     const phase = needsStatuses.has(status) ? 'needs'
       : runningStatuses.has(status) ? status === 'queued' ? 'queued' : 'running'
-      : finished && item.runId && finishedAge>=0 && finishedAge<30*60_000 ? 'delivered' : null;
+      : finished && item.runId && isRecentWorkDelivery(item.finishedAt, now) ? 'delivered' : null;
     const runId=typeof item.runId==='string' ? item.runId : null;
     const key = item.continuityId || continuityKey({runId,requestId:typeof item.requestId==='string'?item.requestId:null});
     if (!phase || !key) continue;
