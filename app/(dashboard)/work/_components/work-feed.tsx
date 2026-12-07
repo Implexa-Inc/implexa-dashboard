@@ -190,7 +190,8 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
         reviewById.set(id,{key:id,title:row.title,detail:'Agent update ready to review',at:row.at,href:runHref(id),action:'Review',toReview:true,phase:'delivered',timeStyle:'delivered'});
       }
     }
-    const recent:WorkRow[]=delivered.rows.filter(row=>!reviewAliases.has(row.id)&&!reviewById.has(row.id)&&!needByKey.has(row.id)&&!runningIds.has(row.id)).map(row=>{
+    const coveredByWork=(id:string)=>reviewAliases.has(id)||reviewById.has(id)||needByKey.has(id)||runningIds.has(id);
+    const recent:WorkRow[]=delivered.rows.filter(row=>!coveredByWork(row.id)).map(row=>{
       const title=titleFor(row.id,row.skill_slug);
       const agent=agentName(row.skill_slug);
       return {
@@ -238,26 +239,32 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
       })),
       ...bellLive,
     ];
+    const olderResults=(overview||view==='delivered')&&(delivered.loadMore||delivered.olderStatus)?<>
+      {delivered.loadMore&&<button type="button" className="btn-outline work-load-more" disabled={delivered.loading}
+        onClick={()=>void delivered.loadMore?.(coveredByWork)}>
+        {delivered.olderStatus==='loading'?'Loading older results…':'Load older results'}
+      </button>}
+      {delivered.olderStatus==='covered_batch'&&<p role="status" className="work-list-notice">No additional results in this batch.</p>}
+      {delivered.olderStatus==='end'&&<p role="status" className="work-list-notice">You’ve reached the end of your results.</p>}
+    </>:null;
     return <>
       <WorkAttentionSync badge={!loadingNeeds?{count:needRows.length,complete:needsComplete}:undefined} running={status==='loading'?undefined:knownLive?knownRunning.length:null}/>
       {knownLive&&!loadingNeeds&&<PublishWorkActivity rows={notices}/>}
       {!overview&&<Link href="/work" className="work-back">← All work</Link>}
-      {(loading||waitingOnHistory)&&<p role="status" className="work-list-notice">Checking work…</p>}
+      {(loading||(waitingOnHistory&&delivered.olderStatus!=='loading'))&&<p role="status" className="work-list-notice">Checking work…</p>}
       {(unread||capped)&&<div role="status" className="work-read-warning">
         <svg aria-hidden="true"><use href="/brand/tukido-icons.svg#alert"/></svg>
         <div><strong>{unread?'Some work couldn’t be checked.':'Showing the most recent work.'}</strong>
           <p>{status==='unavailable'?'Live status is unavailable. ':''}{unread?'Known work stays visible.':'The full list is longer.'}</p></div>
         {unread&&<button type="button" className="btn-outline work-row-action" onClick={()=>{
           if(status==='unavailable')retryRead();
-          if(historyUnavailable)void delivered.retry();
+          if(historyUnavailable)void delivered.retry(coveredByWork);
           if(attentionUnavailable||productionsUnavailable)router.refresh();
         }}>Try again</button>}
       </div>}
       <WorkSection id={overview?'list':view} title={title} rows={visibleRows}
         count={view==='needs'&&needRows.length?`${needRows.length}${needsComplete?'':'+'}`:undefined}>
-        {(overview||view==='delivered')&&delivered.loadMore
-          ? <button type="button" className="btn-outline work-load-more" disabled={delivered.loading} onClick={delivered.loadMore}>Load older results</button>
-          : null}
+        {olderResults}
       </WorkSection>
       {!visibleRows.length&&!loading&&!waitingOnHistory&&!unread&&!capped&&<p className="work-empty-line">{emptyCopy}</p>}
     </>;
