@@ -19,6 +19,58 @@ const POLL_MS = 10;
 type Card = Record<string, unknown>;
 type Step = { items?: Card[]; fail?: boolean };
 
+test('Work ignores identical reads, keeps one poll in flight and still expires a delivered notice', async () => {
+  const { render } = await import('../../../lib/test/render.ts');
+  const now = Date.now();
+  let items: Card[] = [];
+  let reads = 0;
+  let paints = 0;
+  let tick: () => void = () => assert.fail('poll was not installed');
+  let held: { release: (value: Step) => void; signal: AbortSignal } | undefined;
+  let hold = false;
+  const props = {
+    pollMs: 60_000,
+    renderList: () => { paints++; return null; },
+  };
+  const view = await render('running-agents.tsx', props, { backend: (_path, options) => {
+    reads++;
+    if (!hold) return { items: structuredClone(items) };
+    return new Promise<Step>(release => {
+      if (held) assert.fail('a second poll started while the first was active');
+      held = { release, signal: (options as { signal: AbortSignal }).signal };
+    });
+  } });
+  try {
+    view.window.setInterval = (fn) => { tick = fn as () => void; return 10_001; };
+    view.window.Date.now = () => now;
+    await view.rerender({ ...props, pollMs: 61_000 });
+    const settledPaints = paints;
+    await view.act(() => { tick(); });
+    await view.act(() => { tick(); });
+    assert.equal(paints, settledPaints);
+
+    hold = true;
+    const pendingReads = reads;
+    await view.act(() => { tick(); });
+    await view.act(() => { tick(); });
+    assert.equal(reads, pendingReads + 1);
+    assert.ok(held);
+    assert.equal(held.signal.aborted, false);
+    const finishedAt = new Date(now - 29 * 60_000).toISOString();
+    items = [prep({ status: 'finished', lifecyclePhase: null, runId: RUN, isTerminal: true, finishedAt })];
+    const pending = held;
+    await view.act(() => { pending.release({ items }); });
+    assert.equal(paints, settledPaints + 1);
+
+    hold = false;
+    view.window.Date.now = () => now + 2 * 60_000;
+    await view.act(() => { tick(); });
+    assert.equal(paints, settledPaints + 2);
+  } finally {
+    view.cleanup();
+  }
+});
+
 function prep(over: Card = {}): Card {
   return {
     runId: null, requestId: REQ, scheduledSkillId: null, skillSlug: 'clean-cut',

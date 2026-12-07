@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
 import { parseLiveItems } from '@/lib/live-feed';
+import { isRecentWorkDelivery } from '@/lib/navigation';
 import {
   reduceLiveFeed,
   emptyContinuityState,
@@ -238,16 +239,18 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
   pollMs?: number;
 } = {}) {
   const supabase = createClient();
-  const [cards, setCards] = useState<RenderedCard[] | null>(null);
+  const [feed, setFeed] = useState<{ cards: RenderedCard[] | null; failed: boolean; snapshot?: string }>({
+    cards: null, failed: false,
+  });
+  const { cards, failed } = feed;
   /**
    * THE CONTINUITY CACHE. Held in a ref, never persisted: a reload starts from
    * nothing and converges on whatever the backend says, which is the only way
    * a local cache can be a gap-filler rather than a second source of truth.
    */
   const continuity = useRef<ContinuityState<LiveCard>>(emptyContinuityState<LiveCard>());
-  /** The live read failed. Distinct from "no cards" — see the catch in load(). */
-  const [failed, setFailed] = useState(false);
   const [readRevision, retryRead] = useReducer((revision: number) => revision + 1, 0);
+  const projectsWorkRows = !!renderList;
   const [showAll, setShowAll] = useState(false);
   // Cards the user cleared — shared key with the run detail page's "Hide from
   // alerts". Keyed by runId so a fresh run of the same agent re-appears. A ✕ on
@@ -392,7 +395,8 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
   }
 
   useEffect(() => {
-    let alive = true;
+    const lifetime = new AbortController();
+    let inFlight = false;
     /**
      * Fold one poll into the continuity cache and return what to render.
      *
@@ -408,16 +412,35 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
      * rules — identity, monotonicity, the grace window, terminal retirement —
      * live in lib/live-lifecycle-continuity, pure and clock-injected.
      */
-    function fold(input: Parameters<typeof reduceLiveFeed<LiveCard>>[1]): RenderedCard[] {
-      const result = reduceLiveFeed<LiveCard>(continuity.current, input, Date.now());
+    function fold(input: Parameters<typeof reduceLiveFeed<LiveCard>>[1], now: number): RenderedCard[] {
+      const result = reduceLiveFeed<LiveCard>(continuity.current, input, now);
       continuity.current = result.state;
       return result.cards as RenderedCard[];
     }
+    function publish(nextCards: RenderedCard[], failed: boolean, now: number) {
+      // Work rows use their own clock for time labels. For identical live rows,
+      // only a delivery entering or leaving the notification window needs a repaint.
+      // Use the full JSON values so display and cancellation fields stay in sync.
+      const snapshot = projectsWorkRows ? JSON.stringify([
+        nextCards, nextCards.flatMap(card => card.runId && card.freshness === 'fresh'
+          && (card.status === 'finished' || card.status === 'built')
+          && isRecentWorkDelivery(card.finishedAt || card.since, now) ? [card.continuityKey] : []),
+      ]) : undefined;
+      setFeed(previous => previous.failed === failed && snapshot !== undefined && previous.snapshot === snapshot
+        ? previous
+        : { cards: failed && nextCards.length === 0 ? previous.cards : nextCards, failed, snapshot });
+    }
     async function load() {
+      if (inFlight || lifetime.signal.aborted) return;
+      inFlight = true;
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        const res = await callBackend('/api/v2/scheduled-skills/live', { jwt: session?.access_token });
-        if (!alive) return;
+        if (lifetime.signal.aborted) return;
+        const res = await callBackend('/api/v2/scheduled-skills/live', {
+          jwt: session?.access_token,
+          signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(20_000)]),
+        });
+        if (lifetime.signal.aborted) return;
         // A 2xx is NOT proof we understood the answer. callBackend only throws on
         // a non-2xx status, so an empty/non-JSON body, a dropped `items` field, or
         // a shape change all arrive here as "success" — and the old
@@ -425,17 +448,14 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
         // confident empty list, which is exactly what the all-clear reads.
         // Unreadable is unavailable, not empty. (See lib/live-feed.)
         const items = parseLiveItems<LiveCard>(res);
+        const now = Date.now();
         if (items === null) {
-          const held = fold({ kind: 'unreadable' });
-          if (!alive) return;
-          setFailed(true);
-          if (held.length) setCards(held);
+          publish(fold({ kind: 'unreadable' }, now), true, now);
           return;
         }
         const normalized = items.map((card) => ({ ...card, status: statusFromLifecycle(card) }));
-        const merged = fold({ kind: 'items', items: normalized });
-        setCards(merged);
-        setFailed(false);
+        const merged = fold({ kind: 'items', items: normalized }, now);
+        publish(merged, false, now);
         maybeNotify(merged);
       } catch {
         // UNAVAILABLE IS NOT EMPTY. This used to `setCards([])`, which made a
@@ -444,17 +464,19 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
         // republish the last known cards, marked stale so the surface can say
         // what it is showing. A first-load failure still leaves cards null →
         // nothing rendered, and the parent's warning is the only thing that shows.
-        const held = fold({ kind: 'unreadable' });
-        if (!alive) return;
-        setFailed(true);
-        if (held.length) setCards(held);
+        if (!lifetime.signal.aborted) {
+          const now = Date.now();
+          publish(fold({ kind: 'unreadable' }, now), true, now);
+        }
+      } finally {
+        inFlight = false;
       }
     }
-    load();
-    const t = setInterval(load, pollMs);
-    return () => { alive = false; clearInterval(t); };
+    void load();
+    const timer = setInterval(load, pollMs);
+    return () => { lifetime.abort(); clearInterval(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pollMs, readRevision]);
+  }, [pollMs, projectsWorkRows, readRevision]);
 
   // On Home we show only the cards that need you (yellow/red); on the Agents page
   // we show everything live. On Home (alertsOnly) we ALSO keep a just-FINISHED run
