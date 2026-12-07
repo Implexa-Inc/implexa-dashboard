@@ -412,7 +412,9 @@ export default function SkillsLibrary({
                     key={tab.id}
                     type="button"
                     role="tab"
+                    id={`tab-${tab.id}`}
                     aria-selected={isActive}
+                    aria-controls="skill-library-panel"
                     onClick={() => setActiveTab(tab.id)}
                     className={`relative px-3 md:px-4 py-2.5 text-ui transition-colors whitespace-nowrap border-b-2 -mb-px ${
                       isActive
@@ -440,7 +442,7 @@ export default function SkillsLibrary({
           </p>
 
           {/* ─── Active tab content ───────────────────────────────── */}
-          <section role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
+          <section id="skill-library-panel" role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
             {activeTabSkills.length === 0 ? (
               <EmptyState
                 tabId={activeTab}

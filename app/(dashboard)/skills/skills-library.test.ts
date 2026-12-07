@@ -35,10 +35,10 @@ test('the library keeps authored, team, installed, and base entries without a pu
   assert.equal(library.getByText('My published method').closest('a')?.getAttribute('href'), '/skills/authored');
   assert.equal(library.getByText('Installed from a share link').closest('a')?.getAttribute('href'), '/skills/installed');
 
-  await library.click(library.getByText('Org-wide skills'));
+  await library.click(library.document.getElementById('tab-org')!);
   assert.equal(library.getByText('Team published method').closest('a')?.getAttribute('href'), '/skills/teammate');
   assert.doesNotMatch(library.text(), /My published method|Unrelated public method/);
 
-  await library.click(library.getByText('Tukido Base Skills'));
+  await library.click(library.document.getElementById('tab-base')!);
   assert.ok(library.getByText('Base playbook'));
 });
