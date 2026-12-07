@@ -138,15 +138,13 @@ export default function SkillActions({ jwt, id, name, currentStatus, isSystem, i
 
   async function revokeShare(token: string) {
     // Different confirm message based on share mode — public revokes
-    // ALSO undo the universal-scope promotion, removing the skill from
-    // Trending Globally. Surface that side effect explicitly so the user
-    // isn't surprised. Team revokes are simpler — just the link stops.
+    // Also undo public catalog visibility and restore the previous scope.
     const share = shares.find((s) => s.token === token);
     const isPublic = share?.shareMode === 'public';
     const confirmMsg = isPublic
       ? 'Undo public share? Three effects:\n' +
         '  1. The share URL stops working immediately\n' +
-        '  2. The skill is removed from Trending Globally / the public library\n' +
+        '  2. The skill is removed from the public skill catalog\n' +
         '  3. The skill\'s scope reverts to its previous state (org or private)\n' +
         '\n' +
         'Anyone who already forked the skill keeps their copy. Continue?'

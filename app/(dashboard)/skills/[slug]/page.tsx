@@ -60,7 +60,7 @@ export default async function SkillDetailPage({ params }: { params: { slug: stri
 
   // Fallback: cross-org search (e.g. universal-scope skills the user can see
   // but doesn't own). RLS handles the gating — we don't need to over-constrain
-  // here. This covers Trending Globally entries and shared skills.
+  // here. This covers public catalog entries and shared skills.
   const { data: actualSkill } = skill
     ? { data: skill }
     : await supabase.from('org_skills').select(skillDetailCols).eq('slug', params.slug).maybeSingle();

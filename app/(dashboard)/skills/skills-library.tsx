@@ -1,37 +1,6 @@
 'use client';
 
-/**
- * Tabbed skills library — horizontal tab navigation with four LENSES on
- * the user's visible skill universe. NOT mutually exclusive: a single
- * skill can appear in multiple tabs because each tab answers a different
- * question.
- *
- *   1. Your skills          — "what did I author?"
- *                            created_by.userId === me (ANY scope)
- *   2. Org-wide skills      — "what's available to my team?"
- *                            scope IN ('org', 'universal') AND
- *                            organization_id === my org. Includes my own
- *                            org-scoped and public-shared skills since my
- *                            team has access to those too.
- *   3. Trending Globally    — "what's the public leaderboard?"
- *                            scope='universal' (all of them — including
- *                            mine so I can see my own rank).
- *   4. Implexa Base Skills  — "what ships with Implexa?"
- *                            scope='system' (the 30 horizontal Playbooks).
- *
- * Example overlap: a skill I authored with scope='universal' appears in
- *   - Your skills (I authored it)
- *   - Org-wide skills (my team has access)
- *   - Trending Globally (it's public)
- *
- * That matches the user mental model "I shared this — show me where it's
- * visible." Previous mutually-exclusive design surprised users by hiding
- * their own shared work from Org-wide / Trending.
- *
- * Tab counts react LIVE to the search query + tag filter — `(3 of 5)`
- * format when filtered, just `(5)` otherwise.
- */
-
+// Authored and installed skills can also be available to the viewer’s team.
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import RunInClaudeButton from './run-in-claude-button';
@@ -47,7 +16,7 @@ type Skill = {
   trigger_phrases: string[] | null;
   outcome_stats:   Record<string, number> | null;
   tags:            string[] | null;
-  created_by?:     { userId?: string; displayName?: string } | null;
+  created_by?:     { userId?: string } | null;
   organization_id?: string;
   /**
    * If non-null, this skill is a fork of another skill. When a user edits a
@@ -66,18 +35,11 @@ type Skill = {
    * library-reference rows without an extra join.
    */
   _source?: 'authored' | 'installed';
-  /**
-   * Skill creation timestamp. Loaded from org_skills.created_at by the
-   * parent page query. Drives the "Your skills" recency sort so freshly-
-   * authored skills land at the TOP of the list — previously the bucket
-   * just inherited Map insertion order, which put universal-scope new
-   * captures at the bottom (universalSkills query sorts by usage_count
-   * DESC; a brand-new skill with usage_count=0 ranks low in that query).
-   */
+  /** Used to sort the personal library by creation recency. */
   created_at?: string | null;
 };
 
-type TabId = 'yours' | 'org' | 'trending' | 'base';
+type TabId = 'yours' | 'org' | 'base';
 
 type TabDef = {
   id:          TabId;
@@ -89,17 +51,12 @@ const TABS: TabDef[] = [
   {
     id:          'yours',
     label:       'Your skills',
-    description: 'Your personal library — skills you authored from scratch plus any you\'ve installed or forked (from a share link, Trending Globally, or a Base Playbook). Edit, share, or invoke them anytime. (Your shared skills also appear in Org-wide and Trending Globally below.)',
+    description: 'Skills you authored or installed. Skills you shared with your team also appear in Org-wide skills.',
   },
   {
     id:          'org',
     label:       'Org-wide skills',
     description: 'Everything available to your team — org-shared skills + anything anyone in your org has shared publicly. Visible to anyone with your work email.',
-  },
-  {
-    id:          'trending',
-    label:       'Trending Globally',
-    description: 'Public skills from every org, ranked by usage. Fork any of them into your library and customize for your context — first edit counts as your own capture. Your own public skills appear here too with your global rank.',
   },
   {
     id:          'base',
@@ -225,34 +182,18 @@ export default function SkillsLibrary({
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('yours');
 
-  // ─── Bucket logic — LENSES with overlap ─────────────────────────────
-  // Each tab answers a different question. A single skill can appear in
-  // multiple tabs because the questions are independent. See file header
-  // for the design rationale + examples.
   const buckets = useMemo(() => {
-    // Dedupe: org/private/system come from one query, universal from
-    // another, installed (cross-org library references via migration
-    // 0021) from a third. A skill could appear in multiple result sets
-    // (e.g. a universal skill the user installed shows up in BOTH
-    // universalSkills and installedSkills). The Map collapses on id so
-    // every skill is iterated once below.
+    // The same skill can be both shared and installed.
     const all = new Map<string, Skill>();
     for (const s of orgSkills)       all.set(s.id, s);
     for (const s of systemSkills)    all.set(s.id, s);
     for (const s of universalSkills) all.set(s.id, s);
     for (const s of installedSkills) all.set(s.id, s);
 
-    // Membership lookup: post-migration-0021, "is this in my library?" is
-    // answered by user_skill_installs (an explicit row, not an authorship
-    // check). The installed-cross-org case is what the union query above
-    // adds — universal-scope installed skills are already in the Map via
-    // universalSkills, but this Set lets us tag them as installed even
-    // when they also showed up in the universal query.
     const installedIdSet = new Set(installedSkills.map((s) => s.id));
 
     const yours:    Skill[] = [];
     const org:      Skill[] = [];
-    const trending: Skill[] = [];
     const base:     Skill[] = [];
 
     for (const s of all.values()) {
@@ -288,36 +229,17 @@ export default function SkillsLibrary({
       // published publicly (still accessible to the team).
       if (isMyOrg && (isOrgScope || isUniversalScope)) org.push(s);
 
-      // Trending Globally: all universal skills, including your own.
-      // Shows your rank on the public leaderboard.
-      if (isUniversalScope) trending.push(s);
-
       // Base Playbooks
       if (isSystemScope) base.push(s);
     }
 
-    // Sort "Your skills" by creation recency, most-recent first.
-    // Without this, the bucket inherits Map insertion order, which is:
-    //   1. orgSkills (sorted by created_at DESC at the parent query level)
-    //   2. systemSkills (filtered subset of the same query)
-    //   3. universalSkills (sorted by usage_count DESC — a freshly-captured
-    //      universal-scope skill with usage_count=0 ends up LAST in this set)
-    //   4. installedSkills (no parent sort)
-    //
-    // The universal-skill subsort is what caused the bug: a brand-new
-    // capture you just made via /implexa:record-skill or /implexa:update-skill
-    // lands as scope='universal' and gets sorted to the bottom of the
-    // universal bucket by usage_count, then appears at the bottom of
-    // "Your skills" via Map insertion order. Re-sorting by created_at
-    // here fixes the recency expectation. created_at is loaded into the
-    // Skill type via the parent page's SELECT (see /skills/page.tsx).
     yours.sort((a, b) => {
       const aTs = a.created_at ? new Date(a.created_at).getTime() : 0;
       const bTs = b.created_at ? new Date(b.created_at).getTime() : 0;
       return bTs - aTs;
     });
 
-    return { yours, org, trending, base };
+    return { yours, org, base };
   }, [orgSkills, systemSkills, universalSkills, installedSkills, currentUserId, currentOrgId]);
 
   // ─── Filter universe — search + tag ──────────────────────────────────
@@ -345,7 +267,6 @@ export default function SkillsLibrary({
   const counts = {
     yours:    { total: buckets.yours.length,    filtered: filtered(buckets.yours).length },
     org:      { total: buckets.org.length,      filtered: filtered(buckets.org).length },
-    trending: { total: buckets.trending.length, filtered: filtered(buckets.trending).length },
     base:     { total: buckets.base.length,     filtered: filtered(buckets.base).length },
   };
   const hasActiveFilter = !!query.trim() || !!activeTag;
@@ -357,7 +278,7 @@ export default function SkillsLibrary({
   const tagCounts = useMemo(() => {
     const m = new Map<string, number>();
     const seen = new Set<string>();
-    for (const s of [...buckets.yours, ...buckets.org, ...buckets.trending, ...buckets.base]) {
+    for (const s of [...buckets.yours, ...buckets.org, ...buckets.base]) {
       if (seen.has(s.id)) continue;
       seen.add(s.id);
       for (const t of s.tags || []) {
@@ -376,8 +297,6 @@ export default function SkillsLibrary({
   // Active tab content + tab definition lookups
   const activeTabDef     = TABS.find(t => t.id === activeTab)!;
   const activeTabSkills  = filtered(buckets[activeTab]);
-  const showRankBadges   = activeTab === 'trending';
-  const showCreator      = activeTab === 'trending';
 
   return (
     <>
@@ -493,7 +412,9 @@ export default function SkillsLibrary({
                     key={tab.id}
                     type="button"
                     role="tab"
+                    id={`tab-${tab.id}`}
                     aria-selected={isActive}
+                    aria-controls="skill-library-panel"
                     onClick={() => setActiveTab(tab.id)}
                     className={`relative px-3 md:px-4 py-2.5 text-ui transition-colors whitespace-nowrap border-b-2 -mb-px ${
                       isActive
@@ -521,7 +442,7 @@ export default function SkillsLibrary({
           </p>
 
           {/* ─── Active tab content ───────────────────────────────── */}
-          <section role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
+          <section id="skill-library-panel" role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
             {activeTabSkills.length === 0 ? (
               <EmptyState
                 tabId={activeTab}
@@ -530,7 +451,6 @@ export default function SkillsLibrary({
                 filteredCountsByTab={{
                   yours:    counts.yours.filtered,
                   org:      counts.org.filtered,
-                  trending: counts.trending.filtered,
                   base:     counts.base.filtered,
                 }}
                 onSwitchTab={setActiveTab}
@@ -538,14 +458,7 @@ export default function SkillsLibrary({
               />
             ) : (
               <ul className="space-y-2">
-                {activeTabSkills.map((s, i) => (
-                  <SkillRow
-                    key={s.id}
-                    skill={s}
-                    rank={showRankBadges ? i + 1 : undefined}
-                    showCreator={showCreator}
-                  />
-                ))}
+                {activeTabSkills.map((skill) => <SkillRow key={skill.id} skill={skill} />)}
               </ul>
             )}
           </section>
@@ -632,23 +545,13 @@ function EmptyState({
   const messages: Record<TabId, React.ReactNode> = {
     yours: (
       <>
-        You haven&apos;t saved any skills yet. In Claude, run{' '}
-        <code className="font-mono bg-ink-800 px-1.5 py-0.5 rounded text-ink-100">/implexa:record-skill</code>{' '}
-        to capture your first workflow — or fork a base Playbook below to get started fast.
+        Skills you save or install from a share link appear here.{' '}
+        <Link href="/create" className="text-action-accent hover:underline">Build an agent</Link> to start new work.
       </>
     ),
     org: (
       <>
-        No org-wide skills yet. When you or a teammate runs{' '}
-        <code className="font-mono bg-ink-800 px-1.5 py-0.5 rounded text-ink-100">/implexa:share-this</code>{' '}
-        with team scope, the skill lands here for everyone with your domain.
-      </>
-    ),
-    trending: (
-      <>
-        Trending is still loading. Be the first to share a public skill via{' '}
-        <code className="font-mono bg-ink-800 px-1.5 py-0.5 rounded text-ink-100">/implexa:share-this</code>{' '}
-        publicly — you&apos;ll unlock the Founding Creator perk and instantly appear here.
+        Skills shared by your team appear here.
       </>
     ),
     base: (
@@ -663,40 +566,12 @@ function EmptyState({
 }
 
 // ─── Skill row — same component used across all tabs ────────────────────
-function SkillRow({
-  skill,
-  rank,
-  showCreator = false,
-}: {
-  skill:        Skill;
-  /** When provided, render a rank badge (top-3 get medal styling).
-   * Used by the Trending Globally tab to add gamification. */
-  rank?:        number;
-  /** Show "Shared by [name]" attribution. Used for Trending Globally
-   * to surface community creators. */
-  showCreator?: boolean;
-}) {
+function SkillRow({ skill }: { skill: Skill }) {
   const stats = skill.outcome_stats || {};
   const visibleTags = (skill.tags || []).filter(t => !HIDDEN_TAGS.has(t)).slice(0, 3);
-  const creatorName = skill.created_by?.displayName?.split(' ')[0] || null;
-
-  const rankBadgeClass =
-    rank === 1 ? 'bg-accent-400/20 text-accent-700 dark:text-accent-400 border border-accent-400/40'
-    : rank === 2 ? 'bg-ink-700 text-ink-100 border border-ink-600'
-    : rank === 3 ? 'bg-brand-500/15 text-action-accent border border-brand-500/30'
-    : 'bg-ink-800 text-ink-400';
-
   return (
     <li>
       <Link href={`/skills/${skill.slug}`} className="card flex items-center gap-4 py-4 hover:shadow-glow hover:border-brand-500/60 transition-all cursor-pointer">
-        {rank !== undefined && (
-          <div
-            className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-secondary font-bold ${rankBadgeClass}`}
-            aria-label={`Rank ${rank}`}
-          >
-            {rank}
-          </div>
-        )}
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2 flex-wrap">
             <div className="font-medium text-ink-50">{skill.name}</div>
@@ -716,11 +591,6 @@ function SkillRow({
             )}
           </div>
           <div className="text-secondary text-ink-300 mt-1 line-clamp-2">{skill.description}</div>
-          {showCreator && creatorName && (
-            <div className="text-secondary text-ink-400 mt-1.5">
-              Shared by <span className="text-ink-300 font-medium">{creatorName}</span>
-            </div>
-          )}
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <div className="text-secondary whitespace-nowrap text-right">
