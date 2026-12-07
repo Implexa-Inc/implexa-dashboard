@@ -21,6 +21,79 @@ const body=(r:Rendered,phase:string)=>list(r,phase).map(row=>row.textContent).jo
 const match=(r:Rendered,phase:string,selector:string)=>list(r,phase).map(row=>row.querySelector(selector)).find(Boolean);
 const fetchRows=(rows:unknown[]) => (async()=>Response.json({rows,nextCursor:null})) as typeof fetch;
 
+function overlappingHistory(overlapCount:number){
+ const older={...delivered,id:'older-result',outputName:'older-result.mp4'};
+ const overlap=Array.from({length:overlapCount},(_,i)=>({...delivered,id:`already-shown-${i}`}));
+ const reviewQueue={...queue,items:overlap.map(row=>({...result,rootRunId:row.id,latestRunId:row.id}))};
+ const pages=[[delivered],...overlap.map(row=>[row]),[older]];
+ const reads:number[]=[];
+ const fetch:typeof globalThis.fetch=async input=>{
+  const key=new URL(String(input),'https://dashboard.test').searchParams.get('id');
+  const index=key?Number(key.replace('page-','')):0;
+  reads.push(index);
+  assert.ok(pages[index]);
+  return Response.json({
+   rows:pages[index],
+   nextCursor:index<pages.length-1?{id:`page-${index+1}`,ranAt:delivered.ran_at}:null,
+  });
+ };
+ return {fetch,reads,reviewQueue};
+}
+
+test('one history click skips already represented runs and keeps them for later display',async()=>{
+ const history=overlappingHistory(5);
+ const props={...base,queue:history.reviewQueue};
+ const r=await render(feedFile,props,{exportName:'WorkList',fetch:history.fetch,backend:()=>({items:[]})});
+ try{
+  assert.deepEqual(history.reads,[0]);
+  await r.click(r.getByText('Load older results'));
+  assert.deepEqual(history.reads,[0,1,2,3,4,5,6]);
+  assert.equal(match(r,'delivered','a[href="/runs/older-result"]')?.textContent,'Open');
+  assert.equal(match(r,'delivered','a[href="/runs/already-shown-0"]')?.textContent,'Review');
+  assert.match(r.text(),/reached the end of your results/);
+  assert.equal(r.queryByText('Load older results'),null);
+  await r.rerender({...props,queue});
+  assert.equal(match(r,'delivered','a[href="/runs/already-shown-0"]')?.textContent,'Open');
+ }finally{r.cleanup();}
+});
+
+test('a fully covered batch stops after eight older pages and the next click continues',async()=>{
+ const history=overlappingHistory(8);
+ const r=await render(feedFile,{...base,queue:history.reviewQueue},{exportName:'WorkList',fetch:history.fetch,backend:()=>({items:[]})});
+ try{
+  await r.click(r.getByText('Load older results'));
+  assert.deepEqual(history.reads,[0,1,2,3,4,5,6,7,8]);
+  assert.match(r.text(),/No additional results in this batch/);
+  assert.equal(match(r,'delivered','a[href="/runs/older-result"]'),undefined);
+  await r.click(r.getByText('Load older results'));
+  assert.deepEqual(history.reads,[0,1,2,3,4,5,6,7,8,9]);
+  assert.equal(match(r,'delivered','a[href="/runs/older-result"]')?.textContent,'Open');
+  assert.equal(r.queryByText('No additional results in this batch.'),null);
+ }finally{r.cleanup();}
+});
+
+test('a failed history scan can retry its original cursor without changing visible work',async()=>{
+ const history=overlappingHistory(2);
+ let failOnce=true;
+ const fetch:typeof globalThis.fetch=async(input,init)=>{
+  const response=await history.fetch(input,init);
+  if(failOnce&&history.reads.at(-1)===2){
+   failOnce=false;
+   return Response.json({error:'unavailable'},{status:503});
+  }
+  return response;
+ };
+ const r=await render(feedFile,{...base,queue:history.reviewQueue},{exportName:'WorkList',fetch,backend:()=>({items:[]})});
+ try{
+  await r.click(r.getByText('Load older results'));
+  assert.deepEqual(history.reads,[0,1,2]);
+  assert.equal(match(r,'delivered','a[href="/runs/result-1"]')?.textContent,'Open');
+  await r.click(r.getByText('Try again'));
+  assert.deepEqual(history.reads,[0,1,2,1,2,3]);
+  assert.equal(match(r,'delivered','a[href="/runs/older-result"]')?.textContent,'Open');
+ }finally{r.cleanup();}
+});
+
 test('one overview sorts activity across statuses and links to the exact decision without performing it',async()=>{
  const r=await render(feedFile,{...base,needs:{...needs,homeAttention:[attention],attentionItems:[attention]},
   queue:{...queue,items:[result,approval]},reviewDetails:{'root-2':'2 versions'}},
