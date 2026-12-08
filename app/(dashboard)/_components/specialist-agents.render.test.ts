@@ -7,6 +7,36 @@ const matches = [{ versionId: primaryVersionId, name: 'Raw Video Studio', slot: 
 const map = { versionId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', agentId: 'map-agent', name: 'Map Story',
   slot: 'Maps', slotKey: 'map_clip', slug: 'map-story', connected: true, available: true };
 
+test('the regular agent page Run action shows specialists in its docked form', async t => {
+  const calls: unknown[] = [];
+  const view = await render('agent-actions.tsx', {
+    presentation: 'dock', runLabel: 'Run', slug: 'video-studio', name: 'Video Studio', isActive: true,
+    workflowVersionId: primaryVersionId, inputContract: { version: 1, fields: [
+      { key: 'presenter_video', label: 'Presenter video', kind: 'file', cardinality: 'one', required: true, order: 1 },
+      { key: 'map_clip', label: 'Map clip', kind: 'file', cardinality: 'one', required: false, order: 2 },
+    ] },
+  }, { backend: path => path.includes('/agent-training/') ? {
+    ok: true, contractVersion: 'owner-agent-training-preflight.v1', agentFamilyId: primaryVersionId,
+    workflowVersionId: primaryVersionId, managerTrainingRequirements: {
+      contractVersion: 'manager-reference-training-readiness.v1', scope: 'workflow_version_quality_references',
+      workflowVersionId: primaryVersionId, classified: false, requiredPairs: [], fulfilledPairs: [],
+      missingPairs: [], readiness: 'not_applicable', reason: null,
+    },
+  } : { schema: [], answers: {}, note: '', runInputDefaults: {} } });
+  t.after(() => view.cleanup());
+  (view.window as unknown as { fetch: typeof fetch }).fetch = async (url, request) => {
+    if (url !== '/api/outcome-productions') return Response.json({ ok: true });
+    calls.push(JSON.parse(String(request?.body)));
+    return Response.json({ ok: true, options: [map] });
+  };
+  await view.click(view.getByText('Run'));
+  assert.ok(view.getByText('Specialist agents'));
+  assert.deepEqual(calls, [{ action: 'specialists', primaryVersionId }]);
+  const choices = view.getByText('Specialist agents').parentElement!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  assert.equal(choices.length, 1);
+  assert.equal(choices[0].checked, false);
+});
+
 test('connecting a specialist uses one explicit action and confirms the connection', async t => {
   const view = await render('specialist-agents.tsx', {
     matches, specialistId: map.agentId, installed: true,
