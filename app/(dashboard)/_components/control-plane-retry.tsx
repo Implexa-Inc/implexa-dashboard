@@ -199,7 +199,7 @@ export function ControlPlaneRetry({ requestId, runId }: { requestId: string; run
         <p className="mt-1 text-secondary text-ink-300 leading-relaxed">{NO_WORK_CLAIM}</p>
       )}
       {runtimeSetup?.agent?.slug && <p className="mt-2 text-secondary text-ink-300">
-        Prepare the rendering tools on the original Mac before retrying.{' '}
+        Prepare the agent’s tools on the original Mac before retrying.{' '}
         <a className="underline" href={installedRuntimeSetupHref({ slug: runtimeSetup.agent.slug })}>Open agent Setup</a>
       </p>}
       {mayClaimNoWork(presentation) && judgeReview && <p className="mt-1 text-secondary text-ink-300">{JUDGE_NO_WORK_CLAIM}</p>}

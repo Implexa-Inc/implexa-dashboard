@@ -41,10 +41,10 @@ export function InstalledAgentRuntimeSetup({ target, result, recheck }: {
       case 'account_mismatch':
       case 'account_changed':
       case 'account_unavailable': return 'Sign in to the same account in Tukido to prepare these tools.';
-      case 'platform_unsupported': return 'This version of the agent needs a Mac that supports its rendering tools.';
+      case 'platform_unsupported': return 'This version of the agent needs a Mac that supports its local tools.';
       case 'disk_space_required': return result.diskShortfall
         ? `Free at least ${result.diskShortfall} on this Mac, then check again.`
-        : 'Free some space on this Mac for the rendering tools, then check again.';
+        : 'Free some space on this Mac for this agent’s tools, then check again.';
       case 'disk_space_unverified': return 'Tukido couldn’t check the free space on this Mac.';
       case 'tools_need_preparation': return 'These tools need to be prepared again before this agent can run.';
       default: return 'Tukido couldn’t finish preparing these tools. Check your connection and try again.';
