@@ -116,6 +116,7 @@ export function mapActivationChecklist(b: Record<string, unknown> | null | undef
   return {
     slug: String(b.slug ?? slug),
     setupContext: parseAgentSetupContext(b.setupContext),
+    ...(b.managedRuntimeSetup === true ? { managedRuntimeSetup: true as const } : {}),
     ...(typeof b.commandApprovalAccountId === 'string' && /^[a-f0-9-]{36}$/.test(b.commandApprovalAccountId)
       ? { commandApprovalAccountId: b.commandApprovalAccountId } : {}),
     name: String(b.name ?? slug),

@@ -143,6 +143,7 @@ export type AgentMacAccess = {
 
 export type ActivationChecklist = {
   setupContext?: AgentSetupContext | null;
+  managedRuntimeSetup?: true;
   commandApprovalAccountId?: string;
   slug: string;
   name: string;

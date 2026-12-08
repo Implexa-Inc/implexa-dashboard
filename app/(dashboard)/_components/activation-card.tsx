@@ -21,6 +21,7 @@ import { commandApprovalAccountMatches, commandApprovalError } from '@/lib/agent
 import { callBackend } from '@/lib/api';
 import AgentCommandConfirmation from './agent-command-confirmation';
 import AgentActions from './agent-actions';
+import { InstalledAgentRuntimeSetup, useInstalledRuntimeSetup } from './installed-agent-runtime-setup';
 import AgentSetupCard from './agent-setup-card';
 import { ActivationRequirements, DeclaredMachineTools } from './activation-requirements';
 import { MarketplaceExecutionRequirementsCard } from './marketplace-execution-requirements';
@@ -713,6 +714,9 @@ export function ActivationCard({
   statusUnavailable,
   revisePending,
   setupBlockedReason,
+  consumerMarketplace,
+  pendingUpdate,
+  inFlight,
 }: {
   checklist: ActivationChecklist;
   proficiency?: 'novice' | 'beginner' | 'pro' | 'advanced' | null;
@@ -739,6 +743,9 @@ export function ActivationCard({
   revisePending: boolean;
   /** Existing marketplace acquisition/update must finish before native completion. */
   setupBlockedReason?:string;
+  consumerMarketplace?: boolean;
+  pendingUpdate?: { version: number; state: string } | null;
+  inFlight?: 'queued' | 'running' | null;
 }) {
   const [checked, setChecked] = useState<{ base: ActivationChecklist; value: ActivationChecklist } | null>(null);
   const checklist = checked?.base === originalChecklist ? checked.value : originalChecklist;
@@ -827,6 +834,11 @@ export function ActivationCard({
     slug: checklist.slug, accountId: checklist.setupContext.accountId,
     versionId: checklist.setupContext.versionId, requiredRouteClass: checklist.setupContext.requiredRouteClass,
   } : null;
+  const runtimeTarget = setupSurface && checklist.managedRuntimeSetup && boundSetupVersion
+    && !statusUnavailable && !revisePending && !setupBlockedReason && setupTarget
+    ? { accountId: setupTarget.accountId, slug: setupTarget.slug, versionId: setupTarget.versionId } : null;
+  const runtimeSetup = useInstalledRuntimeSetup(runtimeTarget);
+  const managedToolsReady = !checklist.managedRuntimeSetup || runtimeSetup.result?.ok === true;
   const setupTargetKey = JSON.stringify(setupTarget);
   const onMacAccessReady = useCallback((ready: boolean) => setMacAccessEvidence({ key: setupTargetKey, ready }), [setupTargetKey]);
   const computerUseReady = macAccessEvidence?.key === setupTargetKey && macAccessEvidence.ready;
@@ -933,7 +945,7 @@ export function ActivationCard({
   // be delivered. undefined (older backend) never blocks, matching the rest
   // of this file's absent-field-means-verified convention.
   const capabilityReady = checklist.readyToRun !== false;
-  const automaticReady=setupSurface&&boundSetupVersion&&!statusUnavailable&&!setupBlockedReason&&!revisePending&&!isActive&&!activating
+  const automaticReady=setupSurface&&managedToolsReady&&boundSetupVersion&&!statusUnavailable&&!setupBlockedReason&&!revisePending&&!isActive&&!activating
     &&checklist.setupReadAvailable===true&&checklist.readyToRun===true
     &&Number(checklist.blockingQuestions??checklist.pendingQuestions??0)===0
     &&allLocalGranted&&computerUseSatisfied&&(!showMacSetup||computerUseReady)
@@ -949,7 +961,7 @@ export function ActivationCard({
   const verifiedHandsFree = isActive && verification.verified && computerUseSatisfied && capabilityReady;
   const needsOutputEdit = checklist.executionOutputReadiness === 'needs_edit';
   const setupReadUnknown=!!statusUnavailable||checklist.setupReadAvailable!==true||checklist.executionOutputReadiness==='unavailable';
-  const setupReady=!setupReadUnknown&&!setupBlockedReason&&!revisePending&&isActive&&allSavedGranted&&computerUseSatisfied&&(!showMacSetup||computerUseReady)&&checklist.readyToRun===true;
+  const setupReady=managedToolsReady&&!setupReadUnknown&&!setupBlockedReason&&!revisePending&&isActive&&allSavedGranted&&computerUseSatisfied&&(!showMacSetup||computerUseReady)&&checklist.readyToRun===true;
 
   const browserCheck = verification.checks.find((c) => c.key === 'browser' && c.status !== 'ok');
   // Override the green "Active" chip ONLY for a genuinely-active-but-unverified
@@ -1088,6 +1100,26 @@ export function ActivationCard({
         </p>
       )}
 
+      {runtimeTarget && <InstalledAgentRuntimeSetup target={runtimeTarget} result={runtimeSetup.result} recheck={runtimeSetup.recheck} />}
+      {setupReady && runtimeTarget && <AgentActions
+        slug={checklist.slug}
+        name={checklist.name}
+        isActive
+        requiresLocal={checklist.requiresLocal}
+        source={checklist.source}
+        workflowVersionId={runInputs?.workflowVersionId ?? null}
+        inputContract={runInputs?.inputContract ?? null}
+        inputContractDigest={runInputs?.inputContractDigest ?? null}
+        setupRouteClass={setupTarget?.requiredRouteClass ?? null}
+        managedRuntimeTarget={runtimeTarget}
+        onManagedRuntimeNotReady={runtimeSetup.report}
+        consumerMarketplace={consumerMarketplace}
+        pendingUpdate={pendingUpdate}
+        inFlight={inFlight}
+        runLabel="Run"
+        presentation="dock"
+        align="start"
+      />}
       {showMacSetup && <AgentMacSetup target={setupTarget} onReady={onMacAccessReady} />}
       {setupSurface && setupTarget?.requiredRouteClass === 'browser' && <details className="text-secondary text-ink-500">
         <summary>Advanced beta browser diagnostics</summary>
