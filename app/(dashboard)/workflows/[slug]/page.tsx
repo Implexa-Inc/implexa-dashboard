@@ -352,6 +352,9 @@ export default async function WorkflowDetailPage({
   // the other two used to ride every page view even though one tab is visible.
   const tabKeys = ['overview', 'runs', 'setup'];
   const activeTab = searchParams.tab && tabKeys.includes(searchParams.tab) ? searchParams.tab : 'overview';
+  const managedRuntimeSetup = checklist?.managedRuntimeSetup === true;
+  const managedSetupContext = managedRuntimeSetup && checklist?.setupContext?.versionId === workflow.workflow_version_id
+    ? checklist?.setupContext : null;
   const openRunForm = searchParams.run === '1'
     || (canRunThroughNativeSetup && searchParams.fromApp === '1' && sharedId === marketplaceAgent.id);
   const completingFirstRunSetup = canRunThroughNativeSetup && activeTab === 'setup'
@@ -528,7 +531,8 @@ export default async function WorkflowDetailPage({
   );
 
   const setupPanel = () => {
-    const activation = checklist && <ActivationCard checklist={checklist} surface="setup"
+    const activation = checklist && <ActivationCard checklist={checklist} surface="setup" consumerMarketplace={canRunThroughNativeSetup} inFlight={inFlight}
+      pendingUpdate={workflow.update_available ? { version: workflow.update_available.version, state: workflow.update_available.state } : null}
       setupBlockedReason={blockedByMarketplaceSetup ? 'Finish the marketplace setup or update above first.' : undefined}
       runInputs={workflowRunInputs(workflow)} statusUnavailable={actionsBlocked} revisePending={revisePending} />;
     const setupQuestions = <div id="agent-setup" className="mb-6 scroll-mt-20">
@@ -690,14 +694,16 @@ export default async function WorkflowDetailPage({
           panel={activeTab === 'runs' ? runsPanel() : activeTab === 'setup' ? setupPanel() : overviewPanel()}
         />
         <div className="agent-action-bar" aria-label="Agent actions">
-          <div className="min-w-0"><p className="truncate text-reading font-medium text-ink-100">{actionsBlocked || outputReadiness==='unavailable' ? 'Setup status unavailable' : outputReadiness==='needs_edit' ? 'Agent needs an edit before running' : blockingQuestions>0||missingServices.length?'Finish the required setup':isActive?'Ready for your next run':'Finish the required setup'}</p>{typeof workflow.version==='number'&&<p className="text-secondary text-ink-400">Version {workflow.version}{canTrain?' · built by you':''}</p>}</div>
+          <div className="min-w-0"><p className="truncate text-reading font-medium text-ink-100">{actionsBlocked || outputReadiness==='unavailable' ? 'Setup status unavailable' : outputReadiness==='needs_edit' ? 'Agent needs an edit before running' : blockingQuestions>0||missingServices.length?'Finish the required setup':managedRuntimeSetup?'Runs on your Mac':isActive?'Ready for your next run':'Finish the required setup'}</p>{typeof workflow.version==='number'&&<p className="text-secondary text-ink-400">Version {workflow.version}{canTrain?' · built by you':''}</p>}</div>
           <div className="flex flex-wrap items-center justify-end gap-3">
               {outputReadiness==='needs_edit' && !actionsBlocked
                 ? canTrain ? <AgentEditButton slug={workflow.slug} revisePending={revisePending} /> : null
-                : completingFirstRunSetup ? null
+                : completingFirstRunSetup || (managedRuntimeSetup && activeTab === 'setup') ? null
                 : marketplaceAgent&&blockedByMarketplaceSetup&&!outputReadiness?<AgentResume agent={marketplaceAgent} surface="action"/>:<AgentActions
                 runLabel="Run" presentation="dock"
                 consumerMarketplace={canRunThroughNativeSetup}
+                managedRuntimeTarget={managedSetupContext
+                  ? { slug: workflow.slug, accountId: managedSetupContext.accountId, versionId: managedSetupContext.versionId } : null}
                 openOnArrival={openRunForm && (!canRunThroughNativeSetup || isActive)}
                 trainingTest={trainingTest.state==='prepared'?trainingTest.binding:null}
                 slug={workflow.slug}
@@ -711,7 +717,7 @@ export default async function WorkflowDetailPage({
                 claudeTaskId={pausableRoutine?.claude_task_id}
                 inFlight={inFlight}
                 revisePending={revisePending}
-                statusUnavailable={actionsBlocked || !!outputReadiness}
+                statusUnavailable={actionsBlocked || !!outputReadiness || (managedRuntimeSetup && !managedSetupContext)}
                 workflowVersionId={workflow.workflow_version_id}
                 activeVersionNumber={workflow.version}
                 inputContract={workflow.input_contract}

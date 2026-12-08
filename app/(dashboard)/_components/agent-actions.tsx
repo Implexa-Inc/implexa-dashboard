@@ -27,6 +27,7 @@ import { subscribeLiveFeed, notifyRunActivity } from '@/lib/live-feed-poll';
 import { callBackend, BackendError } from '@/lib/api';
 import { projectBundleRefusal, type ProjectBundleRefusal } from '@/lib/project-bundle-refusal';
 import { confirmedRunRequestId } from '@/lib/run-request-receipt';
+import { prepareInstalledRuntime, type InstalledRuntimeTarget, type InstalledRuntimeSetupResult } from '@/lib/installed-agent-runtime';
 import { prepareOwnerTrial, submitOwnerTrial, type PreparedOwnerTrial } from '@/lib/managed-browser-owner-trial';
 import Modal from './modal';
 import SetupChoiceField from './setup-choice-field';
@@ -111,10 +112,12 @@ const POLL_MAX_MS = 5 * 60 * 1000; // stop after 5 min; the run still lands in t
 // ./run-attachments. The per-run note rides the run-request `note` (a one-off
 // channel), never the saved standing note.
 
-export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,consumerMarketplace=false,runLabel='▶ Run now',runButtonAppearance }: {
+export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',runButtonAppearance }: {
   /** Opens the existing input/review gate only; submission remains explicit. */
   openOnArrival?:boolean;
   consumerMarketplace?: boolean;
+  managedRuntimeTarget?: InstalledRuntimeTarget | null;
+  onManagedRuntimeNotReady?: (result: InstalledRuntimeSetupResult) => void;
   slug: string;
   /** Display name; the prefilled run command quotes it ("Run my Implexa agent ..."). */
   name?: string;
@@ -370,6 +373,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     router.push(WORK_RUNNING_HREF);
   };
   const arrivalHandled=useRef(false);
+  const managedRuntimeTargetKey = JSON.stringify(managedRuntimeTarget);
+  const currentManagedRuntimeTarget = useRef(managedRuntimeTargetKey);
+  currentManagedRuntimeTarget.current = managedRuntimeTargetKey;
   useEffect(()=>{
     if(!openOnArrival||arrivalHandled.current||presentation==='training')return;
     arrivalHandled.current=true;
@@ -708,6 +714,22 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     trainingCheckingRef.current = true;
     setTrainingChecking(true);
     try {
+      if (managedRuntimeTarget) {
+        const readiness = await prepareInstalledRuntime(managedRuntimeTarget, 'check');
+        if (currentManagedRuntimeTarget.current !== managedRuntimeTargetKey) return;
+        if (!readiness.ok) {
+          if (onManagedRuntimeNotReady) {
+            onManagedRuntimeNotReady(readiness);
+            return;
+          }
+          const setup = new URLSearchParams(window.location.search);
+          setup.set('tab', 'setup');
+          setup.delete('run');
+          setup.delete('fromApp');
+          router.push(`/workflows/${encodeURIComponent(slug)}?${setup}`);
+          return;
+        }
+      }
       const { data: { session } } = await supabase.auth.getSession();
       const runScope = workflowVersionId ? `?scope=run&versionId=${encodeURIComponent(workflowVersionId)}${requestedTest?`&testPreparationId=${encodeURIComponent(requestedTest.testPreparationId)}&preparationDigest=${encodeURIComponent(requestedTest.preparationDigest)}`:''}` : '';
       const endpoint=`/api/v2/agent-training/agents/${encodeURIComponent(slug)}`;
@@ -1202,6 +1224,11 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       }
       // "Setup required before this agent can run." — a decision, not an error.
       // The modal shows what is missing on WHICH computer; nothing was queued.
+      if (e instanceof BackendError && e.body?.reason === 'managed_runtime_setup_required' && managedRuntimeTarget) {
+        setState('idle');
+        setMsg('Finish preparing this agent’s tools on this Mac, then try again.');
+        return;
+      }
       const setup = videoToolsRefusal || parseSetupRequired(e);
       if (setup) {
         setState('idle');
@@ -1372,7 +1399,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       {/* Secondary: supervise the run live instead of hands-off. Goes through the
           same pop-up (so the note rides into the watched session). Shown only
           before queuing so the paths stay mutually exclusive (no double-run). */}
-      {presentation!=='training' && presentation!=='dock' && isActive && !statusUnavailable && !revisePending && !pendingUpdate && blocking === 0 && !trainingTest && (state === 'idle' || state === 'error') && (
+      {presentation!=='training' && presentation!=='dock' && isActive && !statusUnavailable && !revisePending && !pendingUpdate && blocking === 0 && !trainingTest && !managedRuntimeTarget && (state === 'idle' || state === 'error') && (
         <button
           type="button"
           onClick={openWatch}

@@ -17,6 +17,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { callBackend } from '@/lib/api';
 import { createClient } from '@/lib/supabase/client';
+import { prepareInstalledRuntime, installedRuntimeSetupHref } from '@/lib/installed-agent-runtime';
+import { setupRequiredFromBody } from '@/lib/setup-required';
 import {
   describeControlPlaneRetry, retryConfirmed, mayClaimNoWork,
   RETRY_SAFELY_LABEL, RETRY_SAFELY_DISTINCTION, RUN_AGAIN_DISTINCTION, NO_WORK_CLAIM, QUEUED_RECEIPT,
@@ -77,6 +79,8 @@ export function ControlPlaneRetry({ requestId, runId }: { requestId: string; run
   }, [requestId, supabase]);
 
   const presentation = describeControlPlaneRetry(eligibility);
+  const setupCard = setupRequiredFromBody(eligibility);
+  const runtimeSetup = setupCard?.reason === 'managed_runtime_setup_required' ? setupCard : null;
   const judgeReview = 'judgeReview' in presentation && presentation.judgeReview === true;
   if (queued || presentation.state === 'queued') {
     return (
@@ -95,6 +99,23 @@ export function ControlPlaneRetry({ requestId, runId }: { requestId: string; run
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) throw new Error('missing_session');
+      if (runtimeSetup || presentation.failureCode === 'managed_runtime_setup_required') {
+        const slug = runtimeSetup?.agent?.slug;
+        const machineId = runtimeSetup?.machine.id;
+        if (!slug || !machineId || runtimeSetup?.agent?.workflow_version_id !== presentation.workflowVersionId
+            || !session.user?.id) {
+          setError('Tukido could not verify the setup for this exact run. Nothing was queued.');
+          return;
+        }
+        const readiness = await prepareInstalledRuntime({ slug, accountId: session.user.id,
+          versionId: presentation.workflowVersionId, machineId }, 'check');
+        if (!readiness.ok) {
+          setError(readiness.reason === 'different_mac'
+            ? 'Open this run in Tukido on the original Mac before retrying.'
+            : 'Prepare this agent’s tools in Setup on the original Mac, then retry here.');
+          return;
+        }
+      }
       // A retry preserves the input binding, not Desktop's process-local access
       // to a large source. The Desktop bridge owns the API-key-only authority
       // read and verifies the exact bytes before this UI may consume the grant.
@@ -177,6 +198,10 @@ export function ControlPlaneRetry({ requestId, runId }: { requestId: string; run
       {mayClaimNoWork(presentation) && !judgeReview && (
         <p className="mt-1 text-secondary text-ink-300 leading-relaxed">{NO_WORK_CLAIM}</p>
       )}
+      {runtimeSetup?.agent?.slug && <p className="mt-2 text-secondary text-ink-300">
+        Prepare the rendering tools on the original Mac before retrying.{' '}
+        <a className="underline" href={installedRuntimeSetupHref({ slug: runtimeSetup.agent.slug })}>Open agent Setup</a>
+      </p>}
       {mayClaimNoWork(presentation) && judgeReview && <p className="mt-1 text-secondary text-ink-300">{JUDGE_NO_WORK_CLAIM}</p>}
       {judgeReview ? <p className="mt-2 text-secondary text-ink-400">Retry only this review; do not recreate the delivered work.</p> : <ul className="mt-2 text-secondary text-ink-400 leading-relaxed">
         <li>{RETRY_SAFELY_DISTINCTION}</li>

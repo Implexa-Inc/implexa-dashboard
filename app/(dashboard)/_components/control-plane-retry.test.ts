@@ -406,3 +406,36 @@ for (const eligibility of [{ ok: false, eligible: false, reason: 'request_not_fo
     try { await settle(r); assert.equal(r.text().trim(), ''); assert.equal(r.calls.backend.length, 1); } finally { r.cleanup(); }
   });
 }
+
+test('safe retry of a tool-setup refusal checks the original Mac before consuming the same grant', async () => {
+  const accountId = '33cfeef8-785b-4588-8abc-cf30c4d4313e';
+  const eligibility = { ...ELIGIBLE, failureCode: 'managed_runtime_setup_required',
+    setupRequired: { code: 'setup_required', reason: 'managed_runtime_setup_required',
+      machine: { id: 'source-mac', online: true }, agent: { slug: 'maps', workflow_version_id: VERSION }, items: [] } };
+  const checks: unknown[] = [];
+  let setupOk = false;
+  const r = await render('control-plane-retry.tsx', { requestId: REQUEST, runId: RUN }, {
+    auth: { getSession: async () => ({ data: { session: { access_token: 'test-jwt', user: { id: accountId } } } }) },
+    backend: backend({ eligibility }), bridge: { ...NO_LOCAL_BRIDGE,
+      prepareInstalledAgentRuntime: async (...args: unknown[]) => {
+        checks.push(JSON.parse(JSON.stringify(args)));
+        return setupOk ? { ok: true } : { ok: false, reason: 'different_mac' };
+      },
+    },
+  });
+  try {
+    await settle(r);
+    assert.equal(r.document.querySelector('a')?.getAttribute('href'), '/workflows/maps/setup');
+    await r.click(button(r, 'Retry safely'));
+    await r.click(button(r, 'Queue the same request'));
+    await settle(r);
+    assert.match(r.text(), /original Mac before retrying/);
+    assert.equal(r.calls.backend.length, 1);
+    setupOk = true;
+    await r.click(button(r, 'Queue the same request'));
+    await settle(r);
+    const check = [{ slug: 'maps', accountId, versionId: VERSION, machineId: 'source-mac' }, 'check'];
+    assert.deepEqual(checks, [check, check]);
+    assert.deepEqual(JSON.parse(JSON.stringify(r.calls.backend[1].init)), { jwt: 'test-jwt', method: 'POST', body: { grantId: GRANT } });
+  } finally { r.cleanup(); }
+});
