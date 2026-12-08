@@ -317,6 +317,19 @@ test('normal owner Run carries existing compatible taste once, then rechecks bef
  assert.equal(result.preflight.state,'ready');assert.equal(result.carryError,undefined);
  assert.deepEqual(events,['read','write','read']);
 });
+test('an exact adoption receipt and healthy served-owner readiness open the same Run form',async()=>{
+ const f=automaticCarryFixture();
+ const ready={ok:true,contractVersion:'owner-agent-training-preflight.v1',agentFamilyId:SOURCE,workflowVersionId:TARGET,
+  managerTrainingRequirements:f.receipt.managerTrainingRequirements};
+ for(const fresh of [ready,{...ready,workflowVersionId:SOURCE},{...ready,contractVersion:'installed-agent-training-preflight.v1'}]){
+  let reads=0,posts=0;
+  const result=await prepareTrainingRun({slug:'video-craft',workflowVersionId:TARGET,
+   read:async()=>reads++?fresh:f.before,adopt:async()=>{posts++;return f.receipt;}});
+  assert.equal(result.preflight.state,fresh===ready?'ready':'unavailable');
+  assert.equal(result.carried,fresh===ready?true:undefined);
+  assert.equal(posts,1);assert.equal(reads,2);
+ }
+});
 test('carry retries retain the same durable identity after an uncertain response and reload',async()=>{
  const f=automaticCarryFixture(),keys:string[]=[];
  for(const malformed of [false,true]){
