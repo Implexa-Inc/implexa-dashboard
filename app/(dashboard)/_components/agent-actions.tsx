@@ -288,6 +288,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // looks like a dead click and a second click can race the first result.
   const [preparingInputs, setPreparingInputs] = useState<Record<string, 'file' | 'directory'>>({});
   const preparingInputRef = useRef<Record<string, true>>({});
+  const replaceableRunInputs = useRef(new Map<string, string>());
   const [inputSessionId, setInputSessionId] = useState<string | null>(null);
   // React state is not a synchronization primitive. Saved-file verification
   // and the manual picker can run concurrently, so both read/write this ref and
@@ -474,7 +475,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         inputSessionId: sessionId,
         selection,
         ...durationHint,
-        ...(replaced ? { replacesArtifactId: replaced.artifactId } : {}),
+        ...(replaced && replaceableRunInputs.current.get(field.key) === replaced.artifactId
+          ? { replacesArtifactId: replaced.artifactId } : {}),
         ...(field.accept ? { accept: field.accept } : {}),
       }).catch((error: unknown) => ({ ok: false, error: error instanceof Error ? error.message : 'bridge_unavailable' }));
       // A newer operation owns this field. Its result is the only one allowed
@@ -501,6 +503,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       setInputError(field.key, null);
       inputSessionRef.current = sessionId;
       setInputSessionId(outcome.inputSessionId);
+      if (field.cardinality === 'one') replaceableRunInputs.current.set(field.key, outcome.binding.artifactId);
       // A picked file is a change made HERE, so it lands in the override layer and
       // affects this run alone. The saved answer stays exactly as Setup left it.
       setInputOverrides((previous) => bindInputValue(previous, field, outcome.binding));
@@ -800,6 +803,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // the saved note. The standing note is edited in the Setup card, not this pop-up.
     setRunNote('');
     setRunFiles([]);
+    // Only picks made in this unsubmitted form are safe to release. Restored
+    // bindings may still be needed by a production or another native window.
+    replaceableRunInputs.current.clear();
     setShowSetupModal(true);
     // Files are verified on the machine that holds them, so the pop-up opens
     // NOW and each saved source resolves into it. Blocking the dialog on a
@@ -856,6 +862,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       return;
     }
     if (usingSpecialists) specialistStarting.current = true;
+    // An uncertain delivery may commit after this tab loses its response.
+    replaceableRunInputs.current.clear();
     setSetupSaving(true);
     setMsg('');
     try {
@@ -915,6 +923,11 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           rememberPlan: plan => { attempt.plan = plan; },
         });
         specialistAttempt.current = null;
+        setInputOverrides({});
+        setDeferredSelections({});
+        inputSessionRef.current = null;
+        setInputSessionId(null);
+        try { sessionStorage.removeItem(`implexa:run-inputs:${slug}:${specialistRunVersion}`); } catch { /* private mode */ }
         setShowSetupModal(false);
         notifyRunActivity();
         router.push(`/runs/productions/${id}`);

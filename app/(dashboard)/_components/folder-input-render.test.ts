@@ -175,6 +175,33 @@ test('Run Now uses the same declared folder capability and replacement identity'
   } finally { rendered.cleanup(); }
 });
 
+test('changing a restored file in a fresh Run form cannot release its prior local binding', async () => {
+  const props = runProps();
+  const calls: Array<Record<string, unknown>> = [];
+  const inputSessionId = '44444444-4444-4444-8444-444444444444';
+  const view = await render('agent-actions.tsx', { ...props, workflowVersionId: null }, {
+    backend: backend(),
+    bridge: { pickRunInput: async (options: Record<string, unknown>) => {
+      calls.push(options);
+      return { ok: true, artifactId: secondArtifact, sha256: digestB, displayName: 'Fresh.zip',
+        origin: 'directory-snapshot', inputSessionId: options.inputSessionId };
+    } },
+  });
+  try {
+    view.window.sessionStorage.setItem(`implexa:run-inputs:${props.slug}:${props.workflowVersionId}`, JSON.stringify({
+      inputSessionId, overrides: { project_bundle: { artifactId: firstArtifact, sha256: digestA,
+        displayName: 'Earlier.zip', origin: 'directory-snapshot' } },
+    }));
+    await view.rerender(props);
+    await view.click(view.getByText('▶ Run now'));
+    assert.match(view.text(), /Earlier\.zip/);
+    await view.click(view.getByText('Replace with folder'));
+    assert.equal(calls[0].inputSessionId, inputSessionId);
+    assert.equal(Object.hasOwn(calls[0], 'replacesArtifactId'), false);
+    assert.match(view.text(), /Fresh\.zip/);
+  } finally { view.cleanup(); }
+});
+
 test('Run Now shows folder preparation, blocks duplicate picks and ignores an older saved-source refusal', async () => {
   let finishFolder!: (value: Record<string, unknown>) => void;
   let finishSaved!: (value: Record<string, unknown>) => void;
