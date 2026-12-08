@@ -13,6 +13,8 @@
  */
 
 export type OutcomeQuality = 'fast' | 'balanced' | 'best';
+const MAX_OUTCOME_SPECIALISTS = 10;
+export const MAX_OUTCOME_NODES = MAX_OUTCOME_SPECIALISTS + 1;
 
 /** Value is identity, label is display — never persist a label. */
 export const OUTCOME_QUALITIES: ReadonlyArray<{ value: OutcomeQuality; label: string; hint: string }> = [
@@ -240,14 +242,14 @@ function parseAgentHandoff(value:unknown):OutcomeAgentHandoff|null {
     ||!str(value.consumer_version_id)||!UUID.test(value.consumer_version_id)
     ||value.producer_version_id===value.consumer_version_id||!str(value.input_type)||!HANDOFF_TYPE.test(value.input_type))return null;
   const selection = value.specialist_version_ids;
-  if (selection !== undefined && (!Array.isArray(selection) || selection.length < 1 || selection.length > 10
+  if (selection !== undefined && (!Array.isArray(selection) || selection.length < 1 || selection.length > MAX_OUTCOME_SPECIALISTS
     || selection.some(id => typeof id !== 'string' || !UUID.test(id) || id === value.consumer_version_id)
     || new Set(selection).size !== selection.length || !selection.includes(value.producer_version_id))) return null;
   return {producer_version_id:value.producer_version_id,consumer_version_id:value.consumer_version_id,input_type:value.input_type,
     ...(selection ? { specialist_version_ids: selection as string[] } : {}) };
 }
 function parseSpecialistHandoffs(value: unknown): OutcomeAgentHandoff[] | null {
-  if (!Array.isArray(value) || value.length < 2 || value.length > 10) return null;
+  if (!Array.isArray(value) || value.length < 2 || value.length > MAX_OUTCOME_SPECIALISTS) return null;
   const handoffs: OutcomeAgentHandoff[] = [];
   for (const item of value) {
     const handoff = parseAgentHandoff(item);
@@ -337,7 +339,7 @@ export function parsePlan(v: unknown): OutcomePlan | null {
   if (!strOrNull(v.deadline_at ?? null)) return null;
   const rawDigest = v.digest ?? v.plan_digest ?? v.planDigest;
   if (!str(rawDigest) || !SHA256.test(rawDigest)) return null;
-  if (!Array.isArray(v.nodes) || v.nodes.length < 1 || v.nodes.length > 11) return null;
+  if (!Array.isArray(v.nodes) || v.nodes.length < 1 || v.nodes.length > MAX_OUTCOME_NODES) return null;
   const nodes: PlanNode[] = [];
   for (let i = 0; i < v.nodes.length; i += 1) {
     const raw = v.nodes[i];
@@ -358,7 +360,7 @@ export function parsePlan(v: unknown): OutcomePlan | null {
     unresolved.push({ kind: raw.kind, description: raw.description });
   }
   const stop = v.stop_conditions;
-  if (!isObj(stop) || (stop.max_nodes !== 2 && stop.max_nodes !== 11)
+  if (!isObj(stop) || (stop.max_nodes !== 2 && stop.max_nodes !== MAX_OUTCOME_NODES)
       || nodes.length > stop.max_nodes || stop.sequential_only !== true) return null;
   if (!str(stop.on_child_failure) || !str(stop.on_budget_exhausted) || !str(stop.on_cancel)) return null;
   return {

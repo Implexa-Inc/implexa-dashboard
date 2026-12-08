@@ -16,7 +16,7 @@
  *     because an event that cannot say where it came from is not evidence.
  */
 
-import type { Production } from './outcome-production.ts';
+import { MAX_OUTCOME_NODES, type Production } from './outcome-production.ts';
 
 export type ExecutionEngine = 'claude' | 'codex';
 
@@ -428,7 +428,7 @@ export function parseProductionDetail(v: unknown, production: Production): Produ
     if (production.state!=='ready' || !production.planDigest || !production.canCancel
       || !isObj(v.savedPlan) || !Array.isArray(v.savedPlan.agents)
       || v.savedPlan.agents.length !== production.progress.totalNodes
-      || !v.savedPlan.agents.length || v.savedPlan.agents.length>2
+      || !v.savedPlan.agents.length || v.savedPlan.agents.length>MAX_OUTCOME_NODES
       || !v.savedPlan.agents.every(name=>str(name)&&name.length>0&&name.length<=240)
       || !Array.isArray(v.savedPlan.missingInputs) || !v.savedPlan.missingInputs.every(str)) return null;
     savedPlan={agents:v.savedPlan.agents,missingInputs:v.savedPlan.missingInputs};
