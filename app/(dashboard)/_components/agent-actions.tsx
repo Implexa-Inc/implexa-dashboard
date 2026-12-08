@@ -227,7 +227,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // What the pre-run pop-up does on submit: queue it hands-off, or open a session
   // to watch (so the note is pushed into the live session you're watching).
   const [preRunMode, setPreRunMode] = useState<'queue' | 'watch'>('queue');
-  const specialistRunVersion = presentation === 'agent' && preRunMode === 'queue'
+  const specialistRunVersion = presentation !== 'training' && preRunMode === 'queue'
     && !trainingTest && acceptsSpecialist(inputContract) ? workflowVersionId : null;
   useEffect(() => {
     if (!showSetupModal || !specialistRunVersion) return;
