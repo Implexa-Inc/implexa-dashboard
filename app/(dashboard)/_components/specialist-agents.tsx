@@ -1,0 +1,107 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { setSpecialist, type SpecialistOption } from '@/lib/agent-specialists';
+
+export function RunSpecialists({ primaryVersionId, options, selected, onSelect, onChangeConnection, disabled }: {
+  primaryVersionId: string; options: SpecialistOption[]; selected: string[]; onSelect: (ids: string[]) => void;
+  onChangeConnection: (option: SpecialistOption) => Promise<void>; disabled: boolean;
+}) {
+  const connected = options.filter(option => option.connected && option.available);
+  const available = options.filter(option => !option.connected);
+  const unavailable = options.filter(option => option.connected && !option.available);
+  const [managing, setManaging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function update(option: SpecialistOption) {
+    setBusy(true);
+    setError('');
+    try {
+      await onChangeConnection(option);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save this connection.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <details className="my-4 rounded-md border border-ink-800 px-3 py-2">
+    <summary className="cursor-pointer text-ui font-medium">
+      Specialist agents{selected.length ? ` · ${selected.length} selected` : ''}
+    </summary>
+    <div className="mt-3 space-y-3 text-secondary">
+      {connected.length > 0 && <>
+        <p className="text-ink-300">Choose who may help with this run. Tukido shares your MP4 with one selected specialist.</p>
+        <fieldset disabled={disabled || busy} className="space-y-2">
+          <legend className="sr-only">Specialists for this run</legend>
+          {connected.map(option => option.available && <label key={option.versionId} className="flex items-center gap-2 py-1">
+            <input type="checkbox" checked={selected.includes(option.versionId)} onChange={e => onSelect(
+              e.target.checked ? [...selected, option.versionId] : selected.filter(id => id !== option.versionId),
+            )}/>
+            <span>{option.name} <span className="text-ink-400">· {option.slot}</span></span>
+          </label>)}
+        </fieldset>
+      </>}
+      <div className="flex flex-wrap items-center gap-4">
+        <Link href={`/workflows?tab=rent&for=${encodeURIComponent(primaryVersionId)}`} className="text-action-accent underline">Find specialists</Link>
+        {options.length > 0 && <button type="button" onClick={() => setManaging(!managing)} disabled={disabled}
+          className="text-action-accent underline" aria-expanded={managing}>{managing ? 'Done' : 'Manage connections'}</button>}
+      </div>
+      {managing && <ul className="space-y-2" aria-label="Specialist connections">
+        {[...connected, ...available, ...unavailable].map(option => <li key={option.agentId} className="flex items-center justify-between gap-3">
+          <span>{option.name}{option.slot && <span className="text-ink-400"> · {option.slot}</span>}</span>
+          <button type="button" className="btn-outline" disabled={disabled || busy} onClick={() => void update(option)}>
+            {option.connected ? 'Remove' : 'Connect'}
+          </button>
+        </li>)}
+      </ul>}
+      {error && <p role="alert" className="text-state-fail">{error}</p>}
+    </div>
+  </details>;
+}
+
+export function MarketplaceSpecialistConnections({ matches, specialistId, installed }: {
+  matches: Array<{ name: string; versionId: string; slot: string; connected?: boolean }>;
+  specialistId: string; installed: boolean;
+}) {
+  const [target, setTarget] = useState(matches[0]?.versionId || '');
+  const [added, setAdded] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!matches.some(match => match.versionId === target)) setTarget(matches[0]?.versionId || '');
+  }, [matches, target]);
+  if (!matches.length) return null;
+  const current = matches.find(match => match.versionId === target);
+  const connected = current?.connected || added.includes(target);
+  async function connect() {
+    if (!current || busy || connected) return;
+    setError('');
+    setBusy(true);
+    try {
+      await setSpecialist(current.versionId, specialistId, true);
+      setAdded(previous => [...previous, current.versionId]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not connect this agent.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="space-y-2 rounded-md border border-ink-800 p-3 text-secondary" aria-label="Agent compatibility">
+    {current && <p>Works with your {current.name} <span className="text-ink-400">· {current.slot}</span></p>}
+    {matches.length > 1 && <label className="flex items-center gap-2">
+      <span>Connect to</span>
+      <select className="input" value={target} onChange={e => setTarget(e.target.value)} disabled={busy}>
+        {matches.map(match => <option key={match.versionId} value={match.versionId}>{match.name}</option>)}
+      </select>
+    </label>}
+    {installed ? connected ? <p role="status">Connected. Choose it when you start a run.</p>
+      : <button type="button" className="btn-outline" disabled={busy || !current} onClick={() => void connect()}>
+        {busy ? 'Connecting…' : 'Add to agent'}
+      </button>
+      : <p className="text-ink-400">Add this agent to your account to connect it.</p>}
+    {error && <p role="alert" className="text-state-fail">{error}</p>}
+  </section>;
+}

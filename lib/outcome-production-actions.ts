@@ -48,6 +48,16 @@ export function resolveOutcomeProductionAction(action: string, b: Record<string,
   switch (action) {
     case 'agent_handoffs':
       return { path: '/api/v2/outcome-productions/agent-handoffs', method: 'GET', body: null };
+    case 'specialists':
+    case 'connect_specialist': {
+      const versionId = id(b.primaryVersionId);
+      if (!versionId) return 'Choose an installed agent.';
+      const path = `/api/v2/outcome-productions/specialists/${versionId}`;
+      if (action === 'specialists') return { path, method: 'GET', body: null };
+      const specialistId = id(b.specialistId);
+      if (!specialistId || typeof b.connected !== 'boolean') return 'Choose a specialist to connect.';
+      return { path, method: 'POST', body: { specialistId, connected: b.connected } };
+    }
     case 'prepare': {
       const idempotencyKey = id(b.idempotency_key);
       if (!idempotencyKey) return 'A valid idempotency key is required.';
@@ -98,6 +108,20 @@ export function resolveOutcomeProductionAction(action: string, b: Record<string,
         }
         agentHandoff={producer_version_id:producer,consumer_version_id:consumer,input_type:selection.input_type};
       }
+      let specialists: {primary_version_id: string; version_ids: string[]} | undefined;
+      if (b.specialists !== undefined) {
+        const raw = b.specialists;
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw) || agentHandoff || clarificationTaskKey) {
+          return 'Choose connected specialists for this run.';
+        }
+        const selection = raw as Record<string, unknown>;
+        const primary = id(selection.primary_version_id)?.toLowerCase();
+        const choices = Array.isArray(selection.version_ids) && selection.version_ids.length <= 10
+          ? selection.version_ids.map(value => id(value)?.toLowerCase()) : [];
+        if (!primary || !choices.length || choices.some(choice => !choice || choice === primary)
+            || new Set(choices).size !== choices.length) return 'Choose up to ten connected specialists for this run.';
+        specialists = { primary_version_id: primary, version_ids: choices as string[] };
+      }
       return {
         path: '/api/v2/outcome-productions/prepare', method: 'POST',
         idempotencyKey,
@@ -114,6 +138,7 @@ export function resolveOutcomeProductionAction(action: string, b: Record<string,
           input_references: refs,
           ...(clarificationTaskKey ? { clarification_task_key: clarificationTaskKey } : {}),
           ...(agentHandoff ? { agent_handoff: agentHandoff } : {}),
+          ...(specialists ? { specialists } : {}),
         },
       };
     }

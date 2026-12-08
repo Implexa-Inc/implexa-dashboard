@@ -62,7 +62,7 @@ export type OutcomeIntent = {
   };
 };
 
-export type OutcomeAgentHandoff = {producer_version_id:string;consumer_version_id:string;input_type:string};
+export type OutcomeAgentHandoff = {producer_version_id:string;consumer_version_id:string;input_type:string;specialist_version_ids?:string[]};
 export type OutcomeHandoffAgent = {versionId:string;familyId:string;name:string;
   outputs:string[];inputs:Array<{type:string;label:string}>};
 
@@ -238,7 +238,12 @@ function parseAgentHandoff(value:unknown):OutcomeAgentHandoff|null {
   if(!isObj(value)||!str(value.producer_version_id)||!UUID.test(value.producer_version_id)
     ||!str(value.consumer_version_id)||!UUID.test(value.consumer_version_id)
     ||value.producer_version_id===value.consumer_version_id||!str(value.input_type)||!HANDOFF_TYPE.test(value.input_type))return null;
-  return {producer_version_id:value.producer_version_id,consumer_version_id:value.consumer_version_id,input_type:value.input_type};
+  const selection = value.specialist_version_ids;
+  if (selection !== undefined && (!Array.isArray(selection) || selection.length < 1 || selection.length > 10
+    || selection.some(id => typeof id !== 'string' || !UUID.test(id) || id === value.consumer_version_id)
+    || new Set(selection).size !== selection.length || !selection.includes(value.producer_version_id))) return null;
+  return {producer_version_id:value.producer_version_id,consumer_version_id:value.consumer_version_id,input_type:value.input_type,
+    ...(selection ? { specialist_version_ids: selection as string[] } : {}) };
 }
 const SHA256 = /^[a-f0-9]{64}$/i;
 const integer = (v: unknown): v is number => Number.isSafeInteger(v);

@@ -31,6 +31,8 @@ export type DiscoveredAgent = {
   listing?: { category: string; input: string; sampleCount: number };
   discovery?: { state: 'link_only' | 'discoverable'; featuredPosition: number | null; verifiedBuyers?: number };
   blockedByBuyer?: true;
+  ownerMarketplacePreview?: true;
+  specialistMatches?: Array<{ name: string; versionId: string; slot: string; connected?: boolean }>;
   testedCompatibility: { executionEngines: string[] };
   update?: null | { fromVersion: string | null; toVersion: string; authorityDiff: { addedCapabilities: string[]; removedCapabilities: string[]; addedPermissions: string[]; removedPermissions: string[]; changesAuthority: boolean; broadensAuthority: boolean } };
   acquisition?: null | { id: string; pinnedVersionId: string; activeVersionId: string; lifecycle: 'installed' | 'disabled' | 'uninstalled' };
@@ -46,23 +48,31 @@ export function trainerDiscoveryStatus(agent: DiscoveredAgent | null) {
     ? `Shared by link · ${verified} of 3 verified users` : 'Shared by link';
 }
 
+export type OwnerSharedAgent = { id: string; slug: string; name: string };
+
 type HiringBrief = { id: string; title: string; category: string; description: string };
 type HiringRead = { status: 'ready'; briefs: HiringBrief[] } | { status: 'unavailable'; briefs: [] };
 
 export type AgentDiscoveryResult =
-  | { status: 'ready'; agents: DiscoveredAgent[]; hiring?: HiringRead }
+  | { status: 'ready'; agents: DiscoveredAgent[]; hiring?: HiringRead; ownShared?: OwnerSharedAgent[] }
   | { status: 'unavailable'; agents: []; reason: string };
 
 export async function listAgentDiscovery(jwt: string): Promise<AgentDiscoveryResult> {
   try {
-    const response = await callBackend('/api/v2/agents/discovery', { jwt });
+    const response = await callBackend('/api/v2/agents/discovery?specialists=1&ownLinks=1', { jwt });
     if (!Array.isArray(response?.agents)) throw new Error('Agent discovery response was incomplete.');
     const briefs = response.hiring?.briefs;
     const hiring: HiringRead = response.hiring?.status === 'ready' && Array.isArray(briefs) && briefs.every(item =>
       item && [item.id, item.title, item.category, item.description].every(value => typeof value === 'string' && value.trim()))
       ? { status: 'ready', briefs }
       : { status: 'unavailable', briefs: [] };
-    return { status: 'ready', agents: response.agents, hiring };
+    const ownShared: OwnerSharedAgent[] = Array.isArray(response.ownShared)
+      ? (response.ownShared as unknown[]).filter((item): item is OwnerSharedAgent => {
+        if (!item || typeof item !== 'object') return false;
+        const record = item as Record<string, unknown>;
+        return [record.id, record.slug, record.name].every(value => typeof value === 'string' && value.trim());
+      }) : [];
+    return { status: 'ready', agents: response.agents, hiring, ownShared };
   } catch (error) {
     return { status: 'unavailable', agents: [], reason: error instanceof Error ? error.message : 'Agent discovery is unavailable.' };
   }
@@ -75,7 +85,7 @@ export type AgentResumeResult =
 
 export async function getAgentResume(slug: string, jwt: string): Promise<AgentResumeResult> {
   try {
-    const response = await callBackend(`/api/v2/agents/discovery/${encodeURIComponent(slug)}`, { jwt });
+    const response = await callBackend(`/api/v2/agents/discovery/${encodeURIComponent(slug)}?specialists=1`, { jwt });
     return response?.agent ? { status: 'found', agent: response.agent } : { status: 'unavailable', reason: 'Agent resume response was incomplete.' };
   } catch (error) {
     if (error instanceof BackendError && error.status === 404) return { status: 'not_marketplace' };

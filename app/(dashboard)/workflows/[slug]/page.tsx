@@ -31,6 +31,7 @@ import { getAgentDetail, agentActionContext, agentPageReadMode } from '@/lib/age
 import { remoteSafety } from '@/lib/remote-safety';
 import { loadInboxItems } from '@/lib/inbox';
 import { desktopAppLive, appActivateUrl } from '@/lib/app-links';
+import { MarketplaceSpecialistConnections } from '../../_components/specialist-agents';
 import AgentOverview,{AgentInputSummary} from '../../_components/agent-overview';
 import AgentListingCover from '../../_components/agent-listing-cover';
 import { isAgentShareId } from '@/lib/agent-share';
@@ -638,6 +639,10 @@ export default async function WorkflowDetailPage({
           {workflow.update_available?.input_contract_digest&&<AgentUpdateGate workflowId={workflow.id} update={{...workflow.update_available,input_contract_digest:workflow.update_available.input_contract_digest}}/>}
         </AgentPageHeader>
         {activeTab==='overview'&&<>
+          {!!marketplaceAgent?.specialistMatches?.length && <MarketplaceSpecialistConnections
+            matches={marketplaceAgent.specialistMatches} specialistId={marketplaceAgent.id}
+            installed={marketplaceAgent.acquisition?.lifecycle === 'installed' && marketplaceAgent.acquisition.activeVersionId === marketplaceAgent.version.id}
+          />}
         <AgentListingCover key={`${session.user.id}:${workflow.id}`} familyId={workflow.id}/>
         <AgentDisplayMetrics key={`${session.user.id}:${workflow.id}:${workflow.source}`} slug={workflow.slug} source={workflow.source} familyId={workflow.id} delivered={gradeUnavailable?'Unavailable':grade?`${Math.round(grade.rate*100)}% · ${grade.runs} checked runs`:'Not measured yet'}/>
         </>}

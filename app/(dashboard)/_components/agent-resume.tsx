@@ -1,5 +1,6 @@
 'use client';
 
+import { MarketplaceSpecialistConnections } from './specialist-agents';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import AgentOverview from './agent-overview';
@@ -188,7 +189,12 @@ export default function AgentResume({ agent,surface='page',detailUnavailable=fal
           )}
         </section></div></details>
 </>;
+  const specialistConnections = agent.specialistMatches?.length ? <MarketplaceSpecialistConnections
+    matches={agent.specialistMatches} specialistId={agent.id}
+    installed={agent.acquisition?.lifecycle === 'installed' && agent.acquisition.activeVersionId === agent.version.id}
+  /> : null;
   const setupContent=<section className="agent-setup-column" aria-label="Marketplace setup">
+    {specialistConnections}
     {error&&<p role="alert" className="text-state-fail">{error}</p>}
         {!agent.nativeFirstRun && <section><h2 className="text-ui font-semibold uppercase tracking-wide text-ink-300">Required inputs</h2>{fields.length ? <ul className="mt-3 space-y-3">{fields.map((field) => <li key={field.key} className="text-secondary text-ink-300"><label className="font-medium" htmlFor={`agent-input-${field.key}`}>{field.label}{field.required ? ' · required' : ' · optional'}</label><p className="text-secondary text-ink-500">{field.description}</p>{field.kind === 'choice' ? <select id={`agent-input-${field.key}`} value={inputBindings[field.key] || ''} onChange={(event) => setInputBindings((current) => ({ ...current, [field.key]: event.target.value }))} className="mt-2 w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-ui"><option value="">Choose…</option>{field.options?.map((option) => <option key={option} value={option}>{option}</option>)}</select> : field.kind === 'text' ? <input id={`agent-input-${field.key}`} value={inputBindings[field.key] || ''} onChange={(event) => setInputBindings((current) => ({ ...current, [field.key]: event.target.value }))} className="mt-2 w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-ui" /> : <p id={`agent-input-${field.key}`} className="mt-2 text-secondary text-state-needs">Choose and verify this file in the Desktop setup flow. Local paths are never sent to the server.</p>}</li>)}</ul> : <p className="mt-3 text-reading text-ink-500">No per-run inputs declared.</p>}</section>}
         <section><h2 className="text-ui font-semibold uppercase tracking-wide text-ink-300">Integrations and permissions</h2>{agent.requirements?.requirements.length ? <ul className="mt-3 space-y-3">{agent.requirements.requirements.map((requirement) => <li key={requirement.id} className="text-secondary text-ink-300"><span className="font-medium">{requirement.setup.title}</span><p className="text-secondary text-ink-500">{requirement.permission_category.replaceAll('_', ' ')} · {requirement.requirement_type.replaceAll('_', ' ')}</p><ol className="mt-1 list-decimal space-y-1 pl-4 text-secondary text-ink-400">{requirement.setup.instructions.map((instruction) => <li key={instruction}>{instruction}</li>)}</ol></li>)}</ul> : <p className="mt-3 text-reading text-ink-500">No integration requirements declared.</p>}</section>
@@ -234,7 +240,7 @@ export default function AgentResume({ agent,surface='page',detailUnavailable=fal
       ...(agent.acquisition?[{key:'runs',label:'My runs',href:`/workflows/${encodeURIComponent(agent.slug)}?tab=runs`}]:[]),
       ...(agent.ownership==='Owned'?[{key:'training',label:'Training',href:`/training/${encodeURIComponent(agent.slug)}`}]:[]),
       {key:'setup',label:'Setup',href:setupHref},
-    ]} panel={activeTab==='setup'?setupContent:activeTab==='runs'?<p role="status">Run history could not be loaded. Reload to try again.</p>:overview}/>
+    ]} panel={activeTab==='setup'?setupContent:activeTab==='runs'?<p role="status">Run history could not be loaded. Reload to try again.</p>:<>{specialistConnections}{overview}</>}/>
     {pageAction && <div className="agent-action-bar">
       <p className="min-w-0 text-reading text-ink-100">{pageStatus}</p>
       <div className="flex items-center gap-3">{pageAction}</div>

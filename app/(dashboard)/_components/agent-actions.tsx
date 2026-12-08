@@ -57,6 +57,8 @@ import {
 } from '@/lib/manager-training-run-preflight';
 import {TrainingInfo} from '../training/[slug]/training-workspace';
 import { trainingStageLabel } from '@/lib/training-local-ingress';
+import { acceptsSpecialist, loadSpecialists, runWithSpecialists, setSpecialist, type SpecialistOption, type SpecialistRunPlan } from '@/lib/agent-specialists';
+import { RunSpecialists } from './specialist-agents';
 
 type RunState = 'idle' | 'queuing' | 'preparing' | 'queued' | 'running' | 'done' | 'error';
 type SetupField = {
@@ -195,6 +197,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // questions (prefilled), so you can confirm/change answers (e.g. swap a
   // reference video) before a hands-off run. Per-agent "don't show again".
   const [showSetupModal, setShowSetupModal] = useState(false);
+  const [specialistOptions, setSpecialistOptions] = useState<SpecialistOption[]>([]);
+  const [selectedSpecialists, setSelectedSpecialists] = useState<string[]>([]);
+  const specialistAttempt = useRef<{ identity: string; key: string; plan?: SpecialistRunPlan } | null>(null);
+  const specialistStarting = useRef(false);
   const [setupFields, setSetupFields] = useState<SetupField[]>([]);
   const [setupValues, setSetupValues] = useState<Record<string, string>>({});
   const [setupSaving, setSetupSaving] = useState(false);
@@ -217,6 +223,26 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // What the pre-run pop-up does on submit: queue it hands-off, or open a session
   // to watch (so the note is pushed into the live session you're watching).
   const [preRunMode, setPreRunMode] = useState<'queue' | 'watch'>('queue');
+  const specialistRunVersion = presentation === 'agent' && preRunMode === 'queue'
+    && !trainingTest && acceptsSpecialist(inputContract) ? workflowVersionId : null;
+  useEffect(() => {
+    if (!showSetupModal || !specialistRunVersion) return;
+    let current = true;
+    loadSpecialists(specialistRunVersion).then(options => {
+      if (current) setSpecialistOptions(options);
+    }).catch(() => { if (current) setSpecialistOptions([]); });
+    return () => { current = false; };
+  }, [showSetupModal, specialistRunVersion]);
+
+  async function changeSpecialistConnection(option: SpecialistOption) {
+    if (!specialistRunVersion) return;
+    await setSpecialist(specialistRunVersion, option.agentId, !option.connected);
+    setSpecialistOptions(previous => previous
+      .filter(item => item.agentId !== option.agentId || item.available)
+      .map(item => item.agentId === option.agentId ? { ...item, connected: !option.connected } : item));
+    if (option.connected) setSelectedSpecialists(previous => previous.filter(id => id !== option.versionId));
+  }
+
   // The pre-run capability ask (backend 409 + needsCapability): this agent needs
   // something the engine it would run on doesn't have. Not an error state — a choice
   // (switch engine / grant it / run anyway), so it renders as a card, not a failure.
@@ -417,7 +443,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       // field. Cardinality-many keeps the existing append/register path until
       // the durable manifest models ordered arrays end to end; never silently
       // replace prior files or submit a scalar the backend must reject.
-      if (!betaTrial && selection === 'file' && field.key !== 'project_bundle' && field.cardinality === 'one' && bridge.pickDeferredRunInput) {
+      if (!betaTrial && !selectedSpecialists.length && selection === 'file' && field.key !== 'project_bundle' && field.cardinality === 'one' && bridge.pickDeferredRunInput) {
         const raw: ({ ok: boolean; canceled?: boolean; error?: string } & Partial<DeferredRunInputSelection>) = await bridge.pickDeferredRunInput({ inputKey: field.key, inputSessionId: sessionId,
           ...durationHint,
           ...(field.accept ? { accept: field.accept } : {}) })
@@ -674,6 +700,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // Preserve which Run path the user chose even when readiness is temporarily
     // unavailable and they use Check again from the refusal dialog.
     setPreRunMode(mode);
+    setSelectedSpecialists([]);
+    setSpecialistOptions([]);
     // A fresh attempt starts before any preflight. A training refusal must not
     // leave the previous run's fingerprint waiting behind the recovery action.
     lastFingerprint.current = null;
@@ -791,6 +819,20 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         || revisionIssue
         || betaTrial && (Object.keys(deferredSelections).length > 0 || !betaTrialExpiry || preRunMode !== 'queue')
         || Object.keys(preparingInputRef.current).length) return;
+    if (specialistStarting.current) return;
+    const usingSpecialists = selectedSpecialists.length > 0;
+    if (usingSpecialists && (!specialistRunVersion || betaTrial || pendingUpdate || !presenterFile || !inputSessionId
+        || Object.keys(deferredSelections).length || Object.keys(inputBindings).some(key => key !== 'presenter_video'))) {
+      setMsg(presenterFile && !Object.keys(deferredSelections).length
+        ? 'For this specialist run, use one video with no other run inputs.'
+        : 'Choose your video with the specialists selected so Tukido can verify the handoff.');
+      return;
+    }
+    if (usingSpecialists && presenterFile?.mediaType && presenterFile.mediaType !== 'video/mp4') {
+      setMsg('Choose an MP4 for this specialist run.');
+      return;
+    }
+    if (usingSpecialists) specialistStarting.current = true;
     setSetupSaving(true);
     setMsg('');
     try {
@@ -816,6 +858,24 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         clearAgentNoteDraft(slug); // persisted — drop the cross-component draft
         if (dontShowAgain) markSetupCollapsed(slug);
       }
+      if (usingSpecialists && specialistRunVersion && presenterFile && inputSessionId) {
+        const versions = [...selectedSpecialists].sort();
+        const identity = JSON.stringify([specialistRunVersion, versions, presenterFile.artifactId, presenterFile.sha256, inputSessionId, perRunNote]);
+        if (specialistAttempt.current?.identity !== identity) {
+          specialistAttempt.current = { identity, key: crypto.randomUUID() };
+        }
+        const attempt = specialistAttempt.current;
+        const id = await runWithSpecialists({
+          primaryVersionId: specialistRunVersion, versions, name: name || slug, input: presenterFile, inputSessionId,
+          note: perRunNote || undefined, idempotencyKey: attempt.key, prepared: attempt.plan,
+          rememberPlan: plan => { attempt.plan = plan; },
+        });
+        specialistAttempt.current = null;
+        setShowSetupModal(false);
+        notifyRunActivity();
+        router.push(`/runs/productions/${id}`);
+        return;
+      }
       setShowSetupModal(false);
       // Carry the per-run note into the run: the queue path sends it as the run-request
       // `note`; the watch path puts it (paths included) in the prefilled prompt of the
@@ -827,6 +887,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Could not save your input. Try again.');
     } finally {
+      specialistStarting.current = false;
       setSetupSaving(false);
     }
   }
@@ -1606,6 +1667,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           ? 'It opens in Claude Code with your note included, so you can watch.'
           : 'It runs hands-off; the result lands in your inbox.'}
       </p>
+      {selectedSpecialists.length > 0 && msg && <p role="alert" className="text-state-fail mb-3">{msg}</p>}
+      {specialistRunVersion && !betaTrial && !pendingUpdate && <RunSpecialists
+        primaryVersionId={specialistRunVersion} options={specialistOptions} selected={selectedSpecialists} onSelect={setSelectedSpecialists}
+        onChangeConnection={changeSpecialistConnection} disabled={setupSaving}/>}
       {setupFields.length > 0 && (
         <div className="rounded-md border border-ink-800 bg-ink-950/40 px-3 py-2.5 mb-4">
           {/* A COLLAPSE toggle, never a hide. The settings are always here so the
