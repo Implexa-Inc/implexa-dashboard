@@ -48,11 +48,13 @@ export function trainerDiscoveryStatus(agent: DiscoveredAgent | null) {
     ? `Shared by link · ${verified} of 3 verified users` : 'Shared by link';
 }
 
+export type OwnerSharedAgent = { id: string; slug: string; name: string };
+
 type HiringBrief = { id: string; title: string; category: string; description: string };
 type HiringRead = { status: 'ready'; briefs: HiringBrief[] } | { status: 'unavailable'; briefs: [] };
 
 export type AgentDiscoveryResult =
-  | { status: 'ready'; agents: DiscoveredAgent[]; hiring?: HiringRead }
+  | { status: 'ready'; agents: DiscoveredAgent[]; hiring?: HiringRead; ownShared?: OwnerSharedAgent[] }
   | { status: 'unavailable'; agents: []; reason: string };
 
 export async function listAgentDiscovery(jwt: string): Promise<AgentDiscoveryResult> {
@@ -64,7 +66,13 @@ export async function listAgentDiscovery(jwt: string): Promise<AgentDiscoveryRes
       item && [item.id, item.title, item.category, item.description].every(value => typeof value === 'string' && value.trim()))
       ? { status: 'ready', briefs }
       : { status: 'unavailable', briefs: [] };
-    return { status: 'ready', agents: response.agents, hiring };
+    const ownShared: OwnerSharedAgent[] = Array.isArray(response.ownShared)
+      ? (response.ownShared as unknown[]).filter((item): item is OwnerSharedAgent => {
+        if (!item || typeof item !== 'object') return false;
+        const record = item as Record<string, unknown>;
+        return [record.id, record.slug, record.name].every(value => typeof value === 'string' && value.trim());
+      }) : [];
+    return { status: 'ready', agents: response.agents, hiring, ownShared };
   } catch (error) {
     return { status: 'unavailable', agents: [], reason: error instanceof Error ? error.message : 'Agent discovery is unavailable.' };
   }

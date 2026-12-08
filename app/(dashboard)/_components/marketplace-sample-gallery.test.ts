@@ -109,3 +109,15 @@ test('a trainer sees their own shared-link listings in All while other link-only
  await r.click(r.getByText('Featured & Hiring For'));
  assert.doesNotMatch(r.text(),/My shared editor/);
 });
+
+
+test('an already shared owner agent can open its listing while review is pending', async t => {
+ const r = await render('marketplace-sample-gallery.tsx', {listings:[],discovery:{status:'ready',agents:[],
+   ownShared:[{id:'raw',slug:'raw-video-studio',name:'Raw Video Studio'}]}});
+ t.after(()=>r.cleanup());
+ assert.ok(r.getByText('Your agent · Shared by link'));
+ assert.equal(r.getByText('Prepare listing').getAttribute('href'),'/training/raw-video-studio/listing');
+ assert.doesNotMatch(r.text(),/Works with/);
+ await r.click(r.getByText('Featured & Hiring For'));
+ assert.doesNotMatch(r.text(),/Raw Video Studio/);
+});

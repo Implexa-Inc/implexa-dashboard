@@ -24,6 +24,8 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
  const actual=approved.status==='ready'?approved.listings.filter(a=>!nativeSlugs.has(a.slug)):[];
  const realSlugs=new Set(actual.map(a=>a.slug));
  const admitted=runnable.filter(a=>!realSlugs.has(a.slug));
+ const shared = discovery.status==='ready' ? (discovery.ownShared || []).filter(agent =>
+   !realSlugs.has(agent.slug) && !runnable.some(listed => listed.slug === agent.slug)) : [];
  const specialistBySlug = new Map(runnable.filter(agent => agent.specialistMatches?.length)
    .map(agent => [agent.slug, agent.specialistMatches!]));
  const consumer = forAgent && [...specialistBySlug.values()].flat().find(match => match.versionId === forAgent);
@@ -41,6 +43,7 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
  const categories=new Map<string,string>();
  for(const a of [...actual,...samples]){const c=categoryFor(a.name,a.category);categories.set(c.key,c.label);}
  for(const a of admitted){const c=categoryFor(a.name,a.listing?.category||a.job);categories.set(c.key,c.label);}
+ for(const a of shared){const c=categoryFor(a.name,'');categories.set(c.key,c.label);}
  const needle=query.trim().toLowerCase();
  const matches=(name:string,cat:string,words:string[])=> (category==='all'||categoryFor(name,cat).key===category)&&(!needle||[name,cat,...words].join(' ').toLowerCase().includes(needle));
  const featured=tab==='featured';
@@ -52,7 +55,8 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
   &&(!featured||!ownLink(a)&&(showAvailable||isFeatured(a))));
  if(featured&&!showAvailable)shownAdmitted.sort((a,b)=>a.discovery!.featuredPosition!-b.discovery!.featuredPosition!);
  const shownSamples=featured||forAgent?[]:samples.filter(a=>matches(a.name,a.category,[a.outcome,a.input,a.owner.handle]));
- const count=shownActual.length+shownAdmitted.length+shownSamples.length;
+ const shownShared=featured||forAgent?[]:shared.filter(a=>matches(a.name,'',[]));
+ const count=shownActual.length+shownAdmitted.length+shownSamples.length+shownShared.length;
  const showView=count>0;
  const art=<div className="marketplace-card-art" aria-hidden="true"><svg><use href="/brand/tukido-icons.svg#agents"/></svg></div>;
  return <section className="marketplace-collection" aria-label="Expert Agents Marketplace">
@@ -81,6 +85,13 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
   {count>0&&<div className="marketplace-grid" data-view={view}>
    {shownActual.map(a=><article className="marketplace-card" key={a.id}>{a.cover?<button type="button" className="marketplace-card-art relative p-0" aria-label={`Preview ${a.name} example`} onClick={()=>setPreview(a.cover!)}><img src={sampleUrl(a.cover.id)} alt={`${a.name} — trainer-provided example`} className="h-full w-full object-cover"/><span className="absolute inset-0 flex items-center justify-center text-3xl text-white" aria-hidden="true">▶</span></button>:art}<div className="marketplace-card-body"><h3><Link href={`/workflows/${encodeURIComponent(a.slug)}?source=generated`}>{a.name}</Link></h3><p>{a.output}</p>{specialistBadge(a.slug)}<p className="marketplace-meta">You provide: {a.input}</p><p className="marketplace-trainer">Trained by {a.studioName}</p><p className="marketplace-meta">{a.cover&&<>Trainer-provided example · </>}{a.sampleCount} {a.sampleCount===1?'sample':'samples'}</p><div className="marketplace-card-footer"><span>${(a.servicePriceCents/100).toFixed(2)}/{a.pricePeriod==='per_run'?'run':'month'} <small>planned price</small></span><Link href={`/workflows/${encodeURIComponent(a.slug)}?source=generated`} className="btn-outline">View agent</Link></div><small className="marketplace-meta">Check the tools you’ll need before you start.</small></div></article>)}
    {shownAdmitted.map(a=><article className="marketplace-card" key={a.id}>{art}<div className="marketplace-card-body"><h3><Link href={`/workflows/${encodeURIComponent(a.slug)}`}>{a.name}</Link></h3><p>{a.job}</p>{specialistBadge(a.slug)}{ownLink(a)&&<p className="marketplace-meta">Your listing · Shared by link</p>}{a.listing&&<p className="marketplace-meta">You provide {a.listing.input}</p>}<p className="marketplace-trainer">Trained by {a.builder.name}</p>{a.listing&&<p className="marketplace-meta">{a.listing.sampleCount} {a.listing.sampleCount===1?'sample':'samples'}</p>}{a.audition&&a.audition.allowance>0&&<p className="marketplace-meta">Free first run. You still pay for any tools it uses on your own accounts.</p>}<Link href={`/workflows/${encodeURIComponent(a.slug)}`} className="btn-outline">View agent</Link></div></article>)}
+   {shownShared.map(agent=><article className="marketplace-card" key={agent.id}>{art}
+    <div className="marketplace-card-body">
+      <h3><Link href={`/workflows/${encodeURIComponent(agent.slug)}`}>{agent.name}</Link></h3>
+      <p className="marketplace-meta">Your agent · Shared by link</p>
+      <Link href={`/training/${encodeURIComponent(agent.slug)}/listing`} className="btn-outline">Prepare listing</Link>
+    </div>
+   </article>)}
    {shownSamples.map(a=><article className="marketplace-card" key={a.slug}>{art}<div className="marketplace-card-body"><span className="marketplace-meta">Sample listing</span><h3>{a.name}</h3><p>{a.outcome}</p><p className="marketplace-meta">You provide: {a.input}</p><p className="marketplace-trainer">Sample trainer · {a.owner.handle}</p><button type="button" onClick={()=>setSample(a)} className="btn-outline">Preview sample</button></div></article>)}
    {!featured&&<aside className="marketplace-build-card"><h3>Build yours, free</h3><p>Describe the work you want done. We’ll work out the steps together.</p><Link href="/create" className="btn-outline">Describe the job →</Link></aside>}
   </div>}
