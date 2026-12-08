@@ -27,6 +27,7 @@ import { subscribeLiveFeed, notifyRunActivity } from '@/lib/live-feed-poll';
 import { callBackend, BackendError } from '@/lib/api';
 import { projectBundleRefusal, type ProjectBundleRefusal } from '@/lib/project-bundle-refusal';
 import { confirmedRunRequestId } from '@/lib/run-request-receipt';
+import { mapActivationChecklist } from '@/lib/activation-core';
 import { prepareInstalledRuntime, type InstalledRuntimeTarget, type InstalledRuntimeSetupResult } from '@/lib/installed-agent-runtime';
 import { prepareOwnerTrial, submitOwnerTrial, type PreparedOwnerTrial } from '@/lib/managed-browser-owner-trial';
 import Modal from './modal';
@@ -887,6 +888,27 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           specialistAttempt.current = { identity, key: crypto.randomUUID() };
         }
         const attempt = specialistAttempt.current;
+        if (!attempt.plan) {
+          for (const versionId of versions) {
+            const option = specialistOptions.find(item => item.available && item.connected && item.versionId === versionId);
+            if (!option?.available || !session) throw new Error('Check your selected specialists and try again.');
+            const payload = await callBackend(`/api/v2/agents/${encodeURIComponent(option.slug)}/activation`,
+              { jwt: session.access_token });
+            const checklist = mapActivationChecklist(payload, option.slug);
+            if (!checklist || checklist.setupContext?.versionId !== versionId
+                || checklist.setupContext?.accountId !== session.user.id) {
+              throw new Error(`Open ${option.name} in Setup to confirm the version and account.`);
+            }
+            if (checklist.managedRuntimeSetup) {
+              const runtime = await prepareInstalledRuntime({ slug: option.slug, versionId, accountId: session.user.id }, 'prepare');
+              if (!runtime.ok) {
+                throw new Error(runtime.diskShortfall
+                  ? `Free ${runtime.diskShortfall} on this Mac to prepare ${option.name}.`
+                  : `Open ${option.name} in Setup to finish preparing its tools.`);
+              }
+            }
+          }
+        }
         const id = await runWithSpecialists({
           primaryVersionId: specialistRunVersion, versions, name: name || slug, input: presenterFile, inputSessionId,
           note: perRunNote || undefined, idempotencyKey: attempt.key, prepared: attempt.plan,

@@ -51,6 +51,7 @@ export type OutcomeIntent = {
   goal: string;
   run_instructions?: string;
   agent_handoff?: OutcomeAgentHandoff;
+  specialist_handoffs?: OutcomeAgentHandoff[];
   input_references: OutcomeInputReference[];
   quality: OutcomeQuality;
   deadline_at: string | null;
@@ -245,6 +246,18 @@ function parseAgentHandoff(value:unknown):OutcomeAgentHandoff|null {
   return {producer_version_id:value.producer_version_id,consumer_version_id:value.consumer_version_id,input_type:value.input_type,
     ...(selection ? { specialist_version_ids: selection as string[] } : {}) };
 }
+function parseSpecialistHandoffs(value: unknown): OutcomeAgentHandoff[] | null {
+  if (!Array.isArray(value) || value.length < 2 || value.length > 10) return null;
+  const handoffs: OutcomeAgentHandoff[] = [];
+  for (const item of value) {
+    const handoff = parseAgentHandoff(item);
+    if (!handoff || handoff.specialist_version_ids || handoffs.some(prior =>
+      prior.consumer_version_id !== handoff.consumer_version_id || prior.input_type === handoff.input_type
+      || prior.producer_version_id.localeCompare(handoff.producer_version_id) >= 0)) return null;
+    handoffs.push(handoff);
+  }
+  return handoffs;
+}
 const SHA256 = /^[a-f0-9]{64}$/i;
 const integer = (v: unknown): v is number => Number.isSafeInteger(v);
 
@@ -269,6 +282,8 @@ export function parseIntent(v: unknown): OutcomeIntent | null {
   const ceiling = v.consequential_action_ceiling;
   const agentHandoff=v.agent_handoff===undefined?null:parseAgentHandoff(v.agent_handoff);
   if(v.agent_handoff!==undefined&&!agentHandoff)return null;
+  const specialistHandoffs = v.specialist_handoffs === undefined ? null : parseSpecialistHandoffs(v.specialist_handoffs);
+  if (v.specialist_handoffs !== undefined && (!specialistHandoffs || agentHandoff)) return null;
   if (!inputReferences || !isObj(ceiling)) return null;
   if (!integer(ceiling.max_provider_calls) || ceiling.max_provider_calls < 0) return null;
   if (!integer(ceiling.max_spend_minor) || ceiling.max_spend_minor < 0 || ceiling.currency !== 'USD') return null;
@@ -276,6 +291,7 @@ export function parseIntent(v: unknown): OutcomeIntent | null {
     goal: v.goal,
     ...(typeof v.run_instructions === 'string' ? { run_instructions: v.run_instructions } : {}),
     ...(agentHandoff?{agent_handoff:agentHandoff}:{}),
+    ...(specialistHandoffs ? { specialist_handoffs: specialistHandoffs } : {}),
     input_references: inputReferences, quality: v.quality,
     deadline_at: (v.deadline_at as string | null) ?? null,
     max_budget_credits: v.max_budget_credits,
@@ -321,7 +337,7 @@ export function parsePlan(v: unknown): OutcomePlan | null {
   if (!strOrNull(v.deadline_at ?? null)) return null;
   const rawDigest = v.digest ?? v.plan_digest ?? v.planDigest;
   if (!str(rawDigest) || !SHA256.test(rawDigest)) return null;
-  if (!Array.isArray(v.nodes) || v.nodes.length < 1 || v.nodes.length > 2) return null;
+  if (!Array.isArray(v.nodes) || v.nodes.length < 1 || v.nodes.length > 11) return null;
   const nodes: PlanNode[] = [];
   for (let i = 0; i < v.nodes.length; i += 1) {
     const raw = v.nodes[i];
@@ -342,7 +358,8 @@ export function parsePlan(v: unknown): OutcomePlan | null {
     unresolved.push({ kind: raw.kind, description: raw.description });
   }
   const stop = v.stop_conditions;
-  if (!isObj(stop) || stop.max_nodes !== 2 || stop.sequential_only !== true) return null;
+  if (!isObj(stop) || (stop.max_nodes !== 2 && stop.max_nodes !== 11)
+      || nodes.length > stop.max_nodes || stop.sequential_only !== true) return null;
   if (!str(stop.on_child_failure) || !str(stop.on_budget_exhausted) || !str(stop.on_cancel)) return null;
   return {
     digest: rawDigest, contract_version: v.contract_version, scorer_version: v.scorer_version,
@@ -393,6 +410,18 @@ export function parsePlanResponse(v: unknown): PlanOutcome | null {
     if (intent.agent_handoff && (plan.nodes.length!==2
       || plan.nodes[0].workflow_version_id!==intent.agent_handoff.producer_version_id
       || plan.nodes[1].workflow_version_id!==intent.agent_handoff.consumer_version_id)) return null;
+    const handoffs = intent.specialist_handoffs;
+    if (handoffs) {
+      const primary = plan.nodes.at(-1);
+      if (plan.nodes.length !== handoffs.length + 1 || primary?.role !== 'produce_outcome'
+          || primary.workflow_version_id !== handoffs[0].consumer_version_id
+          || handoffs.some((handoff, ordinal) => plan.nodes[ordinal].role !== 'generate_asset'
+            || plan.nodes[ordinal].workflow_version_id !== handoff.producer_version_id)) return null;
+      const rawPlan = v.plan as { nodes: Array<{inputs?: unknown[]}> };
+      const edges = rawPlan.nodes.at(-1)?.inputs?.filter(input => isObj(input) && input.kind === 'artifact_of_node');
+      if (!edges || edges.length !== handoffs.length || handoffs.some((handoff, ordinal) =>
+        !edges.some(edge => isObj(edge) && edge.ordinal === ordinal && edge.expected_kind === handoff.input_type))) return null;
+    } else if (plan.nodes.length > 2) return null;
     if (intent.quality !== plan.quality || intent.max_budget_credits !== plan.budget.max_budget_credits) return null;
     return { kind: 'plan', productionId: v.productionId, intent, plan };
   }
