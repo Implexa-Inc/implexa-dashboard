@@ -374,10 +374,17 @@ export async function prepareTrainingRun({slug,workflowVersionId,trainingTest=nu
       ...(preview.contractVersion==='manager-training-successor-adoption-preview.v2'
         ?{expectedAdoptionDigest:preview.ancestorRecovery.planDigest}:{})},
       `training-continuity:v1:${preview.targetWorkflowVersionId}`);
-    if(!trainingSuccessorAdoptionReceipt(result,slug,preview))
+    const receipt=trainingSuccessorAdoptionReceipt(result,slug,preview);
+    if(!receipt)
       throw Error('Training carry-forward was not confirmed. Check again to verify the same operation.');
     const fresh=await read();
     const preflight=managerTrainingRunPreflight(fresh,workflowVersionId,trainingTest);
+    // A healthy served snapshot uses the compact owner response after the
+    // adoption receipt covers the previously missing references.
+    if(preflight.state==='ready'
+      && (fresh as {contractVersion?:unknown})?.contractVersion==='owner-agent-training-preflight.v1'
+      && preflight.requirements.readiness===receipt.managerTrainingRequirements.readiness)
+      return {preflight,carried:true};
     const home=(fresh as {home?:{successorAdoption?:unknown}})?.home;
     const proof=preflight.state==='ready'&&workflowVersionId
       ?trainingSuccessorAdoptionPreview(home?.successorAdoption,workflowVersionId,preflight.requirements):null;
