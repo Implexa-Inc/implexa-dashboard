@@ -8,7 +8,9 @@ export function RunSpecialists({ primaryVersionId, options, selected, onSelect, 
   primaryVersionId: string; options: SpecialistOption[]; selected: string[]; onSelect: (ids: string[]) => void;
   onChangeConnection: (option: SpecialistOption) => Promise<void>; disabled: boolean;
 }) {
-  const connected = options.filter(option => option.connected && option.available);
+  const connected = options.filter((option): option is Extract<SpecialistOption, { available: true }> =>
+    option.connected && option.available);
+  const occupiedSlots = new Set(connected.filter(option => selected.includes(option.versionId)).map(option => option.slotKey));
   const available = options.filter(option => !option.connected);
   const unavailable = options.filter(option => option.connected && !option.available);
   const [managing, setManaging] = useState(false);
@@ -33,15 +35,19 @@ export function RunSpecialists({ primaryVersionId, options, selected, onSelect, 
     </summary>
     <div className="mt-3 space-y-3 text-secondary">
       {connected.length > 0 && <>
-        <p className="text-ink-300">Choose who may help with this run. Tukido shares your MP4 with one selected specialist.</p>
+        <p className="text-ink-300">Every selected specialist gets the source video. Tukido adds their files to the final edit.</p>
         <fieldset disabled={disabled || busy} className="space-y-2">
           <legend className="sr-only">Specialists for this run</legend>
-          {connected.map(option => option.available && <label key={option.versionId} className="flex items-center gap-2 py-1">
-            <input type="checkbox" checked={selected.includes(option.versionId)} onChange={e => onSelect(
+          {connected.map(option => {
+            const checked = selected.includes(option.versionId);
+            const conflicts = !checked && occupiedSlots.has(option.slotKey);
+            return <label key={option.versionId} className="flex items-center gap-2 py-1">
+            <input type="checkbox" checked={checked} disabled={conflicts} onChange={e => onSelect(
               e.target.checked ? [...selected, option.versionId] : selected.filter(id => id !== option.versionId),
             )}/>
-            <span>{option.name} <span className="text-ink-400">· {option.slot}</span></span>
-          </label>)}
+            <span>{option.name} <span className="text-ink-400">· {option.slot}{conflicts && ' already selected'}</span></span>
+          </label>;
+          })}
         </fieldset>
       </>}
       <div className="flex flex-wrap items-center gap-4">

@@ -2,7 +2,7 @@ import { canStartPlan, parsePlanResponse, startOutcomePlan } from './outcome-pro
 import type { ArtifactBinding, WorkflowInputContract } from './workflow-input-contract.ts';
 
 export type SpecialistOption = { agentId: string; name: string; slot: string; connected: boolean } & (
-  { available: true; versionId: string } | { available: false; versionId: null }
+  { available: true; versionId: string; slug: string; slotKey: string } | { available: false; versionId: null }
 );
 
 export function acceptsSpecialist(contract: WorkflowInputContract | null) {
@@ -10,7 +10,8 @@ export function acceptsSpecialist(contract: WorkflowInputContract | null) {
   if (required?.length !== 1 || required[0].key !== 'presenter_video'
       || required[0].kind !== 'file' || required[0].cardinality !== 'one') return false;
   return contract?.fields.some(field => !field.required && field.kind === 'file'
-    && field.cardinality === 'one' && ['map_clip', 'project_bundle'].includes(field.key)) ?? false;
+    && field.cardinality === 'one' && (['map_clip', 'project_bundle'].includes(field.key)
+      || /^specialist_[a-z0-9]+(?:_[a-z0-9]+)*_clip$/.test(field.key))) ?? false;
 }
 
 export async function specialistAction(body: Record<string, unknown>) {
@@ -26,7 +27,10 @@ export async function specialistAction(body: Record<string, unknown>) {
 
 export async function loadSpecialists(primaryVersionId: string): Promise<SpecialistOption[]> {
   const payload = await specialistAction({ action: 'specialists', primaryVersionId });
-  if (!Array.isArray(payload.options)) throw new Error('Connected agents could not be checked.');
+  if (!Array.isArray(payload.options) || payload.options.some((option: SpecialistOption) =>
+    !option || (option.available && (typeof option.slug !== 'string' || typeof option.slotKey !== 'string')))) {
+    throw new Error('Connected agents could not be checked.');
+  }
   return payload.options;
 }
 
@@ -58,10 +62,14 @@ export async function runWithSpecialists({
     specialists: { primary_version_id: primaryVersionId, version_ids: selected },
   });
   const outcome = parsePlanResponse(payload);
-  const handoff = outcome?.kind === 'plan' ? outcome.intent.agent_handoff : undefined;
-  if (outcome?.kind !== 'plan' || handoff?.consumer_version_id !== primaryVersionId
-      || JSON.stringify(handoff.specialist_version_ids) !== JSON.stringify(selected)
-      || !canStartPlan(outcome.plan)) {
+  const single = outcome?.kind === 'plan' ? outcome.intent.agent_handoff : undefined;
+  const handoffs = outcome?.kind === 'plan' ? outcome.intent.specialist_handoffs : undefined;
+  const exact = selected.length === 1
+    ? single?.consumer_version_id === primaryVersionId && single.producer_version_id === selected[0]
+      && single.specialist_version_ids?.length === 1
+    : handoffs?.length === selected.length && handoffs.every((handoff, ordinal) =>
+      handoff.consumer_version_id === primaryVersionId && handoff.producer_version_id === selected[ordinal]);
+  if (outcome?.kind !== 'plan' || !exact || !canStartPlan(outcome.plan)) {
     throw new Error('Tukido could not prepare this run with the selected specialists.');
   }
   const plan = { productionId: outcome.productionId, digest: outcome.plan.digest };

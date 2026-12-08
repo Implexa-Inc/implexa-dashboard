@@ -91,3 +91,24 @@ test('existing production, list, and receipt readers remain fail closed', () => 
   (driftedReceipt.receipt.outcome as Record<string, unknown>).type = 'great';
   assert.equal(parseReceiptResponse(driftedReceipt), null);
 });
+
+test('a four-agent plan requires all specialist versions and every distinct handoff', () => {
+  const handoffs = ['map_clip', 'specialist_cut_paper_clip', 'specialist_blender_clip'].map((key, ordinal) => ({
+    input_type: key, producer_version_id: `00000000-0000-4000-8000-00000000000${ordinal + 1}`,
+    consumer_version_id: VERSION_ID,
+  }));
+  const fourAgentPlan = {
+    ...plan, stop_conditions: { ...plan.stop_conditions, max_nodes: 11 },
+    nodes: [...handoffs.map((handoff, ordinal) => ({ ...plan.nodes[0], ordinal, role: 'generate_asset',
+      workflow_version_id: handoff.producer_version_id, budget_credits: 10 })),
+      { ...plan.nodes[0], ordinal: 3, budget_credits: 70,
+        inputs: handoffs.map((handoff, ordinal) => ({ kind: 'artifact_of_node', ordinal, expected_kind: handoff.input_type })) }],
+    budget: { ...plan.budget, allocations: [10, 10, 10, 70].map((budget_credits, ordinal) => ({ ordinal, budget_credits })) },
+  };
+  const reply = { ok: true, kind: 'plan', productionId: PRODUCTION_ID,
+    intent: { ...intent, specialist_handoffs: handoffs }, plan: fourAgentPlan };
+  const parsed = parsePlanResponse(reply);
+  assert.ok(parsed?.kind === 'plan' && canStartPlan(parsed.plan));
+  fourAgentPlan.nodes[3].inputs?.pop();
+  assert.equal(parsePlanResponse(reply), null);
+});
