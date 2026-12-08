@@ -63,6 +63,19 @@ test('a node out of ordinal order is unreadable, not silently re-sorted', () => 
     'the page renders "Agent 1"/"Agent 2" from ordinals — a wrong order is a wrong page');
 });
 
+test('a saved specialist plan respects the same bounded size as its production', () => {
+  const { production } = parsed('running');
+  for (const count of [3, 4, 11, 12]) {
+    const agents = Array.from({ length: count }, (_, ordinal) => `Agent ${ordinal + 1}`);
+    const actual = parseProductionDetail({ nodes: [], handoffs: [], trace: [], traceTruncated: false,
+      savedPlan: { agents, missingInputs: ['presenter_video'] } }, {
+      ...production, state: 'ready', canCancel: true, progress: { completedNodes: 0, totalNodes: count },
+    });
+    if (count === 12) assert.equal(actual, null);
+    else assert.deepEqual(actual?.savedPlan?.agents, agents);
+  }
+});
+
 test('an unrecognised engine is refused rather than shown as an engine', () => {
   const { raw, production } = parsed('succeeded');
   const drifted = structuredClone(raw);
