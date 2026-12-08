@@ -79,3 +79,33 @@ test('when nothing is featured, eligible listings stay visible as available agen
  assert.ok(r.getByText('Available video studio'));
  assert.doesNotMatch(r.text(),/Share-only studio|Featured agents/);
 });
+
+test('search finds a specialist by its supported installed agent and excludes link-only listings', async t => {
+ const match = { name:'Raw Video Studio', versionId:actual.versionId, slot:'Maps' };
+ const map = {...generated.available,id:'maps',slug:'maps',name:'Map Story',specialistMatches:[match]};
+ const privateMap = {...map,id:'private-map',slug:'private-map',name:'Private map',discovery:{state:'link_only',featuredPosition:null}};
+ const r = await render('marketplace-sample-gallery.tsx', {listings:[],discovery:{status:'ready',agents:[map,privateMap]}});
+ t.after(()=>r.cleanup());
+ const search = r.document.querySelector('input')!;
+ await r.act(() => {
+   Object.getOwnPropertyDescriptor(r.window.HTMLInputElement.prototype,'value')!.set!.call(search,'Raw Video Studio');
+   search.dispatchEvent(new r.window.Event('input',{bubbles:true}));
+ });
+ assert.ok(r.getByText('Map Story'));
+ assert.ok(r.getByText('Works with your Raw Video Studio · Maps'));
+ assert.doesNotMatch(r.text(),/Private map/);
+});
+
+
+test('a trainer sees their own shared-link listings in All while other link-only rows stay hidden', async t => {
+ const own = {...generated.available,id:'own-link',slug:'own-link',name:'My shared editor',ownership:'Owned',
+   ownerMarketplacePreview:true,discovery:{state:'link_only',featuredPosition:null}};
+ const other = {...own,id:'other-link',slug:'other-link',name:'Other shared editor',ownership:'Hired'};
+ const r = await render('marketplace-sample-gallery.tsx', {listings:[],discovery:{status:'ready',agents:[own,other]}});
+ t.after(()=>r.cleanup());
+ assert.ok(r.getByText('My shared editor'));
+ assert.ok(r.getByText('Your listing · Shared by link'));
+ assert.doesNotMatch(r.text(),/Other shared editor/);
+ await r.click(r.getByText('Featured & Hiring For'));
+ assert.doesNotMatch(r.text(),/My shared editor/);
+});

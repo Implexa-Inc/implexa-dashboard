@@ -31,6 +31,8 @@ export type DiscoveredAgent = {
   listing?: { category: string; input: string; sampleCount: number };
   discovery?: { state: 'link_only' | 'discoverable'; featuredPosition: number | null; verifiedBuyers?: number };
   blockedByBuyer?: true;
+  ownerMarketplacePreview?: true;
+  specialistMatches?: Array<{ name: string; versionId: string; slot: string; connected?: boolean }>;
   testedCompatibility: { executionEngines: string[] };
   update?: null | { fromVersion: string | null; toVersion: string; authorityDiff: { addedCapabilities: string[]; removedCapabilities: string[]; addedPermissions: string[]; removedPermissions: string[]; changesAuthority: boolean; broadensAuthority: boolean } };
   acquisition?: null | { id: string; pinnedVersionId: string; activeVersionId: string; lifecycle: 'installed' | 'disabled' | 'uninstalled' };
@@ -55,7 +57,7 @@ export type AgentDiscoveryResult =
 
 export async function listAgentDiscovery(jwt: string): Promise<AgentDiscoveryResult> {
   try {
-    const response = await callBackend('/api/v2/agents/discovery', { jwt });
+    const response = await callBackend('/api/v2/agents/discovery?specialists=1&ownLinks=1', { jwt });
     if (!Array.isArray(response?.agents)) throw new Error('Agent discovery response was incomplete.');
     const briefs = response.hiring?.briefs;
     const hiring: HiringRead = response.hiring?.status === 'ready' && Array.isArray(briefs) && briefs.every(item =>
@@ -75,7 +77,7 @@ export type AgentResumeResult =
 
 export async function getAgentResume(slug: string, jwt: string): Promise<AgentResumeResult> {
   try {
-    const response = await callBackend(`/api/v2/agents/discovery/${encodeURIComponent(slug)}`, { jwt });
+    const response = await callBackend(`/api/v2/agents/discovery/${encodeURIComponent(slug)}?specialists=1`, { jwt });
     return response?.agent ? { status: 'found', agent: response.agent } : { status: 'unavailable', reason: 'Agent resume response was incomplete.' };
   } catch (error) {
     if (error instanceof BackendError && error.status === 404) return { status: 'not_marketplace' };
