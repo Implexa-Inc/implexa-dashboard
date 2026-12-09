@@ -124,11 +124,17 @@ test('a deferred file stays in the run form through admission and an explicit no
     assert.match(form.textContent ?? '', /presenter\.mp4/);
     assert.match(form.querySelector('[role=status]')?.textContent ?? '', /Checking this Mac/);
     assert.equal((r.getByText('Starting…') as HTMLButtonElement).disabled, true);
+    const replace = r.getByText('Replace file');
+    const instructions = form.querySelector('[aria-label="Instructions for this run"]')!;
+    assert.ok(replace.matches(':disabled'));
+    assert.ok(instructions.matches(':disabled'));
     assert.equal(births().length, 0);
 
     await r.act(async () => finishFirstAdmission({ ok: false, admitted: false, reason: 'machine_unavailable' }));
     assert.match(form.querySelector('[role=alert]')?.textContent ?? '', /Nothing was queued/);
     assert.match(form.textContent ?? '', /presenter\.mp4/);
+    assert.equal(replace.matches(':disabled'), false);
+    assert.equal(instructions.matches(':disabled'), false);
     assert.equal(births().length, 0);
 
     await r.click(r.getByText('Save & run'));
