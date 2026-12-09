@@ -37,9 +37,10 @@ test('a native picker returning to Setup retains the file while Mac access is re
   const ready = { ok: true, routeResolved: true, permissionsReady: true };
   let finishRecheck: (value: typeof ready) => void = () => {};
   let finishPicker: () => void = () => {};
+  let finishAdmission: (value: { ok: boolean; admitted: boolean }) => void = () => {};
   let checks = 0;
+  let admissions = 0;
   let preparations = 0;
-  const recheck = new Promise<typeof ready>(resolve => { finishRecheck = resolve; });
   const r = await render('activation-card.tsx', {
     ...props,
     checklist: { ...checklist, state: 'active', requiresLocal: true, managedRuntimeSetup: true },
@@ -49,7 +50,7 @@ test('a native picker returning to Setup retains the file while Mac access is re
   }, {
     exportName: 'ActivationCard', auth,
     bridge: {
-      agentSetupReadiness: async () => ++checks === 1 ? ready : recheck,
+      agentSetupReadiness: async () => ++checks === 1 ? ready : new Promise(resolve => { finishRecheck = resolve; }),
       prepareInstalledAgentRuntime: async () => ({ ok: true }),
       executionMachineId: async () => 'synthetic-machine',
       pickRunInput: async () => ({ ok: false, canceled: true }),
@@ -60,7 +61,8 @@ test('a native picker returning to Setup retains the file while Mac access is re
       }),
       startRunInputPreparation: async () => { preparations += 1; return { ok: true }; },
     },
-    backend: path => path === '/api/v2/me/run-admission' ? { ok: true, admitted: true }
+    backend: path => path === '/api/v2/me/run-admission' ? ++admissions === 1
+      ? new Promise(resolve => { finishAdmission = resolve; }) : { ok: true, admitted: true }
       : path === '/api/v2/me/run-requests' ? { ok: true, preparing: true, preparation: { id: 'synthetic-preparation' } }
       : path.startsWith('/api/v2/agent-training/agents/') ? { ok: true, home: {
       agent: { currentVersionId: version },
@@ -89,6 +91,14 @@ test('a native picker returning to Setup retains the file while Mac access is re
     assert.equal(submit.disabled, false);
     assert.match(dialog.textContent || '', /synthetic-sales\.csv/);
     await r.click(submit);
+    assert.equal(admissions, 1);
+    await r.act(() => { r.window.dispatchEvent(new r.window.Event('focus')); });
+    assert.equal(checks, 3);
+    await r.act(() => finishAdmission({ ok: true, admitted: true }));
+    assert.equal(r.calls.backend.some(call => call.path === '/api/v2/me/run-requests'), false);
+    assert.match(r.document.querySelector('[role="dialog"]')?.textContent || '', /synthetic-sales\.csv/);
+    await r.act(() => finishRecheck(ready));
+    await r.click(r.getByText('▶ Run now'));
     const requests = r.calls.backend.filter(call => call.path === '/api/v2/me/run-requests');
     assert.equal(requests.length, 1);
     assert.match(JSON.stringify(requests[0]?.init), /44444444-4444-4444-8444-444444444444/);

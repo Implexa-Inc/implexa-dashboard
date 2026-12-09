@@ -168,6 +168,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   onQueued?:()=>void;
 }) {
   const onQueuedRef=useRef(onQueued);onQueuedRef.current=onQueued;
+  const runSurface = useRef<HTMLDivElement>(null);
   const runStatusUnavailable = useRef(statusUnavailable);
   runStatusUnavailable.current = statusUnavailable;
   const [acceptedTrainingTest,setAcceptedTrainingTest]=useState<PreparedTrainingTest|null>(null);
@@ -838,6 +839,17 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     } catch { return empty; }
   }
 
+  function pauseIfManagedSetupChanged() {
+    if (!managedRuntimeTarget) return false;
+    if (!runSurface.current) return true;
+    const sameTarget = currentManagedRuntimeTarget.current === managedRuntimeTargetKey;
+    if (sameTarget && !runStatusUnavailable.current) return false;
+    setState('idle');
+    setMsg('');
+    setShowSetupModal(sameTarget);
+    return true;
+  }
+
   // Submit the pop-up: save any reviewed setup (+ remember the dismissal), then
   // either queue it hands-off or open a session to watch — carrying the note.
   async function submitPreRun() {
@@ -891,7 +903,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         clearAgentNoteDraft(slug); // persisted — drop the cross-component draft
         if (dontShowAgain) markSetupCollapsed(slug);
       }
-      if (runStatusUnavailable.current) return;
+      if (pauseIfManagedSetupChanged() || runStatusUnavailable.current) return;
       if (usingSpecialists && specialistRunVersion && presenterFile && inputSessionId) {
         const versions = [...selectedSpecialists].sort();
         const identity = JSON.stringify([specialistRunVersion, versions, presenterFile.artifactId, presenterFile.sha256, inputSessionId, perRunNote]);
@@ -920,6 +932,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
             }
           }
         }
+        if (pauseIfManagedSetupChanged()) return;
         const id = await runWithSpecialists({
           primaryVersionId: specialistRunVersion, versions, name: name || slug, input: presenterFile, inputSessionId,
           note: perRunNote || undefined, idempotencyKey: attempt.key, prepared: attempt.plan,
@@ -1140,6 +1153,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         trialReply.current = null; setTrialReview(null);
         if (!approved || !trialContext.current()) { setState('idle'); return; }
       }
+      if (pauseIfManagedSetupChanged()) return;
       try {
         res = preparedTrial && trialContext ? await submitOwnerTrial(trialContext, preparedTrial) : await callBackend('/api/v2/me/run-requests', {
           jwt: session?.access_token, method: 'POST', body: requestBody,
@@ -1162,6 +1176,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         setMsg('');
         // Exactly one replay. A second refusal, network ambiguity, or any other
         // result is handled normally and is never retried again here.
+        if (pauseIfManagedSetupChanged()) return;
         try {
           res = await callBackend('/api/v2/me/run-requests', {
             jwt: session?.access_token, method: 'POST', body: requestBody,
@@ -1368,7 +1383,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
 
   return (
     <>
-    <div className={`flex flex-col gap-1.5 ${align === 'end' ? 'items-end' : 'items-start'}`}>
+    <div ref={runSurface} className={`flex flex-col gap-1.5 ${align === 'end' ? 'items-end' : 'items-start'}`}>
       {trainingTest&&presentation!=='training'&&<p className="max-w-xs text-reading text-ink-400">Private Training test of a frozen update. Choose inputs, then Run now. This does not activate or publish the update.</p>}
       {statusUnavailable ? (
         // A section the action depends on could not be READ (setup/readiness,
