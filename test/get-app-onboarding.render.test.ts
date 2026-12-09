@@ -11,10 +11,12 @@ test('Mac setup has one download button and advances to opening the app after th
   const download=view.document.querySelector<HTMLAnchorElement>('a.btn-primary');
   assert.equal(download?.textContent,'Download Tukido for Mac');
   assert.equal(view.document.querySelectorAll('.btn-primary').length,1);
+  assert.match(view.text(),/In Finder, Tukido appears as Implexa\./);
   assert.ok(view.document.querySelector('a[href="implexa://start?browser=1"]'));
   download!.addEventListener('click',event=>event.preventDefault());
   await view.click(download!);
   assert.equal(view.document.querySelector('a.btn-primary')?.getAttribute('href'),'implexa://start?browser=1');
+  assert.match(view.text(),/Open the downloaded disk image and drag Implexa into Applications\. Then choose Open Tukido/);
   assert.match(view.text(),/open your workspace when this computer connects/);
  }finally{view.cleanup();}
 });
@@ -38,6 +40,7 @@ test('an iPad presenting as a Mac gets the computer handoff and no installer',as
  const view=await render(fixture,{platform:'MacIntel',userAgent:'Macintosh',touchPoints:5});
  try{
   assert.match(view.text(),/Continue on a computer/);
+  assert.doesNotMatch(view.text(),/In Finder|drag Implexa/);
   assert.equal(view.document.querySelector('a[href$=".dmg"]'),null);
   assert.equal(view.queryByText('Copy setup command'),null);
  }finally{view.cleanup();}
