@@ -77,7 +77,7 @@ test('a run-request started from THIS component still defers to its own dedicate
 });
 
 const VERSION = '33333333-3333-4333-8333-333333333333';
-async function renderAnother(inFlight: 'running' | 'queued', duplicate = false, statusUnavailable = false,trainingTest:{testPreparationId:string;preparationDigest:string}|null=null,extra:Record<string,unknown>={},control:{readStatus?:()=>string;loadSetup?:()=>unknown;deferred?:boolean;preparationState?:()=>string;preparationId?:()=>string;preparedRequestId?:()=>string|null;requestFailure?:boolean}={}) {
+async function renderAnother(inFlight: 'running' | 'queued', duplicate = false, statusUnavailable = false,trainingTest:{testPreparationId:string;preparationDigest:string}|null=null,extra:Record<string,unknown>={},control:{readStatus?:()=>string;loadSetup?:()=>unknown;readAdmission?:()=>unknown;deferred?:boolean;preparationState?:()=>string;preparationId?:()=>string;preparedRequestId?:()=>string|null;requestFailure?:boolean}={}) {
   return render('agent-actions.tsx', {
     slug: 'video-agent', isActive: true, inFlight, statusUnavailable,trainingTest,
     workflowVersionId: VERSION, inputContractDigest: 'c'.repeat(64),
@@ -101,11 +101,44 @@ async function renderAnother(inFlight: 'running' | 'queued', duplicate = false, 
       answers: { format: '16:9' }, note: '', runInputDefaults: { brief: 'same preserved input' } };
     if (path.includes('/run-precheck')) return { ok: true, fingerprint: 'same-fingerprint',
       duplicate: duplicate ? { message: 'The same input has an open run.', runId: 'existing-run' } : null };
-    if (path === '/api/v2/me/run-admission') return { ok: true, admitted: true };
+    if (path === '/api/v2/me/run-admission') return control.readAdmission ? control.readAdmission() : { ok: true, admitted: true };
     if (path === '/api/v2/me/run-requests') return control.deferred?{ok:true,preparing:true,preparation:{id:'fresh-request'}}:{ ok: true, request: { id: 'fresh-request' } };
     return { ok: true };
   } });
 }
+
+test('a deferred file stays in the run form through admission and an explicit no-birth refusal', async () => {
+  let finishFirstAdmission!: (value: unknown) => void;
+  const firstAdmission = new Promise((resolve) => { finishFirstAdmission = resolve; });
+  let admissions = 0;
+  const r = await renderAnother('running', false, false, null, { inputContract: { version: 1, fields: [
+    { key: 'brief', label: 'Presenter video', kind: 'file', cardinality: 'one', required: true, order: 1 },
+  ] } }, { deferred: true, readAdmission: () => ++admissions === 1 ? firstAdmission : { ok: true, admitted: true } });
+  const births = () => r.calls.backend.filter((call) => call.path === '/api/v2/me/run-requests');
+  try {
+    await r.click(r.getByText('Run another…'));
+    await r.click(r.getByText('Choose file'));
+    await r.click(r.getByText('Save & run'));
+    const form = r.document.querySelector('[role=dialog]');
+    assert.ok(form, 'the run form stays open until the admission result is known');
+    assert.match(form.textContent ?? '', /presenter\.mp4/);
+    assert.match(form.querySelector('[role=status]')?.textContent ?? '', /Checking this Mac/);
+    assert.equal((r.getByText('Starting…') as HTMLButtonElement).disabled, true);
+    assert.equal(births().length, 0);
+
+    await r.act(async () => finishFirstAdmission({ ok: false, admitted: false, reason: 'machine_unavailable' }));
+    assert.match(form.querySelector('[role=alert]')?.textContent ?? '', /Nothing was queued/);
+    assert.match(form.textContent ?? '', /presenter\.mp4/);
+    assert.equal(births().length, 0);
+
+    await r.click(r.getByText('Save & run'));
+    assert.equal(births().length, 1);
+    const body = (births()[0].init as { body: { deferredInputManifest: Record<string, { selectionId: string }> } }).body;
+    assert.equal(body.deferredInputManifest.brief.selectionId, '44444444-4444-4444-8444-444444444444');
+    assert.equal(r.document.querySelector('[role=dialog]'), null);
+    assert.match(r.text(), /Preparing your file in the background/);
+  } finally { r.cleanup(); }
+});
 
 test('Training follows deferred file preparation into the same request and reports terminal attention without another birth',async()=>{
  for(const outcome of ['completed','failed','cancelled','expired']){
