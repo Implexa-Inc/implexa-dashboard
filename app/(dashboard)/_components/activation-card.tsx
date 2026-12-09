@@ -1163,7 +1163,7 @@ export function ActivationCard({
       {/* Optional quality layer at activation, where the user is deciding how
           this agent should run. It never blocks activation. The same control also
           lives in Setup so the decision is reversible later. */}
-      {!setupSurface && <div className="mt-4">
+      {!setupSurface && !checklist.creativeReviewRequired && <div className="mt-4">
         <ImplexaJudgePolicy slug={checklist.slug} compact />
       </div>}
 

@@ -764,17 +764,11 @@ export default async function RunDetailPage({
   let creativeGradeNotice: string | null = null;
   let creativeGradePlainNotice: string | null = null;
   if (requiresCreativeReview && !judgment?.creative_grade) {
-    try {
-      const {data: policy, error: policyError} = await supabase.from('user_agent_judge_policies').select('mode')
-        .eq('skill_slug', r.skill_slug).maybeSingle();
-      creativeGradeNotice = policyError
-        ? 'Creative grade unavailable: the agent’s Judge policy could not be read.'
-        : (!policy || policy.mode === 'off')
-        ? 'Creative grade required, but this agent’s Judge is off. The delivered output remains available.'
-        : judgmentPending ? 'Creative grade pending. Delivery and grading are separate.'
-          : 'Creative grade required but not available yet. This output has no assessed creative grade.';
-      creativeGradePlainNotice=policyError?'The quality review settings could not be checked.':(!policy||policy.mode==='off')?'Quality review is turned off for this agent.':judgmentPending?'The quality review is still running.':'A visual quality score is not available yet.';
-    } catch { /* Existing delivery is still readable when review metadata is unavailable. */ }
+    creativeGradeNotice = judgmentReadUnavailable ? 'Tukido could not check the creative grade.'
+      : judgmentPending ? 'The creative grade is pending. You can already open the result.'
+        : 'A creative grade is unavailable for this result.';
+    creativeGradePlainNotice = judgmentReadUnavailable ? 'Tukido could not check the quality review.'
+      : judgmentPending ? 'The quality review is in progress.' : 'A visual quality score is unavailable for this result.';
   }
 
   const agentHref = wf

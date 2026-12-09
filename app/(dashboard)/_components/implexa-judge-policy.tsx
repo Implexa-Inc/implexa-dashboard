@@ -26,7 +26,7 @@ const KNOWN: Mode[] = ['off', 'observe', 'every_run'];
 // above, generalised. Treat anything judging-but-unknown as on-but-review-only.
 const asMode = (v: unknown): Mode => (KNOWN.includes(v as Mode) ? (v as Mode) : 'off');
 
-export function ImplexaJudgePolicy({ slug, compact = false }: { slug: string; compact?: boolean }) {
+export function ImplexaJudgePolicy({ slug, compact = false, required = false }: { slug: string; compact?: boolean; required?: boolean }) {
   const supabase = createClient();
   const [mode, setMode] = useState<Mode>('off');
   const [loading, setLoading] = useState(true);
@@ -77,18 +77,20 @@ export function ImplexaJudgePolicy({ slug, compact = false }: { slug: string; co
   const enabled = mode === 'observe' || mode === 'every_run';
   const autoRepair = mode === 'every_run';
   return (
-    <section className={compact ? 'rounded-lg border border-ink-800 bg-ink-900/30 px-3 py-3' : 'card max-w-2xl'} aria-label="Tukido Judge">
+    <section className={compact ? 'rounded-lg border border-ink-800 bg-ink-900/30 px-3 py-3' : 'card max-w-2xl'} aria-label={required ? 'Quality review' : 'Tukido Judge'}>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className={`${compact ? 'text-ui' : 'text-base'} font-semibold text-ink-50`}>Tukido Judge</h2>
-            <span className="text-secondary uppercase tracking-wide rounded border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-state-review">Optional</span>
+            <h2 className={`${compact ? 'text-ui' : 'text-base'} font-semibold text-ink-50`}>{required ? 'Quality review' : 'Tukido Judge'}</h2>
+            {!required && <span className="text-secondary uppercase tracking-wide rounded border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-state-review">Optional</span>}
           </div>
           {/* The old copy promised automatic fixing unconditionally. That is only
               true in every_run; in observe the Judge reviews and reports and
               changes nothing. Describing work the feature will not do is the same
               class of lie as an all-clear over an unread source. */}
-          <p className="text-secondary text-ink-400 mt-1 leading-relaxed">An independent AI reviews the result. Repairs are a separate choice.</p>
+          <p className="text-secondary text-ink-400 mt-1 leading-relaxed">{required
+            ? 'Tukido automatically grades each finished result in a separate review session.'
+            : 'An independent AI reviews the result. Repairs are a separate choice.'}</p>
           <details className="mt-2 text-secondary text-ink-500"><summary>How reviews work</summary>
           <p className="text-reading text-ink-400 mt-1 max-w-xl">
             After every run, a fresh AI session checks the original request, agent criteria, memory, feedback, and actual artifacts. It reports what it finds — nothing is changed and nothing is re-run unless you turn on automatic repair below.
@@ -98,7 +100,7 @@ export function ImplexaJudgePolicy({ slug, compact = false }: { slug: string; co
           </p>
           </details>
         </div>
-        <button
+        {!required && <button
           type="button"
           role="switch"
           aria-checked={enabled}
@@ -113,13 +115,13 @@ export function ImplexaJudgePolicy({ slug, compact = false }: { slug: string; co
               overflowed the pill. Anchor left, then translate from there. */}
           <span className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
           <span className="sr-only">{enabled ? 'Turn off Tukido Judge' : 'Add Tukido Judge'}</span>
-        </button>
+        </button>}
       </div>
       <div className="mt-2 flex items-center gap-2 text-secondary">
         <span className={enabled ? 'text-state-ok' : 'text-ink-500'}>
           {saving ? 'Saving…'
             : autoRepair ? '✓ Reviews every run and safely repairs what it can'
-            : enabled ? '✓ Reviews every run and reports back'
+          : enabled || required ? '✓ Reviews every run and reports back'
             : 'Off'}
         </span>
         {error && <span className="text-state-fail">{error}</span>}
@@ -128,7 +130,7 @@ export function ImplexaJudgePolicy({ slug, compact = false }: { slug: string; co
       {/* AUTO-REPAIR IS A SEPARATE, EXPLICIT CHOICE. It spends the user's own
           Claude/Codex subscription re-running work, so it may never ride along
           with simply switching reviews on. */}
-      {enabled && (
+      {(required || enabled) && (
         <label className="mt-3 flex items-start gap-2 text-ui text-ink-400 cursor-pointer">
           <input
             type="checkbox"
