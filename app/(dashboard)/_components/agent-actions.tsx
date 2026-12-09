@@ -308,6 +308,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const brollHeavy = !!higgsfieldBudgetField && inputBindings.creative_direction === 'Cinematic B-roll-heavy';
   const presenter = inputBindings.presenter_video;
   const presenterFile = presenter && typeof presenter === 'object' && !Array.isArray(presenter) ? presenter : null;
+  const hasDeferredInput = Object.keys(deferredSelections).length > 0;
+  const deferredStartBusy = hasDeferredInput && (setupSaving || state === 'queuing');
   const presenterFileId = deferredSelections.presenter_video?.selectionId ?? presenterFile?.artifactId;
   const durationHintMs = deferredSelections.presenter_video?.durationHintMs ?? presenterFile?.durationHintMs;
   const enteredMinutes = presenterMinutes?.fileId === presenterFileId ? presenterMinutes?.value ?? '' : '';
@@ -949,7 +951,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         router.push(`/runs/productions/${id}`);
         return;
       }
-      setShowSetupModal(false);
+      // Keep a deferred picker in view until Desktop accepts the preparation or
+      // Tukido can show a specific next action. A failed check keeps the input.
+      if (!hasDeferredInput) setShowSetupModal(false);
       // Carry the per-run note into the run: the queue path sends it as the run-request
       // `note`; the watch path puts it (paths included) in the prefilled prompt of the
       // session you're about to supervise.
@@ -1232,6 +1236,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       }
       requestId.current = confirmedRequestId;
       pollStart.current = Date.now();
+      if (hasDeferredInput) setShowSetupModal(false);
       // The override belonged to the run that just went out. Keeping it would
       // make the NEXT Run open on a value the user chose for a different run and
       // never asked to keep — exactly the carried-over input a per-run contract
@@ -1727,8 +1732,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     {/* Setup-review pop-up: shown the first time you run an agent (prefilled), so
         you can confirm/change answers before a hands-off run. Dismissable. */}
     <Modal
-      open={showSetupModal}
-      onClose={() => { if (!setupSaving) { setShowSetupModal(false); setRunInstalledVersionConfirmed(false); } }}
+      open={showSetupModal && !capCard && !setupCard && !versionRefusal}
+      onClose={() => { if (!setupSaving && !deferredStartBusy) { setShowSetupModal(false); setRunInstalledVersionConfirmed(false); } }}
       title={preRunMode === 'watch' ? 'Before it opens in Claude' : setupFields.length ? 'Before it runs' : 'Add a note for this run'}
       maxWidth="max-w-2xl"
     >
@@ -1747,7 +1752,11 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           ? 'It opens in Claude Code with your note included, so you can watch.'
           : 'It runs hands-off; the result lands in your inbox.'}
       </p>
-      {selectedSpecialists.length > 0 && msg && <p role="alert" className="text-state-fail mb-3">{msg}</p>}
+      {hasDeferredInput ? (
+        deferredStartBusy
+          ? <p role="status" className="text-reading text-ink-300 mb-3">{msg || 'Checking this Mac before starting the run…'}</p>
+          : msg && <p role="alert" className="text-reading text-state-needs mb-3">{msg}</p>
+      ) : selectedSpecialists.length > 0 && msg && <p role="alert" className="text-state-fail mb-3">{msg}</p>}
       {specialistRunVersion && !betaTrial && !pendingUpdate && <RunSpecialists
         primaryVersionId={specialistRunVersion} options={specialistOptions} selected={selectedSpecialists} onSelect={setSelectedSpecialists}
         onChangeConnection={changeSpecialistConnection} disabled={setupSaving}/>}
@@ -2149,7 +2158,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         <button
           type="button"
           onClick={() => { setShowSetupModal(false); setRunInstalledVersionConfirmed(false); }}
-          disabled={setupSaving}
+          disabled={setupSaving || deferredStartBusy}
           className="btn-outline text-ui px-4 py-2 disabled:opacity-50"
         >
           Cancel
@@ -2157,10 +2166,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         <button
           type="button"
           onClick={submitPreRun}
-          disabled={statusUnavailable || setupSaving || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0))}
+          disabled={statusUnavailable || setupSaving || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0)) || deferredStartBusy}
           className="btn-success text-ui px-5 py-2 disabled:opacity-50"
         >
-          {setupSaving ? 'Saving…' : betaTrial ? 'Review beta trial' : preRunMode === 'watch' ? 'Open in Claude →' : pendingUpdate ? 'Run installed version' : setupFields.length ? 'Save & run' : '▶ Run now'}
+          {deferredStartBusy ? 'Starting…' : setupSaving ? 'Saving…' : betaTrial ? 'Review beta trial' : preRunMode === 'watch' ? 'Open in Claude →' : pendingUpdate ? 'Run installed version' : setupFields.length ? 'Save & run' : '▶ Run now'}
         </button>
       </div>
     </Modal>
