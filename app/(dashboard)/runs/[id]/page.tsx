@@ -388,11 +388,11 @@ export default async function RunDetailPage({
   // mechanism (no run_requests row at all, e.g. a manual/legacy insert) — the
   // banner component itself renders nothing when the fields are absent, so a
   // degraded fetch here is silently safe, never a broken page.
-  let engineRouting: { original_preference?: string | null; selected_executor?: string | null; selection_reason?: string | null; failure_reason?: string | null; launch_acknowledged_at?: string | null; lifecycle_state?: string | null; brokered_local_input_manifest?: unknown; learning_context?: { rules?: Array<{ id: string; version: number; versionDigest: string; ruleClass: string; instruction: string }> } | null } | null = null;
+  let engineRouting: { original_preference?: string | null; selected_executor?: string | null; selection_reason?: string | null; failure_reason?: string | null; launch_failure_reason?: string | null; launch_acknowledged_at?: string | null; lifecycle_state?: string | null; brokered_local_input_manifest?: unknown; learning_context?: { rules?: Array<{ id: string; version: number; versionDigest: string; ruleClass: string; instruction: string }> } | null } | null = null;
   let learningSourceAvailable = true;
   try {
     const { data, error } = await supabase.from('run_requests')
-      .select('original_preference, selected_executor, selection_reason, failure_reason, learning_context, launch_acknowledged_at, lifecycle_state, brokered_local_input_manifest').eq('run_id', r.id).maybeSingle();
+      .select('original_preference, selected_executor, selection_reason, failure_reason, launch_failure_reason, learning_context, launch_acknowledged_at, lifecycle_state, brokered_local_input_manifest').eq('run_id', r.id).maybeSingle();
     if (error) {
       learningSourceAvailable = false;
       // Preserve the pre-0190 routing disclosure while making the learning
@@ -840,7 +840,11 @@ export default async function RunDetailPage({
   // maps to failure copy may create the terminal problem panel; treating every
   // non-null close reason as failure produced the contradictory live card
   // "This run stalled — Finished and delivered a result."
-  const closeReasonExplanation = closeReasonMessage(closeReason);
+  const coachingPrelaunchReason = engineRouting?.failure_reason === 'input_authority_never_issued'
+    && !engineRouting.launch_acknowledged_at
+    && engineRouting.launch_failure_reason === 'manager_prelaunch_evidence_unavailable'
+    ? engineRouting.launch_failure_reason : null;
+  const closeReasonExplanation = closeReasonMessage(coachingPrelaunchReason ?? closeReason);
   const showRunProblem = shouldShowRunProblem(info, closeReasonExplanation);
 
   // This run has NOTHING to show. A continuation may still have an exact,

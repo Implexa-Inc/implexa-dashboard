@@ -160,6 +160,12 @@ test('a start_failed card renders its persisted failure cause', async () => {
   );
 });
 
+test('a coaching check failure says that work did not start', async () => {
+  await mount([terminalCard({ lifecyclePhase: 'start_failed', failureReason: 'manager_prelaunch_evidence_unavailable' })]);
+  assert.match(text(), /could not finish checking this agent’s coaching\. Work did not start\./);
+  assert.doesNotMatch(text(), /manager_prelaunch_evidence_unavailable/);
+});
+
 test('a claim_expired card renders its own, different failure cause', async () => {
   await mount([terminalCard({ lifecyclePhase: 'claim_expired', failureReason: CLAIM_EXPIRED_CAUSE })]);
   assert.ok(
