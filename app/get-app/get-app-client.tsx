@@ -14,7 +14,7 @@ import { computeSetupStatus, hasUsedSetupKey } from '@/lib/setup-status';
 
 const CONNECT_CURL = 'curl -fsSL https://core.implexa.ai/install.sh | bash';
 const POLL_MS = 4000;
-const MAC_FINDER_APP_NAME = 'Implexa';
+const MAC_INSTALLER_VOLUME_NAME = 'Implexa';
 
 type Platform = 'mac' | 'computer' | 'mobile';
 function detectPlatform(): Platform {
@@ -128,9 +128,9 @@ export default function GetAppClient({ accountId, dmgUrl, firstName, destination
           {preferOpen
             ? <p className="text-reading text-ink-400">Need the app on this Mac? <a className="underline" href={dmgUrl}>Download Tukido</a>.</p>
             : downloaded
-            ? <p className="text-reading text-ink-400">Open the downloaded disk image and drag <strong>{MAC_FINDER_APP_NAME}</strong> into Applications. Then choose <strong>Open Tukido</strong> to continue with this account.</p>
+            ? <p className="text-reading text-ink-400">Open the downloaded disk image, which may appear as <strong>{MAC_INSTALLER_VOLUME_NAME}</strong> in Finder. Drag <strong>Tukido</strong> into Applications, then choose <strong>Open Tukido</strong> to continue with this account.</p>
             : <p className="text-reading text-ink-400">Already installed? <a className="underline" href={openApp}>Open Tukido</a>.</p>}
-          {!downloaded && <p className="text-secondary text-ink-400">macOS 12 or later. Signed and notarized by Apple. In Finder, Tukido appears as <strong>{MAC_FINDER_APP_NAME}</strong>.</p>}
+          {!downloaded && <p className="text-secondary text-ink-400">macOS 12 or later. Signed and notarized by Apple. The installer may appear as <strong>{MAC_INSTALLER_VOLUME_NAME}</strong> in Finder.</p>}
           <p className="text-secondary text-ink-400" role="status">{sharedAgent ? 'Open Tukido to continue with the agent you selected.' : 'Tukido will open your workspace when this computer connects.'}</p>
         </div>}
         {platform==='computer' && <div className="mt-7">
