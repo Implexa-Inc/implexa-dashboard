@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { Logo } from '@/components/logo';
 import PasswordInput from '@/components/password-input';
+import { useDesktopBridge } from '@/app/(dashboard)/_components/api-key-row';
 
 /**
  * Client form for /login.
@@ -24,11 +25,13 @@ export default function LoginForm({
   const router = useRouter();
   const next   = initialNext || '';
   const isDesktopSignIn = /^\/cli-auth\?code=[A-Z0-9]{4}-[A-Z0-9]{4}&source=app$/.test(next);
+  const desktop = useDesktopBridge();
+  const canOpenDesktopSignIn = !isDesktopSignIn && typeof desktop?.openAccountSetup === 'function';
 
   const supabase = createClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState<null | 'password' | 'magic' | 'google' | 'azure' | 'github'>(null);
+  const [loading, setLoading] = useState<null | 'password' | 'magic' | 'google' | 'azure' | 'github' | 'desktop'>(null);
   const [error, setError] = useState<string | null>(initialError);
   const [magicSent, setMagicSent] = useState(false);
 
@@ -57,6 +60,18 @@ export default function LoginForm({
     setLoading(null);
     if (error) setError(error.message);
     else setMagicSent(true);
+  }
+
+  async function handleDesktopSignIn() {
+    if (!canOpenDesktopSignIn || loading) return;
+    setError(null);
+    setLoading('desktop');
+    try {
+      const result = await desktop?.openAccountSetup?.();
+      if (result?.ok) return;
+    } catch { /* The user can retry if the native window did not open. */ }
+    finally { setLoading(null); }
+    setError('Could not open Tukido Desktop sign-in. Try again.');
   }
 
   async function handleOAuth(provider: 'google' | 'azure' | 'github') {
@@ -112,6 +127,9 @@ export default function LoginForm({
         )}
 
         <div className="card space-y-4">
+          {canOpenDesktopSignIn && <button type="button" onClick={handleDesktopSignIn} disabled={!!loading} className="btn-primary w-full">
+            {loading === 'desktop' ? 'Opening…' : 'Open Tukido Desktop sign-in'}
+          </button>}
           {/* GitHub goes first — Implexa's audience is developers, so GH is
             * the primary signin path now. Email-OTP becomes the fallback. */}
           <button onClick={() => handleOAuth('github')} disabled={!!loading} className="btn-outline w-full flex items-center justify-center gap-2">
@@ -155,7 +173,7 @@ export default function LoginForm({
           </form>
 
           <div className="flex items-center justify-between text-secondary pt-1">
-            {!isDesktopSignIn && <button
+            {!isDesktopSignIn && !canOpenDesktopSignIn && <button
               type="button"
               onClick={handleMagicLink}
               disabled={!!loading}

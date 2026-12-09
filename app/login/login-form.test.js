@@ -1,0 +1,87 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const React = require('react');
+const { createRoot } = require('react-dom/client');
+const { JSDOM } = require('jsdom');
+const { transformSync } = require('esbuild');
+
+const compiled = transformSync(readFileSync(join(__dirname, 'login-form.tsx'), 'utf8'), {
+  loader: 'tsx', jsx: 'automatic', format: 'cjs',
+}).code;
+
+async function renderLogin(bridge, next = null) {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'https://example.invalid/login' });
+  const previous = [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT];
+  global.window = dom.window;
+  global.document = dom.window.document;
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const stubs = {
+    'next/navigation': { useRouter: () => ({}) },
+    'next/link': ({ children, ...props }) => React.createElement('a', props, children),
+    '@/lib/supabase/client': { createClient: () => ({}) },
+    '@/components/logo': { Logo: () => null },
+    '@/components/password-input': (props) => React.createElement('input', { ...props, type: 'password' }),
+    '@/app/(dashboard)/_components/api-key-row': {
+      useDesktopBridge() {
+        const [installedBridge, setInstalledBridge] = React.useState(null);
+        React.useEffect(() => { setInstalledBridge(bridge); }, []);
+        return installedBridge;
+      },
+    },
+  };
+  const mod = { exports: {} };
+  new Function('require', 'module', 'exports', compiled)(
+    (name) => stubs[name] ?? require(name), mod, mod.exports,
+  );
+  const root = createRoot(document.getElementById('root'));
+  await React.act(async () => root.render(React.createElement(mod.exports.default, {
+    initialNext: next, initialError: null,
+  })));
+  return {
+    button: (label) => [...document.querySelectorAll('button')].find((button) => button.textContent === label),
+    close: async () => {
+      await React.act(async () => root.unmount());
+      dom.window.close();
+      [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT] = previous;
+    },
+  };
+}
+
+test('Desktop login opens packaged account sign-in and allows retry if opening fails', async () => {
+  let opens = 0;
+  const page = await renderLogin({ openAccountSetup: async () => ({ ok: ++opens > 1 }) });
+  try {
+    assert.equal(opens, 0);
+    assert.equal(page.button('Email me a sign-in link'), undefined);
+    const signIn = page.button('Open Tukido Desktop sign-in');
+    assert.ok(signIn);
+    await React.act(async () => signIn.click());
+    assert.match(document.body.textContent, /Could not open Tukido Desktop sign-in/);
+    await React.act(async () => signIn.click());
+    assert.equal(opens, 2);
+    assert.doesNotMatch(document.body.textContent, /Could not open Tukido Desktop sign-in/);
+  } finally { await page.close(); }
+});
+
+test('browser and older Desktop login retain normal email sign-in', async () => {
+  for (const bridge of [null, { openSetup: async () => ({ ok: true }) }]) {
+    const page = await renderLogin(bridge);
+    try {
+      assert.ok(page.button('Email me a sign-in link'));
+      assert.equal(page.button('Open Tukido Desktop sign-in'), undefined);
+    } finally { await page.close(); }
+  }
+});
+
+test('device approval login stays in its existing approval flow', async () => {
+  const page = await renderLogin({ openAccountSetup: () => assert.fail('started a second sign-in') }, '/cli-auth?code=TEST-CODE&source=app');
+  try {
+    assert.equal(page.button('Open Tukido Desktop sign-in'), undefined);
+    assert.equal(page.button('Email me a sign-in link'), undefined);
+    assert.ok(page.button('Sign in with password'));
+  } finally { await page.close(); }
+});
