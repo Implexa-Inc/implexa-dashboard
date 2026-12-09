@@ -155,6 +155,7 @@ export type ListAgent = {
   source: string;
   /** From the authenticated owned library, never inferred from an unknown feed source. */
   canTrain?:boolean;
+  installedFromInvitation?: boolean;
   section: 'scheduled' | 'on_demand' | 'not_activated' | 'paused';
   category: { key: string; label: string; emoji: string };
   nextRunAt?: string | null;
@@ -221,7 +222,13 @@ function stateBadge(a: ListAgent): { label: string; cls: string } | null {
 
 function Row({ a, onArchive, onDeactivate, onRename, onToggleFavorite, busy, card=false,cover }: { cover?:ListingSample;card?:boolean; a: ListAgent; onArchive: (a: ListAgent) => void; onDeactivate: (a: ListAgent) => void; onRename: (slug: string, name: string) => Promise<void>; onToggleFavorite: (a: ListAgent) => void; busy: boolean }) {
   const detail = `/workflows/${encodeURIComponent(a.slug)}?source=${encodeURIComponent(a.source)}`;
-  const titleHref = detail;
+  const isPending = a.section === 'not_activated';
+  const setupPending = isPending && a.installedFromInvitation === true;
+  const isDraft = isPending && !setupPending;
+  const setupHref = `${detail}&tab=setup`;
+  const titleHref = setupPending ? setupHref : detail;
+  const primaryHref = isPending || a.section === 'paused' ? titleHref : `${detail}&run=1`;
+  const primaryLabel = setupPending ? 'Finish setup' : isDraft ? 'Turn on' : a.section === 'paused' ? 'Resume' : 'Run';
   const badge = a.section !== 'not_activated' ? stateBadge(a) : null;
   const lastRunHref=a.lastRun?.id? `/runs/${encodeURIComponent(a.lastRun.id)}` : undefined;
   const runningHref=badge?.label==='Running'?lastRunHref:undefined;
@@ -237,7 +244,6 @@ function Row({ a, onArchive, onDeactivate, onRename, onToggleFavorite, busy, car
     finally { setSaving(false); }
   }
 
-  const isDraft=a.section==='not_activated';
   return <li className={`agent-roster-row ${card?'agent-favorite-card':''}`}>
     {card&&<div className="agent-card-art"><AgentSampleThumbnail cover={cover}/></div>}
     <button type="button" className="agent-star" onClick={()=>onToggleFavorite(a)} aria-label={a.favorite?`Unfavorite ${a.name}`:`Add ${a.name} to favorites`} aria-pressed={!!a.favorite}>{a.favorite?'★':'☆'}</button>
@@ -251,7 +257,7 @@ function Row({ a, onArchive, onDeactivate, onRename, onToggleFavorite, busy, car
       :<span className={`agent-state ${isDraft?'border-ink-700 text-ink-400':badge?.cls||''}`}>{isDraft?'Draft':badge?.label}</span>}
     {!card&&<div className="agent-when"><span>{isDraft?'Not turned on':a.section==='scheduled'&&a.nextRunAt?`Next: ${nextRunLabel(a.nextRunAt)}`:a.lastRun?.ranAt?<><span>Ran </span><LocalTime iso={a.lastRun.ranAt}/></>:'Not run yet'}</span><small>{a.section==='scheduled'?(a.scheduleNl||'On a schedule'):a.section==='paused'?'Schedule paused':isDraft?'Saved for later':a.scheduleOff?'Schedule off':'On demand'}</small></div>}
     {!card&&<div className="agent-row-grade">{a.grade?.hasGrade?<><span>{Math.round(a.grade.rate*100)}% delivered</span><small>of {a.grade.runs} runs</small></>:<span aria-label="No delivery history">—</span>}</div>}
-    <Link href={isDraft||a.section==='paused'?detail:detail+'&run=1'} prefetch={false} className="btn-outline agent-run">{isDraft?'Turn on':a.section==='paused'?'Resume':'Run'}</Link>
+    <Link href={primaryHref} prefetch={false} className="btn-outline agent-run">{primaryLabel}</Link>
     <RowMenu onArchive={()=>onArchive(a)} onDeactivate={()=>onDeactivate(a)} canDeactivate={a.section==='scheduled'} busy={busy} trainingHref={a.canTrain?`/training/${encodeURIComponent(a.slug)}`:undefined} lastRunHref={runningHref?undefined:lastRunHref}/>
   </li>;
 }
@@ -438,6 +444,8 @@ export default function AgentsList({ agents, archived = EMPTY_ARCHIVED, rosterKn
   const scheduled = shown.filter((a) => a.section === 'scheduled' && !a.favorite);
   const onDemand = shown.filter((a) => a.section === 'on_demand' && !a.favorite);
   const notActivated = shown.filter((a) => a.section === 'not_activated' && !a.favorite);
+  const installed = notActivated.filter((a) => a.installedFromInvitation === true);
+  const drafts = notActivated.filter((a) => a.installedFromInvitation !== true);
   const paused = shown.filter((a) => a.section === 'paused' && !a.favorite);
   // The full activated roster (scheduled + on-demand together, scheduler-tagged) —
   // favorites are pulled into their own section above, so exclude them here.
@@ -475,7 +483,8 @@ export default function AgentsList({ agents, archived = EMPTY_ARCHIVED, rosterKn
       <Section title="Favorites" agents={favorites} cards limit={4} covers={covers} {...rowHandlers}/>
       {activated.length>0&&<div className="agent-sort"><label>Sort <select value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">Recently run</option><option value="name">Name</option></select></label></div>}
       <Section title="All active agents" agents={activated} {...rowHandlers}/>
-      <Section title="Drafts" subtitle="saved but not turned on" agents={notActivated} collapsible limit={3} {...rowHandlers}/>
+      <Section title="Installed agents" agents={installed} {...rowHandlers}/>
+      <Section title="Drafts" subtitle="saved but not turned on" agents={drafts} collapsible limit={3} {...rowHandlers}/>
       <Section title="Paused" agents={paused} collapsible limit={3} {...rowHandlers}/>
       {shown.length===0&&rosterKnown&&(q||activeCat?
         <CollectionEmpty title="No results" description={<>{list.length===1?'Your agent doesn’t match':`None of your ${list.length} agents match`}{q?` “${query.trim()}”`:''}{activeCat?` in ${activeCat==='scheduled'?'On a schedule':categories.find(c=>c.key===activeCat)?.label||activeCat}`:''}.</>}><button type="button" className="btn-outline" onClick={()=>{setQuery('');setCat('');}}>Clear search and filters</button></CollectionEmpty>:

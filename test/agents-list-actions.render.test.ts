@@ -44,6 +44,22 @@ test('drafts can be archived, and Pause retains the original stop-schedule opera
  }finally{r.cleanup();}
 });
 
+test('a just-installed private agent is visible and opens the exact Setup tab', async () => {
+ const r = await render('agents-list.tsx', { agents: [agent('sales-report', {
+  name: 'Sales report', section: 'not_activated', installedFromInvitation: true,
+ })] });
+ try {
+  const row = r.document.querySelector('section[aria-label="Installed agents"] li.agent-roster-row');
+  assert.ok(row);
+  assert.match(row.textContent || '', /Sales report/);
+  assert.doesNotMatch(r.text(), /Drafts|Turn on|No agents yet/);
+  const action = row.querySelector('a.agent-run');
+  assert.equal(action?.textContent, 'Finish setup');
+  assert.equal(action?.getAttribute('href'), '/workflows/sales-report?source=generated&tab=setup');
+  assert.equal(r.calls.backend.length, 0);
+ } finally { r.cleanup(); }
+});
+
 test('active roster is capped, Run keeps the normal agent gate, and result links remain separate',async()=>{
  const agents=Array.from({length:10},(_,i)=>agent(`video-${i}`,{lastRun:{id:`run-${i}`,status:'completed',runState:'completed',ranAt:`2026-11-${String(10+i).padStart(2,'0')}T12:00:00Z`}}));
  const r=await render('agents-list.tsx',{agents});
