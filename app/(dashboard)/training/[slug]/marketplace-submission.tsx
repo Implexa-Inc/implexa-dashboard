@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import Link from 'next/link';
 import {TrainingInfo,RunImage,TrainingDialog as Modal} from './training-workspace';
 import type {ReviewArtifact} from '@/lib/review';
@@ -135,7 +135,7 @@ export default function MarketplaceSubmission({slug,versionId}:{slug:string;vers
     })}{context.tools.length===0&&<p className="text-reading text-ink-400">No external account tools declared for this version.</p>}</section>
     <section className="card space-y-4"><ListingHeading number={5} done={context.canSubmit&&listing.sampleReleaseConsent&&listing.sampleIds.length>0}>Test and submit</ListingHeading>
     {context.canSubmit&&<p className="text-reading text-ink-400">This version is ready to submit. Review your preview and selected examples first.</p>}
-    {!context.canSubmit&&<p className="text-reading text-state-needs">Test and publish this version’s training before submitting. You can save your draft now.</p>}
+    {!context.canSubmit&&<div className="space-y-3"><p className="text-reading text-state-needs">Test and publish this version before submitting. Choose which lessons to include, or publish just the agent definition.</p><Link className="btn-outline" href={`/training/${encodeURIComponent(slug)}#public-version`}>Review the public version in Coach</Link></div>}
 
     </section>
     <div className="listing-save-bar" aria-label="Listing actions"><div className="listing-save-inner"><p role="status">{busy?'Saving…':dirty?'Unsaved changes':context.submission?.revision===revision?'Submitted for review':context.draft||note==='Draft saved.'?'Draft saved':'Not saved yet'}</p><div className="flex flex-wrap gap-3"><a href="#listing-preview" className="btn-outline">Preview listing</a><button type="button" className="btn-secondary" disabled={busy||uploadBusy} onClick={()=>void save('save')}>Save draft</button><button type="button" className="btn-primary" disabled={busy||uploadBusy||!context.canSubmit||!listing.sampleReleaseConsent||listing.sampleIds.length===0} onClick={()=>setConfirmSubmit(true)}>{busy?'Saving…':'Submit for review'}</button></div></div></div>
@@ -162,10 +162,10 @@ export default function MarketplaceSubmission({slug,versionId}:{slug:string;vers
 }
 
 /** The training workspace stays light; draft reads begin only on the listing page. */
-export function MarketplaceSubmissionEntry({slug,versionId}:{slug:string;versionId?:string|null}) {
- return <section aria-label="Marketplace submission" className="card flex flex-wrap items-center justify-between gap-5">
+export function MarketplaceSubmissionEntry({slug,versionId,reviewPublicVersion}:{slug:string;versionId?:string|null;reviewPublicVersion?:ReactNode}) {
+ return <section id="public-version" aria-label="Marketplace submission" className="card flex scroll-mt-28 flex-wrap items-center justify-between gap-5">
   <div><h2 className="text-lg font-medium">Earn with your trained agent</h2><p className="mt-2 text-reading text-ink-400">Turn your training into a service others can rent.</p></div>
-  <Link className="btn-primary" href={`/training/${encodeURIComponent(slug)}/listing${versionId?`?versionId=${encodeURIComponent(versionId)}`:''}`}>Prepare marketplace listing</Link>
+  <div className="flex flex-wrap items-center gap-3">{reviewPublicVersion}<Link className={reviewPublicVersion?'btn-outline':'btn-primary'} href={`/training/${encodeURIComponent(slug)}/listing${versionId?`?versionId=${encodeURIComponent(versionId)}`:''}`}>Prepare marketplace listing</Link></div>
  </section>;
 }
 
