@@ -41,6 +41,7 @@ test('sample consent and explicit confirmation gate one version-pinned listing a
 });
 test('an untested version can save a draft but cannot submit',async t=>{
  const {r,calls}=await setup(t,{canSubmit:false});assert.match(r.text(),/Test and publish this version/);
+ assert.equal(r.getByText('Review the public version in Coach').getAttribute('href'),'/training/studio#public-version');
  await r.click(r.getByText('Save draft'));assert.equal(JSON.parse(calls.find(c=>c.init.method==='POST').init.body).action,'save');
 });
 test('conflict retains edits and switching versions closes the prior offer',async t=>{

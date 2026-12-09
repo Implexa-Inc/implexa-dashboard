@@ -340,6 +340,11 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
   const [directCarryPending,setDirectCarryPending]=useState('');
   const changesBusy=changesMutationBusy||!!testProgress;
   const [publicationReviewOpen,setPublicationReviewOpen]=useState(false);
+  useEffect(()=>{
+    if(!installationId&&!annotationTarget&&window.location.hash==='#public-version'){
+      document.getElementById('public-version')?.scrollIntoView?.({block:'start'});
+    }
+  },[slug,installationId,annotationTarget]);
   const directApplyInFlight=useRef(false);
   const changesInFlight=useRef(false),changeIntent=useRef<{fingerprint:string;key:string}|null>(null);
   const unconfirmedTextApply=useRef<{identity:string;records:Array<{recordId:string;recordDigest:string}>;error:string}|null>(null);
@@ -995,7 +1000,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
   useEffect(() => { if (reviewed) reviewHeadingRef.current?.focus(); }, [reviewed]);
   useEffect(()=>{if(!installationId&&view==='teach')document.getElementById(questionAnswer&&selected?'recording-analysis':directSource?'recording-analysis':'training-demonstration')?.scrollIntoView?.({block:'nearest',behavior:'smooth'});},[view,installationId,directSource,selected?.sourceId,!!questionAnswer]);
 
-  async function startPrivateTraining(openChat=true){
+  async function startPrivateTraining(openChat=true,onOpened?:()=>void){
     if(session||installationId||versionChanged)return;
     await work('Opening private Training',async()=>{
       const before=await requireCurrentScope('');
@@ -1010,7 +1015,14 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
       setSession(id);rememberScope(after);
       if(!isolated)await load(id);
       if(openChat)focusChat();
+      onOpened?.();
     });
+  }
+
+  function openPublicVersionReview(){
+    if(!hasLocalCoaching||busy||versionChanged||installationId)return;
+    if(session)setPublicationReviewOpen(true);
+    else void startPrivateTraining(false,()=>setPublicationReviewOpen(true));
   }
 
   const chatOpenedAutomatically=useRef(false);
@@ -2611,7 +2623,6 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     <Modal open={uploadNoteBlocked} onClose={()=>setUploadNoteBlocked(false)} title={runFeedbackRequest?"Finish your proposed training":"Finish your current note"}><p className="text-reading text-ink-300">{runFeedbackRequest?"Close your current proposals before uploading another example. Your saved feedback and proposals remain available.":"Save or cancel your note before uploading another example. Your feedback stays where you left it."}</p><div className="mt-5 flex gap-4"><button type="button" className="text-ui text-ink-400" onClick={()=>setUploadNoteBlocked(false)}>Keep editing</button><button type="button" className="btn-primary" onClick={returnToCurrentNote}>{runFeedbackRequest?"Return to proposals":"Return to note"}</button></div></Modal>
     <div hidden={!installationId&&view!=='settings'} className={`space-y-6 ${legacyControls}`}>
     <p className="text-reading">Teach visual decisions from your own video or image without starting a run. Accepted decisions are eligible only for the exact agent version and stages shown here, and can later be stopped for new runs or have permission withdrawn.</p>
-    {!installationId&&changes?.publication.canPrepare&&<button type="button" className="btn-primary" disabled={!!busy||changesBusy||versionChanged} onClick={()=>setPublicationReviewOpen(true)}>Review public version</button>}
     {!installationId&&<Link className="btn-outline" href={`/training/${encodeURIComponent(slug)}/listing${currentVersion?`?versionId=${encodeURIComponent(currentVersion)}`:''}`}>Manage marketplace listing and visibility</Link>}
     {installationId && <p className="text-reading">Only your installation can select these preferences. The trainer’s agent and teachings stay unchanged. Images remain on this Mac. Review suggested wording before admitting it; keep your exact feedback separately and label any agent-written options.</p>}
     {suggestionNote && <p role="status">{suggestionNote}</p>}
@@ -2661,7 +2672,8 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     {!installationId&&<section className="training-learned" aria-labelledby="training-learned-heading"><header className="training-section-heading"><div><h2 id="training-learned-heading">Learnings</h2><p>Applies to your runs. Customers receive selected learnings when you publish.</p></div><button type="button" className="text-ui underline text-ink-400" onClick={()=>selectTrainingStep(2)}>See saved training →</button></header>
       {changes?<>{changes.records.filter(record=>changes.activation?.serving?.activeRecordIds?.includes(record.recordId)&&record.summary).slice(0,5).map(record=><article key={record.recordId} className="training-learned-row"><div><p className="text-reading">{teachingCaption(record.summary)}</p><p className="mt-2 text-secondary text-ink-500">{record.sourceKind==='creation_notes'?'From your agent creation chat':record.sourceKind==='legacy_evidence'?'From your reviewed example':'From your feedback'}{record.createdAt?` · ${new Date(record.createdAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})}`:''}</p><TrainingDirectionLabel scope={record.creativeDirections}/></div><button type="button" disabled={!!busy||changesBusy||versionChanged} onClick={()=>void applyOneLesson(record,'remove')}>Remove</button><button type="button" disabled={!!busy||changesBusy||versionChanged} onClick={()=>editCandidate(record)}>{record.sourceKind==='legacy_evidence'?'Edit example':'Change it'}</button></article>)}{changes.activation?.serving?.activeRecordIds?.length===0&&<p className="training-empty">No learnings have been applied to your runs yet.</p>}{!changes.activation?.serving?.activeRecordIds&&<p className="training-read-note">Open saved training to check the lessons currently used by your agent.</p>}</>:<p className="training-read-note">{changesError?'Applied learnings couldn’t load. Your saved training is unchanged.':'Checking applied learnings…'}</p>}
     </section>}
-    {!installationId&&<MarketplaceSubmission slug={slug} versionId={currentVersion}/>}
+    {!installationId&&<MarketplaceSubmission slug={slug} versionId={currentVersion} reviewPublicVersion={hasLocalCoaching===true?<button type="button" className="btn-primary" disabled={!currentVersion||!!busy||changesBusy||versionChanged} onClick={()=>void openPublicVersionReview()}>Review public version</button>:hasLocalCoaching===false?<a className="btn-primary" href={`implexa://training/${encodeURIComponent(slug)}`}>Open Coach in Tukido</a>:null}/>}
+    {!installationId&&publicationReviewOpen&&!changes&&<p role="status" className="text-reading text-ink-400">{changesError?<>The public version could not be opened. <button type="button" className="underline" onClick={()=>void loadChanges()}>Retry</button></>:'Opening the public version…'}</p>}
     <TrainingDetails title="History and details" open={view==='history'||view==='settings'||questionsOpen}>
     {!installationId&&<TrainingDetails title="Past agent questions"><button type="button" onClick={()=>{setQuestionsOpen(true);if(!questions)void loadQuestions();window.requestAnimationFrame(()=>revealTrainingElement('training-questions'));}}>Questions from your agent →</button></TrainingDetails>}
     <div hidden={!installationId&&(trainingStep!==1||!questionsOpen)} className={`space-y-5 ${legacyControls}`}>

@@ -367,6 +367,30 @@ test('training replaces its separate public/private controls with the single lis
  }finally{r.cleanup();}
 });
 
+test('a new trainer can open the definition-only review without creating a teaching or starting a test',async()=>{
+ const h=harness(),operations:string[]=[];
+ const native=h.bridge.trainingLocal;
+ h.bridge.trainingLocal=async(operation,args)=>{
+  const reply=await native(operation,args);
+  return operation==='home'?{...reply,home:{...reply.home,recentSessions:[]}}:reply;
+ };
+ const r=await render('../training/[slug]/training-source.tsx',{slug:'video-craft'},{bridge:h.bridge,fetch:(async(url,request)=>{
+  if(!String(url).includes('/agent-training/changes?'))return {ok:false,json:async()=>({ok:false})};
+  operations.push(request?.method||'GET');
+  return {ok:true,json:async()=>({ok:true,contractVersion:'guided-training-changes.v1',binding:{sessionId:NEW_SESSION,agentFamilyId:RECORD,workflowVersionId:VERSION_A,snapshotDigest:DIGEST},policy:{policyId:null,policyDigest:null,revision:0,enabled:false},records:[],feedback:[],test:{snapshotDigest:null,scope:null,status:'not_run',runId:null,qualityScore:null,gaps:[],canTest:true},publication:{canPrepare:true,canPublish:false,reason:'publication_test_required',servedSnapshotDigest:null}})};
+ }) as typeof fetch});
+ try{
+  assert.equal(h.calls.some(x=>x.operation==='create'),false);
+  const review=r.document.querySelector<HTMLButtonElement>('#public-version button');assert.ok(review&&!review.disabled);
+  await r.click(review);
+  const dialog=r.document.querySelector('[role="dialog"][aria-label="Review the public version"]');assert.ok(dialog);
+  assert.match(dialog.textContent||'',/0 selected\. Selecting none prepares a definition-only public version/);
+  assert.equal(h.calls.filter(x=>x.operation==='create').length,1);
+  assert.equal(h.calls.some(x=>['annotate','accept','serverStorage'].includes(x.operation)),false);
+  assert.deepEqual(operations,['GET']);
+ }finally{r.cleanup();}
+});
+
 async function setInput(rendered: Rendered, input: Element, value: string) {
   const setter = Object.getOwnPropertyDescriptor(rendered.window.HTMLInputElement.prototype, 'value')!.set!;
   await rendered.act(() => { setter.call(input, value); input.dispatchEvent(new rendered.window.Event('input', { bubbles: true })); });
@@ -631,7 +655,7 @@ test('web, missing bridge method and stale bridge versions all fail closed with 
     const rendered = await render('../training/[slug]/training-source.tsx', { slug: 'video-craft' }, { bridge });
     try {
       await rendered.act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
-      assert.match(rendered.text(), bridge && 'trainingLocal' in bridge ? /Update Implexa Desktop/ : /Open this page in an updated Implexa Desktop/);
+      assert.match(rendered.text(), bridge && 'trainingLocal' in bridge ? /Update Tukido Desktop/ : /Open this page in an updated Tukido Desktop/);
     } finally { rendered.cleanup(); }
   }
 });
@@ -1721,12 +1745,11 @@ test('the existing Training controller sends the exact reviewed public preparati
  }) as typeof globalThis.fetch;
  const r=await render('../training/[slug]/training-source.tsx',{slug:'video-craft'},{bridge:h.bridge,fetch:fetcher});
  try{
-  const review=r.getByText('Review public version');assert.ok(review.closest('[hidden]'),'sharing action starts out of the teaching workspace');
-  await r.click(r.getByText('Sharing & settings'));
+  const review=r.getByText('Review public version');assert.equal(review.closest('#public-version')?.id,'public-version');
   assert.equal(review.closest('[hidden]'),null,'public review is reachable with no pending lesson or local source');
-  assert.equal(requests.length,0,'opening settings does not prepare or publish anything');
+  assert.equal(requests.length,0,'viewing Coach does not prepare or publish anything');
   await r.click(review);const prepare=r.getByText('Prepare exact public preview');
-  assert.equal(prepare.closest('[hidden]'),null,'public review dialog is visible from settings');
+  assert.equal(prepare.closest('[hidden]'),null,'public review dialog is visible from the Marketplace section');
   assert.equal(requests.length,0,'opening public review does not prepare or publish anything');
   await r.click(prepare);
   assert.match(r.text(),/0 added · 1 removed/);await r.click(r.getByText('Test this public version'));
