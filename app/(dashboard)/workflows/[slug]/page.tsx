@@ -576,7 +576,7 @@ export default async function WorkflowDetailPage({
       </div>
 
 
-      <details className="proof-disclosure agent-how-it-runs"><summary>AI engine and quality check</summary><AgentExecutorPreference slug={workflow.slug}/><ImplexaJudgePolicy slug={workflow.slug}/></details>
+      <details className="proof-disclosure agent-how-it-runs"><summary>AI engine and quality check</summary><AgentExecutorPreference slug={workflow.slug}/><ImplexaJudgePolicy slug={workflow.slug} required={checklist?.creativeReviewRequired}/></details>
       <details className="proof-disclosure mb-6"><summary>Technical details</summary><code className="mt-3 block break-all">{workflow.slug}</code>{workflow.vertical&&<p>Category: {workflow.vertical}</p>}{workflow.cadence&&<p>Cadence: {workflow.cadence}</p>}</details>
 
       {!hasTrackRecord&&trustDetails}
@@ -616,7 +616,7 @@ export default async function WorkflowDetailPage({
         <AgentPageHeader
           title={<AgentNameEditor slug={workflow.slug} source={workflow.source} initialName={workflow.name} editable={true}/>}
           description={workflow.job || workflow.description}
-          byline={<><span>{canTrain?'Built by you':marketplaceAgent?`Trained by ${marketplaceAgent.builder.name}`:checklist?.requiresLocal?'Runs on your computer':'Agent'}</span><span>·</span><span>{workflow.activity.run_count} recorded runs</span>{typeof workflow.version==='number'&&<><span>·</span><span data-testid="active-version">Active version: v{workflow.version}</span></>}{judgePolicy==='observe'&&<><span>·</span><span title="Reviews each run without changing or rerunning it">Judge on</span></>}{judgePolicy==='every_run'&&<><span>·</span><span title="Reviews and may rerun one repair using your subscription">Judge on · may repair</span></>}{workflow.unproven&&<><span>·</span><span>Not proven by runs yet</span></>}</>}
+          byline={<><span>{canTrain?'Built by you':marketplaceAgent?`Trained by ${marketplaceAgent.builder.name}`:checklist?.requiresLocal?'Runs on your computer':'Agent'}</span><span>·</span><span>{workflow.activity.run_count} recorded runs</span>{typeof workflow.version==='number'&&<><span>·</span><span data-testid="active-version">Active version: v{workflow.version}</span></>}{!checklist?.creativeReviewRequired && judgePolicy === 'observe' && <><span>·</span><span title="Reviews each run without changing or rerunning it">Judge on</span></>}{judgePolicy === 'every_run' && <><span>·</span><span title="Reviews and may rerun one repair using your subscription">Judge on · may repair</span></>}{workflow.unproven&&<><span>·</span><span>Not proven by runs yet</span></>}</>}
           actions={workflow.recipient_private_install ? null : <ShareAgentButton key={workflow.id} id={workflow.id} slug={workflow.slug}
             canPublish={canTrain && workflow.source === 'generated'} invitationVersionId={workflow.private_invitation_version_id}/>}
           more={<>

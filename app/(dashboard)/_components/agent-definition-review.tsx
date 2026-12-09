@@ -29,7 +29,9 @@ export default function AgentDefinitionReview({ slug, definition, versionSource,
           setReviewMap(null); setReviewStatus('Current version review map unavailable. Reload before using it.'); return;
         }
         setReviewMap(data.executionReviewMap || null);
-        setReviewStatus(data.reviewReadiness?.error || 'Graded review uses this agent’s existing Judge policy. Engine and model declarations are hints, not separate per-stage launches.');
+        setReviewStatus(data.reviewReadiness?.error || (data.reviewReadiness?.required
+          ? 'This version grades the finished result automatically in a separate review session.'
+          : 'Optional quality review follows this agent’s settings.'));
     } catch { setReviewStatus('Runtime review availability could not be read.'); }
   }
   return <>

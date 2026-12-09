@@ -14,6 +14,13 @@ test('activation preserves version/account identity without inventing readiness'
   assert.equal(mapActivationChecklist({ ok: true }, 'video')?.setupContext, null);
 });
 
+test('Setup hides the manual Judge switch only when the server declares required grading', () => {
+  assert.equal(mapActivationChecklist({ ok: true, creativeReviewRequired: true }, 'video')?.creativeReviewRequired, true);
+  for (const value of [false, undefined, 'true']) {
+    assert.equal(mapActivationChecklist({ ok: true, creativeReviewRequired: value }, 'video')?.creativeReviewRequired, undefined);
+  }
+});
+
 test('Setup distinguishes a definition requiring an edit from a temporary read outage', () => {
   for (const state of ['needs_edit', 'unavailable']) {
     const mapped = mapActivationChecklist({ ok: true, readyToRun: false, executionOutputReadiness: state }, 'brief');

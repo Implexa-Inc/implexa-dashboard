@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { render } from '../../../lib/test/render.ts';
 
 const dir = join(process.cwd(), 'app', '(dashboard)', '_components');
 const policy = readFileSync(join(dir, 'implexa-judge-policy.tsx'), 'utf8');
@@ -10,11 +11,27 @@ const activation = readFileSync(join(dir, 'activation-card.tsx'), 'utf8');
 const workflow = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'workflows', '[slug]', 'page.tsx'), 'utf8');
 const runPage = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'runs', '[id]', 'page.tsx'), 'utf8');
 
-test('Judge is opt-in at Activate and remains editable in Setup', () => {
+test('optional Judge remains available and Setup receives the exact version’s grading requirement', () => {
   assert.match(activation, /<ImplexaJudgePolicy slug=\{checklist\.slug\} compact/);
-  assert.match(workflow, /<ImplexaJudgePolicy slug=\{workflow\.slug\}/);
+  assert.match(activation, /!setupSurface && !checklist\.creativeReviewRequired/);
+  assert.match(workflow, /<ImplexaJudgePolicy slug=\{workflow\.slug\} required=\{checklist\?\.creativeReviewRequired\}/);
   assert.match(policy, /mode: next/);
   assert.match(policy, /'every_run'/);
+});
+
+test('required grading has no switch and leaves automatic repair unchecked', async () => {
+  const r = await render('implexa-judge-policy.tsx', { slug: 'video-agent', required: true }, {
+    exportName: 'ImplexaJudgePolicy',
+    backend: () => ({ mode: 'off' }),
+  });
+  try {
+    assert.match(r.text(), /automatically grades each finished result/);
+    assert.equal(r.document.querySelector('[role=switch]'), null);
+    const repair = r.document.querySelector<HTMLInputElement>('input[type=checkbox]');
+    assert.ok(repair);
+    assert.equal(repair.checked, false);
+    assert.equal(r.calls.backend.some((call) => call.init?.method === 'POST'), false);
+  } finally { r.cleanup(); }
 });
 
 test('Judge copy discloses cross-engine preference, fresh fallback, and subscription use', () => {
@@ -98,7 +115,7 @@ test('the header badge distinguishes observe from every_run — one label would 
   // does. Collapsing both into "Judge: on" would hide the one that costs money.
   assert.match(slugPage, /judgePolicy === 'observe'/);
   assert.match(slugPage, /judgePolicy === 'every_run'/);
-  assert.match(slugPage, /Judge: on · repair/, 'the auto-repair mode must say so');
+  assert.match(slugPage, /Judge on · may repair/, 'the auto-repair mode must say so');
   assert.doesNotMatch(slugPage, /judgePolicy !== 'off'/,
     'a single !== off badge would collapse the two modes');
 });
