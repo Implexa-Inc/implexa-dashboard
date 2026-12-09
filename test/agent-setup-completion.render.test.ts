@@ -32,6 +32,70 @@ test('an unread active Setup never claims ready and keeps completion inert',asyn
  const r=await render('activation-card.tsx',{...props,checklist:{...checklist,state:'active',setupReadAvailable:false}},{exportName:'ActivationCard',auth,backend:()=>({ok:true})});
  try{await flush(r);assert.ok(r.queryByText('Setup status unavailable'));assert.equal(r.queryByText(/^Ready to run$/),null);assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
 });
+
+test('a native picker returning to Setup retains the file while Mac access is rechecked', async () => {
+  const ready = { ok: true, routeResolved: true, permissionsReady: true };
+  let finishRecheck: (value: typeof ready) => void = () => {};
+  let finishPicker: () => void = () => {};
+  let checks = 0;
+  let preparations = 0;
+  const recheck = new Promise<typeof ready>(resolve => { finishRecheck = resolve; });
+  const r = await render('activation-card.tsx', {
+    ...props,
+    checklist: { ...checklist, state: 'active', requiresLocal: true, managedRuntimeSetup: true },
+    runInputs: { ...props.runInputs, inputContract: { version: 1, fields: [{
+      key: 'sales_csv', label: 'Sales CSV', kind: 'file', cardinality: 'one', required: true, order: 1, accept: '.csv',
+    }] } },
+  }, {
+    exportName: 'ActivationCard', auth,
+    bridge: {
+      agentSetupReadiness: async () => ++checks === 1 ? ready : recheck,
+      prepareInstalledAgentRuntime: async () => ({ ok: true }),
+      executionMachineId: async () => 'synthetic-machine',
+      pickRunInput: async () => ({ ok: false, canceled: true }),
+      pickDeferredRunInput: (input: Record<string, unknown>) => new Promise(resolve => {
+        finishPicker = () => resolve({ ok: true, ...input, displayName: 'synthetic-sales.csv',
+          sizeBytes: 132, mediaType: 'text/csv', fileExtension: '.csv',
+          selectionId: '44444444-4444-4444-8444-444444444444', requiredMachineId: 'synthetic-machine' });
+      }),
+      startRunInputPreparation: async () => { preparations += 1; return { ok: true }; },
+    },
+    backend: path => path === '/api/v2/me/run-admission' ? { ok: true, admitted: true }
+      : path === '/api/v2/me/run-requests' ? { ok: true, preparing: true, preparation: { id: 'synthetic-preparation' } }
+      : path.startsWith('/api/v2/agent-training/agents/') ? { ok: true, home: {
+      agent: { currentVersionId: version },
+      successorProjection: { contractVersion: 'agent-training-successor-projection.v1', activeVersionId: version, eligiblePredecessor: null },
+      managerTrainingRequirements: { contractVersion: 'manager-reference-training-readiness.v1',
+        scope: 'workflow_version_quality_references', workflowVersionId: version, classified: false,
+        requiredPairs: [], fulfilledPairs: [], missingPairs: [], readiness: 'not_applicable', reason: null },
+    } } : { ok: true, schema: [], answers: {}, runInputDefaults: {} },
+  });
+  try {
+    await flush(r);
+    await r.click(r.getByText(/^Run$/));
+    await r.click(r.getByText('Choose file'));
+    const dialog = r.document.querySelector('[role="dialog"]');
+    assert.ok(dialog);
+    await r.act(() => { r.window.dispatchEvent(new r.window.Event('focus')); });
+    assert.equal(checks, 2);
+    assert.equal(r.document.querySelector('[role="dialog"]'), dialog);
+    await r.act(finishPicker);
+    assert.match(dialog.textContent || '', /synthetic-sales\.csv/);
+    const submit = r.getByText('▶ Run now') as HTMLButtonElement;
+    assert.equal(submit.disabled, true, 'the recheck still owns start permission');
+    await r.click(submit);
+    assert.equal(r.calls.backend.some(call => call.path === '/api/v2/me/run-requests'), false);
+    await r.act(() => finishRecheck(ready));
+    assert.equal(submit.disabled, false);
+    assert.match(dialog.textContent || '', /synthetic-sales\.csv/);
+    await r.click(submit);
+    const requests = r.calls.backend.filter(call => call.path === '/api/v2/me/run-requests');
+    assert.equal(requests.length, 1);
+    assert.match(JSON.stringify(requests[0]?.init), /44444444-4444-4444-8444-444444444444/);
+    assert.equal(preparations, 1);
+  } finally { r.cleanup(); }
+});
+
 test('a serving-training hold sends the owner from Setup to Coach without completing Setup', async () => {
   const held = { ...checklist, readyToRun: false, stepsLeft: 1, steps: [{
     id: 'training', title: 'Coaching', status: 'todo', cta: 'Open Coach', detail: 'Apply training for this version.',

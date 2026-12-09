@@ -168,6 +168,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   onQueued?:()=>void;
 }) {
   const onQueuedRef=useRef(onQueued);onQueuedRef.current=onQueued;
+  const runStatusUnavailable = useRef(statusUnavailable);
+  runStatusUnavailable.current = statusUnavailable;
   const [acceptedTrainingTest,setAcceptedTrainingTest]=useState<PreparedTrainingTest|null>(null);
   const trainingTest=presentation==='training'?acceptedTrainingTest:initialTrainingTest;
   const [trainingOpening,setTrainingOpening]=useState(false);
@@ -177,8 +179,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const blocking = blockingQuestions ?? pendingQuestions;
   const [state, setState] = useState<RunState>(inFlight ?? 'idle');
   const [msg, setMsg] = useState(
-    inFlight === 'running' ? 'Running in Claude Code…'
-      : inFlight === 'queued' ? 'Queued. Waiting for your Claude to pick it up — the result lands in your inbox.'
+    inFlight === 'running' ? 'Your agent is running…'
+      : inFlight === 'queued' ? 'Queued. Waiting for the agent to start…'
       : '');
   const [showRunModal, setShowRunModal] = useState(false);
   const [bundleRefusal, setBundleRefusal] = useState<ProjectBundleRefusal | null>(null);
@@ -592,7 +594,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         if(requestId.current!==polledRequestId)return;
         const status = res?.request?.status;
         if(presentation==='training'&&['done','cancelled','failed'].includes(status)){clearInterval(t);requestId.current=null;setState('idle');setMsg(status==='done'&&res?.request?.failure_reason?'The run needs attention. Its history is preserved.':status==='done'?'Run finished. Saved training status refreshed.':status==='failed'?'The run needs attention. Its history is preserved.':'The run was cancelled.');onQueuedRef.current?.();return;}
-        if (status === 'consumed') { setState('running'); setMsg('Running in Claude Code…'); }
+        if (status === 'consumed') { setState('running'); setMsg('Your agent is running…'); }
         else if (status === 'done') { clearInterval(t); setState('done'); setMsg(''); }
         else if (status === 'cancelled') { clearInterval(t); setState('error'); setMsg('The run was cancelled.'); }
       } catch { /* transient poll failure: keep trying until the cap */ }
@@ -627,8 +629,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         misses = 0;
         setState(card.status as RunState);
         setMsg(card.status === 'running'
-          ? 'Running in Claude Code…'
-          : 'Queued. Waiting for your Claude to pick it up — the result lands in your inbox.');
+          ? 'Your agent is running…'
+          : 'Queued. Waiting for the agent to start…');
       } else if (stateRef.current === 'queued' || stateRef.current === 'running') {
         // Only reset to idle once we'd SEEN a queued/running card and then lost
         // it twice in a row (finished) — never reset on a plain "still idle,
@@ -842,7 +844,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // REQUIRED-ONLY. Blocking on every displayed field made an optional preference
     // — correctly skippable during activation — required again at the first Run
     // click, which silently undid the whole tier split one surface later.
-    if ((pendingUpdate && !runInstalledVersionConfirmed)
+    if (runStatusUnavailable.current || (pendingUpdate && !runInstalledVersionConfirmed)
         || blankRequired.length || missingRequiredForRun().length
         || awaitingBrollBudget
         || revisionIssue
@@ -889,6 +891,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         clearAgentNoteDraft(slug); // persisted — drop the cross-component draft
         if (dontShowAgain) markSetupCollapsed(slug);
       }
+      if (runStatusUnavailable.current) return;
       if (usingSpecialists && specialistRunVersion && presenterFile && inputSessionId) {
         const versions = [...selectedSpecialists].sort();
         const identity = JSON.stringify([specialistRunVersion, versions, presenterFile.artifactId, presenterFile.sha256, inputSessionId, perRunNote]);
@@ -975,7 +978,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   }
 
   async function doQueue(note?: string, opts?: { force?: boolean; fingerprint?: string | null; admitted?: boolean; executionMachineId?: string | null; inputBindingsOverride?: RunInputBindings }) {
-    if (queueInFlightRef.current || runActionBusy) return;
+    if (queueInFlightRef.current || runActionBusy || runStatusUnavailable.current) return;
     queueInFlightRef.current = true;
     try {
       await doQueueLocked(note, opts);
@@ -2126,6 +2129,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         </label>
       )}
       {presentation==='dock'&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
+      {statusUnavailable && <p role="status" className="mt-3 text-reading text-ink-300">You can run once Setup is ready. Your inputs are still here.</p>}
       <div className="mt-4 flex items-center justify-end gap-3">
         <button
           type="button"
@@ -2138,7 +2142,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         <button
           type="button"
           onClick={submitPreRun}
-          disabled={setupSaving || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0))}
+          disabled={statusUnavailable || setupSaving || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0))}
           className="btn-success text-ui px-5 py-2 disabled:opacity-50"
         >
           {setupSaving ? 'Saving…' : betaTrial ? 'Review beta trial' : preRunMode === 'watch' ? 'Open in Claude →' : pendingUpdate ? 'Run installed version' : setupFields.length ? 'Save & run' : '▶ Run now'}

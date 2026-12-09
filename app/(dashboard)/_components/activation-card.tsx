@@ -244,7 +244,7 @@ function ConnectionRow({ item, onChanged, onBrowserVerified, confirmed, onConfir
 
 // One passive read of effective product consent + live/observed OS access.
 // Opening the local setup window is the only action; this web page cannot grant.
-function AgentMacSetup({ target, onReady }: { target: AgentSetupTarget | null; onReady: (ready: boolean) => void }) {
+function AgentMacSetup({ target, onReady }: { target: AgentSetupTarget | null; onReady: (ready: boolean | null) => void }) {
   const bridge = useDesktopBridge();
   const [state, setState] = useState<AgentMacAccess | null>(null);
   const [opening, setOpening] = useState(false);
@@ -256,7 +256,7 @@ function AgentMacSetup({ target, onReady }: { target: AgentSetupTarget | null; o
     let sequence = 0;
     const check = async () => {
       const ticket = ++sequence;
-      onReady(false);
+      onReady(null);
       setState(null);
       let next: AgentMacAccess = { ok: false, reason: target ? 'setup_unavailable' : 'setup_context_missing' };
       try { if (target && bridge?.agentSetupReadiness) next = await bridge.agentSetupReadiness(target); } catch { /* unavailable */ }
@@ -829,7 +829,7 @@ export function ActivationCard({
   const [savingGroup, setSavingGroup] = useState<string | null>(null);
   const [commandConfirmation, setCommandConfirmation] = useState<{ accountId: string; target: string; allowAgentOnly: boolean } | null>(null);
   const [agentOnlyConsentTarget, setAgentOnlyConsentTarget] = useState<string | null>(null);
-  const [macAccessEvidence, setMacAccessEvidence] = useState<{ key: string; ready: boolean } | null>(null);
+  const [macAccessEvidence, setMacAccessEvidence] = useState<{ key: string; ready: boolean; checking: boolean } | null>(null);
   const setupTarget: AgentSetupTarget | null = checklist.setupContext ? {
     slug: checklist.slug, accountId: checklist.setupContext.accountId,
     versionId: checklist.setupContext.versionId, requiredRouteClass: checklist.setupContext.requiredRouteClass,
@@ -840,8 +840,14 @@ export function ActivationCard({
   const runtimeSetup = useInstalledRuntimeSetup(runtimeTarget);
   const managedToolsReady = !checklist.managedRuntimeSetup || runtimeSetup.result?.ok === true;
   const setupTargetKey = JSON.stringify(setupTarget);
-  const onMacAccessReady = useCallback((ready: boolean) => setMacAccessEvidence({ key: setupTargetKey, ready }), [setupTargetKey]);
-  const computerUseReady = macAccessEvidence?.key === setupTargetKey && macAccessEvidence.ready;
+  const onMacAccessReady = useCallback((ready: boolean | null) => setMacAccessEvidence(previous => ({
+    key: setupTargetKey,
+    ready: ready ?? (previous?.key === setupTargetKey && previous.ready),
+    checking: ready === null,
+  })), [setupTargetKey]);
+  const currentMacAccess = macAccessEvidence?.key === setupTargetKey ? macAccessEvidence : null;
+  const computerUseReady = currentMacAccess?.ready === true;
+  const macAccessChecking = currentMacAccess?.checking === true;
 
   // Persist the given opt-ins to the backend. The desktop enforces this exact
   // agent's policy at spawn time; never widen ~/.claude/settings.json globally.
@@ -948,7 +954,7 @@ export function ActivationCard({
   const automaticReady=setupSurface&&managedToolsReady&&boundSetupVersion&&!statusUnavailable&&!setupBlockedReason&&!revisePending&&!isActive&&!activating
     &&checklist.setupReadAvailable===true&&checklist.readyToRun===true
     &&Number(checklist.blockingQuestions??checklist.pendingQuestions??0)===0
-    &&allLocalGranted&&computerUseSatisfied&&(!showMacSetup||computerUseReady)
+    &&allLocalGranted&&computerUseSatisfied&&(!showMacSetup||(computerUseReady&&!macAccessChecking))
     &&(checklist.canActivate||(anyWorkedAround&&connectionsResolved));
   useEffect(()=>{
     if(!automaticReady)return;
@@ -961,7 +967,10 @@ export function ActivationCard({
   const verifiedHandsFree = isActive && verification.verified && computerUseSatisfied && capabilityReady;
   const needsOutputEdit = checklist.executionOutputReadiness === 'needs_edit';
   const setupReadUnknown=!!statusUnavailable||checklist.setupReadAvailable!==true||checklist.executionOutputReadiness==='unavailable';
-  const setupReady=managedToolsReady&&!setupReadUnknown&&!setupBlockedReason&&!revisePending&&isActive&&allSavedGranted&&computerUseSatisfied&&(!showMacSetup||computerUseReady)&&checklist.readyToRun===true;
+  // A native picker shifts focus. Keep the same version's Run form mounted
+  // across the access recheck so the picker result can reach its input field.
+  const showManagedRun=managedToolsReady&&!setupReadUnknown&&!setupBlockedReason&&!revisePending&&isActive&&allSavedGranted&&computerUseSatisfied&&(!showMacSetup||computerUseReady)&&checklist.readyToRun===true;
+  const setupReady=showManagedRun&&(!showMacSetup||!macAccessChecking);
 
   const browserCheck = verification.checks.find((c) => c.key === 'browser' && c.status !== 'ok');
   // Override the green "Active" chip ONLY for a genuinely-active-but-unverified
@@ -1101,7 +1110,7 @@ export function ActivationCard({
       )}
 
       {runtimeTarget && <InstalledAgentRuntimeSetup target={runtimeTarget} result={runtimeSetup.result} recheck={runtimeSetup.recheck} />}
-      {setupReady && runtimeTarget && <AgentActions
+      {showManagedRun && runtimeTarget && <AgentActions
         slug={checklist.slug}
         name={checklist.name}
         isActive
@@ -1112,6 +1121,7 @@ export function ActivationCard({
         inputContractDigest={runInputs?.inputContractDigest ?? null}
         setupRouteClass={setupTarget?.requiredRouteClass ?? null}
         managedRuntimeTarget={runtimeTarget}
+        statusUnavailable={!setupReady}
         onManagedRuntimeNotReady={runtimeSetup.report}
         consumerMarketplace={consumerMarketplace}
         pendingUpdate={pendingUpdate}
