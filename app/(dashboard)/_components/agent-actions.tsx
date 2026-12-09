@@ -1757,6 +1757,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           ? <p role="status" className="text-reading text-ink-300 mb-3">{msg || 'Checking this Mac before starting the run…'}</p>
           : msg && <p role="alert" className="text-reading text-state-needs mb-3">{msg}</p>
       ) : selectedSpecialists.length > 0 && msg && <p role="alert" className="text-state-fail mb-3">{msg}</p>}
+      <fieldset disabled={deferredStartBusy} className="min-w-0 border-0 p-0">
       {specialistRunVersion && !betaTrial && !pendingUpdate && <RunSpecialists
         primaryVersionId={specialistRunVersion} options={specialistOptions} selected={selectedSpecialists} onSelect={setSelectedSpecialists}
         onChangeConnection={changeSpecialistConnection} disabled={setupSaving}/>}
@@ -2153,6 +2154,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         </label>
       )}
       {presentation==='dock'&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
+      </fieldset>
       {statusUnavailable && <p role="status" className="mt-3 text-reading text-ink-300">You can run once Setup is ready. Your inputs are still here.</p>}
       <div className="mt-4 flex items-center justify-end gap-3">
         <button
