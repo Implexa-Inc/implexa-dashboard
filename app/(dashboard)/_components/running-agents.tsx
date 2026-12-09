@@ -123,7 +123,7 @@ function visibleFailure(reason: string | null | undefined): string | null {
   if (reason === 'marketplace_work_admission_changed') return 'This Mac’s readiness changed. Try the run again.';
   if (reason === 'run_enqueue_interrupted') return 'The file was checked, but the run could not be queued. Try again.';
   if (reason === 'desktop_media_runtime_unavailable') return 'Media support is required before this agent can start. Reopen Tukido and retry; setup will continue before file verification.';
-  return reason;
+  return closeReasonMessage(reason) ?? reason;
 }
 
 // Active states (green/amber) show a clean spinner — they're still working or

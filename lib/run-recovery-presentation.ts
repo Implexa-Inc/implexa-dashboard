@@ -12,6 +12,8 @@ export function closeReasonMessage(reason: string | null | undefined): string | 
     return 'Tukido paused this run before starting the agent because it could not verify the required setup.';
   }
   switch (reason) {
+    case 'manager_prelaunch_evidence_unavailable':
+      return 'Tukido could not finish checking this agent’s coaching. Work did not start.';
     case 'exact_video_duration_mismatch':
       return 'The exported video did not match the exact duration in your brief.';
     case 'exact_video_duration_unverified':

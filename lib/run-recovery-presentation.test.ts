@@ -38,6 +38,12 @@ test('an ordinary failure keeps the ordinary failure conclusion and retry', () =
   assert.equal(suppressDuplicateRetry(input), false);
 });
 
+test('only an identified coaching check failure gets coaching copy', () => {
+  assert.equal(closeReasonMessage('manager_prelaunch_evidence_unavailable'),
+    'Tukido could not finish checking this agent’s coaching. Work did not start.');
+  assert.equal(closeReasonMessage('input_authority_never_issued'), null);
+});
+
 test('recovered result warnings use recorded interruption details across recovery types', () => {
   const steps = [
     {index: 1, status: 'done', label: 'Editing'},
