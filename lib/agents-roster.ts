@@ -83,6 +83,7 @@ export function buildRoster({ feed, mine, paused, categorize }: RosterInput): Ro
       source: sourceFor(a.slug),
       canTrain:meta.get(a.slug)?.source==='generated',
       familyId:meta.get(a.slug)?.workflow_id,
+      ...(a.installedFromInvitation === true ? { installedFromInvitation: true } : {}),
       section,
       category: categorize(parts(a.slug, a.name)),
       nextRunAt: a.nextRunAt,
