@@ -6,6 +6,7 @@ import type {Production} from '../../lib/outcome-production';
 import type {ProductionDocumentChoice} from '../../lib/outcome-production-detail';
 import NextAgentCards, {type Recommendation} from '../../app/(dashboard)/_components/next-agent-cards';
 import TukidoChat from '../../app/(dashboard)/_components/tukido-chat';
+import AskTukidoRun from '../../app/(dashboard)/_components/ask-tukido-run';
 import {ChatBuildCanvas, ChatBuildIdea, ChatPageAction, CoachThreadBlocks, useTukidoChatDraft, WorkPageAction} from '../../app/(dashboard)/_components/tukido-chat-context';
 import {ShellNavigationProvider, WorkAttentionSync} from '../../app/(dashboard)/_components/sidebar';
 
@@ -17,8 +18,8 @@ function Note({subject, initial, sent}: {subject: string; initial: string; sent:
   </>;
 }
 
-export default function ChatFixture({path, owner = 'owner', coach, run, extraRun, idea, ideaToken, recommendations, documentDecision, coachBrowserAgent, revisionPilot, count = 0, sent}: {
-  path: string; owner?: string; coach?: string; run?: string; extraRun?: string; idea?:string; ideaToken?:string; recommendations?:Recommendation[]; coachBrowserAgent?: string; documentDecision?: { production: Production; choice: ProductionDocumentChoice }; revisionPilot?: ReviewRoomProps; count?: number; sent: (subject: string, note: string) => void;
+export default function ChatFixture({path, owner = 'owner', coach, run, extraRun, idea, ideaToken, recommendations, documentDecision, coachBrowserAgent, revisionPilot, helpRunId, count = 0, sent}: {
+  path: string; owner?: string; coach?: string; run?: string; extraRun?: string; idea?:string; ideaToken?:string; recommendations?:Recommendation[]; coachBrowserAgent?: string; documentDecision?: { production: Production; choice: ProductionDocumentChoice }; revisionPilot?: ReviewRoomProps; helpRunId?: string; count?: number; sent: (subject: string, note: string) => void;
 }) {
   (globalThis as typeof globalThis & {__implexaTestPath?: string}).__implexaTestPath = path;
   return <ShellNavigationProvider key={owner} userId={owner}>
@@ -33,6 +34,7 @@ export default function ChatFixture({path, owner = 'owner', coach, run, extraRun
       {recommendations&&<NextAgentCards runId="source-run" recommendations={recommendations}/>}
       {path==='/create' && <><ChatBuildIdea token={ideaToken} text={idea}/><ChatBuildCanvas/></>}
       {path==='/work/start' && <OutcomeEntry/>}
+      {helpRunId&&<AskTukidoRun runId={helpRunId} actionAnchor="run-revision"/>}
       {run && !extraRun && <WorkPageAction anchor="run-revision" label={run} action="Ask for changes">
         <Note subject={run} initial="Suggested edit" sent={note => sent(run, note)}/>
       </WorkPageAction>}

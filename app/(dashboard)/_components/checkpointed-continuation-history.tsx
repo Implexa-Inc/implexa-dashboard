@@ -44,8 +44,9 @@ const attemptState = (value: CheckpointedContinuationItem['attemptLifecycleState
   pending_attempt: 'Waiting for the continuation attempt',
 }[value]);
 
-export default function CheckpointedContinuationHistoryCard({history, runId, planningStageIndex}:
-  { history: CheckpointedContinuationHistory; runId?: string; planningStageIndex?: number | null }) {
+export default function CheckpointedContinuationHistoryCard({history, runId, planningStageIndex, actionOnly, actionInChat}:
+  { history: CheckpointedContinuationHistory; runId?: string; planningStageIndex?: number | null;
+    actionOnly?: boolean; actionInChat?: string | null }) {
   const inFlight=useRef(false);
   const isPlanningStage = (item: CheckpointedContinuationItem | null) =>
     typeof planningStageIndex === 'number' && item?.nextStage === planningStageIndex;
@@ -73,6 +74,22 @@ export default function CheckpointedContinuationHistoryCard({history, runId, pla
         :'Recovery was not confirmed. Refresh to read the current state before trying again; do not start a separate run.');
     }catch{setDecision(null);setMessage('The owner session could not be verified. No recovery is confirmed.');}
     finally{inFlight.current=false;setBusy(false);}
+  }
+  const canInspect=(item:CheckpointedContinuationItem)=>!!runId&&!item.kind&&!!item.continuationAttemptId
+    &&item.materializationState==='verified'&&item.attemptLifecycleState==='attempt_opened';
+  const recoveryButton=(item:CheckpointedContinuationItem)=><button type="button" className="btn-outline mt-2 px-3 py-2" disabled={busy} onClick={()=>void inspect(item)}>
+    {isPlanningStage(item) ? 'Check saved planning checkpoint' : 'Review continuation recovery'}
+  </button>;
+  const recoveryDialog = <Modal open={!!recovery} onClose={()=>{if(!busy)setRecovery(null);}} title="Recover interrupted continuation">
+    <p className="text-secondary">{message}</p>
+    {decision&&<><p className="mt-3 text-secondary">Desktop will verify the preserved files and check for an active local executor. Recovery keeps the same run, checkpoint, deadline and media allowance. Past local effects are not verified by this check.</p>
+      <button type="button" className="btn-primary mt-4 px-4 py-2" disabled={busy} onClick={()=>void resume()}>
+        {isPlanningStage(recovery) ? 'Resume from planning' : 'Recover this continuation'}
+      </button></>}
+  </Modal>;
+  if (actionOnly) {
+    const item = history.status === 'available' && history.items.length === 1 ? history.items[0] : null;
+    return item && canInspect(item) ? <>{recoveryButton(item)}{recoveryDialog}</> : null;
   }
   if (history.status === 'available' && history.items.length === 0) return null;
   if (history.status === 'unavailable') {
@@ -103,19 +120,10 @@ export default function CheckpointedContinuationHistoryCard({history, runId, pla
           <span title={item.continuationAttemptId || undefined}>continuation {short(item.continuationAttemptId)}</span>
           {item.materializationDigest && <span title={item.materializationDigest}>materialization {short(item.materializationDigest)}</span>}
         </div>
-        {runId&&!item.kind&&item.continuationAttemptId&&item.materializationState==='verified'&&item.attemptLifecycleState==='attempt_opened'
-          &&<button type="button" className="btn-outline mt-2 px-3 py-2" disabled={busy} onClick={()=>void inspect(item)}>
-            {isPlanningStage(item) ? 'Check saved planning checkpoint' : 'Review continuation recovery'}
-          </button>}
+        {canInspect(item) && item.intentId !== actionInChat && recoveryButton(item)}
         {item.attemptExitClassification && <p className="mt-2 text-state-needs">Attempt exit: {item.attemptExitClassification}</p>}
       </li>)}
     </ol>
   </section>
-  <Modal open={!!recovery} onClose={()=>{if(!busy)setRecovery(null);}} title="Recover interrupted continuation">
-    <p className="text-secondary">{message}</p>
-    {decision&&<><p className="mt-3 text-secondary">Desktop will verify the preserved files and check for an active local executor. Recovery keeps the same run, checkpoint, deadline and media allowance. Past local effects are not verified by this check.</p>
-      <button type="button" className="btn-primary mt-4 px-4 py-2" disabled={busy} onClick={()=>void resume()}>
-        {isPlanningStage(recovery) ? 'Resume from planning' : 'Recover this continuation'}
-      </button></>}
-  </Modal></>;
+  {recoveryDialog}</>;
 }

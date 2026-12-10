@@ -146,13 +146,13 @@ export default function TukidoChat({ownerId, connected, children}: {
     restoreLauncher.current = true;
     setOpened(false);
   };
-  const focusWorkspace = (element: HTMLElement) => {
+  const focusWorkspace = useCallback((element: HTMLElement) => {
     setNarrowPage('source');
     for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
       if (ancestor.tagName === 'DETAILS') (ancestor as HTMLDetailsElement).open = true;
     }
     element.focus();
-  };
+  }, []);
   const selectSubject = useCallback((area: ChatSection, subject: ChatSubject) => {
     if (activePath.current!==path || area!==section) return;
     setRegistry(previous => ({
@@ -185,13 +185,13 @@ export default function TukidoChat({ownerId, connected, children}: {
 
   const offerBuildIdea = useCallback((idea: string) => setBuildIdea(idea), []);
   const context = useMemo(() => ({
-    ownerId,open, announceSubject, selectSubject, subjects, visibleSection:opened?section??null:null,pageSection:section,
+    ownerId,open, focusWorkspace, announceSubject, selectSubject, subjects, visibleSection:opened?section??null:null,pageSection:section,
     targets: {Build:buildTarget, Work:workFeedbackTarget, Coach:coachTarget},blocks:{Work:workBlocks,Coach:coachBlocks},coachBlockTarget:setCoachBlocks,
     buildCanvas: setCanvas, offerBuildIdea,
     readDraft: (scope: string) => drafts.current.get(scope),
     writeDraft: (scope: string, text: string) => { drafts.current.set(scope, text); },
     recordingFor:(scope:string)=>recordingDrafts[scope],chooseRecording,watchRecording,
-  }), [ownerId,announceSubject, buildTarget, coachTarget, offerBuildIdea, open, opened, section, selectSubject, subjects, workFeedbackTarget,workBlocks,coachBlocks,recordingDrafts,chooseRecording,watchRecording]);
+  }), [ownerId,announceSubject, buildTarget, coachTarget, focusWorkspace, offerBuildIdea, open, opened, section, selectSubject, subjects, workFeedbackTarget,workBlocks,coachBlocks,recordingDrafts,chooseRecording,watchRecording]);
 
   const workPageAction = subjects.Work?.pageAction;
   const width = (size: number) => setManualWidth(clampWidth(size));

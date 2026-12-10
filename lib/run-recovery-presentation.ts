@@ -7,16 +7,17 @@ export type RecoveryPresentation = {
 };
 
 export function planningTimeoutIncident(value: unknown): {
-  reference: string; checkpointRecorded: boolean; planningStageIndex: number | null;
+  reference: string; checkpointRecorded: boolean; planningStageIndex: number | null; savedStageIndex: number | null;
 } | null {
   if (!value || typeof value !== 'object') return null;
   const incident = value as Record<string, unknown>;
   if (incident.status !== 'recorded' || incident.stage !== 'planning' || incident.category !== 'database_timeout'
       || typeof incident.reference !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(incident.reference)
       || typeof incident.checkpointRecorded !== 'boolean') return null;
-  const index = incident.planningStageIndex;
+  const step = (index: unknown) => typeof index === 'number' && Number.isSafeInteger(index) && index > 0 && index <= 256 ? index : null;
   return { reference: incident.reference, checkpointRecorded: incident.checkpointRecorded,
-    planningStageIndex: typeof index === 'number' && Number.isSafeInteger(index) && index > 0 && index <= 256 ? index : null };
+    planningStageIndex: step(incident.planningStageIndex),
+    savedStageIndex: incident.checkpointRecorded ? step(incident.savedStageIndex) : null };
 }
 
 export function closeReasonMessage(reason: string | null | undefined): string | null {
