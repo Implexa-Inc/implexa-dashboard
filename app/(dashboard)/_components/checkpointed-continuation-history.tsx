@@ -44,9 +44,11 @@ const attemptState = (value: CheckpointedContinuationItem['attemptLifecycleState
   pending_attempt: 'Waiting for the continuation attempt',
 }[value]);
 
-export default function CheckpointedContinuationHistoryCard({ history,runId }:
-  { history: CheckpointedContinuationHistory;runId?:string }) {
+export default function CheckpointedContinuationHistoryCard({history, runId, planningStageIndex}:
+  { history: CheckpointedContinuationHistory; runId?: string; planningStageIndex?: number | null }) {
   const inFlight=useRef(false);
+  const isPlanningStage = (item: CheckpointedContinuationItem | null) =>
+    typeof planningStageIndex === 'number' && item?.nextStage === planningStageIndex;
   const [recovery,setRecovery]=useState<CheckpointedContinuationItem|null>(null),[decision,setDecision]=useState<string|null>(null),
     [message,setMessage]=useState(''),[busy,setBusy]=useState(false);
   async function inspect(item:CheckpointedContinuationItem){
@@ -102,7 +104,9 @@ export default function CheckpointedContinuationHistoryCard({ history,runId }:
           {item.materializationDigest && <span title={item.materializationDigest}>materialization {short(item.materializationDigest)}</span>}
         </div>
         {runId&&!item.kind&&item.continuationAttemptId&&item.materializationState==='verified'&&item.attemptLifecycleState==='attempt_opened'
-          &&<button type="button" className="btn-outline mt-2 px-3 py-2" disabled={busy} onClick={()=>void inspect(item)}>Review continuation recovery</button>}
+          &&<button type="button" className="btn-outline mt-2 px-3 py-2" disabled={busy} onClick={()=>void inspect(item)}>
+            {isPlanningStage(item) ? 'Check saved planning checkpoint' : 'Review continuation recovery'}
+          </button>}
         {item.attemptExitClassification && <p className="mt-2 text-state-needs">Attempt exit: {item.attemptExitClassification}</p>}
       </li>)}
     </ol>
@@ -110,6 +114,8 @@ export default function CheckpointedContinuationHistoryCard({ history,runId }:
   <Modal open={!!recovery} onClose={()=>{if(!busy)setRecovery(null);}} title="Recover interrupted continuation">
     <p className="text-secondary">{message}</p>
     {decision&&<><p className="mt-3 text-secondary">Desktop will verify the preserved files and check for an active local executor. Recovery keeps the same run, checkpoint, deadline and media allowance. Past local effects are not verified by this check.</p>
-      <button type="button" className="btn-primary mt-4 px-4 py-2" disabled={busy} onClick={()=>void resume()}>Recover this continuation</button></>}
+      <button type="button" className="btn-primary mt-4 px-4 py-2" disabled={busy} onClick={()=>void resume()}>
+        {isPlanningStage(recovery) ? 'Resume from planning' : 'Recover this continuation'}
+      </button></>}
   </Modal></>;
 }

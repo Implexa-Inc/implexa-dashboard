@@ -72,7 +72,7 @@ import { isValidatedVideoOutput } from '@/lib/generation-entry-eligibility';
 import StageCompetenceProof from '../../_components/stage-competence-proof';
 import StageManagerProof from '../../_components/stage-manager-proof';
 import TasteFitReviewCard from '../../_components/taste-fit-review';
-import { closeReasonMessage, recoveredResultWarning, runProblemHeadline, suppressDuplicateRetry } from '@/lib/run-recovery-presentation';
+import { closeReasonMessage, planningTimeoutIncident, recoveredResultWarning, runProblemHeadline, suppressDuplicateRetry } from '@/lib/run-recovery-presentation';
 import ReviewRoom from '../../_components/review-room';
 import RecoveredExportFeedback from '../../_components/recovered-export-feedback';
 import type {ReactNode} from 'react';
@@ -251,6 +251,7 @@ export default async function RunDetailPage({
   let checkpointedContinuations: CheckpointedContinuationHistory = {
     status: 'unavailable', reason: 'continuation_history_unavailable',
   };
+  let planningIncident: ReturnType<typeof planningTimeoutIncident> = null;
   let stagePreview: StagePreviewRead = { state: 'unavailable' };
   let followUp: FollowUpInput[] | null = null;
   let followUpVersionId: string | null = null;
@@ -271,6 +272,7 @@ export default async function RunDetailPage({
     if (history?.status === 'available' && Array.isArray(history.items)) checkpointedContinuations = history;
     else if (history?.status === 'unavailable' && typeof history.reason === 'string') checkpointedContinuations = history;
     if (response?.run?.id === r.id) {
+      planningIncident = planningTimeoutIncident(response.run.productIncident);
       if (Array.isArray(response.run.followUpInputs)) followUp = response.run.followUpInputs;
       if (typeof response.run.followUpVersionId === 'string') followUpVersionId = response.run.followUpVersionId;
       playbookCheckpointFollowUp = response.run.playbookCheckpointFollowUp === true;
@@ -1062,9 +1064,17 @@ export default async function RunDetailPage({
             <div className={`text-secondary mb-1 ${supersededByRelated ? 'text-ink-300' : 'font-semibold text-ink-50'}`}>
               {supersededByRelated
                 ? 'What this superseded attempt recorded before it was replaced'
-                : runProblemHeadline(recoveryPresentation, info.label === 'Failed')}
+                : planningIncident && !recoveredFinalArtifact ? 'Planning couldn’t finish' : runProblemHeadline(recoveryPresentation, info.label === 'Failed')}
             </div>
-            <p className="text-reading text-ink-300 ">{closeReasonExplanation ?? info.reason}</p>
+            <p className="text-reading text-ink-300 ">{planningIncident && !recoveredFinalArtifact
+              ? (planningIncident.checkpointRecorded
+                ? 'Tukido stopped while checking this agent’s coaching. A checkpoint was recorded. Check the preserved-work history for recovery on the original Mac.'
+                : 'Tukido stopped while checking this agent’s coaching. A saved checkpoint could not be verified. Use the reference below if you need help.')
+              : closeReasonExplanation ?? info.reason}</p>
+            {planningIncident && <details className="mt-3 text-secondary text-ink-300">
+              <summary className="cursor-pointer">Details</summary>
+              <p className="mt-1">Incident reference <code>{planningIncident.reference}</code></p>
+            </details>}
             {info.permissionBlocked && (
               <p className="text-reading text-state-needs mt-2 ">
                 It was blocked on a permission it could not auto-approve (often a file write or a tool outside the
@@ -1598,7 +1608,8 @@ export default async function RunDetailPage({
           </div>
         )}
 
-        <CheckpointedContinuationHistoryCard history={checkpointedContinuations} runId={r.id} />
+        <CheckpointedContinuationHistoryCard history={checkpointedContinuations} runId={r.id}
+          planningStageIndex={planningIncident?.checkpointRecorded ? planningIncident.planningStageIndex : null} />
 
         {artifactProvenanceAvailable&&!showFinishedReview&&brollAction}
 
