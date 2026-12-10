@@ -28,7 +28,7 @@ for(const capture of fixture.captures)test(`normal ${capture.kind} recovery uses
 
 test('the existing history control submits one explicit owner action and keeps the session out of state',async()=>{
  const component=fs.readFileSync(path.join(process.cwd(),'app/(dashboard)/_components/checkpointed-continuation-history.tsx'),'utf8');
- const start=component.indexOf('  async function resume(){'),end=component.indexOf('  if (history.status',start);assert.ok(start>=0&&end>start);
+ const start=component.indexOf('  async function resume(){'),end=component.indexOf('  const canInspect=',start);assert.ok(start>=0&&end>start);
  const c=fixture.captures.find((c:{kind:string})=>c.kind==='owner_continue'),v=c.clientView;
  let sessions=0,writes=0,finish:((value:unknown)=>void)|undefined;const messages:string[]=[],inFlight={current:false};
  const resume=vm.runInNewContext(stripTypeScriptTypes(component.slice(start,end))+'\nresume;',{
@@ -44,7 +44,7 @@ test('the existing history control submits one explicit owner action and keeps t
 
 test('fresh and historical producer receipts have distinct UI truth; absent or malformed history is unconfirmed',async()=>{
  const component=fs.readFileSync(path.join(process.cwd(),'app/(dashboard)/_components/checkpointed-continuation-history.tsx'),'utf8');
- const start=component.indexOf('  async function resume(){'),end=component.indexOf('  if (history.status',start);
+ const start=component.indexOf('  async function resume(){'),end=component.indexOf('  const canInspect=',start);
  const c=fixture.captures.find((c:{kind:string})=>c.kind==='owner_continue'),v=c.clientView;
  const {historical:ignored,...withoutHistory}=c.clientResult;void ignored;
  for(const [result,expected] of [[c.clientResult,/Continuation queued/],[c.clientHistorical,/Recovery was recorded earlier/],

@@ -12,6 +12,7 @@ export type ChatRecording = {id:string;version?:string};
 export const TukidoChatContext = createContext<{
   ownerId:string;
   open: (section: ChatSection, focus?: boolean) => void;
+  focusWorkspace?: (element: HTMLElement) => void;
   visibleSection: ChatSection | null;
   pageSection?: ChatSection;
   targets: Record<ChatSection, HTMLElement | null>;
@@ -94,11 +95,11 @@ export function ChatPageAction({section, label, action, pending, complete, child
 }
 
 /** Work chat points to the action beside its run, files, and progress. */
-export function WorkPageAction({anchor, label, action, pending, children}: {
-  anchor: string; label: string; action: string; pending?: number; children: ReactNode;
+export function WorkPageAction({anchor, label, action, pending, children, shortcut = true}: {
+  anchor: string; label: string; action: string; pending?: number; children: ReactNode; shortcut?: boolean;
 }) {
   const announce = useTukidoChat()?.announceSubject;
-  const subject = useMemo(() => ({id: anchor, label, pending, pageAction: {anchor, label: action}}), [anchor, label, pending, action]);
+  const subject = useMemo(() => ({id: anchor, label, pending, pageAction: shortcut ? {anchor, label: action} : undefined}), [anchor, label, pending, action, shortcut]);
   useEffect(() => announce?.('Work', subject), [announce, subject]);
   return <section id={anchor} tabIndex={-1} className="workspace-focus-target" aria-label={action}>{children}</section>;
 }

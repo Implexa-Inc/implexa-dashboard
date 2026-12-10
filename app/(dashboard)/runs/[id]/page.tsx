@@ -49,6 +49,7 @@ import RunActionItems, { isRetryableApprovalAction, type RunActionItem } from '.
 import FinishRunButton from '../../_components/finish-run-button';
 import GrantPermissionsButton from '../../_components/grant-permissions-button';
 import StuckRunButton from '../../_components/stuck-run-button';
+import AskTukidoRun from '../../_components/ask-tukido-run';
 import RunStopControl from '../../_components/run-stop-control';
 import MarketplaceReport from '../../_components/marketplace-report';
 import { getMarketplaceReportTarget } from '@/lib/agent-discovery';
@@ -995,7 +996,7 @@ export default async function RunDetailPage({
     </div></main>;
   }
   const heldRunControls = heldApprovalSurface !== 'none' || stagePreview.state === 'ready'
-    ? <WorkPageAction key={`decision:${r.id}:${runWorkflowVersionId ?? 'historical'}`} anchor={`run-decision-${r.id}`} label={name} action="Open run decision">
+    ? <WorkPageAction key={`decision:${r.id}:${runWorkflowVersionId ?? 'historical'}`} anchor={`run-decision-${r.id}`} label={name} action="Open run decision" shortcut={false}>
         {/* The ONE action surface for a held run — context-aware primary (Approve &
             finish / Mark as done / Answer & continue), Request-changes on demand, a
             quiet Dismiss, and power-user escapes under "⋯". Replaces the old banner +
@@ -1067,14 +1068,10 @@ export default async function RunDetailPage({
                 : planningIncident && !recoveredFinalArtifact ? 'Planning couldn’t finish' : runProblemHeadline(recoveryPresentation, info.label === 'Failed')}
             </div>
             <p className="text-reading text-ink-300 ">{planningIncident && !recoveredFinalArtifact
-              ? (planningIncident.checkpointRecorded
-                ? 'Tukido stopped while checking this agent’s coaching. A checkpoint was recorded. Check the preserved-work history for recovery on the original Mac.'
-                : 'Tukido stopped while checking this agent’s coaching. A saved checkpoint could not be verified. Use the reference below if you need help.')
+              ? (planningIncident.savedStageIndex !== null
+                ? `Tukido stopped while checking this agent’s coaching. Step ${planningIncident.savedStageIndex} was saved. Open Ask Tukido to see the available recovery.`
+                : 'Tukido stopped while checking this agent’s coaching. Open Ask Tukido to see what was reported.')
               : closeReasonExplanation ?? info.reason}</p>
-            {planningIncident && <details className="mt-3 text-secondary text-ink-300">
-              <summary className="cursor-pointer">Details</summary>
-              <p className="mt-1">Incident reference <code>{planningIncident.reference}</code></p>
-            </details>}
             {info.permissionBlocked && (
               <p className="text-reading text-state-needs mt-2 ">
                 It was blocked on a permission it could not auto-approve (often a file write or a tool outside the
@@ -1159,6 +1156,7 @@ export default async function RunDetailPage({
               {/* Restarting a superseded attempt would race the run that is
                   actually carrying this production node. */}
               {!supersededByRelated
+                && !planningIncident
                 && executionContext?.executor && (executionContext.thread_id || (executionContext.executor === 'claude' && claudeTaskId))
                 && !(recovered.recoverable && !recovered.looksComplete)
                 && !suppressDuplicateRetry(recoveryPresentation) && (
@@ -1175,7 +1173,7 @@ export default async function RunDetailPage({
                   as a success: it would duplicate work the production already
                   finished and already paid for. More work is ordered from the
                   production, not from a diagnostic page for one of its steps. */}
-              {!supersededByRelated && !productionLineage?.suppressRunAgain && !suppressDuplicateRetry(recoveryPresentation) && (
+              {!planningIncident && !supersededByRelated && !productionLineage?.suppressRunAgain && !suppressDuplicateRetry(recoveryPresentation) && (
                 <Link href={agentHref} className="btn-outline text-secondary px-4 py-2">Run again</Link>
               )}
               {productionLineage && (
@@ -1362,6 +1360,16 @@ export default async function RunDetailPage({
   const recoveryWarning = artifactProvenanceAvailable && r.run_state === 'completed'
     ? recoveredResultWarning(closeReason, stepsState) : null;
   const hasRunDecision = !recoveredGithubSummary && (!!heldRunControls || showRunProblem);
+  const showAskTukido = !recoveredGithubSummary && (hasRunDecision || !!judgeDecision
+    || (r.run_state === 'running' && (info.label === 'Not started' || runLiveness(r).state === 'quiet')));
+  const planningCandidates = planningIncident?.savedStageIndex != null && checkpointedContinuations.status === 'available'
+    ? checkpointedContinuations.items.filter(item => !item.kind && item.continuationAttemptId
+      && item.attemptLifecycleState === 'attempt_opened' && item.materializationState === 'verified'
+      && item.lastCompletedStage === planningIncident.savedStageIndex && item.nextStage === planningIncident.planningStageIndex)
+    : [];
+  const planningRecovery = planningCandidates.length === 1 ? planningCandidates[0] : undefined;
+  const helpAnchor = judgeDecision ? `run-attention-${r.id}` : heldRunControls ? `run-decision-${r.id}`
+    : hasRunDecision ? `run-recovery-${r.id}` : `run-progress-${r.id}`;
 
   return (
     <main className="app-page workspace-page">
@@ -1433,7 +1441,8 @@ export default async function RunDetailPage({
           </div>
         </div>{showFinishedReview&&<details className="finished-more"><summary aria-label="More actions">⋯</summary><div><RunShareButton runId={r.id}/>{reportControl}<Link href={`${agentHref}${agentHref.includes('?')?'&':'?'}run=1`}>Run again from scratch →</Link></div></details>}</header>
 
-        {(judgeDecision||searchParams?.attention==='1')&&<section id={`run-attention-${r.id}`} className="run-attention-anchor mt-4" aria-label="Run decision">
+        {showAskTukido && <AskTukidoRun key={r.id} runId={r.id} actionAnchor={helpAnchor} planningRecovery={planningRecovery} />}
+        {(judgeDecision||searchParams?.attention==='1')&&<section id={`run-attention-${r.id}`} tabIndex={-1} className="run-attention-anchor mt-4" aria-label="Run decision">
           {judgeDecision?<JudgeReviewCard item={judgeDecision}/>:<p role="status">{attention?.partial||!attention?.live
             ?'Couldn’t check this decision. Reload the run to try again.':'This decision no longer needs your attention.'}</p>}
         </section>}
@@ -1448,7 +1457,7 @@ export default async function RunDetailPage({
         <FinishedRunDetails collapsed={showFinishedReview && searchParams?.action!=='1'}>
         <div className={showProgressLayout&&hasRunDecision?'run-detail-layout':undefined} data-priority={held||showRunProblem||info.state==='stalled'?'true':undefined}>
         {showProgressLayout&&hasRunDecision&&<aside className="run-detail-rail" aria-label="Run actions">
-          {heldRunControls || <WorkPageAction anchor={`run-recovery-${r.id}`} label={name} action="View recovery options">{runProblem}</WorkPageAction>}
+          {heldRunControls || <WorkPageAction anchor={`run-recovery-${r.id}`} label={name} action="View recovery options" shortcut={!showAskTukido}>{runProblem}</WorkPageAction>}
         </aside>}
         <div className="run-detail-main">
         {githubIssueTitle && githubIssueTitle.state !== 'pending' && (
@@ -1463,7 +1472,7 @@ export default async function RunDetailPage({
             </>}
           </section>
         )}
-        {showProgressLayout&&(hasRunDecision ? runChecklist : <WorkPageAction anchor={`run-progress-${r.id}`} label={name} action="View run progress">{runChecklist}</WorkPageAction>)}
+        {showProgressLayout&&(hasRunDecision ? runChecklist : <WorkPageAction anchor={`run-progress-${r.id}`} label={name} action="View run progress" shortcut={!showAskTukido}>{runChecklist}</WorkPageAction>)}
         {showProgressLayout&&!recoveredGithubSummary&&heldRunControls&&runProblem}
         {showProgressLayout&&cancellation}
         {!showFinishedReview&&reportControl&&<div className="mb-4">{reportControl}</div>}
@@ -1609,7 +1618,8 @@ export default async function RunDetailPage({
         )}
 
         <CheckpointedContinuationHistoryCard history={checkpointedContinuations} runId={r.id}
-          planningStageIndex={planningIncident?.checkpointRecorded ? planningIncident.planningStageIndex : null} />
+          planningStageIndex={planningIncident?.checkpointRecorded ? planningIncident.planningStageIndex : null}
+          actionInChat={showAskTukido ? planningRecovery?.intentId : null} />
 
         {artifactProvenanceAvailable&&!showFinishedReview&&brollAction}
 
