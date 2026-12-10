@@ -22,7 +22,7 @@ type PlanPhase =
   | { phase: 'idle' }
   | { phase: 'planning' }
   | { phase: 'plan'; outcome: PlanOutcome }
-  | { phase: 'invalid'; message: string }
+  | { phase: 'invalid'; message: string; minimumWorkCredits?: number }
   | { phase: 'unavailable'; message: string };
 
 const UNAVAILABLE_COPY = 'We can’t plan this outcome right now. Nothing was selected and nothing will run — this is not the same as having no eligible agent.';
@@ -134,7 +134,11 @@ export default function OutcomeEntry() {
   }
 
   const parsedCredits = Number(budgetCredits);
-  const requestReady = goal.trim().length >= 8 && Number.isInteger(parsedCredits) && parsedCredits >= 1 && parsedCredits <= 100000
+  const minimumWorkCredits = Math.max(agentHandoff ? 2 : 1,
+    plan.phase === 'invalid' ? (plan.minimumWorkCredits ?? 1) : 1);
+  const needsWorkCredits = Number.isInteger(parsedCredits) && parsedCredits >= 1 && parsedCredits < minimumWorkCredits;
+  const requestReady = goal.trim().length >= 8 && Number.isInteger(parsedCredits)
+    && parsedCredits >= minimumWorkCredits && parsedCredits <= 100000
     && (!producerVersion || !!agentHandoff);
   const instructionsDirty = canonicalOutcomeText(runInstructions) !== plannedRunInstructions;
   const runInstructionsError = canonicalOutcomeText(runInstructions).length > MAX_RUN_INSTRUCTIONS
@@ -254,7 +258,11 @@ export default function OutcomeEntry() {
       const body = await res.json().catch(() => null);
       if (!current()) return;
       if (!res.ok && res.status >= 400 && res.status < 500) {
-        setPlan({ phase: 'invalid', message: body && typeof body.error === 'string' ? body.error : 'That request was refused.' });
+        const minimum = body?.minimumWorkCredits;
+        const budget = body?.reason === 'budget_too_small_for_sequence'
+          && Number.isSafeInteger(minimum) && minimum >= 2 && minimum <= 100000;
+        setPlan({ phase: 'invalid', message: body && typeof body.error === 'string' ? body.error : 'That request was refused.',
+          ...(budget ? { minimumWorkCredits: minimum } : {}) });
         return;
       }
       const outcome = res.ok ? parsePlanResponse(body) : null;
@@ -344,7 +352,7 @@ export default function OutcomeEntry() {
 
         <div className="grid sm:grid-cols-2 gap-4">
           <div><label htmlFor="outcome-deadline" className="block text-ui font-medium text-ink-200">Deadline <span className="text-ink-500 font-normal">(optional)</span></label><input id="outcome-deadline" type="datetime-local" value={deadline} onChange={(event) => editDeadline(event.target.value)} className="mt-1.5 w-full rounded-lg bg-ink-900 border border-ink-700 px-4 py-2.5 text-ui text-ink-50" /></div>
-          <div><label htmlFor="outcome-budget" className="block text-ui font-medium text-ink-200">Credit limit</label><input id="outcome-budget" type="number" min={1} max={100000} step={1} value={budgetCredits} onChange={(event) => editBudget(event.target.value)} className="mt-1.5 w-full rounded-lg bg-ink-900 border border-ink-700 px-4 py-2.5 text-ui text-ink-50" /><p className="text-secondary text-ink-500 mt-1">Provider calls and consequential dollar spend still default to zero.</p></div>
+          <div><label htmlFor="outcome-budget" className="block text-ui font-medium text-ink-200">Work credit limit</label><input id="outcome-budget" type="number" min={minimumWorkCredits} max={100000} step={1} value={budgetCredits} onChange={(event) => editBudget(event.target.value)} className="mt-1.5 w-full rounded-lg bg-ink-900 border border-ink-700 px-4 py-2.5 text-ui text-ink-50" /><p className="text-secondary text-ink-500 mt-1">Each agent needs at least one Work credit. Paid-provider spending stays at $0.</p></div>
         </div>
   </>;
 
@@ -421,6 +429,12 @@ export default function OutcomeEntry() {
           </div>
         </details>
 
+        {needsWorkCredits && <div className="flex flex-wrap items-center gap-3">
+          <p role="status" className="text-secondary">This plan needs at least {minimumWorkCredits} Work credits.</p>
+          <button type="button" className="btn-outline" onClick={() => editBudget(String(minimumWorkCredits))}>
+            Use {minimumWorkCredits} Work credits
+          </button>
+        </div>}
         {!resultReady && <button type="button" onClick={() => requestPlan()} disabled={!requestReady || plan.phase === 'planning'} className="btn-primary">{plan.phase === 'planning' ? 'Planning…' : 'Plan this outcome'}</button>}
       </div>
       </section>
@@ -434,7 +448,7 @@ export default function OutcomeEntry() {
       </aside>}
       </div>
 
-      {plan.phase === 'invalid' && <p role="status" className="mt-4 text-reading text-state-fail">{plan.message}</p>}
+      {plan.phase === 'invalid' && !needsWorkCredits && <p role="status" className="mt-4 text-reading text-state-fail">{plan.message}</p>}
       {plan.phase === 'unavailable' && <div role="status" aria-label="Planning unavailable" className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4"><p className="text-reading text-state-needs">{plan.message}</p></div>}
       {plan.phase === 'plan' && plan.outcome.kind !== 'clarification_required' && <div className="mt-5"><OutcomePlanCard outcome={plan.outcome} onStart={startProduction} onProvideInput={provideMissingInput} starting={starting} providingInput={picking} startError={startError} verificationProgress={verificationSurface === 'plan' ? verificationProgress : null} cancelingVerification={cancelingVerification} onCancelVerification={cancelVerification} runInstructions={runInstructions} onRunInstructionsChange={updateRunInstructions} instructionsDirty={instructionsDirty} instructionsError={runInstructionsError} onApplyRunInstructions={applyRunInstructions} savedPlanHref={plan.outcome.kind==='plan'?`/runs/productions/${plan.outcome.productionId}`:undefined} /></div>}
     </div>

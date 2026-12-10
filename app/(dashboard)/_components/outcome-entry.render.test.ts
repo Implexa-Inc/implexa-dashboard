@@ -92,6 +92,26 @@ test('a positive credit ceiling and zero consequential-spend default are explici
   } finally { rendered.cleanup(); }
 });
 
+test('a server-selected chain offers the required Work budget while retaining the zero paid-provider ceiling', async () => {
+  const rendered = await render('outcome-entry.tsx', {});
+  try {
+    const calls = stubFetch(rendered, [
+      { status: 422, body: { reason: 'budget_too_small_for_sequence', minimumWorkCredits: 2, error: 'Budget refusal' } },
+      { status: 200, body: planResponse },
+    ]);
+    await fillGoal(rendered);
+    await type(rendered, rendered.document.getElementById('outcome-budget')!, '1');
+    await rendered.click(planButton(rendered));
+    assert.equal(planButton(rendered).disabled, true);
+    await rendered.click(rendered.getByText('Use 2 Work credits'));
+    assert.equal(planButton(rendered).disabled, false);
+    await rendered.click(planButton(rendered));
+    assert.deepEqual(calls.map(call => call.body.max_budget_credits), [1, 2]);
+    assert.deepEqual(calls.map(call => call.body.consequential_action_ceiling),
+      [intent.consequential_action_ceiling, intent.consequential_action_ceiling]);
+  } finally { rendered.cleanup(); }
+});
+
 test('planning shows the full agent chain before root inputs are supplied', async () => {
   const plannerId = '33333333-3333-4333-8333-333333333333';
   const plannerVersionId = '44444444-4444-4444-8444-444444444444';
@@ -193,13 +213,13 @@ test('a startable plan must bind edited run instructions before production can s
   } finally { rendered.cleanup(); }
 });
 
-test('browser mode requires Implexa Desktop and has no file input fallback', async () => {
+test('browser mode requires Tukido Desktop and has no file input fallback', async () => {
   const rendered = await render('outcome-entry.tsx', {});
   try {
     assert.doesNotMatch(rendered.text(), /Open Implexa Desktop/, 'a browser user can plan without adding local files');
     assert.equal(rendered.document.querySelector('input[type="file"]'), null);
     await rendered.click(rendered.getByText('Add verified artifact'));
-    assert.match(rendered.text(), /Open Implexa Desktop.*Browser filenames are not accepted/);
+    assert.match(rendered.text(), /Open Tukido Desktop.*Browser filenames are not accepted/);
   } finally { rendered.cleanup(); }
 });
 
@@ -548,6 +568,13 @@ test('Work sends the selected installed agent versions and verified handoff type
     assert.equal(planButton(rendered).disabled,true);
     const second=details.querySelectorAll('select')[1] as HTMLSelectElement;
     await selectValue(rendered,second,`${VERSION_ID}:video`);
+    const budget = rendered.document.getElementById('outcome-budget')!;
+    await type(rendered, budget, '1');
+    assert.equal(planButton(rendered).disabled, true);
+    assert.equal(calls.some(call => call.body.action === 'prepare'), false,
+      'an explicit underfunded pair never reaches the planner');
+    assert.ok(rendered.queryByText('Use 2 Work credits'));
+    await type(rendered, budget, '100');
     assert.equal(planButton(rendered).disabled,false);
     await rendered.click(planButton(rendered));
     assert.deepEqual(calls.find(call=>call.body.action==='prepare')?.body.agent_handoff,selected);
