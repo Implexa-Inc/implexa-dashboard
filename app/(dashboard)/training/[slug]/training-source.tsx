@@ -39,7 +39,7 @@ import {readSavedFeedback,retireFeedbackRecovery,queueFeedbackAnnotation,extract
 import type {ReviewArtifact,ReviewIssue} from '@/lib/review';
 import type {Moment,RecordingDetail} from '@/lib/review-recorder';
 import {TrainingDialog as Modal} from './training-workspace';
-import {guidedTrainingChanges,trainingPublicationPreview,type TrainingPublicationPreview,type GuidedTrainingChanges,type TrainingChangeRecord} from '@/lib/guided-training-changes';
+import {guidedTrainingChanges,trainingPublicationPreview,trainingSnapshotReason,type TrainingPublicationPreview,type GuidedTrainingChanges,type TrainingChangeRecord} from '@/lib/guided-training-changes';
 import {TrainingEntry,TrainingAttention,TrainingInfo,TrainingImage,TrainingDetails,TrainingDirectionLabel,revealTrainingElement,TrainingExplanation,type TrainingStep,type TrainingView,type TrainingRun} from './training-workspace';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {MarketplaceSubmissionEntry as MarketplaceSubmission} from './marketplace-submission';
@@ -380,6 +380,9 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
       method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Idempotency-Key':changeIntent.current.key},body:JSON.stringify(body),
       ...(operation==='tests/prepare'?{signal:AbortSignal.timeout(65000)}:{})});
       const value=await response.json();if(changesIdentity.current!==captured)return;
+      // The single-lesson flow re-reads serving state before reporting a refusal.
+      if(!refresh&&operation==='activate'&&value?.ok===false&&value.reason==='training_text_stage_unsupported')
+        return {ok:false,reason:value.reason};
       if(!response.ok||value.ok!==true)throw Error(value.reason||'training_change_unconfirmed');
       changeIntent.current=null;if(refresh)await loadChanges();return value;
     }catch(e){if(changesIdentity.current===captured)setChangesError(e instanceof Error?e.message:'training_change_unconfirmed');}
@@ -1940,6 +1943,9 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     if(changesIdentity.current!==identity)throw Error('The coaching session changed.');
     const after=await loadChanges();if(changesIdentity.current!==identity)throw Error('The coaching session changed.');
     const live=after?.activation?.serving?.activeRecordIds;
+    if(action==='add' && live && !live.includes(record.recordId) && after?.binding.snapshotDigest===expected
+       && receipt?.reason==='training_text_stage_unsupported')
+      throw Error(trainingSnapshotReason('training_text_stage_unsupported'));
     const confirmed=receipt?.ok===true&&receipt.contractVersion==='training-snapshot-activation.v1'&&receipt.workflowVersionId===version&&receipt.sessionId===session
       &&receipt.recordId===record.recordId&&receipt.recordDigest===record.recordDigest&&receipt.recordAction===action&&receipt.candidateSnapshotDigest===expected
       &&UUID.test(receipt.activationId||'')&&/^[a-f0-9]{64}$/.test(receipt.activationDigest||'')&&/^[a-f0-9]{64}$/.test(receipt.snapshotDigest||'');
