@@ -37,15 +37,16 @@ test('one confirmed owner Apply carries compatible visual training before activa
     if(path.endsWith('/apply'))return{ok:true,version_id:TARGET,status:'applied',version_number:37};throw Error('unexpected route');});
   try{
     assert.equal(calls.length,0);await ui.click('Review proposed update');assert.equal(calls.length,2);
-    assert.equal(document.querySelector<HTMLButtonElement>('button.btn-primary')!.disabled,true);
-    await ui.confirm();await ui.click('Activate reviewed proposal');assert.match(ui.text(),/lost reply/);
+    assert.equal(document.querySelector<HTMLButtonElement>('button.btn-primary')!.disabled,false);
+    assert.equal(document.querySelector('input[type=checkbox]'),null);
+    await ui.click('Apply update');assert.match(ui.text(),/lost reply/);
     assert.equal(calls.some(x=>x.path.endsWith('/apply')),false);
-    await ui.click('Activate reviewed proposal');
+    await ui.click('Apply update');
     const writes=calls.filter(x=>x.path.endsWith('/adopt-proposed'));assert.equal(writes.length,2);
     assert.equal(writes[0].options.idempotencyKey,`training-continuity-proposed:v1:${SOURCE}:${TARGET}`);
     assert.equal(writes[0].options.idempotencyKey,writes[1].options.idempotencyKey);
     assert.deepEqual(writes[0].options.body,{sourceVersionId:SOURCE,targetVersionId:TARGET,expectedAdoptionDigest:'a'.repeat(64)});
-    assert.match(ui.text(),/Definition v37 applied/);
+    assert.match(ui.text(),/Update saved. Check the agent page/);
     assert.deepEqual(calls.at(-1).options.body,{expectedBaseVersionId:SOURCE});assert.equal(calls.at(-1).path,`/api/v2/agents/compositor/revisions/${TARGET}/apply`);
     assert.equal(calls.some(x=>x.path.includes('/run-requests')),false);
   }finally{await ui.close();}
@@ -56,7 +57,7 @@ test('a missing or stale post-adoption projection never activates the proposed d
   const ui=await mount(path=>{calls.push(path);if(path.endsWith('/hardening'))return hardening();
    if(path.endsWith('/preview-proposed-adoption'))return reads++?fresh:preview();
    if(path.endsWith('/adopt-proposed'))return receipt();throw Error('must not apply');});
-  try{await ui.click('Review proposed update');await ui.confirm();await ui.click('Activate reviewed proposal');
+  try{await ui.click('Review proposed update');await ui.click('Apply update');
    assert.equal(calls.filter(p=>p.endsWith('/adopt-proposed')).length,1);
    assert.equal(calls.some(p=>p.endsWith('/apply')),false);assert.match(ui.text(),/needs a fresh review/);
   }finally{await ui.close();}
@@ -70,7 +71,7 @@ test('stale or failed compiler projection offers no adoption or activation',asyn
 });
 test('a fresh already-adopted preview recovers a lost adoption reply without another write',async()=>{
   const calls:string[]=[];const ui=await mount(path=>{calls.push(path);if(path.endsWith('/hardening'))return hardening();if(path.endsWith('/preview-proposed-adoption'))return{...preview(),alreadyAdoptedRecordCount:1,newlyAdoptableRecordCount:0,readiness:'already_adopted'};return{ok:true,version_id:TARGET,status:'applied',version_number:37};});
-  try{await ui.click('Review proposed update');await ui.confirm();await ui.click('Activate reviewed proposal');assert.equal(calls.some(p=>p.endsWith('/adopt-proposed')),false);assert.match(ui.text(),/Definition v37 applied/);}finally{await ui.close();}
+  try{await ui.click('Review proposed update');await ui.click('Apply update');assert.equal(calls.some(p=>p.endsWith('/adopt-proposed')),false);assert.match(ui.text(),/Update saved. Check the agent page/);}finally{await ui.close();}
 });
 const remapReview=()=>({acknowledgement:{fromVersionId:SOURCE,targetVersionId:TARGET,
   sourcePolicySetDigest:'d'.repeat(64),targetPolicySetDigest:'e'.repeat(64),remapDigest:'f'.repeat(64)},
@@ -106,7 +107,7 @@ test('owner sees exact policy remap and excluded label, then acknowledges only o
     assert.equal(document.querySelector<HTMLButtonElement>('button.btn-primary')!.disabled,true);
     await ui.confirm();await ui.click('Activate reviewed proposal');
     assert.deepEqual(calls.at(-1).options.body,{expectedBaseVersionId:SOURCE,managerPolicyRemapAcknowledgement:remapReview().acknowledgement});
-    assert.equal(calls.some(c=>c.path.endsWith('/adopt-proposed')),false);assert.match(ui.text(),/Definition v43 applied/);
+    assert.equal(calls.some(c=>c.path.endsWith('/adopt-proposed')),false);assert.match(ui.text(),/Update saved/);
   }finally{await ui.close();}
 });
 
@@ -182,7 +183,7 @@ test('real producer fresh-purpose Apply requires owner confirmation, sends only 
     assert.equal(calls.length,3);assert.ok(calls.at(-1).path.endsWith(`/revisions/${fixture.preview.targetWorkflowVersionId}/apply`));
     assert.deepEqual(calls.at(-1).options.body,{expectedBaseVersionId:fixture.preview.sourceWorkflowVersionId,
       taskIdentityRepurposeAcknowledgement:fixture.preview.taskIdentityRepurpose.acknowledgement});
-    assert.match(ui.text(),/Definition v\d+ applied/);
+    assert.match(ui.text(),/Update saved/);
     assert.equal(document.querySelector('input[type=checkbox]'),null);
   }finally{await ui.close();}
 });
@@ -212,7 +213,7 @@ test('fresh-purpose transport failure stays unconfirmed without automatic Apply 
   const ui=await mount(path=>{calls.push(path);if(path.endsWith('/hardening'))return fixture.hardening;if(path.endsWith('/preview-proposed-adoption'))return fixture.preview;throw Error('Apply response unavailable');},fixture.preview.sourceWorkflowVersionId,fixture.hardening.slug);
   try{
     await ui.click('Review proposed update');await ui.confirm();await ui.click('Activate reviewed proposal');
-    assert.equal(calls.length,3);assert.match(ui.text(),/Apply response unavailable/);assert.doesNotMatch(ui.text(),/Definition v\d+ applied/);
+    assert.equal(calls.length,3);assert.match(ui.text(),/Apply response unavailable/);assert.doesNotMatch(ui.text(),/Update saved/);
     assert.equal(calls.some(p=>p.endsWith('/adopt-proposed')),false);
   }finally{await ui.close();}
 });
@@ -251,7 +252,7 @@ test('fresh-purpose confirmation is cleared on a new review and a pending Apply 
     assert.equal(applyButton.disabled,true);applyButton.click();
     assert.equal(calls.filter(p=>p.endsWith('/apply')).length,1);
     const React=await import('react');await React.act(async()=>resolveApply(fixture.apply));
-    assert.match(ui.text(),/Definition v\d+ applied/);
+    assert.match(ui.text(),/Update saved/);
   }finally{await ui.close();}
 });
 
@@ -262,18 +263,19 @@ test('first optional coaching asks for owner confirmation and never adopts imagi
   if(path.endsWith('/hardening'))return hardening();
   if(path.endsWith('/preview-proposed-adoption'))return {...preview(),eligibleRecordCount:0,newlyAdoptableRecordCount:0,eligibleRouteCount:0,
    readiness:'already_adopted',managerPolicyRemap:null,managerTrainingRequirements:zeroRequirements()};
-  if(path.endsWith('/apply'))return {ok:true,version_id:TARGET,status:'applied',version_number:3};
+  if(path.endsWith('/apply'))return {ok:true,version_id:TARGET,status:'applied',version_number:3,auto_activated:true};
   throw Error('unexpected write');
  });
  try{
   await ui.click('Review proposed update');
-  assert.match(ui.text(),/No references need to move/);
+  assert.match(ui.text(),/without adding any lessons/);
   assert.doesNotMatch(ui.text(),/References are already carried forward/);
-  assert.equal(document.querySelector<HTMLButtonElement>('button.btn-primary')!.disabled,true);
-  await ui.confirm();await ui.click('Activate reviewed proposal');
+  assert.equal(document.querySelector<HTMLButtonElement>('button.btn-primary')!.disabled,false);
+    assert.equal(document.querySelector('input[type=checkbox]'),null);
+  await ui.click('Apply update');
   assert.deepEqual(calls.at(-1).options.body,{expectedBaseVersionId:SOURCE});
   assert.equal(calls.some(c=>c.path.endsWith('/adopt-proposed')),false);
-  assert.match(ui.text(),/Definition v3 applied/);
+  assert.match(ui.text(),/Update applied. Your next run/);
  } finally {await ui.close();}
 });
 test('a policy replacement explains why it remains blocked even at zero records',async()=>{
@@ -285,4 +287,31 @@ test('a policy replacement explains why it remains blocked even at zero records'
   assert.doesNotMatch(ui.text(),/manager_policy_changed/);
   assert.equal(document.querySelector('input[type=checkbox]'),null);
  }finally{await ui.close();}
+});
+
+test('optional text coaching moves on one click and a held installation never claims success', async () => {
+  for (const active of [true, false]) {
+    const calls:string[]=[];
+    let moved=false;
+    const ui=await mount(path=>{
+      calls.push(path);
+      if(path.endsWith('/hardening'))return hardening();
+      if(path.endsWith('/preview-proposed-adoption'))return {...preview(),managerPolicyRemap:null,managerTrainingRequirements:zeroRequirements(),
+        ...(moved?{readiness:'already_adopted',alreadyAdoptedRecordCount:1,newlyAdoptableRecordCount:0}:{})};
+      if(path.endsWith('/adopt-proposed')){moved=true;return {...receipt(),managerTrainingRequirements:zeroRequirements()};}
+      if(path.endsWith('/apply'))return {ok:true,version_id:TARGET,status:'applied',auto_activated:active,training_review_required:!active};
+      throw Error('unexpected call');
+    });
+    try {
+      await ui.click('Review proposed update');
+      assert.equal(document.querySelector('input[type=checkbox]'),null);
+      assert.equal(document.querySelector('details')!.open,false);
+      assert.match(ui.text(),/1 compatible lesson/);
+      await ui.click('Apply update');
+      assert.equal(calls.filter(path=>path.endsWith('/apply')).length,1);
+      assert.equal(calls.filter(path=>path.endsWith('/adopt-proposed')).length,1);
+      assert.match(ui.text(),active?/Your next run will use the updated agent/:/Review your lessons in Coach/);
+      if(!active)assert.doesNotMatch(ui.text(),/Update applied/);
+    }finally{await ui.close();}
+  }
 });
