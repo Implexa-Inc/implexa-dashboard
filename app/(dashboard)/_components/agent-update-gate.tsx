@@ -41,6 +41,8 @@ export function ProposedAgentUpdateGate({ slug, baseVersionId }: { slug: string;
   const canActivate = (freshPurpose && (preview.managerTrainingRequirements?.readiness === 'reference_training_ready'
     || preview.managerTrainingRequirements?.readiness === 'not_applicable')) || !!receipt || (preview?.readiness === 'already_adopted'
     && (preview.eligibleRouteCount > 0 || preview.managerTrainingRequirements?.readiness === 'not_applicable'));
+  const nothingToCarry = preview?.readiness === 'already_adopted' && !preview.managerPolicyRemap
+    && preview.managerTrainingRequirements?.readiness === 'not_applicable' && preview.eligibleRecordCount === 0;
   const carryOnApply=!!preview&&!preview.managerPolicyRemap&&!freshPurpose
     &&trainingSuccessorAdoptionActionAvailable(preview);
   const supabase = createClient();
@@ -74,6 +76,10 @@ export function ProposedAgentUpdateGate({ slug, baseVersionId }: { slug: string;
           setMessage('This proposal cannot be activated because required training is missing.');
       } else if (checked.reason === 'task_identity_changed') {
         setMessage('This proposal changes the agent’s job and cannot be activated right now.');
+      } else if (checked.reason === 'manager_policy_changed') {
+        setMessage('This update changes the coaching rules. Edit the steps to keep the current rules or specify how existing guidance should move before applying.');
+      } else if (checked.readiness === 'already_adopted' && checked.eligibleRecordCount === 0) {
+        setMessage('');
       } else if (checked.readiness !== 'adoption_available') setMessage(checked.reason || 'References are already carried forward.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Proposal review unavailable.'); }
     finally { busyRef.current = false; setBusy(false); }
@@ -141,11 +147,13 @@ export function ProposedAgentUpdateGate({ slug, baseVersionId }: { slug: string;
       <p className="text-reading">{freshPurpose
         ? 'This proposal changes the agent to a new job. It needs fresh training; no existing teaching, releases or private preferences carry forward. Applying it starts no run.'
         : purposeChanged ? 'This proposal changes the agent’s job. Reference carry-forward and activation are unavailable.'
-        : 'This carries already accepted references to a reviewed proposal. It creates no new training and starts no run.'}</p>
+        : nothingToCarry ? 'No references need to move. After applying, open Coach on the new version and check which lessons are active.'
+        : preview?.reason === 'manager_policy_changed' ? 'Your current agent stays active while you revise this update.'
+        : 'Review how existing references will carry forward. Applying the update starts no run.'}</p>
       <p className="mt-2 text-secondary break-all">Current definition: {baseVersionId}</p>
       <p className="mt-2 text-reading text-ink-400">If this agent serves a tested training snapshot, applying a definition change pauses future scheduled runs until you test and activate training for that definition. Already-running tasks keep their frozen material.</p>
       {targetId && <p className="text-secondary break-all">Proposed definition: {targetId}</p>}
-      {preview && !freshPurpose && !purposeChanged && <p className="mt-3">{preview.eligibleRecordCount} accepted records cover {preview.eligibleRouteCount} reference routes.</p>}
+      {preview && !nothingToCarry && !freshPurpose && !purposeChanged && <p className="mt-3">{preview.eligibleRecordCount} accepted records cover {preview.eligibleRouteCount} reference routes.</p>}
       {freshPurpose && <section className="mt-3 text-secondary">
         <p className="text-reading">No training is carried from the current job. Existing customer installations stay on their current version until each customer explicitly reactivates.</p>
         <p className="text-reading">Once applied, this update is available for customers to reactivate immediately, even before fresh training is released. Admit and release fresh training for this new job.</p>
@@ -173,7 +181,7 @@ export function ProposedAgentUpdateGate({ slug, baseVersionId }: { slug: string;
         <label className="mt-3 block text-ui"><input type="checkbox" checked={confirmed} disabled={busy}
           onChange={e => setConfirmed(e.target.checked)} /> {canActivate||carryOnApply
             ? freshPurpose ? 'I approve changing this exact version to a new job, with fresh training and no teaching or private preferences carried forward.'
-              : preview?.managerPolicyRemap ? 'I reviewed this exact policy remap and version pair and approve activating it.' : 'I approve this update. Compatible saved training will carry forward.'
+              : preview?.managerPolicyRemap ? 'I reviewed this exact policy remap and version pair and approve activating it.' : nothingToCarry ? 'I approve this update without moving any references.' : 'I approve this update. Compatible saved training will carry forward.'
             : 'Carry these existing accepted same-label references to this exact proposal.'}</label>
         <button type="button" className="btn-primary mt-3" disabled={busy || !confirmed}
           onClick={() => void (canActivate||carryOnApply ? apply() : adopt())}>{busy ? 'Working…' : canActivate||carryOnApply ? 'Activate reviewed proposal' : uncertain ? 'Confirm same carry-forward' : 'Carry accepted references'}</button>

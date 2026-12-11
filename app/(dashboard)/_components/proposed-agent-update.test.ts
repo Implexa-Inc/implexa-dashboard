@@ -254,3 +254,35 @@ test('fresh-purpose confirmation is cleared on a new review and a pending Apply 
     assert.match(ui.text(),/Definition v\d+ applied/);
   }finally{await ui.close();}
 });
+
+test('first optional coaching asks for owner confirmation and never adopts imaginary references',async()=>{
+ const calls:any[]=[];
+ const ui=await mount((path,options)=>{
+  calls.push({path,options});
+  if(path.endsWith('/hardening'))return hardening();
+  if(path.endsWith('/preview-proposed-adoption'))return {...preview(),eligibleRecordCount:0,newlyAdoptableRecordCount:0,eligibleRouteCount:0,
+   readiness:'already_adopted',managerPolicyRemap:null,managerTrainingRequirements:zeroRequirements()};
+  if(path.endsWith('/apply'))return {ok:true,version_id:TARGET,status:'applied',version_number:3};
+  throw Error('unexpected write');
+ });
+ try{
+  await ui.click('Review proposed update');
+  assert.match(ui.text(),/No references need to move/);
+  assert.doesNotMatch(ui.text(),/References are already carried forward/);
+  assert.equal(document.querySelector<HTMLButtonElement>('button.btn-primary')!.disabled,true);
+  await ui.confirm();await ui.click('Activate reviewed proposal');
+  assert.deepEqual(calls.at(-1).options.body,{expectedBaseVersionId:SOURCE});
+  assert.equal(calls.some(c=>c.path.endsWith('/adopt-proposed')),false);
+  assert.match(ui.text(),/Definition v3 applied/);
+ } finally {await ui.close();}
+});
+test('a policy replacement explains why it remains blocked even at zero records',async()=>{
+ const ui=await mount(path=>path.endsWith('/hardening')?hardening():{...preview(),eligibleRecordCount:0,newlyAdoptableRecordCount:0,eligibleRouteCount:0,
+   readiness:'not_compatible',reason:'manager_policy_changed',managerPolicyRemap:null,managerTrainingRequirements:zeroRequirements()});
+ try{
+  await ui.click('Review proposed update');
+  assert.match(ui.text(),/coaching rules/);
+  assert.doesNotMatch(ui.text(),/manager_policy_changed/);
+  assert.equal(document.querySelector('input[type=checkbox]'),null);
+ }finally{await ui.close();}
+});

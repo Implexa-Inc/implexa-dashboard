@@ -93,7 +93,9 @@ export function trainingPublicationPreview(v:any,expected:{sessionId:string;work
 }
 
 export function trainingSnapshotReason(reason:string|null):string{
- const copy:Record<string,string>={publication_test_required:'Test this exact public selection before publishing it.',training_test_not_ready:'The runtime cannot test this update yet. Nothing has started.',
+ const copy:Record<string,string>={
+ training_text_stage_unsupported:'This lesson is saved but isn’t active. This version can’t use text coaching yet. On the agent page, choose “Review proposed update” if available. Otherwise, use Edit steps to add coaching during planning or building. Then check the lesson in Coach.',
+ publication_test_required:'Test this exact public selection before publishing it.',training_test_not_ready:'The runtime cannot test this update yet. Nothing has started.',
  publication_base_changed:'The published version changed after this preview. Review the current additions and removals again.',publication_selection_required:'Prepare the exact public selection before testing it.',
  training_candidate_snapshot_changed:'Your private update changed after this test was prepared. Prepare the current update again.',training_delivered_test_required:'This exact update needs a delivered test before activation.',
  manager_text_guidance_codex_required:'This text-guidance test currently requires the Codex executor. Updating a Claude executor will not enable it.',manager_text_guidance_update_required:'Use the updated Tukido Desktop with Manager text-guidance support before testing this update.',
