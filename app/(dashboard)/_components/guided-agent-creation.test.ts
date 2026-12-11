@@ -6,7 +6,7 @@ const turn=(n:number,patch:any={})=>({turnId:id(n),message:'Create a presenter v
  replyId:id(n+100),replyDigest:H,reply:'Prepared; nothing has started.',brief:{name:'Video studio',goal:'Edit presenter footage.',inputs:['One raw video'],outputs:['Playable MP4'],tools:[{name:'Remotion',requirement:'required'}]},
  trainingNotes:['Prefer warm, quiet layouts.'],questions:[],buildIntent:'Edit presenter footage. Deliver MP4.',toolPreferences:['remotion'],tools:[{name:'Remotion',requirement:'required',supported:true}],model:'claude-haiku-5-5',reason:null,...patch});
 async function type(r:Rendered,s:string){const e=r.document.querySelector('textarea')!;await r.act(()=>{Object.getOwnPropertyDescriptor(r.window.HTMLTextAreaElement.prototype,'value')!.set!.call(e,s);e.dispatchEvent(new r.window.Event('input',{bubbles:true}));});}
-async function setup(t:any,initial:any[]=[],bridge?:Record<string,unknown>){
+async function setup(t:any,initial:any[]=[],bridge?:Record<string,unknown>|null,chatLayout=false){
  let turns=initial;const calls:any[]=[];let draftId='';
  const view=()=>({ok:true,contractVersion:'agent-creation-brief.v1',draftId,turns,totalTurns:turns.length,buildRequestId:null});
  const fakePlanner={
@@ -21,7 +21,7 @@ async function setup(t:any,initial:any[]=[],bridge?:Record<string,unknown>){
    return view();
   },
  };
- const r=await render('./guided-agent-creation.tsx',{ownerId:OWNER},{bridge:{...fakePlanner,...bridge},webCrypto:globalThis.crypto,fetch:(async(url:string,init:any={})=>{
+ const r=await render('./guided-agent-creation.tsx',{ownerId:OWNER,chatLayout,connected:chatLayout},{bridge:bridge===null?null:{...fakePlanner,...bridge},webCrypto:globalThis.crypto,fetch:(async(url:string,init:any={})=>{
   calls.push({url,init});
   if(url==='/api/agents/plan-preview')return {ok:true,json:async()=>({ok:true,decisionMode:'direct',autoToolPreferences:['ffmpeg'],disclosures:[]})};
   if(url==='/api/agents/create')return {ok:true,json:async()=>({ok:true,request:{id:id(99)}})};
@@ -29,6 +29,57 @@ async function setup(t:any,initial:any[]=[],bridge?:Record<string,unknown>){
   return {ok:true,json:async()=>view()};
  }) as typeof fetch});t.after(()=>r.cleanup());return {r,calls};
 }
+test('web Build shows the Desktop handoff beside Send and copies only the unsent text on request',async t=>{
+ const {r,calls}=await setup(t,[],null,true);
+ const copied:string[]=[];
+ Object.defineProperty(r.window.navigator,'clipboard',{value:{writeText:async (text:string)=>{copied.push(text);}}});
+ const open=r.document.querySelector('a[href="implexa://create"]');
+ assert.ok(open,'Open Desktop should go directly to Build');
+ assert.ok(!open.closest('details'),'the handoff must be visible outside History');
+ assert.match(r.text(),/Tukido Desktop.*Claude or Codex/);
+ assert.equal(r.document.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled,true);
+ assert.ok(!r.queryByText('Copy message'));
+ const text='  Private plan\nUse the attached playbook.  ';
+ await type(r,text);
+ const picker=r.document.querySelector('input[type=file]')!;
+ await r.act(()=>{
+  Object.defineProperty(picker,'files',{value:[new r.window.File(['Private reference'],'brief.md')]});
+  picker.dispatchEvent(new r.window.Event('change',{bubbles:true}));
+ });
+ assert.match(r.text(),/reattach/i);
+ assert.deepEqual(copied,[]);
+ await r.click(r.getByText('Copy message'));
+ assert.deepEqual(copied,[text]);
+ assert.equal(r.document.querySelector('textarea')!.value,text);
+ assert.equal(open.getAttribute('href'),'implexa://create');
+ assert.equal(calls.some(c=>c.init.method==='POST'),false);
+});
+test('Desktop can recheck a disconnected planner and send the retained message once',async t=>{
+ let connected=false;
+ const {r,calls}=await setup(t,[],{creationPlannerOptions:async()=>({ok:true,engines:[{engine:'codex',connected}]})},true);
+ const check=r.getByText('Check connection');
+ assert.ok(!check.closest('details'),'connection recovery must be visible outside History');
+ assert.ok(!r.document.querySelector('a[href="implexa://create"]'));
+ await type(r,'Keep this draft');
+ connected=true;
+ await r.click(check);
+ assert.equal(r.document.querySelector('textarea')!.value,'Keep this draft');
+ assert.equal(calls.some(c=>c.init.method==='POST'),false);
+ await r.click(r.document.querySelector('[aria-label="Send message"]')!);
+ assert.deepEqual(calls.filter(c=>c.url==='desktop:creation-planner').map(c=>c.planner.turn.message),['Keep this draft']);
+});
+test('two connected engines without a default show a visible choice and keep one model control',async t=>{
+ const {r,calls}=await setup(t,[],{creationPlannerOptions:async()=>({ok:true,engines:[
+  {engine:'codex',connected:true},{engine:'claude',connected:true},
+ ]})},true);
+ const select=r.document.querySelector<HTMLSelectElement>('[aria-label="Planning engine"]')!;
+ assert.ok(!select.closest('details'),'a required choice must be visible outside History');
+ await type(r,'Choose the engine');
+ await r.act(()=>{select.value='codex';select.dispatchEvent(new r.window.Event('change',{bubbles:true}));});
+ assert.equal(r.document.querySelectorAll('[aria-label="Planning engine"]').length,1);
+ assert.equal(r.document.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled,false);
+ assert.equal(calls.some(c=>c.init.method==='POST'),false);
+});
 test('creation opens with one blank chat, restores saved cards by GET and starts nothing',async t=>{
  const {r,calls}=await setup(t,[turn(2)]);assert.equal(r.document.querySelectorAll('textarea').length,1);assert.equal(r.document.querySelectorAll('input[aria-label="Planning model"]').length,1);
  assert.match(r.text(),/One raw video/);assert.match(r.text(),/Playable MP4/);assert.match(r.text(),/have not been admitted as learnings/);

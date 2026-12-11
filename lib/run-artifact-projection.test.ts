@@ -23,8 +23,8 @@ test('the SELECT list names every column the projection reads', () => {
 test('one projection serves both consumers: display fields for the list, identity + integrity + status for recovery', () => {
   const { verified, recovery } = projectRunArtifacts(rows, (role) => (role === 'final_output' ? 0 : 1));
   assert.deepEqual(verified, [
-    { relativePath: 'out/final.mp4', validatedPath: '/Users/x/Implexa Agents/w/out/final.mp4', role: 'final_output', sizeBytes: 1024 },
-    { relativePath: 'receipts/qa.json', validatedPath: '/Users/x/Implexa Agents/w/receipts/qa.json', role: 'receipt', sizeBytes: 10 },
+    { artifactId: 'art-1', relativePath: 'out/final.mp4', validatedPath: '/Users/x/Implexa Agents/w/out/final.mp4', role: 'final_output', sizeBytes: 1024 },
+    { artifactId: 'art-2', relativePath: 'receipts/qa.json', validatedPath: '/Users/x/Implexa Agents/w/receipts/qa.json', role: 'receipt', sizeBytes: 10 },
   ]);
   assert.deepEqual(recovery, [
     { id: 'art-1', role: 'final_output', status: 'validated', relative_path: 'out/final.mp4', sha256: SHA },
