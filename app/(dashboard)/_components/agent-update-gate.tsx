@@ -45,6 +45,8 @@ export function ProposedAgentUpdateGate({ slug, baseVersionId }: { slug: string;
     && preview.managerTrainingRequirements?.readiness === 'not_applicable' && preview.eligibleRecordCount === 0;
   const carryOnApply=!!preview&&!preview.managerPolicyRemap&&!freshPurpose
     &&trainingSuccessorAdoptionActionAvailable(preview);
+  const simpleUpdate = !!preview && !preview.managerPolicyRemap && !freshPurpose
+    && !purposeChanged && (canActivate || carryOnApply);
   const supabase = createClient();
   async function call(path: string, body?: unknown, idempotencyKey?: string) {
     const { data: { session } } = await supabase.auth.getSession();
@@ -69,7 +71,7 @@ export function ProposedAgentUpdateGate({ slug, baseVersionId }: { slug: string;
       setTargetId(target);
       const result = await call(`${endpoint}/preview-proposed-adoption`, { sourceVersionId: baseVersionId, targetVersionId: target });
       const checked = trainingProposedAdoptionPreview(result, baseVersionId, target);
-      if (!checked) throw new Error(result?.reason || 'Reference preview could not be verified.');
+      if (!checked) throw new Error(result?.reason || 'We couldn’t verify which lessons can carry over.');
       setPreview(checked);
       if (checked.taskIdentityRepurpose) {
         if (checked.managerTrainingRequirements?.readiness === 'coach_reference_training_required')
@@ -80,7 +82,7 @@ export function ProposedAgentUpdateGate({ slug, baseVersionId }: { slug: string;
         setMessage('This update changes the coaching rules. Edit the steps to keep the current rules or specify how existing guidance should move before applying.');
       } else if (checked.readiness === 'already_adopted' && checked.eligibleRecordCount === 0) {
         setMessage('');
-      } else if (checked.readiness !== 'adoption_available') setMessage(checked.reason || 'References are already carried forward.');
+      } else if (checked.readiness !== 'adoption_available') setMessage(checked.reason ? 'Review coaching before applying this update.' : 'Compatible coaching is ready.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Proposal review unavailable.'); }
     finally { busyRef.current = false; setBusy(false); }
   }
@@ -109,11 +111,11 @@ export function ProposedAgentUpdateGate({ slug, baseVersionId }: { slug: string;
     finally { busyRef.current = false; setBusy(false); }
   }
   async function apply() {
-    if (busyRef.current || !confirmed || !(canActivate||carryOnApply) || applied) return;
+    if (busyRef.current || (!simpleUpdate && !confirmed) || !(canActivate||carryOnApply) || applied) return;
     busyRef.current = true; setBusy(true); setMessage('');
     try {
       if(carryOnApply&&!receipt&&preview){
-        // These are already accepted visual references, not method procedures.
+        // Only the verified, compatible teaching in this preview can move.
         // Applying the reviewed definition also preserves compatible guidance;
         // the existing writer owns task/policy/record authority under its locks.
         const result=await call(`${endpoint}/adopt-proposed`,{sourceVersionId:baseVersionId,
@@ -136,24 +138,31 @@ export function ProposedAgentUpdateGate({ slug, baseVersionId }: { slug: string;
       if (result?.ok !== true || result.version_id !== targetId || result.status !== 'applied')
         throw new Error(result?.reason || result?.error || 'Activation was not confirmed.');
       setApplied(true); setConfirmed(false);
-      setMessage(`Definition v${result.version_number} applied (${targetId}). Reload to verify your installed version. No run was started.`);
+      setMessage(result.auto_activated === true
+        ? 'Update applied. Your next run will use the updated agent.'
+        : result.training_review_required === true
+          ? 'Update saved. Review your lessons in Coach before switching to the updated agent.'
+          : 'Update saved. Check the agent page for any remaining setup.');
       router.refresh();
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Activation delivery unconfirmed; confirm this same version.'); }
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'We couldn’t confirm the update. Check the agent page before trying again.'); }
     finally { busyRef.current = false; setBusy(false); }
   }
   return <>
     <button type="button" className="btn-outline text-ui" disabled={busy} onClick={review}>Review proposed update</button>
     <Modal open={open} onClose={() => !busy && setOpen(false)} title="Review proposed agent update">
-      <p className="text-reading">{freshPurpose
+      {!applied && preview && <p className="text-reading">{freshPurpose
         ? 'This proposal changes the agent to a new job. It needs fresh training; no existing teaching, releases or private preferences carry forward. Applying it starts no run.'
         : purposeChanged ? 'This proposal changes the agent’s job. Reference carry-forward and activation are unavailable.'
-        : nothingToCarry ? 'No references need to move. After applying, open Coach on the new version and check which lessons are active.'
+        : nothingToCarry ? 'You can apply this update without adding any lessons.'
         : preview?.reason === 'manager_policy_changed' ? 'Your current agent stays active while you revise this update.'
-        : 'Review how existing references will carry forward. Applying the update starts no run.'}</p>
-      <p className="mt-2 text-secondary break-all">Current definition: {baseVersionId}</p>
-      <p className="mt-2 text-reading text-ink-400">If this agent serves a tested training snapshot, applying a definition change pauses future scheduled runs until you test and activate training for that definition. Already-running tasks keep their frozen material.</p>
-      {targetId && <p className="text-secondary break-all">Proposed definition: {targetId}</p>}
-      {preview && !nothingToCarry && !freshPurpose && !purposeChanged && <p className="mt-3">{preview.eligibleRecordCount} accepted records cover {preview.eligibleRouteCount} reference routes.</p>}
+        : 'Compatible coaching carries over automatically. Work already in progress stays unchanged.'}</p>}
+      {!applied && preview && !nothingToCarry && !freshPurpose && !purposeChanged && preview.eligibleRecordCount > 0 && (
+        <p className="mt-3">{preview.eligibleRecordCount} compatible {preview.eligibleRecordCount === 1 ? 'lesson' : 'lessons'}</p>
+      )}
+      {targetId && <details className="mt-3 text-secondary break-all">
+        <summary>Update details</summary>
+        <p>Current definition: {baseVersionId}</p><p>Proposed definition: {targetId}</p>
+      </details>}
       {freshPurpose && <section className="mt-3 text-secondary">
         <p className="text-reading">No training is carried from the current job. Existing customer installations stay on their current version until each customer explicitly reactivates.</p>
         <p className="text-reading">Once applied, this update is available for customers to reactivate immediately, even before fresh training is released. Admit and release fresh training for this new job.</p>
@@ -178,13 +187,14 @@ export function ProposedAgentUpdateGate({ slug, baseVersionId }: { slug: string;
         <p>Reference training: {preview.managerTrainingRequirements?.readiness}. Missing routes: {preview.managerTrainingRequirements?.missingPairs.length ?? 'unknown'}.</p>
       </section>}
       {preview && !applied && (canActivate || trainingSuccessorAdoptionActionAvailable(preview)) && <>
-        <label className="mt-3 block text-ui"><input type="checkbox" checked={confirmed} disabled={busy}
-          onChange={e => setConfirmed(e.target.checked)} /> {canActivate||carryOnApply
+        {!simpleUpdate && <label className="mt-3 block text-ui"><input type="checkbox" checked={confirmed} disabled={busy}
+          onChange={e => setConfirmed(e.target.checked)} /> {canActivate
             ? freshPurpose ? 'I approve changing this exact version to a new job, with fresh training and no teaching or private preferences carried forward.'
-              : preview?.managerPolicyRemap ? 'I reviewed this exact policy remap and version pair and approve activating it.' : nothingToCarry ? 'I approve this update without moving any references.' : 'I approve this update. Compatible saved training will carry forward.'
-            : 'Carry these existing accepted same-label references to this exact proposal.'}</label>
-        <button type="button" className="btn-primary mt-3" disabled={busy || !confirmed}
-          onClick={() => void (canActivate||carryOnApply ? apply() : adopt())}>{busy ? 'Working…' : canActivate||carryOnApply ? 'Activate reviewed proposal' : uncertain ? 'Confirm same carry-forward' : 'Carry accepted references'}</button>
+              : 'I reviewed this exact policy remap and version pair and approve activating it.'
+            : 'Carry these existing accepted same-label references to this exact proposal.'}</label>}
+        <button type="button" className="btn-primary mt-3" disabled={busy || (!simpleUpdate && !confirmed)}
+          onClick={() => void (canActivate||carryOnApply ? apply() : adopt())}>{busy ? 'Working…' : simpleUpdate
+            ? 'Apply update' : canActivate ? 'Activate reviewed proposal' : uncertain ? 'Confirm same carry-forward' : 'Carry accepted references'}</button>
       </>}
       {message && <p role="status" className="mt-3 text-reading">{message}</p>}
     </Modal>
@@ -269,7 +279,7 @@ export default function AgentUpdateGate({ workflowId, update }: {
     <>
       <div className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-left max-w-[320px]">
         <p className="text-secondary font-medium text-state-needs">
-          {trainingOnly?'Tested training update needs review':<>Agent update v{update.version} needs review</>}
+          {trainingOnly?'Tested training update needs review':'Agent update needs review'}
         </p>
         {update.manager_text_guidance_required&&<p className="text-reading text-state-needs mt-1">This training requires Codex and Tukido Desktop 0.4.160 or newer. Claude execution is not supported for its text guidance yet.</p>}
         <p className="text-reading text-ink-400 mt-1">
@@ -284,12 +294,16 @@ export default function AgentUpdateGate({ workflowId, update }: {
           {incompatible ? 'Update is incompatible' : 'Review & activate update'}
         </button>
       </div>
-      <Modal open={open} onClose={() => !saving && setOpen(false)} title={`Activate agent update v${update.version}`}>
+      <Modal open={open} onClose={() => !saving && setOpen(false)} title="Review agent update">
         <p className="text-reading text-ink-300 mb-4">
           {trainingOnly?'This changes the tested publisher training used by future runs. Running tasks keep their frozen training. Your private preferences are unchanged.':'This advances the version your future runs use.'} It does not ask for files —
           each run collects its own inputs when you start it.
         </p>
-        {snapshotDigest&&<p className="mb-4 text-secondary text-ink-400 break-all">Published training snapshot: {snapshotDigest}</p>}
+        <details className="mb-4 text-secondary text-ink-400 break-all">
+          <summary>Update details</summary>
+          <p>Version {update.version}</p>
+          {snapshotDigest && <p>Published training snapshot: {snapshotDigest}</p>}
+        </details>
 
         {/* §3.2 — the exact authority delta, when there is one. */}
         {authority.hasChanges && <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 mb-3">

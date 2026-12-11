@@ -167,7 +167,7 @@ test('same-version teaching adoption requires explicit review and confirms the e
    backend:()=>({ok:true,activeVersionId:VERSION_ID,activePublishedSnapshotDigest:returnedDigest}),
   });
   try{
-   assert.equal(r.calls.backend.length,0);assert.match(r.text(),/Tested training update needs review/);assert.match(r.text(),/requires Codex and Implexa Desktop 0.4.160/);
+   assert.equal(r.calls.backend.length,0);assert.match(r.text(),/Tested training update needs review/);assert.match(r.text(),/requires Codex and Tukido Desktop 0.4.160/);
    await r.click(r.getByText('Review & activate update'));
    assert.match(r.text(),/Running tasks keep their frozen training/);
    await r.click(r.getByText('Activate update'));
@@ -185,22 +185,20 @@ test('a teaching-only update without a digest is not silently treated as an alre
 test('the deployed stale-version protection is retained', () => {
   // §6 — "Retain the deployed behavior that warns about a waiting update and
   // prevents an unnoticed stale-version run."
-  assert.match(actions, /Agent update v\{pendingUpdate\.version\} is waiting for activation/);
-  assert.match(actions, /Run the installed version instead of update v\{pendingUpdate\.version\}/);
+  assert.match(actions, /An update needs your review/);
+  assert.match(actions, /Use my current agent for this run/);
   assert.match(actions, /allowSupersededInstalledVersion: true/);
   // The submit path refuses until the owner explicitly chooses the old version.
-  assert.match(actions, /if \(\(pendingUpdate && !runInstalledVersionConfirmed\)/);
+  assert.match(actions, /if \(runStatusUnavailable\.current \|\| \(pendingUpdate && !runInstalledVersionConfirmed\)/);
   // And the watch-in-a-session bypass stays closed while an update waits.
   assert.match(actions, /!revisePending && !pendingUpdate/);
 });
 
-test('the active version is stated persistently, not inferred from a vanished card', () => {
-  // §3.1 — with compatible edits landing on their own, the disappearance of an
-  // update card is the ONLY other signal, and it looks identical to an edit that
-  // never registered.
-  assert.match(page, /Active version: v\{workflow\.version\}/);
+test('the exact installed and pending versions remain inspectable without asking users to compare them', () => {
+  assert.match(page, /data-testid="active-version">Version \{workflow\.version\}/);
   assert.match(page, /activeVersionNumber=\{workflow\.version\}/);
-  assert.match(actions, /This run will use v\{activeVersionNumber\}/);
+  assert.match(actions, /<summary>Run details<\/summary>[\s\S]*This run uses version \{activeVersionNumber\}/);
+  assert.match(actions, /Available update: version \{pendingUpdate\.version\}/);
 });
 
 test('Run now cannot render Queued from an unconfirmed or rejected response', () => {

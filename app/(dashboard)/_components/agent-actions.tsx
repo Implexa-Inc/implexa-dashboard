@@ -2113,31 +2113,26 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           onAttach={attachFile} onAttachFolder={attachFolder} onRemove={removeFile} error={attachError} />}
       </div>
 
-      {/*
-        §3.1 — the Run form states the exact version it will execute.
-        With compatible edits landing automatically, "which version am I about to
-        run?" stopped being answerable from the screen: the owner sees a Run
-        button and has to remember whether an activation happened. State it,
-        every time, right where they are about to commit.
-      */}
       {typeof activeVersionNumber === 'number' && (
-        <p className="mt-4 text-reading text-ink-500" data-testid="run-version">
-          This run will use v{activeVersionNumber}.
-        </p>
+        <details className="mt-4 text-reading text-ink-500" data-testid="run-version">
+          <summary>Run details</summary>
+          <p>This run uses version {activeVersionNumber}.</p>
+          {pendingUpdate && <p>Available update: version {pendingUpdate.version}</p>}
+        </details>
       )}
 
       {pendingUpdate && (
         <div className="mt-4 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2">
           <p className="text-secondary font-medium text-state-needs">
-            Agent update v{pendingUpdate.version} is waiting for activation
+            An update needs your review
           </p>
           <p className="mt-1 text-reading text-ink-400">
-            Activate the update on the agent page to use the edited steps. Continuing here runs the currently installed version for this run only.
+            Review the update on the agent page, or keep your current setup for this run.
           </p>
           <label className="mt-2 flex items-start gap-2 text-ui text-ink-300">
             <input type="checkbox" checked={runInstalledVersionConfirmed}
               onChange={(event) => setRunInstalledVersionConfirmed(event.target.checked)} />
-            Run the installed version instead of update v{pendingUpdate.version}.
+            Use my current agent for this run.
           </label>
         </div>
       )}
