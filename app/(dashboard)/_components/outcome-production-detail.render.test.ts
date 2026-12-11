@@ -114,6 +114,20 @@ test('the completed production shows its final validated deliverable, and stops 
   } finally { rendered.cleanup(); }
 });
 
+test('a production opens final HTML using the exact producing run and artifact IDs', async () => {
+  const production = detail('succeeded');
+  const page = { ...production.finalDeliverable!, role: 'final_output',
+    name: 'index.html', relativePath: 'out/index.html', validatedPath: '/Users/test/out/index.html' };
+  const calls: unknown[][] = [];
+  const rendered = await render('outcome-production-monitor.tsx', {
+    production, finalDeliverable: page, showChildActivity: false,
+  }, { bridge: { openVerifiedHtml: async (...args: unknown[]) => { calls.push(args); return { ok: true }; } } });
+  try {
+    await rendered.click(rendered.getByText('Open page'));
+    assert.deepEqual(calls, [[page.runId, page.id]]);
+  } finally { rendered.cleanup(); }
+});
+
 test('an unsettled production keeps polling; settlement stops it', () => {
   assert.equal(shouldPollDetail(detail('running')), true);
   for (const name of ['succeeded', 'partial', 'failed', 'cancelled'] as const) {

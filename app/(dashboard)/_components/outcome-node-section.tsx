@@ -64,6 +64,8 @@ export default function OutcomeNodeSection({ node }: { node: ProductionNode }) {
   const openable: VerifiedArtifact[] = execution.artifacts
     .filter((artifact) => artifact.relativePath && artifact.validatedPath)
     .map((artifact) => ({
+      artifactId: artifact.id,
+      artifactRunId: artifact.runId,
       relativePath: artifact.relativePath as string,
       validatedPath: artifact.validatedPath as string,
       role: artifact.role,

@@ -21,7 +21,7 @@ export type RunArtifactRow = {
   sha256?: string | null;
 };
 
-export type VerifiedArtifactView = { relativePath: string; validatedPath: string; role: string | null; sizeBytes: number | null; provenance?: 'owner_operator' | 'unavailable' };
+export type VerifiedArtifactView = { artifactId?: string | null; relativePath: string; validatedPath: string; role: string | null; sizeBytes: number | null; provenance?: 'owner_operator' | 'unavailable' };
 export type RecoveryArtifactView = { id: string | null; role: string | null; status: string; relative_path: string; sha256: string | null };
 
 /** The exact column list the page must SELECT — a projection cannot recover a column it never read. */
@@ -36,6 +36,7 @@ export function projectRunArtifacts(rows: unknown, rolePriority: (role: string |
     && (row.status === undefined || row.status === 'validated'));
   const verified = validated
     .map((row) => ({
+      artifactId: typeof row.id === 'string' ? row.id : null,
       relativePath: row.relative_path as string,
       validatedPath: row.validated_path as string,
       role: typeof row.role === 'string' ? row.role : null,

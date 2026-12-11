@@ -597,6 +597,8 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
 }) {
   const [open, setOpen] = useState(defaultOpen ?? false);
   const items = (step.data?.items ?? []) as PermissionItem[];
+  const previousCommands = step.id === 'permissions' && step.data?.previousCommandGrant === true
+    && !items.some(item => item.group === 'shell');
   const requiredItems = step.id === 'permissions' ? items.filter((it) => it.tier === 2 && !it.optional) : [];
   const permissionLocallyComplete = step.id === 'permissions' && requiredItems.length > 0
     && requiredItems.every((it) => permissionAllowed(it, optIns, versionBound));
@@ -639,7 +641,7 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
     // Always offered (status is 'auto'): in the app each tool gets a one-click
     // Install; on the web it explains the first-run auto-install.
     cta = <button type="button" onClick={() => setOpen((o) => !o)} className="btn-outline text-ui px-2.5 py-1">{open ? 'Hide' : 'View'}</button>;
-  } else if (step.id === 'permissions' && ((step.data?.items ?? []) as PermissionItem[]).length > 0) {
+  } else if (step.id === 'permissions' && (items.length > 0 || previousCommands)) {
     // Always expandable (even when fully granted) so the user can see what's
     // automatic vs. explicitly granted to this agent, and revoke it.
     cta = <button type="button" onClick={() => setOpen((o) => !o)} className="btn-outline text-ui px-2.5 py-1">{open ? 'Hide' : (step.cta || 'View')}</button>;
@@ -669,10 +671,17 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
         </div>
         {cta && <div className="flex-none">{cta}</div>}
       </div>
-      {step.id === 'permissions' && open && items.length > 0 && (
+      {step.id === 'permissions' && open && (items.length > 0 || previousCommands || permissionNote) && (
         <>
-          <PermissionList items={items} optIns={optIns} onToggle={onToggleOptIn} savingGroup={savingGroup} isActive={isActive}
-            versionBound={versionBound} />
+          {!!items.length && <PermissionList items={items} optIns={optIns} onToggle={onToggleOptIn} savingGroup={savingGroup} isActive={isActive}
+            versionBound={versionBound} />}
+          {previousCommands && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-secondary">
+            <p>An earlier version had permission to run commands. This version doesn’t need it.</p>
+            <button type="button" disabled={!!savingGroup} className="btn-outline text-ui px-2.5 py-1"
+              onClick={() => onToggleOptIn('shell', false)}>
+              {savingGroup === 'shell' ? 'Revoking…' : 'Revoke previous access'}
+            </button>
+          </div>}
           {permissionNote && (
             <p className="mt-2 text-reading text-state-ok ">{permissionNote}</p>
           )}
@@ -826,6 +835,7 @@ export function ActivationCard({
   const [savedLocally, setSavedLocally] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [localGrantNote, setLocalGrantNote] = useState<string | null>(null);
+  const [revokedPreviousFor, setRevokedPreviousFor] = useState<ActivationChecklist | null>(null);
   const [savingGroup, setSavingGroup] = useState<string | null>(null);
   const [commandConfirmation, setCommandConfirmation] = useState<{ accountId: string; target: string; allowAgentOnly: boolean } | null>(null);
   const [agentOnlyConsentTarget, setAgentOnlyConsentTarget] = useState<string | null>(null);
@@ -1010,19 +1020,21 @@ export function ActivationCard({
   async function toggleOptIn(group: string, on: boolean) {
     if(setupSurface&&versionedSetup&&!boundSetupVersion){setError('The agent changed. Reload Setup.');return;}
     const permission = tier2.find((item) => item.group === group);
+    const previousOnly = group === 'shell' && !permission && !on && permStep?.data?.previousCommandGrant === true;
+    if (!permission && !previousOnly) return;
     const agentOnlyChoice = permission && hasAgentOnlyCommandChoice(permission, scopedConsentSupported);
     if (agentOnlyChoice && !isActive && !permission.commandApprovalDisabledForAgent) {
       setAgentOnlyConsentTarget(on ? completionKey : null);
     }
     const next = { ...optIns, [group]: on };
-    setOptIns(next);
-    if (isActive || permission?.commandApprovalDisabledForAgent || permission?.grantScope === 'account_until_revoked') {
+    if (!previousOnly) setOptIns(next);
+    if (previousOnly || isActive || permission?.commandApprovalDisabledForAgent || permission?.grantScope === 'account_until_revoked') {
       setSavingGroup(group);
       setError(null);
       const startedFor = completionKey;
       supabase.auth.getSession()
         .then(async ({ data }) => {
-          if (permission?.reusableCommandApproval) {
+          if (previousOnly || permission?.reusableCommandApproval) {
             const accountId = checklist.commandApprovalAccountId;
             if (!accountId || data.session?.user.id !== accountId || !await commandApprovalAccountMatches(accountId)) {
               throw Error('Use the same Tukido account in Desktop and Dashboard.');
@@ -1032,14 +1044,15 @@ export function ActivationCard({
           return callBackend(`/api/v2/agents/${encodeURIComponent(checklist.slug)}/permissions/${encodeURIComponent(group)}`, {
             jwt: data.session?.access_token,
             method: 'POST',
-            body: { granted: on },
+            body: previousOnly ? { granted: false, previousOnly: true } : { granted: on },
           });
         })
         .then(async (res) => {
           if (res?.ok !== true) throw Error('Permission could not be saved.');
           if (!mounted.current || currentCompletion.current !== startedFor) return;
           if (res.deactivated === true) setActivated(false);
-          setLocalGrantNote(on
+          if (previousOnly) setRevokedPreviousFor(checklist);
+          setLocalGrantNote(previousOnly ? 'Previous command access revoked.' : on
             ? 'Allowed for this agent only, across future runs, until you revoke it.'
             : permission && !permission.optional
               ? 'Revoked for this agent. The agent is now inactive, and any recurring schedule is paused until you grant it and activate again.'
@@ -1050,7 +1063,7 @@ export function ActivationCard({
         .catch((error) => {
           if (mounted.current && currentCompletion.current === startedFor) {
             setError(commandApprovalError(error, error instanceof Error ? error.message : 'Could not save that grant. Try again.'));
-            setOptIns((s) => ({ ...s, [group]: !on }));
+            if (!previousOnly) setOptIns((s) => ({ ...s, [group]: !on }));
           }
         })
         .finally(() => { if (mounted.current && currentCompletion.current === startedFor) setSavingGroup(null); });
@@ -1141,7 +1154,8 @@ export function ActivationCard({
         {checklist.steps.filter((s) => s.id !== 'computer-use'&&(!setupSurface||!['schedule','notifications'].includes(s.id))).map((s) => (
           <StepRow
             key={`${checklist.slug}:${checklist.setupContext?.accountId || ''}:${s.id}`}
-            step={s}
+            step={s.id === 'permissions' && revokedPreviousFor === checklist
+              ? { ...s, data: { ...s.data, previousCommandGrant: false } } : s}
             slug={checklist.slug}
             optIns={optIns}
             onToggleOptIn={requestPermissionChange}

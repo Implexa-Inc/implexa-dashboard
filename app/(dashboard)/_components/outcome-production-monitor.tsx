@@ -277,6 +277,8 @@ export default function OutcomeProductionMonitor({
           <div className="mt-3">
             <VerifiedArtifacts
               artifacts={[{
+                artifactId: finalDeliverable.id,
+                artifactRunId: finalDeliverable.runId,
                 relativePath: finalDeliverable.relativePath,
                 validatedPath: finalDeliverable.validatedPath,
                 role: finalDeliverable.role,

@@ -117,6 +117,43 @@ function versionedSetup(shell: Record<string, boolean | string>) {
   };
 }
 
+function previousGrantSetup() {
+  const props = versionedSetup({});
+  const checklist = { ...props.checklist, state: 'active', stepsLeft: 0,
+    setupContext: { ...props.checklist.setupContext, requiredGroups: [], missingRequiredGroups: [] },
+    steps: [{ id: 'permissions', status: 'auto', title: 'Permissions', detail: 'Write files',
+      data: { items: [{ tier: 1, group: 'write', label: 'Write files' }], previousCommandGrant: true } }] };
+  return { ...props, checklist };
+}
+
+test('an earlier grant can only be withdrawn, without reactivating or disabling the current agent', async t => {
+  const r = await render('activation-card.tsx', previousGrantSetup(), {
+    exportName: 'ActivationCard', auth, backend: () => ({ ok: true, granted: false, deactivated: false }),
+  });
+  t.after(() => r.cleanup());
+  assert.deepEqual(writes(r), []);
+  await r.click(r.getByText('View'));
+  assert.equal(r.queryByText('Review command access'), null);
+  await r.click(r.getByText('Revoke previous access'));
+  assert.deepEqual(writes(r), [{ path: '/api/v2/agents/test-agent/permissions/shell',
+    body: { granted: false, previousOnly: true } }]);
+  assert.equal(r.queryByText('Revoke previous access'), null);
+  assert.match(r.text(), /Previous command access revoked/);
+  assert.doesNotMatch(r.text(), /now inactive|autopilot|Allow for this agent/i);
+});
+
+test('a failed withdrawal remains visible with no false success or grant action', async t => {
+  const r = await render('activation-card.tsx', previousGrantSetup(), {
+    exportName: 'ActivationCard', auth, backend: () => ({ ok: false }),
+  });
+  t.after(() => r.cleanup());
+  await r.click(r.getByText('View'));
+  await r.click(r.getByText('Revoke previous access'));
+  assert.ok(r.queryByText('Revoke previous access'));
+  assert.doesNotMatch(r.text(), /Previous command access revoked|Allow for this agent/);
+  assert.deepEqual(writes(r).map(w => w.body), [{ granted: false, previousOnly: true }]);
+});
+
 test('ordinary versioned Setup defaults to account-wide scope and requires an explicit click', async (t) => {
   const r = await render('activation-card.tsx', versionedSetup({}), { exportName: 'ActivationCard', auth, backend(endpoint, init) {
     if (endpoint === path && (init as { method?: string }).method === 'POST') return { ok: true, granted: true };

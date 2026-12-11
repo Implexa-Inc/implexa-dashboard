@@ -5,6 +5,9 @@ import {creationQuestionChoices} from '@/lib/agent-creation-brief';
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import Link from 'next/link';
+import {appDeepLink} from '@/lib/desktop';
+import {macDownloadUrl} from '@/lib/app-links';
+import CopyText from './copy-text';
 import {createAgentBuild,retrySavedBuild} from '@/lib/plan-review';
 import {fileName,MAX_RUN_FILES,composeNoteWithFiles,useRunAttachments,ATTACH_BUILD_MARKER} from './run-attachments';
 import {isCreationDraftRead,type CreationDraftRead,type CreationEngine,type CreationPlanner,type CreationTurn} from '@/lib/agent-creation-brief';
@@ -83,7 +86,8 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const modelListId=useId();
  const loadPlanner=async()=>{
   try{
-   const options=await plannerBridge()?.creationPlannerOptions?.(ownerId);
+   const bridge=plannerBridge();
+   const options=bridge?.prepareCreationTurn ? await bridge.creationPlannerOptions?.(ownerId) : undefined;
    setEngines(options?.ok&&options.engines?options.engines:[]);
    const available=options?.ok ? options.engines?.filter(item=>item.connected) ?? [] : [];
    setEngine(old=>available.some(item=>item.engine===old)?old:
@@ -282,8 +286,26 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  </section>:null;
  const defaultModel=engines?.find(item=>item.engine===engine)?.defaultModel;
  const modelChoices=engines?.find(item=>item.engine===engine)?.models||[];
+ const planner=plannerBridge();
+ // The Desktop deep link opens Build. It cannot transfer a browser's unsent
+ // message, attachments or selected draft, so keep that content in this tab.
+ const desktopHandoff=<div className="space-y-2">
+  <p role="status">Send messages in Tukido Desktop with Claude or Codex.
+   {data?.turns.length?' Choose your saved draft in History.':''}
+   {text.trim()?' Copy your message and paste it into Build.':''}
+   {documents.length>0?' Reattach your files there.':''}
+  </p>
+  <div className="flex flex-wrap items-center gap-3">
+   {text.trim()&&<CopyText label="Copy message" value={text}/>}
+   <a className="workspace-decision-link" href={appDeepLink('/create')}>Open Tukido Desktop</a>
+   <a className="workspace-decision-link" href={macDownloadUrl()}>Download for Mac</a>
+  </div>
+ </div>;
  const plannerControls=!isBuilt&&<div className="mb-2 flex flex-wrap items-end gap-3 px-1 text-secondary">
-  {engines?.some(item=>item.connected)?<>
+  {engines===null?<p role="status">Checking for Claude or Codex…</p>
+   :!planner?desktopHandoff
+   :!planner.prepareCreationTurn||!planner.creationPlannerOptions?<p>Update Tukido Desktop to send messages in Build.</p>
+   :engines.some(item=>item.connected)?<>
    <label className="flex flex-col gap-1">Engine
     <select aria-label="Planning engine" className="rounded-lg border border-ink-700 bg-ink-950 px-2 py-1" disabled={busy||isPending} value={engine||''}
      onChange={e=>{setEngine(e.target.value as CreationEngine);setModel('');}}>
@@ -296,18 +318,18 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
      value={model} onChange={e=>setModel(e.target.value)} placeholder={defaultModel?`Default (${defaultModel})`:'Use my default model'}/>
     {modelChoices.length>0&&<datalist id={modelListId}>{modelChoices.map(choice=><option key={choice} value={choice}/>)}</datalist>}
    </label>
-  </>:engines!==null&&<p className="text-ink-400">Open this draft in Tukido Desktop with Claude or Codex connected. {!connected&&<Link href="/install" className="underline">Set up Tukido</Link>}{' '}<button type="button" className="underline" onClick={()=>void loadPlanner()}>Check connection</button></p>}
-  {pendingTurn?.planner&&!busy&&<button type="button" className="underline" onClick={()=>void send({resume:pendingTurn})}>Resume this reply</button>}
+  </>:<p><Link href="/install" className="underline">Connect Claude or Codex</Link> to send messages in Build.{' '}<button type="button" className="underline" onClick={()=>void loadPlanner()}>Check connection</button></p>}
+  {pendingTurn?.planner&&!busy&&planner?.prepareCreationTurn&&<button type="button" className="underline" onClick={()=>void send({resume:pendingTurn})}>Resume this reply</button>}
  </div>;
  const history=<details className="build-thread-history">
   <summary>History</summary>
   <div className="space-y-3">
     {draftHistory}{newDraftButton}
     {previousPrepared&&<button type="button" className="workspace-decision-link" disabled={busy} onClick={undo}>Undo last change</button>}
-    {exactRequest}{draftDetails}<details><summary>Planning engine and model</summary>{plannerControls}</details>
+    {exactRequest}{draftDetails}{engine&&!isBuilt&&<details><summary>Planning engine and model</summary>{plannerControls}</details>}
   </div>
  </details>;
- const plannerOptions=chatLayout?null:plannerControls;
+ const plannerOptions=chatLayout&&engine?null:plannerControls;
  const ideaCard=offeredIdea&&<section className="mb-3 rounded-lg border border-ink-700 bg-ink-900 p-3 text-ui" aria-label="Build idea">
   <p className="mb-2 whitespace-pre-wrap break-words">{offeredIdea}</p>
   <div className="flex flex-wrap items-center gap-3">
@@ -349,7 +371,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    {chatLayout&&history}
    {heldIndexMessage&&<div className="chat-action-block"><p className="whitespace-pre-wrap">{heldIndexMessage}</p><button type="button" className="btn-outline"
     onClick={()=>{setText(previous=>[previous,heldIndexMessage].filter(Boolean).join('\n\n'));setHeldIndexMessage(null);}}>Add to my draft message</button></div>}
-   {chatLayout&&starting&&<p className="mb-3 text-secondary text-ink-400">Describe the job or paste a playbook to start a plan.</p>}
+   {chatLayout&&starting&&engine&&<p className="mb-3 text-secondary text-ink-400">Describe the job or paste a playbook to start a plan.</p>}
 
    {data&&!data.withdrawn&&data.totalTurns>data.turns.length&&<p className="text-secondary text-ink-500">Showing recent exchanges. Earlier messages are saved in this draft.</p>}
    <ol aria-label="Agent creation conversation" className="space-y-6">{data?.turns.map(t=><li key={t.turnId} className="space-y-3">

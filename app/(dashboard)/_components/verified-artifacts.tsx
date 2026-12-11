@@ -9,16 +9,16 @@
 
 import { type ReactNode, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import type { VerifiedArtifactView } from '@/lib/run-artifact-projection';
 
-export type VerifiedArtifact = {
-  relativePath: string;
-  validatedPath: string;
-  role: string | null;
-  sizeBytes: number | null;
-  provenance?: 'owner_operator' | 'unavailable';
-};
+// A production may include files from multiple runs. Keep each file bound to
+// its own run rather than using the currently selected node's latest run.
+export type VerifiedArtifact = VerifiedArtifactView & { artifactRunId?: string };
+
+const isPage = (file: VerifiedArtifact) => file.role === 'final_output' && /\.html?$/i.test(file.validatedPath);
 
 type DesktopBridge = {
+  openVerifiedHtml?: (runId: string, artifactId: string) => Promise<{ ok: boolean; error?: string }>;
   openPath?: (path: string) => Promise<{ ok: boolean; error?: string }> | void;
   revealPath?: (path: string) => Promise<{ ok: boolean; error?: string }> | void;
   localInputReauthorizationState?: (runId: string) => Promise<{
@@ -52,7 +52,8 @@ function roleLabel(role: string | null): string {
 
 export default function VerifiedArtifacts({ artifacts, runId, progress=false, finished=false }: { artifacts: VerifiedArtifact[]; runId?: string; progress?: boolean; finished?:boolean }) {
   const router = useRouter();
-  const [expanded, setExpanded] = useState(progress);
+  const [expanded, setExpanded] = useState(progress || (!finished && artifacts.some(isPage)));
+  const [pageSupported, setPageSupported] = useState(false);
   const [refreshing, refresh] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [sourceReconnect, setSourceReconnect] = useState<{ required: boolean; label?: string } | null>(null);
@@ -63,6 +64,8 @@ export default function VerifiedArtifacts({ artifacts, runId, progress=false, fi
     window.setTimeout(() => setMessage(null), 2200);
   };
   const bridge = () => (window as Window & { implexaDesktop?: DesktopBridge }).implexaDesktop;
+  useEffect(() => { setPageSupported(typeof bridge()?.openVerifiedHtml === 'function'); }, []);
+  const canOpenPage = (file: VerifiedArtifact) => pageSupported && file.artifactId && (file.artifactRunId ?? runId);
 
   useEffect(() => {
     const state = bridge()?.localInputReauthorizationState;
@@ -124,6 +127,31 @@ export default function VerifiedArtifacts({ artifacts, runId, progress=false, fi
   };
 
   const open = useCallback(async (artifact: VerifiedArtifact) => {
+    if (isPage(artifact)) {
+      const openPage = bridge()?.openVerifiedHtml;
+      const ownerRun = artifact.artifactRunId ?? runId;
+      // Old Desktop can substitute another index.html when this one is
+      // missing. Never send a delivered page through that fallback.
+      if (!openPage || !ownerRun || !artifact.artifactId) return copyPath(artifact);
+      try {
+        const result = await openPage(ownerRun, artifact.artifactId);
+        if (result.ok) { flash('Opening page…'); return; }
+        if (result.error === 'changed_since_validation') {
+          setMessage('This page has changed since delivery. Check the file in Finder.');
+          return;
+        }
+        if (result.error === 'unavailable') {
+          setMessage('This page is missing from its original location. Restore the file on the Mac that created it.');
+          return;
+        }
+        if (result.error === 'open_failed') {
+          setMessage('The page was verified but could not open. Use Finder to choose a browser.');
+          return;
+        }
+      } catch { /* No fallback to a path-based launch. */ }
+      setMessage('Could not verify and open this page. Try again on the Mac that created it.');
+      return;
+    }
     const fn = bridge()?.openPath;
     if (typeof fn === 'function') {
       try {
@@ -132,7 +160,7 @@ export default function VerifiedArtifacts({ artifacts, runId, progress=false, fi
       } catch { /* copy fallback below */ }
     }
     await copyPath(artifact);
-  }, []);
+  }, [runId]);
 
   const reveal = useCallback(async (artifact: VerifiedArtifact) => {
     const fn = bridge()?.revealPath;
@@ -156,11 +184,14 @@ export default function VerifiedArtifacts({ artifacts, runId, progress=false, fi
                 <div className="mt-0.5 truncate text-secondary text-ink-500" title={artifact.relativePath}>
                   {artifact.provenance === 'owner_operator' ? 'Owner-recovered export' : artifact.provenance === 'unavailable' ? 'Saved file' : roleLabel(artifact.role)}{size(artifact.sizeBytes) ? ` · ${size(artifact.sizeBytes)}` : ''}
                 </div>
+                {isPage(artifact) && !canOpenPage(artifact) && (
+                  <p className="mt-1 text-secondary text-ink-400">On the Mac that made this page, press ⌘⇧G in Finder and paste the copied path.</p>
+                )}
                 {progress||finished?<details className="mt-1 text-secondary text-ink-500"><summary>File details</summary><p className="break-all font-mono">{artifact.relativePath}</p></details>:<div className="mt-0.5 truncate font-mono text-micro text-ink-500" title={artifact.relativePath}>{artifact.relativePath}</div>}
               </div>
               <div className="flex items-center gap-2 text-secondary">
-                <button type="button" onClick={() => void open(artifact)} className="rounded border border-emerald-500/40 px-2.5 py-1 text-state-ok hover:bg-emerald-500/10 text-state-ok">Open</button>
-                <button type="button" onClick={() => void reveal(artifact)} className="rounded border border-ink-700 px-2.5 py-1 text-ink-300 hover:bg-ink-800">Finder</button>
+                <button type="button" onClick={() => void open(artifact)} className="rounded border border-emerald-500/40 px-2.5 py-1 text-state-ok hover:bg-emerald-500/10 text-state-ok">{isPage(artifact) ? canOpenPage(artifact) ? 'Open page' : 'Copy path' : 'Open'}</button>
+                {(!isPage(artifact) || pageSupported) && <button type="button" onClick={() => void reveal(artifact)} className="rounded border border-ink-700 px-2.5 py-1 text-ink-300 hover:bg-ink-800">Finder</button>}
               </div>
             </li>
 
