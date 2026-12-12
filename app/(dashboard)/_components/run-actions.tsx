@@ -34,7 +34,7 @@ import { deriveHeldRunPrimaryAction } from '@/lib/held-run-action';
 import { useSetupRequiredGate } from './setup-required-gate';
 import type { RunStep } from '@/lib/run-state';
 import type { ReviewAmendmentTarget } from '@/lib/review-amendment-target';
-import { confirmedAgentRevisionRequestId } from '@/lib/run-request-receipt';
+import { confirmedAgentRevisionRequestId, confirmedRunRequestId } from '@/lib/run-request-receipt';
 import { localInputBridge, localInputRecoveryMessage, verifyContinuationSource } from '@/lib/continuation-local-input';
 
 import {useTukidoChatDraft} from './tukido-chat-context';
@@ -54,6 +54,7 @@ export default function RunActions({
   nonPaidApprovalVerified = false,
   reviewAmendment = null,
   workflowVersionId = null,
+  inChat = false,
 }: {
   runId: string;
   agentName: string;
@@ -77,6 +78,7 @@ export default function RunActions({
   workflowVersionId?: string | null;
   /** Exact owner-scoped original Review, resolved on the server from this child. */
   reviewAmendment?: ReviewAmendmentTarget;
+  inChat?: boolean;
 }) {
   const router = useRouter();
   const supabase = createClient();
@@ -103,6 +105,7 @@ export default function RunActions({
   const [showMore, setShowMore] = useState(false);
   const [confirmDismiss, setConfirmDismiss] = useState(false);
   const [busy, setBusy] = useState<null | string>(null);
+  const [replyQueued, setReplyQueued] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // A Review Room revision that could not be queued is a STATE with an action,
   // not an error string. Keeping the typed refusal is what lets the recovery
@@ -205,7 +208,8 @@ export default function RunActions({
       const gated = await setupGate.guard(async ({ machineId }) => callBackend('/api/v2/me/run-requests', {
         jwt: await jwt(), method: 'POST',
         body: { kind: 'continue', runId, note: composed, source: 'dashboard', ...(machineId ? { executionMachineId: machineId } : {}) },
-      }), async () => {
+      }), async (result) => {
+        if (inChat && !confirmedRunRequestId(result)) throw new Error('The continuation could not be confirmed.');
         // Opt-in: also bake the change into the agent (kind='revise') so future runs
         // do it too, not just this re-run. Best-effort — the continue is already
         // queued, so a revise hiccup never loses the re-run.
@@ -228,6 +232,7 @@ export default function RunActions({
           }
         }
         setNote('');
+        if (inChat) { setReplyQueued(true); return; }
         // Land on Active Agents so the new run's loader is visible (parity with Run).
         router.push(WORK_RUNNING_HREF); router.refresh();
       });
@@ -272,7 +277,14 @@ export default function RunActions({
           note: 'The original typed local input has been reauthorized on Desktop. Preserve every completed step and the approved plan; continue from the first pending step.',
           ...(machineId ? { executionMachineId: machineId } : {}),
         },
-      }), () => { router.push(WORK_RUNNING_HREF); router.refresh(); });
+      }), (result) => {
+        if (inChat) {
+          if (!confirmedRunRequestId(result)) throw new Error('The continuation could not be confirmed.');
+          setReplyQueued(true);
+          return;
+        }
+        router.push(WORK_RUNNING_HREF); router.refresh();
+      });
       // The verified local input stays verified; the setup modal owns the retry.
       if (!gated.ok) { setBusy(null); return; }
     } catch (error) {
@@ -358,22 +370,27 @@ export default function RunActions({
     );
   }
 
+  if (replyQueued) return <div role="status" className="space-y-2">
+    <p>Your input was sent. The continuation is queued.</p>
+    <a href={WORK_RUNNING_HREF} className="underline">Follow in Work</a>
+  </div>;
+
   return (
-    <section className="rounded-lg border border-ink-800 bg-ink-950/40 p-4">
+    <section className={inChat ? 'space-y-2' : 'rounded-lg border border-ink-800 bg-ink-950/40 p-4'}>
       {setupGate.modal}
       {/* One-line context, not a paragraph. */}
-      <p className="text-reading text-ink-200">
+      {!inChat && <p className="text-reading text-ink-200">
         {needsInput
           ? <>This run <span className="text-ink-50 font-medium">needs your input</span> to finish.</>
           : resumesWork
             ? <>Ready for your approval. <span className="text-ink-400">Continuing resumes the remaining work hands-off — nothing happens until you do.</span></>
             : <>Ready. <span className="text-ink-400">Use it as you like, then mark it done.</span></>}
-      </p>
+      </p>}
 
       {/* Actions row */}
       <div className="mt-3 flex items-center gap-3 flex-wrap">
         {/* PRIMARY */}
-        {needsInput ? (
+        {needsInput ? !inChat && (
           // needs-input: the changes box below is the action; the primary lives there.
           <span className="text-secondary text-ink-500">
             {localRecovery === 'required' || localRecovery === 'verified'
@@ -449,7 +466,8 @@ export default function RunActions({
             onChange={(e) => setNote(e.target.value)}
             rows={3}
             autoFocus
-            placeholder={needsInput ? 'Answer its question or add the missing inputs…' : 'What should it change? (e.g. punch up the hook)'}
+            aria-label={inChat ? 'Reply to this run' : undefined}
+            placeholder={inChat ? 'Write a reply…' : needsInput ? 'Answer its question or add the missing inputs…' : 'What should it change? (e.g. punch up the hook)'}
             className="w-full bg-ink-900 border border-ink-700 rounded-md text-ui px-3 py-2 text-ink-100 placeholder:text-ink-500 focus:border-brand-500/60 focus:outline-none resize-y"
           />
           <AttachFiles files={files} canAttach={canAttach} canAttachFolder={canAttachFolder}

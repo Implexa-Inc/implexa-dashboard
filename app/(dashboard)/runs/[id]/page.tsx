@@ -49,7 +49,7 @@ import RunActionItems, { isRetryableApprovalAction, type RunActionItem } from '.
 import FinishRunButton from '../../_components/finish-run-button';
 import GrantPermissionsButton from '../../_components/grant-permissions-button';
 import StuckRunButton from '../../_components/stuck-run-button';
-import AskTukidoRun from '../../_components/ask-tukido-run';
+import AskTukidoRun, {type RunHelpPrompt} from '../../_components/ask-tukido-run';
 import RunStopControl from '../../_components/run-stop-control';
 import MarketplaceReport from '../../_components/marketplace-report';
 import { getMarketplaceReportTarget } from '@/lib/agent-discovery';
@@ -1002,8 +1002,15 @@ export default async function RunDetailPage({
         : <p role="alert">We couldn’t verify the saved video or load its feedback. Refresh to try again.</p>}
     </div></main>;
   }
-  const heldRunControls = heldApprovalSurface !== 'none' || stagePreview.state === 'ready'
-    ? <WorkPageAction key={`decision:${r.id}:${runWorkflowVersionId ?? 'historical'}`} anchor={`run-decision-${r.id}`} label={name} action="Open run decision" shortcut={false}>
+  const heldInputCheckpoint = playbookCheckpoint && 'id' in playbookCheckpoint ? playbookCheckpoint : null;
+  const replyInChat = needsInput && !pending && !judgeDecision && !recoveredGithubSummary
+    && heldApprovalSurface === 'generic' && effectiveHoldKind !== 'approval_before_action'
+    && stagePreview.state === 'not_applicable' && !reviewAmendment
+    && (playbookCheckpoint
+      ? !!heldInputCheckpoint?.requiresFollowUp && !heldInputCheckpoint.connectorAction && !!followUp?.length && !!followUpVersionId
+      : !playbookCheckpointFollowUp || !!followUp?.length && !!followUpVersionId);
+  const heldRunDecision = heldApprovalSurface !== 'none' || stagePreview.state === 'ready'
+    ? <>
         {/* The ONE action surface for a held run — context-aware primary (Approve &
             finish / Mark as done / Answer & continue), Request-changes on demand, a
             quiet Dismiss, and power-user escapes under "⋯". Replaces the old banner +
@@ -1028,7 +1035,7 @@ export default async function RunDetailPage({
             {'id' in playbookCheckpoint && (!playbookCheckpoint.requiresFollowUp || (followUp?.length && followUpVersionId))
               ? <RunContinueBox key={playbookCheckpoint.id} runId={r.id} agentName={name} slug={r.skill_slug} pending
                   checkpoint={playbookCheckpoint} workflowVersionId={followUpVersionId}
-                  followUp={playbookCheckpoint.requiresFollowUp ? followUp ?? [] : []} />
+                  followUp={playbookCheckpoint.requiresFollowUp ? followUp ?? [] : []} inChat={replyInChat} />
               : <p role="alert">The saved decision could not be loaded. Refresh to try again.</p>}
           </div>
         )}
@@ -1036,7 +1043,7 @@ export default async function RunDetailPage({
           <div className="mb-6">
             {playbookCheckpointFollowUp ? (followUp?.length && followUpVersionId
               ? <RunContinueBox runId={r.id} agentName={name} slug={r.skill_slug} pending checkpoint={{}}
-                  workflowVersionId={followUpVersionId} followUp={followUp} />
+                  workflowVersionId={followUpVersionId} followUp={followUp} inChat={replyInChat} />
               : <p role="alert">The questions for this checkpoint could not be loaded. Refresh to try again.</p>)
             : <RunActions
               runId={r.id}
@@ -1051,11 +1058,17 @@ export default async function RunDetailPage({
               approvalRecovery={approvalContinuationRecovery}
               nonPaidApprovalVerified={paidActionApproval.state === 'not_applicable'}
               reviewAmendment={reviewAmendment}
+              inChat={replyInChat}
             />}
           </div>
         )}
 
-  </WorkPageAction> : null;
+      </> : null;
+  const heldRunControls = heldRunDecision && <WorkPageAction
+    key={`decision:${r.id}:${runWorkflowVersionId ?? 'historical'}`} anchor={`run-decision-${r.id}`} label={name}
+    action="Open run decision" shortcut={false}>
+    {replyInChat ? <p className="sr-only">Reply to this run in Work chat.</p> : heldRunDecision}
+  </WorkPageAction>;
   const runProblem = <>
         {showRunProblem ? (
           // A run can stop after writing a partial result. Show recovery
@@ -1377,6 +1390,25 @@ export default async function RunDetailPage({
   const planningRecovery = planningCandidates.length === 1 ? planningCandidates[0] : undefined;
   const helpAnchor = judgeDecision ? `run-attention-${r.id}` : heldRunControls ? `run-decision-${r.id}`
     : hasRunDecision ? `run-recovery-${r.id}` : `run-progress-${r.id}`;
+  const inputLabels = replyInChat && (heldInputCheckpoint || playbookCheckpointFollowUp)
+    ? (followUp ?? []).filter(field => field.required).slice(0, 3).map(field => field.label) : [];
+  const interruptedStep = showRunProblem && stepsState?.find(step => step.status === 'running')?.label?.trim();
+  const runHelpPrompt: RunHelpPrompt = judgeDecision
+    ? {message: 'The review found something that needs your decision.', actionLabel: 'Review decision'}
+    : replyInChat
+      ? {message: heldInputCheckpoint?.question?.trim()
+          || (inputLabels.length ? `I need ${inputLabels.join(', ')} to continue this run.` : 'I need your input to continue this run. You can reply with a note or attach a file.'),
+        actionLabel: 'Add input'}
+      : heldRunControls
+        ? {message: heldApprovalSurface === 'unavailable' ? 'I couldn’t load the approval details. Open the decision to try again.'
+            : needsInput ? 'This run is waiting for your input. Open the pending decision to see what it needs.'
+              : 'This run is waiting for you to review the next step.',
+          actionLabel: needsInput ? 'Open input details' : 'Review next step'}
+        : showRunProblem
+          ? {message: closeReasonExplanation || (interruptedStep ? `This run stopped at “${interruptedStep}”.` : 'This run stopped before delivery.'),
+            actionLabel: 'View recovery options'}
+          : {message: info.label === 'Not started' ? 'This run hasn’t started yet.' : 'This run hasn’t reported progress recently.',
+            actionLabel: 'View run progress'};
 
   return (
     <main className="app-page workspace-page">
@@ -1448,7 +1480,9 @@ export default async function RunDetailPage({
           </div>
         </div>{showFinishedReview&&<details className="finished-more"><summary aria-label="More actions">⋯</summary><div><RunShareButton runId={r.id}/>{reportControl}<Link href={`${agentHref}${agentHref.includes('?')?'&':'?'}run=1`}>Run again from scratch →</Link></div></details>}</header>
 
-        {showAskTukido && <AskTukidoRun key={r.id} runId={r.id} actionAnchor={helpAnchor} planningRecovery={planningRecovery} />}
+        {replyInChat && heldRunControls}
+        {showAskTukido && <AskTukidoRun key={r.id} runId={r.id} actionAnchor={helpAnchor}
+          prompt={runHelpPrompt} reply={replyInChat ? heldRunDecision : undefined} planningRecovery={planningRecovery} />}
         {(judgeDecision||searchParams?.attention==='1')&&<section id={`run-attention-${r.id}`} tabIndex={-1} className="run-attention-anchor mt-4" aria-label="Run decision">
           {judgeDecision?<JudgeReviewCard item={judgeDecision}/>:<p role="status">{attention?.partial||!attention?.live
             ?'Couldn’t check this decision. Reload the run to try again.':'This decision no longer needs your attention.'}</p>}
@@ -1462,8 +1496,8 @@ export default async function RunDetailPage({
         {finishedView}
         {!showRecoveredResult&&<>
         <FinishedRunDetails collapsed={showFinishedReview && searchParams?.action!=='1'}>
-        <div className={showProgressLayout&&hasRunDecision?'run-detail-layout':undefined} data-priority={held||showRunProblem||info.state==='stalled'?'true':undefined}>
-        {showProgressLayout&&hasRunDecision&&<aside className="run-detail-rail" aria-label="Run actions">
+        <div className={showProgressLayout&&hasRunDecision&&!replyInChat?'run-detail-layout':undefined} data-priority={held||showRunProblem||info.state==='stalled'?'true':undefined}>
+        {showProgressLayout&&hasRunDecision&&!replyInChat&&<aside className="run-detail-rail" aria-label="Run actions">
           {heldRunControls || <WorkPageAction anchor={`run-recovery-${r.id}`} label={name} action="View recovery options" shortcut={!showAskTukido}>{runProblem}</WorkPageAction>}
         </aside>}
         <div className="run-detail-main">

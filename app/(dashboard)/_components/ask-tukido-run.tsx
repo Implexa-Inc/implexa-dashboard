@@ -1,32 +1,41 @@
 'use client';
 
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {parseRunHelp, type RunHelp} from '@/lib/run-help';
 import {ChatMessage} from './agent-chat';
 import CheckpointedContinuationHistoryCard, {type CheckpointedContinuationItem} from './checkpointed-continuation-history';
 import {ChatPageBlock, useTukidoChat} from './tukido-chat-context';
 
 const agentCopy: Partial<Record<RunHelp['kind'], string>> = {
-  decision: 'This run is waiting for your decision.',
   finished: 'This run has finished. You can open the result in Work.',
   stopped: 'This run was stopped. You can review its saved work.',
-  in_progress: 'Work still lists this run as in progress. Open its progress to see what has been recorded.',
-  agent_help_available: 'Your connected AI can review this run’s notes and explain what happened.',
   agent_help_queued: 'Your AI is checking this run. Its explanation will appear here.',
   agent_help_unavailable: 'Your AI couldn’t check this run. Review the recovery options in Work.',
-  unavailable: 'Tukido couldn’t check this run right now.',
+  unavailable: 'I couldn’t refresh this run’s status.',
 };
 
-export default function AskTukidoRun({runId, actionAnchor, planningRecovery}: {
-  runId: string; actionAnchor: string; planningRecovery?: CheckpointedContinuationItem;
+export type RunHelpPrompt = {message: string; actionLabel: string};
+
+export default function AskTukidoRun({runId, actionAnchor, prompt, reply, planningRecovery}: {
+  runId: string; actionAnchor: string; prompt: RunHelpPrompt;
+  reply?: ReactNode; planningRecovery?: CheckpointedContinuationItem;
 }) {
   const chat = useTukidoChat();
   const [help, setHelp] = useState<RunHelp | null>(null);
   const [busy, setBusy] = useState(false);
   const [inquiryStarted, setInquiryStarted] = useState(0);
+  const [asked, setAsked] = useState(false);
+  const [replyOpened, setReplyOpened] = useState(false);
+  const focusReply = useCallback((element: HTMLDivElement | null) => {
+    if (element && !element.contains(document.activeElement)) element.focus();
+  }, []);
   const active = useRef<AbortController | null>(null);
   const visible = !chat || chat.visibleSection === 'Work';
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => () => {
+    const request = active.current;
+    active.current = null;
+    request?.abort();
+  }, []);
 
   const read = useCallback(async (ask = false) => {
     if (active.current) return;
@@ -47,10 +56,16 @@ export default function AskTukidoRun({runId, actionAnchor, planningRecovery}: {
     } catch {
       if (!request.signal.aborted) setHelp({ kind: 'unavailable' });
     } finally {
-      active.current = null;
-      if (!request.signal.aborted) setBusy(false);
+      if (active.current === request) {
+        active.current = null;
+        if (!request.signal.aborted) setBusy(false);
+      }
     }
   }, [runId]);
+
+  useEffect(() => {
+    if (visible) void read();
+  }, [visible, read]);
 
   useEffect(() => {
     if (!visible || help?.kind !== 'agent_help_queued' || busy || !inquiryStarted
@@ -67,48 +82,59 @@ export default function AskTukidoRun({runId, actionAnchor, planningRecovery}: {
   }}>{label}</a>;
   const contact = (incident?: string) => <a className="underline" href={`mailto:support@implexa.ai?subject=${encodeURIComponent('Help with a Tukido run')}&body=${encodeURIComponent(incident
     ? `Tukido incident ${incident}` : `Tukido run ${runId}`)}`}>Contact Tukido support</a>;
-  const launch = () => {
-    chat?.open('Work');
-    void read();
-  };
-  const ask = <button type="button" className="btn-outline" disabled={busy} onClick={launch}>Ask Tukido</button>;
+  const productIncident = help?.kind === 'product_incident' ? help : null;
+  const settled = help?.kind === 'finished' || help?.kind === 'stopped';
+  const showReply = !!reply && (!help || help.kind === 'decision' || help.kind === 'unavailable');
+  const message = settled ? agentCopy[help.kind]
+    : reply && !showReply ? 'This run’s status changed. Refresh its details to see the next step.' : prompt.message;
+  const openAction = showReply
+    ? <button type="button" className="btn-primary" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>{prompt.actionLabel}</button>
+    : reply
+      ? <a className="btn-outline inline-flex" href={`/runs/${encodeURIComponent(runId)}`}>Refresh run details</a>
+      : action(settled ? 'View run details' : prompt.actionLabel);
 
   return <>
-    {chat && !visible && ask}
+    {chat && !visible && <button type="button" className="btn-outline" onClick={() => chat.open('Work')}>Open run chat</button>}
     <ChatPageBlock section="Work">
-      <section className="space-y-3 px-4 py-3" aria-label="Ask Tukido about this run">
-        {!help ? ask : <ChatMessage role="assistant">
-          {help.kind === 'product_incident' ? <>
+      <section className="space-y-3 px-4 py-3" aria-label="Run conversation">
+        <ChatMessage role="assistant">
+          {productIncident ? <>
             <p>Tukido timed out while checking this agent’s coaching and reported the issue.</p>
-            {help.savedStep !== null && <p>Step {help.savedStep} was saved.</p>}
-            {planningRecovery && help.savedStep === planningRecovery.lastCompletedStage
+            {productIncident.savedStep !== null && <p>Step {productIncident.savedStep} was saved.</p>}
+            {planningRecovery && productIncident.savedStep === planningRecovery.lastCompletedStage
               ? <CheckpointedContinuationHistoryCard history={{status:'available',items:[planningRecovery]}}
                 runId={runId} planningStageIndex={planningRecovery.nextStage} actionOnly />
               : action('View recovery options')}
             <details className="text-secondary text-ink-400">
               <summary>Details</summary>
-              <p>Incident reference <code>{help.reference}</code></p>
-              {!planningRecovery && contact(help.reference)}
+              <p>Incident reference <code>{productIncident.reference}</code></p>
+              {!planningRecovery && contact(productIncident.reference)}
             </details>
-          </> : help.kind === 'agent_explained' ? <>
-            <p className="whitespace-pre-wrap break-words">{help.explanation}</p>
-            {action('View recovery options')}
           </> : <>
-            <p>{agentCopy[help.kind]}</p>
-            {help.kind === 'agent_help_available'
-              ? <button type="button" className="btn-primary" disabled={busy} onClick={() => void read(true)}>Ask your AI</button>
-              : help.kind === 'unavailable' || help.kind === 'agent_help_queued'
-                ? <button type="button" className="btn-outline" disabled={busy} onClick={() => {
-                  setInquiryStarted(0);
-                  void read();
-                }}>Check again</button>
-                : action(help.kind === 'decision' ? 'Open the decision'
-                  : help.kind === 'agent_help_unavailable' ? 'View recovery options' : 'View run details')}
-            {(help.kind === 'unavailable' || help.kind === 'agent_help_unavailable') &&
-              <details className="text-secondary text-ink-400"><summary>Still need help?</summary>{contact()}</details>}
+            <p className="whitespace-pre-wrap break-words">{message}</p>
+            {!(showReply && replyOpened) && openAction}
+            {help?.kind === 'agent_help_available' &&
+              <button type="button" className="btn-outline" disabled={busy} onClick={() => {
+                setAsked(true);
+                void read(true);
+              }}>Ask your AI to explain</button>}
           </>}
-        </ChatMessage>}
-        {busy && <p className="text-secondary" role="status">Checking this run…</p>}
+        </ChatMessage>
+        {showReply && replyOpened && <div ref={focusReply} tabIndex={-1} aria-label="Reply with the missing input">{reply}</div>}
+        {!productIncident && asked && <ChatMessage role="user">Explain what happened</ChatMessage>}
+        {!productIncident && help?.kind === 'agent_explained' &&
+          <ChatMessage role="assistant"><p className="whitespace-pre-wrap break-words">{help.explanation}</p></ChatMessage>}
+        {!productIncident && help && ['unavailable', 'agent_help_queued', 'agent_help_unavailable'].includes(help.kind) &&
+          <ChatMessage role="assistant">
+            <p role="status">{agentCopy[help.kind]}</p>
+            {help.kind !== 'agent_help_unavailable' &&
+              <button type="button" className="btn-outline" disabled={busy} onClick={() => {
+                setInquiryStarted(0);
+                void read();
+              }}>Check again</button>}
+            {help.kind !== 'agent_help_queued' && contact()}
+          </ChatMessage>}
+        {busy && <p className="sr-only" role="status">Checking this run…</p>}
       </section>
     </ChatPageBlock>
   </>;
