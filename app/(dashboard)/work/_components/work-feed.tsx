@@ -55,7 +55,7 @@ const actionCopy:Record<RequiredAction, {label:string; detail:string}>={
   provide_information:{label:'Choose',detail:'Your agent needs your input to continue.'},
   grant_permission:{label:'Approve',detail:'Approve the access your agent needs.'},
   open_service:{label:'Sign in',detail:'Sign in to the service your agent needs.'},
-  continue_work:{label:'Retry',detail:'Your agent needs you to continue the work.'},
+  continue_work:{label:'Open run',detail:'Your agent needs you to continue the work.'},
   review_result:{label:'Review',detail:'A result needs your decision.'},
 };
 const runHref=(id:string)=>`/runs/${encodeURIComponent(id)}`;
@@ -152,10 +152,10 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
       const href=row.runId&&row.status==='action_available'?`${runHref(row.runId)}?keep=1&action=1#run-action-${row.runId}`
         :row.runId?runDecisionHref(row.runId,row.interrupted?'recovery':'decision'):row.href;
       addNeed({key:row.runId??row.key,title:row.title,detail:[row.agentName,row.detail].filter(Boolean).join(' · '),at:row.at,href,
-        action:!row.runId?'Agent runs':row.interrupted?'Retry':row.status==='waiting_approval'||row.status==='action_available'?'Approve':'View'});
+        action:!row.runId?'Agent runs':row.interrupted?'Open run':row.status==='waiting_approval'||row.status==='action_available'?'Approve':'View'});
     }
     if(!knownLive)for(const item of needs.stalled){
-      addNeed({key:item.id,title:titleFor(item.id,item.slug),detail:'Last recorded as stalled.',at:item.at,href:runDecisionHref(item.id,'recovery'),action:'Retry'});
+      addNeed({key:item.id,title:titleFor(item.id,item.slug),detail:'Last recorded as stalled.',at:item.at,href:runDecisionHref(item.id,'recovery'),action:'Open run'});
     }
     for(const item of needs.needGrant)addNeed({key:`grant:${item.slug}`,title:agentName(item.slug,item.name),detail:'Approve the access this agent needs.',href:setupHref(item.slug),action:'Approve'});
     for(const item of needs.setupQuestions??[]){

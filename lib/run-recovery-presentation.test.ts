@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { closeReasonMessage, recoveredArtifactHeadline, recoveredResultWarning, runProblemHeadline, suppressDuplicateRetry } from './run-recovery-presentation.ts';
+import { closeReasonMessage, recoveredArtifactHeadline, recoveredResultWarning, runProblemHeadline, stoppedRunMessage, suppressDuplicateRetry } from './run-recovery-presentation.ts';
 import { deriveRunState, shouldShowRunProblem, type RunRow } from './run-state.ts';
 
 test('an interrupted revision with a completed lifecycle projection still needs attention', () => {
@@ -42,6 +42,14 @@ test('only an identified coaching check failure gets coaching copy', () => {
   assert.equal(closeReasonMessage('manager_prelaunch_evidence_unavailable'),
     'Tukido could not finish checking this agent’s coaching. Work did not start.');
   assert.equal(closeReasonMessage('input_authority_never_issued'), null);
+});
+
+test('the stopped summary favors known close reasons and does not copy arbitrary trace text', () => {
+  const steps = [{index:1,status:'done' as const},{index:2,status:'pending' as const}];
+  const input = {steps, note:'Private technical details'};
+  assert.equal(stoppedRunMessage({...input, explanation:null}), 'This run stopped before step 2 of 2.');
+  assert.equal(stoppedRunMessage({...input, explanation:'The executor reached its time limit.'}), 'The executor reached its time limit.');
+  assert.equal(stoppedRunMessage({steps:steps.slice(1), explanation:null}), null);
 });
 
 test('recovered result warnings use recorded interruption details across recovery types', () => {

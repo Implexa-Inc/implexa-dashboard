@@ -49,6 +49,12 @@ export function parseRunReviewActivity(value: unknown): RunReviewActivity | null
 export type StepStatus = 'pending' | 'running' | 'done' | 'failed';
 export type RunStep = { index: number; label?: string | null; status: StepStatus };
 
+export function currentRunStep(steps: readonly RunStep[]): RunStep | undefined {
+  return steps.find(step => step.status === 'failed')
+    ?? steps.find(step => step.status === 'running')
+    ?? steps.find(step => step.status === 'pending');
+}
+
 // A run row covering the base skill_runs columns plus the (possibly absent until
 // 0065 lands) live-state columns. The optional ones are read defensively.
 export type RunRow = {

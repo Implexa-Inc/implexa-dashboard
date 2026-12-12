@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {render} from '../lib/test/render.ts';
+import {stoppedRunMessage, unroutableRunHelp} from '../lib/run-recovery-presentation.ts';
 
 const runId = '11111111-1111-4111-8111-111111111111';
 const reference = '22222222-2222-4222-8222-222222222222';
@@ -44,6 +45,28 @@ test('agent diagnosis waits for the explicit click and shows the owner explanati
   assert.match(r.text(), /Explain what happened/);
   assert.match(r.text(), /The outline ended before the export/);
   assert.deepEqual(requests, ['GET','POST']);
+});
+
+test('the stopped Studio run explains its recorded blocker before the user has to ask AI', async t => {
+  const steps = Array.from({length: 9}, (_, index) => ({index: index + 1,
+    status: index < 2 ? 'done' as const : index === 2 ? 'failed' as const : 'pending' as const}));
+  const message = stoppedRunMessage({explanation:null, steps,
+    note:'synthetic_qa_delivery_unverified: visible delivered entries lack a synthetic QA label. No result detail opened or screenshots taken.'});
+  const requests: string[] = [];
+  const r = await render('./ask-tukido-run', {...props, prompt:{...props.prompt, message}}, {
+    fetch:async(_url, request) => {
+      requests.push(request?.method ?? 'GET');
+      return Response.json({help:{kind:'agent_help_available'}});
+    },
+  });
+  t.after(() => r.cleanup());
+  await r.act(() => {});
+  assert.match(r.text(), /stopped at step 3 of 9/);
+  assert.match(r.text(), /couldn’t verify a clearly labeled test delivery/);
+  assert.match(r.text(), /Prepare a labeled test delivery before trying again/);
+  assert.doesNotMatch(r.text(), /synthetic_qa_delivery_unverified/);
+  assert.equal(r.getByText('View recovery options').getAttribute('href'), `#${props.actionAnchor}`);
+  assert.deepEqual(requests, ['GET']);
 });
 
 test('product help uses the existing native check before offering the same-run resume', async t => {
@@ -101,10 +124,8 @@ test('the run help action opens the existing Work dock from the run page', async
 });
 
 test('an engine blocker opens setup first and keeps the separately chosen continuation in chat', async t => {
-  const r = await render('./ask-tukido-run', {...props, prompt:{
-    message:'This run needs an AI engine on this Mac.',
-    actionLabel:'Open AI engine settings', actionHref:'/settings/engines',
-  }, reply:'Existing continuation controls'}, {
+  const prompt = unroutableRunHelp('This run couldn’t start: it needs an available execution engine, which isn’t ready on this machine right now. Enable it (or switch this agent’s engine in Setup), then Continue to run it.', null);
+  const r = await render('./ask-tukido-run', {...props, prompt, reply:'Existing continuation controls'}, {
     fetch:async()=>Response.json({help:{kind:'decision'}}),
   });
   t.after(() => r.cleanup());
@@ -116,6 +137,35 @@ test('an engine blocker opens setup first and keeps the separately chosen contin
   assert.match(r.text(), /Existing continuation controls/);
   assert.equal(r.getByText('Open AI engine settings').getAttribute('href'), '/settings/engines');
   assert.deepEqual(r.calls.backend, []);
+});
+
+test('the historical command permission hold opens this agent’s setup without granting access', async t => {
+  const setup = '/workflows/animate-cold-install-qa?source=generated&tab=setup';
+  const prompt = unroutableRunHelp("This run needs Run commands on your computer. Open this agent's Setup and grant it for this agent; the grant remains until you revoke it.", setup);
+  const r = await render('./ask-tukido-run', {...props, prompt, reply:'Existing continuation controls'}, {
+    fetch:async()=>Response.json({help:{kind:'decision'}}),
+  });
+  t.after(() => r.cleanup());
+  await r.act(() => {});
+  assert.match(r.text(), /needed permission to run commands/);
+  assert.equal(r.getByText('Open agent setup').getAttribute('href'), setup);
+  assert.equal(r.queryByText('Open AI engine settings'), null);
+  assert.deepEqual(r.calls.backend, []);
+});
+
+test('a different legacy blocker does not send the user to unrelated settings', async t => {
+  const note = 'Setup could not be verified for this agent on this computer. Retry safely once Implexa is back online.';
+  const prompt = unroutableRunHelp(note, '/workflows/test?tab=setup');
+  const r = await render('./ask-tukido-run', {...props, prompt, reply:'Existing continuation controls'}, {
+    fetch:async()=>Response.json({help:{kind:'decision'}}),
+  });
+  t.after(() => r.cleanup());
+  await r.act(() => {});
+  assert.ok(r.getByText('Recorded run details'));
+  assert.equal(r.getByText(note).closest('details')?.hasAttribute('open'), false);
+  assert.equal(r.queryByText('Open agent setup'), null);
+  assert.equal(r.queryByText('Open AI engine settings'), null);
+  assert.ok(r.getByText('Review continuation options'));
 });
 
 test('Work chat shows the question and opens the original run reply inside the conversation', async t => {

@@ -14,7 +14,7 @@ const agentCopy: Partial<Record<RunHelp['kind'], string>> = {
   unavailable: 'I couldn’t refresh this run’s status.',
 };
 
-export type RunHelpPrompt = {message: string; actionLabel: string; actionHref?: string};
+export type RunHelpPrompt = {message: string; actionLabel: string; actionHref?: string; details?: string};
 
 export default function AskTukidoRun({runId, actionAnchor, prompt, reply, planningRecovery}: {
   runId: string; actionAnchor: string; prompt: RunHelpPrompt;
@@ -87,7 +87,8 @@ export default function AskTukidoRun({runId, actionAnchor, prompt, reply, planni
   const showReply = !!reply && (!help || help.kind === 'decision' || help.kind === 'unavailable');
   const message = settled ? agentCopy[help.kind]
     : reply && !showReply ? 'This run’s status changed. Refresh its details to see the next step.' : prompt.message;
-  const setupHref = !settled && (!reply || showReply) ? prompt.actionHref : undefined;
+  const showRecordedPrompt = !settled && (!reply || showReply);
+  const setupHref = showRecordedPrompt ? prompt.actionHref : undefined;
   const openAction = setupHref
     ? <a className="btn-primary inline-flex" href={setupHref}>{prompt.actionLabel}</a>
     : showReply
@@ -115,17 +116,23 @@ export default function AskTukidoRun({runId, actionAnchor, prompt, reply, planni
             </details>
           </> : <>
             <p className="whitespace-pre-wrap break-words">{message}</p>
-            {(setupHref || !(showReply && replyOpened)) && openAction}
-            {setupHref && showReply && !replyOpened && (
-              <button type="button" className="btn-outline" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>
-                Review continuation options
-              </button>
-            )}
-            {help?.kind === 'agent_help_available' &&
-              <button type="button" className="btn-outline" disabled={busy} onClick={() => {
-                setAsked(true);
-                void read(true);
-              }}>Ask your AI to explain</button>}
+            {showRecordedPrompt && prompt.details && <details className="text-secondary text-ink-400">
+              <summary>Recorded run details</summary>
+              <p className="whitespace-pre-wrap break-words">{prompt.details}</p>
+            </details>}
+            <div className="flex flex-wrap items-center gap-3">
+              {(setupHref || !(showReply && replyOpened)) && openAction}
+              {setupHref && showReply && !replyOpened && (
+                <button type="button" className="btn-outline" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>
+                  Review continuation options
+                </button>
+              )}
+              {help?.kind === 'agent_help_available' &&
+                <button type="button" className="btn-outline" disabled={busy} onClick={() => {
+                  setAsked(true);
+                  void read(true);
+                }}>Ask your AI to explain</button>}
+            </div>
           </>}
         </ChatMessage>
         {showReply && replyOpened && <div ref={focusReply} tabIndex={-1} aria-label="Reply with the missing input">{reply}</div>}
