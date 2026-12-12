@@ -100,6 +100,24 @@ test('the run help action opens the existing Work dock from the run page', async
   assert.equal(panel.querySelectorAll('[aria-label="Run conversation"]').length,1);
 });
 
+test('an engine blocker opens setup first and keeps the separately chosen continuation in chat', async t => {
+  const r = await render('./ask-tukido-run', {...props, prompt:{
+    message:'This run needs an AI engine on this Mac.',
+    actionLabel:'Open AI engine settings', actionHref:'/settings/engines',
+  }, reply:'Existing continuation controls'}, {
+    fetch:async()=>Response.json({help:{kind:'decision'}}),
+  });
+  t.after(() => r.cleanup());
+  await r.act(() => {});
+  assert.equal(r.getByText('Open AI engine settings').getAttribute('href'), '/settings/engines');
+  assert.equal(r.queryByText('Add input'), null);
+  assert.equal(r.queryByText('Existing continuation controls'), null);
+  await r.click(r.getByText('Review continuation options'));
+  assert.match(r.text(), /Existing continuation controls/);
+  assert.equal(r.getByText('Open AI engine settings').getAttribute('href'), '/settings/engines');
+  assert.deepEqual(r.calls.backend, []);
+});
+
 test('Work chat shows the question and opens the original run reply inside the conversation', async t => {
   const helpRequests: string[] = [];
   const r = await render('../../../test/fixtures/tukido-chat.tsx',
