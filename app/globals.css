@@ -1046,6 +1046,7 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
 .tukido-chat-content[aria-label="Work"] .tukido-thread-blocks:has(> .chat-frame-fill) {
   display:flex; flex:1; flex-direction:column; min-height:0; max-height:none; overflow:hidden;
 }
+.tukido-chat-content[aria-label="Work"]:has(.tukido-thread-blocks > .chat-frame-fill) .tukido-work-feedback-slot:empty { display:none; }
 .chat-anchor-chip { display:inline-flex; align-items:center; gap:8px; border:1px solid var(--border-subtle); border-radius:var(--r-sm); padding:3px 7px; font-size:var(--fs-secondary); }
 .chat-anchor-chip button { line-height:1; }
 .chat-recording-saved-toast { padding:10px 14px; }
