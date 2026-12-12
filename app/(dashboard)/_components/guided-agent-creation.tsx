@@ -16,6 +16,7 @@ import NewReview,{type RecorderComposerTools} from '../review/new/new-review';
 import {useTukidoChat} from './tukido-chat-context';
 
 type PlannerEngine = {engine:CreationEngine;connected:boolean;defaultModel:string|null;models?:string[]};
+type ReplyActivity = {draftId:string;message:string};
 type DraftTurn = {draftId:string;turnId:string;message:string;baseReplyId:string|null;baseDraftId:string|null;consent:true;mode?:'playbook'};
 type PlannerBridge = {
  creationPlannerOptions?: (ownerId:string) => Promise<{ok:boolean;engines?:PlannerEngine[];defaultEngine?:CreationEngine|null}>;
@@ -79,6 +80,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const [indexSubmission,setIndexSubmission]=useState<string|null>(null);
  const [heldIndexMessage,setHeldIndexMessage]=useState<string|null>(null);
  const [text,setText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [replyActivity,setReplyActivity]=useState<ReplyActivity|null>(null);
  const [queued,setQueued]=useState(false);
  const [documents,setDocuments]=useState<File[]>([]);
  const [offerReference,setOfferReference]=useState(false);
@@ -110,12 +112,13 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   let saved:string|null=null;try{saved=sessionStorage.getItem(selectionKey(value.draftId));}catch{}
   setSelectedId(old=>prepared.some(t=>t.replyId===old)?old:prepared.some(t=>t.replyId===saved)?saved:prepared.at(-1)?.replyId||null);
  };
- const load=async(id:string)=>{
+ const load=async(id:string,checkingReply=false)=>{
   setBusy(true);setError('');
+  if(checkingReply)setReplyActivity({draftId:id,message:'Checking for the reply…'});
   try{const r=await fetch(`/api/agents/creation-draft?draftId=${encodeURIComponent(id)}`,{cache:'no-store'});const v=await r.json();
    if(active.current!==id)return;if(!r.ok||!isCreationDraftRead(v,id))throw Error(v.reason||'creation_draft_unavailable');apply(v);
   }catch(e){if(active.current===id)setError(e instanceof Error?e.message:'creation_draft_unavailable');}
-  finally{if(active.current===id)setBusy(false);}
+  finally{if(active.current===id){setBusy(false);if(checkingReply)setReplyActivity(null);}}
  };
  useEffect(()=>{if(draftId)void load(draftId);},[draftId]);
  const selected=data?.turns.find(t=>t.replyId===selectedId&&t.status==='answered')||null;
@@ -142,6 +145,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   const usePlan=resume?resume.mode==='playbook':!retry||retry.mode==='playbook';
   let message=resume?.message??retry?.message??choice??text;
   setBusy(true);setError('');
+  setReplyActivity({draftId:identity,message:`Preparing your plan with ${engineName[selection.engine]}…`});
   try {
    if(fromComposer&&(documents.length||files.length||attachedRecording)){
     const parts=await Promise.all(documents.map(async file=>({name:file.name,content:await readDraftDocument(file)})));
@@ -154,7 +158,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    }
    if(active.current!==identity)return;
    if(message.length>20000||new Blob([JSON.stringify(message)]).size>24000)throw Error('This message and its documents exceed the planner limit. Send a shorter excerpt (up to 20,000 characters and 24 KB).');
-  }catch(e){if(active.current===identity){setError(e instanceof Error?e.message:'Could not read the document.');setBusy(false);}return;}
+  }catch(e){if(active.current===identity){setError(e instanceof Error?e.message:'Could not read the document.');setBusy(false);setReplyActivity(null);}return;}
   const baseReplyId=resume?resume.requestedBaseReplyId??null:retry?retry.baseReplyId:selected?.replyId||seed.current?.replyId||null;
   const baseDraftId=resume?resume.requestedBaseDraftId??null:retry?retry.baseDraftId||null:selected?null:seed.current?.draftId||null;
   const turn=resume?{draftId:identity,turnId:resume.turnId,message,baseReplyId,baseDraftId}:pending.current&&pending.current.draftId===identity&&pending.current.message===message&&pending.current.baseReplyId===baseReplyId&&pending.current.baseDraftId===baseDraftId
@@ -171,7 +175,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
     if(attachedRecording){setUsedRecording({scope:recordingScope,duration:formatRecordingDuration(attachedRecording.detail.durationMs)});chat?.chooseRecording(recordingScope,null);}
    }pending.current=null;seed.current=null;
   }catch(e){if(active.current===identity)setError(`${e instanceof Error?e.message:'creation_brief_unconfirmed'}. Refresh the saved draft before sending again; no automatic retry is made.`);}
-  finally{if(active.current===identity)setBusy(false);}
+  finally{if(active.current===identity){setBusy(false);setReplyActivity(null);}}
  };
  const change=(field:string)=>{
   onEditPlan?.();
@@ -319,7 +323,6 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
     {modelChoices.length>0&&<datalist id={modelListId}>{modelChoices.map(choice=><option key={choice} value={choice}/>)}</datalist>}
    </label>
   </>:<p><Link href="/install" className="underline">Connect Claude or Codex</Link> to send messages in Build.{' '}<button type="button" className="underline" onClick={()=>void loadPlanner()}>Check connection</button></p>}
-  {pendingTurn?.planner&&!busy&&planner?.prepareCreationTurn&&<button type="button" className="underline" onClick={()=>void send({resume:pendingTurn})}>Resume this reply</button>}
  </div>;
  const history=<details className="build-thread-history">
   <summary>History</summary>
@@ -367,7 +370,11 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
     attachments={attachmentControls(tools?.recordingOptions)}/></>;
  const chatComposer=chatLayout&&chatVisible&&draftId&&!isBuilt&&!isPending&&chat?<NewReview key={recordingScope} presentation="training" chatPurpose="Build" ownerId={ownerId}
   onRecordingReady={id=>chat.chooseRecording(recordingScope,{id})} onRecordingStarted={id=>chat.watchRecording(recordingScope,{id})} renderTools={chatComposerWithTools}/>:chatComposerWithTools();
- const conversation = <aside className={!chatLayout&&!starting?"min-w-0 lg:sticky lg:top-6":"min-w-0"}>{!chatLayout&&starting?chatComposer:<ChatFrame hideHeader={chatLayout} fillDock={chatLayout} contentSized={!chatLayout} scrollKey={data?.turns.at(-1)?.turnId+':'+data?.turns.at(-1)?.status} title="Chat with AI" subtitle="Build your agent" details={chatLayout?undefined:draftDetails} composer={<>{buildCue}{chatComposer}</>}>
+ const replyMessage=replyActivity?.draftId===draftId?replyActivity.message:null;
+ const replyStatus=<p role="status" className={replyMessage?'flex items-center gap-2 text-reading text-ink-300':'sr-only'}>
+  {replyMessage&&<><span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-ink-600 border-t-brand-500 motion-safe:animate-spin"/>{replyMessage}</>}
+ </p>;
+ const conversation = <aside className={!chatLayout&&!starting?"min-w-0 lg:sticky lg:top-6":"min-w-0"}>{!chatLayout&&starting?<>{replyStatus}{chatComposer}</>:<ChatFrame hideHeader={chatLayout} fillDock={chatLayout} contentSized={!chatLayout} scrollKey={data?.turns.at(-1)?.turnId+':'+data?.turns.at(-1)?.status+':'+(replyMessage??'')} title="Chat with AI" subtitle="Build your agent" details={chatLayout?undefined:draftDetails} composer={<>{buildCue}{chatComposer}</>}>
    {chatLayout&&history}
    {heldIndexMessage&&<div className="chat-action-block"><p className="whitespace-pre-wrap">{heldIndexMessage}</p><button type="button" className="btn-outline"
     onClick={()=>{setText(previous=>[previous,heldIndexMessage].filter(Boolean).join('\n\n'));setHeldIndexMessage(null);}}>Add to my draft message</button></div>}
@@ -376,10 +383,17 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    {data&&!data.withdrawn&&data.totalTurns>data.turns.length&&<p className="text-secondary text-ink-500">Showing recent exchanges. Earlier messages are saved in this draft.</p>}
    <ol aria-label="Agent creation conversation" className="space-y-6">{data?.turns.map(t=><li key={t.turnId} className="space-y-3">
     <ChatMessage role="user"><>{t.mode==='playbook'&&t.message.length>600?<details><summary>View full message</summary><p className="whitespace-pre-wrap">{t.message}</p></details>:<p className="text-reading whitespace-pre-wrap">{t.message}</p>}</></ChatMessage>{t.reply&&<ChatMessage role="assistant"><p className="text-reading whitespace-pre-wrap">{t.reply}</p></ChatMessage>}
-    {t.status==='pending'&&<p className="text-reading text-ink-400">Your message is saved. <button type="button" className="underline" disabled={busy} onClick={()=>load(draftId)}>Check for the reply</button></p>}
+    {t.status==='pending'&&<div className="space-y-2 text-reading text-ink-400">
+     <p>Your message is saved. {!replyMessage&&'There’s no reply yet.'}</p>
+     <div className="flex flex-wrap gap-x-4 gap-y-2">
+      <button type="button" className="underline disabled:opacity-50" disabled={busy} onClick={()=>void load(draftId,true)}>Check for the reply</button>
+      {t===pendingTurn&&t.planner&&!isBuilt&&planner?.prepareCreationTurn&&<button type="button" className="underline disabled:opacity-50" disabled={busy} onClick={()=>void send({resume:t})}>Resume this reply</button>}
+     </div>
+    </div>}
     {t.status==='failed'&&<p role="status" className="text-reading text-state-needs">Your message is saved. {t.reason==='creation_model_unavailable'?'Your connected account couldn’t use that model. Choose another model and retry.':'The reply couldn’t be prepared.'} {t===data.turns.at(-1)&&!isBuilt&&<button type="button" className="underline" disabled={busy||isPending} onClick={()=>void send({retry:t})}>Retry message</button>}</p>}
     {t.brief&&t.replyId!==selectedId&&<button type="button" className="text-ui text-ink-400 underline" disabled={busy||isBuilt} onClick={()=>choose(t)}>Use this saved draft</button>}
    </li>)}</ol>
+   {replyStatus}
    {selected?.questions?.[0]&&!isBuilt&&<ChatChoices question={selected.questions[0]} choices={creationQuestionChoices(selected.answerOptions)} disabled={busy||isPending} onChoose={value=>{if(value)void send({choice:value});else composer.current?.focus();}}/>}
   </ChatFrame>}</aside>;
  const plan = <div className={chatLayout?"build-plan-document":"min-w-0 space-y-5"}>

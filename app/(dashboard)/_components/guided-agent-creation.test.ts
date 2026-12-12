@@ -6,7 +6,12 @@ const turn=(n:number,patch:any={})=>({turnId:id(n),message:'Create a presenter v
  replyId:id(n+100),replyDigest:H,reply:'Prepared; nothing has started.',brief:{name:'Video studio',goal:'Edit presenter footage.',inputs:['One raw video'],outputs:['Playable MP4'],tools:[{name:'Remotion',requirement:'required'}]},
  trainingNotes:['Prefer warm, quiet layouts.'],questions:[],buildIntent:'Edit presenter footage. Deliver MP4.',toolPreferences:['remotion'],tools:[{name:'Remotion',requirement:'required',supported:true}],model:'claude-haiku-5-5',reason:null,...patch});
 async function type(r:Rendered,s:string){const e=r.document.querySelector('textarea')!;await r.act(()=>{Object.getOwnPropertyDescriptor(r.window.HTMLTextAreaElement.prototype,'value')!.set!.call(e,s);e.dispatchEvent(new r.window.Event('input',{bubbles:true}));});}
-async function setup(t:any,initial:any[]=[],bridge?:Record<string,unknown>|null,chatLayout=false){
+function holdReply(){
+ let release!:()=>void;
+ const promise=new Promise<void>(resolve=>{release=resolve;});
+ return {promise,release};
+}
+async function setup(t:any,initial:any[]=[],bridge?:Record<string,unknown>|null,chatLayout=false,delays?:{planner?:Promise<void>;draftRecheck?:Promise<void>}){
  let turns=initial;const calls:any[]=[];let draftId='';
  const view=()=>({ok:true,contractVersion:'agent-creation-brief.v1',draftId,turns,totalTurns:turns.length,buildRequestId:null});
  const fakePlanner={
@@ -15,6 +20,7 @@ async function setup(t:any,initial:any[]=[],bridge?:Record<string,unknown>|null,
   prepareCreationTurn:async(input:any)=>{
    const b=input.turn;
    calls.push({url:'desktop:creation-planner',init:{method:'POST',body:JSON.stringify(b)},planner:input});
+   await delays?.planner;
    draftId=b.draftId;
    const prepared=turn(turns.length+2,{turnId:b.turnId,message:b.message,baseReplyId:b.baseReplyId,model:input.engine+':'+(input.model||'default')});
    turns=[...turns.filter(item=>item.turnId!==b.turnId),prepared];
@@ -25,6 +31,7 @@ async function setup(t:any,initial:any[]=[],bridge?:Record<string,unknown>|null,
   calls.push({url,init});
   if(url==='/api/agents/plan-preview')return {ok:true,json:async()=>({ok:true,decisionMode:'direct',autoToolPreferences:['ffmpeg'],disclosures:[]})};
   if(url==='/api/agents/create')return {ok:true,json:async()=>({ok:true,request:{id:id(99)}})};
+  if(draftId)await delays?.draftRecheck;
   draftId=new URL(url,'https://test.invalid').searchParams.get('draftId')!;
   return {ok:true,json:async()=>view()};
  }) as typeof fetch});t.after(()=>r.cleanup());return {r,calls};
@@ -105,6 +112,46 @@ test('a pending durable reply prevents duplicate Send and Build, but can still b
  const {r,calls}=await setup(t,[turn(2),turn(3,{status:'pending',replyId:null,replyDigest:null,reply:null,brief:null,model:null,trainingNotes:[],questions:[],buildIntent:null,tools:[],toolPreferences:[]})]);
  assert.equal(r.queryByText('Build this agent'),null);assert.equal(r.document.querySelector('textarea')!.disabled,true);
  await r.click(r.getByText('Refresh saved draft'));assert.equal(calls.length,2);assert.equal(calls.some(c=>c.init.method==='POST'),false);
+});
+test('first Send shows the connected planner’s progress until its reply arrives',async t=>{
+ const gate=holdReply();
+ const {r,calls}=await setup(t,[],undefined,true,{planner:gate.promise});
+ await type(r,'Prepare a private QA plan.');
+ const send=r.document.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!;
+ await r.click(send);
+ const progress=r.getByText('Preparing your plan with Codex…');
+ assert.equal(progress.getAttribute('role'),'status');
+ assert.ok(progress.querySelector('[aria-hidden="true"]'));
+ assert.equal(send.disabled,true);
+ await r.act(gate.release);
+ assert.equal(r.queryByText('Preparing your plan with Codex…'),null);
+ assert.match(r.text(),/Plan ready/);
+ assert.equal(calls.filter(call=>call.url==='desktop:creation-planner').length,1);
+});
+test('a saved pending reply can be checked without starting work or resumed on the same turn',async t=>{
+ const pending=turn(3,{status:'pending',replyId:null,replyDigest:null,reply:null,brief:null,model:null,trainingNotes:[],questions:[],buildIntent:null,tools:[],toolPreferences:[],planner:{engine:'codex',model:null}});
+ const gate=holdReply(),recheck=holdReply();
+ const {r,calls}=await setup(t,[pending],undefined,true,{planner:gate.promise,draftRecheck:recheck.promise});
+ assert.match(r.text(),/Your message is saved\. There’s no reply yet\./);
+ assert.equal(r.queryByText('Preparing your plan with Codex…'),null);
+ await r.click(r.getByText('Check for the reply'));
+ assert.equal(r.getByText('Checking for the reply…').getAttribute('role'),'status');
+ assert.equal(r.queryByText('Preparing your plan with Codex…'),null);
+ assert.equal(calls.filter(call=>call.init.method==='POST').length,0);
+ await r.act(recheck.release);
+ assert.equal(r.queryByText('Checking for the reply…'),null);
+ const resume=r.getByText('Resume this reply') as HTMLButtonElement;
+ assert.equal(resume.closest('details'),null);
+ await r.click(resume);
+ assert.equal(resume.disabled,true);
+ assert.ok(r.getByText('Preparing your plan with Codex…'));
+ const writes=calls.filter(call=>call.init.method==='POST');
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].planner.phase,'resume');
+ assert.equal(writes[0].planner.turn.turnId,pending.turnId);
+ await r.act(gate.release);
+ assert.equal(r.queryByText('Preparing your plan with Codex…'),null);
+ assert.equal(r.queryByText('Resume this reply'),null);
 });
 test('Undo from a new branch selects its actual base, not the abandoned preceding list item',async t=>{
  const {r,calls}=await setup(t,[turn(2),turn(3,{baseReplyId:id(102),message:'Abandoned branch'}),turn(4,{baseReplyId:id(102),message:'Current branch'})]);
