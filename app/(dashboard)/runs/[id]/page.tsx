@@ -73,7 +73,7 @@ import { isValidatedVideoOutput } from '@/lib/generation-entry-eligibility';
 import StageCompetenceProof from '../../_components/stage-competence-proof';
 import StageManagerProof from '../../_components/stage-manager-proof';
 import TasteFitReviewCard from '../../_components/taste-fit-review';
-import { closeReasonMessage, planningTimeoutIncident, recoveredResultWarning, runProblemHeadline, suppressDuplicateRetry } from '@/lib/run-recovery-presentation';
+import { closeReasonMessage, planningTimeoutIncident, recoveredResultWarning, runProblemHeadline, stoppedRunMessage, suppressDuplicateRetry, unroutableRunHelp } from '@/lib/run-recovery-presentation';
 import ReviewRoom from '../../_components/review-room';
 import RecoveredExportFeedback from '../../_components/recovered-export-feedback';
 import type {ReactNode} from 'react';
@@ -856,6 +856,10 @@ export default async function RunDetailPage({
     ? engineRouting.launch_failure_reason : null;
   const closeReasonExplanation = closeReasonMessage(coachingPrelaunchReason ?? closeReason);
   const showRunProblem = shouldShowRunProblem(info, closeReasonExplanation);
+  const recordedProgressNote = progress?.current?.note || steps.at(-1)?.note;
+  const stoppedMessage = showRunProblem ? stoppedRunMessage({
+    explanation: closeReasonExplanation, steps: stepsState, note: recordedProgressNote,
+  }) : null;
 
   // This run has NOTHING to show. A continuation may still have an exact,
   // durable related run with the explanation: its `continued_from_run_id`
@@ -1091,7 +1095,7 @@ export default async function RunDetailPage({
               ? (planningIncident.savedStageIndex !== null
                 ? `Tukido stopped while checking this agent’s coaching. Step ${planningIncident.savedStageIndex} was saved. Open Ask Tukido to see the available recovery.`
                 : 'Tukido stopped while checking this agent’s coaching. Open Ask Tukido to see what was reported.')
-              : closeReasonExplanation ?? info.reason}</p>
+              : stoppedMessage ?? (info.label === 'Failed' && !info.permissionBlocked ? 'The run ended in error.' : info.reason)}</p>
             {info.permissionBlocked && (
               <p className="text-reading text-state-needs mt-2 ">
                 It was blocked on a permission it could not auto-approve (often a file write or a tool outside the
@@ -1145,7 +1149,7 @@ export default async function RunDetailPage({
               <div className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/[0.07] px-3 py-3">
                 <div className="text-secondary font-semibold text-ink-100 mb-0.5">Partial work is preserved — continuation required</div>
                 <p className="text-reading text-ink-300 ">
-                  A validated deliverable ({recovered.deliverable?.relativePath}) exists, but this run reported {recovered.stepCount} step{recovered.stepCount === 1 ? '' : 's'} and stopped before the trace showed completion.
+                  A validated deliverable ({recovered.deliverable?.relativePath}) exists, but this run reported {recovered.stepCount} progress update{recovered.stepCount === 1 ? '' : 's'} and stopped before the trace showed completion.
                   Tukido will not offer “Mark as done.” Continue only through a typed recovery action that verifies and reuses the preserved work.
                 </p>
                 <PreservedWorkContinuation runId={r.id} slug={r.skill_slug} workflowVersionId={runWorkflowVersionId} />
@@ -1157,8 +1161,7 @@ export default async function RunDetailPage({
               <div className="mt-3 rounded-md border border-ink-800 px-3 py-3" data-testid="transcript-only-notice">
                 <div className="text-secondary font-semibold text-ink-100 mb-0.5">No deliverable was recovered</div>
                 <p className="text-reading text-ink-300 ">
-                  This run reported {recovered.stepCount} step{recovered.stepCount === 1 ? '' : 's'} and then stopped without a validated result.
-                  The step trace above is the agent&apos;s own narration, not a deliverable, so this run cannot be marked done.
+                  This run reported {recovered.stepCount} progress update{recovered.stepCount === 1 ? '' : 's'} and stopped without a verified deliverable.
                 </p>
               </div>
             )}
@@ -1234,7 +1237,7 @@ export default async function RunDetailPage({
             structured step state (a chain/workflow via record_run_heartbeat). */}
         {(stepsState.length > 0 || showProgressLayout) && (
           <RunStepChecklist runId={r.id} initialSteps={stepsState} initialRunState={info.state}
-            presentation={held?'waiting':info.state} initialNote={progress?.current?.note||steps.at(-1)?.note}
+            presentation={held?'waiting':info.state} initialNote={recordedProgressNote}
             initialReviewActivity={reviewActivity}
             startedAt={r.started_at} endedAt={r.completed_at} interruptedAt={r.stalled_at} expectedMs={r.expected_duration_ms} initialNow={Date.now()}/>
         )}
@@ -1381,7 +1384,7 @@ export default async function RunDetailPage({
   const recoveryWarning = artifactProvenanceAvailable && r.run_state === 'completed'
     ? recoveredResultWarning(closeReason, stepsState) : null;
   const hasRunDecision = !recoveredGithubSummary && (!!heldRunControls || showRunProblem);
-  const showAskTukido = !recoveredGithubSummary && (hasRunDecision || !!judgeDecision || quietRun);
+  const showAskTukido = !recoveredGithubSummary && (showProgressLayout || !!judgeDecision);
   const planningCandidates = planningIncident?.savedStageIndex != null && checkpointedContinuations.status === 'available'
     ? checkpointedContinuations.items.filter(item => !item.kind && item.continuationAttemptId
       && item.attemptLifecycleState === 'attempt_opened' && item.materializationState === 'verified'
@@ -1392,14 +1395,12 @@ export default async function RunDetailPage({
     : hasRunDecision ? `run-recovery-${r.id}` : `run-progress-${r.id}`;
   const inputLabels = replyInChat && (heldInputCheckpoint || playbookCheckpointFollowUp)
     ? (followUp ?? []).filter(field => field.required).slice(0, 3).map(field => field.label) : [];
-  const needsEngineSetup = needsInput && !pending && r.run_state === 'failed'
+  const unroutable = needsInput && !pending && r.run_state === 'failed'
     && closeReason === 'unroutable_no_engine';
-  const interruptedStep = showRunProblem && stepsState?.find(step => step.status === 'running')?.label?.trim();
   const runHelpPrompt: RunHelpPrompt = judgeDecision
     ? {message: 'The review found something that needs your decision.', actionLabel: 'Review decision'}
-    : needsEngineSetup
-      ? {message: 'This run couldn’t start because it needs an AI engine on this Mac. Check Claude or Codex in AI engine settings, then return to this run.',
-        actionLabel: 'Open AI engine settings', actionHref: '/settings/engines'}
+    : unroutable
+      ? unroutableRunHelp(r.output_markdown, r.skill_slug ? `${agentHref}${agentHref.includes('?') ? '&' : '?'}tab=setup` : null)
       : replyInChat
         ? {message: heldInputCheckpoint?.question?.trim()
             || (inputLabels.length ? `I need ${inputLabels.join(', ')} to continue this run.` : 'I need your input to continue this run. You can reply with a note or attach a file.'),
@@ -1410,9 +1411,10 @@ export default async function RunDetailPage({
                 : 'This run is waiting for you to review the next step.',
             actionLabel: needsInput ? 'Open input details' : 'Review next step'}
           : showRunProblem
-            ? {message: closeReasonExplanation || (interruptedStep ? `This run stopped at “${interruptedStep}”.` : 'This run stopped before delivery.'),
+            ? {message: stoppedMessage ?? 'This run stopped before delivery.',
               actionLabel: 'View recovery options'}
-            : {message: info.label === 'Not started' ? 'This run hasn’t started yet.' : 'This run hasn’t reported progress recently.',
+            : {message: info.label === 'Not started' || info.state === 'queued' ? 'This run hasn’t started yet.'
+              : quietRun ? 'This run hasn’t reported progress recently.' : 'This run is in progress.',
               actionLabel: 'View run progress'};
 
   return (
@@ -1487,7 +1489,8 @@ export default async function RunDetailPage({
 
         {replyInChat && heldRunControls}
         {showAskTukido && <AskTukidoRun key={r.id} runId={r.id} actionAnchor={helpAnchor}
-          prompt={runHelpPrompt} reply={replyInChat ? heldRunDecision : undefined} planningRecovery={planningRecovery} />}
+          prompt={runHelpPrompt} reply={replyInChat ? heldRunDecision : undefined}
+          inlineReply={!unroutable && !playbookCheckpoint && !playbookCheckpointFollowUp} planningRecovery={planningRecovery} />}
         {(judgeDecision||searchParams?.attention==='1')&&<section id={`run-attention-${r.id}`} tabIndex={-1} className="run-attention-anchor mt-4" aria-label="Run decision">
           {judgeDecision?<JudgeReviewCard item={judgeDecision}/>:<p role="status">{attention?.partial||!attention?.live
             ?'Couldn’t check this decision. Reload the run to try again.':'This decision no longer needs your attention.'}</p>}

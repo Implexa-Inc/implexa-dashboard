@@ -1,10 +1,27 @@
-import type { RunStep } from './run-state';
+import { currentRunStep, type RunStep } from './run-state.ts';
 
 export type RecoveryPresentation = {
   hasValidatedFinalOutput: boolean;
   runState: string | null | undefined;
   hasDeterministicContinuation: boolean;
 };
+
+export function unroutableRunHelp(output: string | null | undefined, agentSetupHref: string | null) {
+  // Older Desktop versions sent several distinct blockers through one close reason.
+  // Only known producer copy can select a specific screen. The link grants no access.
+  const note = output?.trim().replace(/[‘’]/g, "'") ?? '';
+  if (agentSetupHref && /^This run needs (?:[a-z_]+, )*Run commands on your computer(?:, [a-z_]+)*\. Open this agent's Setup and grant it for this agent; the grant remains until you revoke it\.$/.test(note)) {
+    return {message: 'This run didn’t start because the agent needed permission to run commands. Open its Setup and review the required access, then return to this run.',
+      actionLabel: 'Open agent setup', actionHref: agentSetupHref};
+  }
+  if (note === "This run needs an execution engine that isn't ready on this machine. Enable the required engine (or switch this agent's engine in Setup), then Continue to run it."
+    || /^This run couldn't start: it needs an available execution engine, which isn't ready on this machine right now\.(?: Enable it \(or switch this agent's engine in Setup\), then Continue to run it\.)?$/.test(note)) {
+    return {message: 'This run didn’t start because an AI engine wasn’t available at the time. Check Claude or Codex in AI engine settings, then return to this run.',
+      actionLabel: 'Open AI engine settings', actionHref: '/settings/engines'};
+  }
+  return {message: 'Tukido flagged this run for review. Check its details before continuing.',
+    actionLabel: 'Review continuation options', details: output?.trim().slice(0, 600) || undefined};
+}
 
 export function planningTimeoutIncident(value: unknown): {
   reference: string; checkpointRecorded: boolean; planningStageIndex: number | null; savedStageIndex: number | null;
@@ -51,6 +68,23 @@ export function closeReasonMessage(reason: string | null | undefined): string | 
     default:
       return null;
   }
+}
+
+export function stoppedRunMessage({ explanation, steps, note }: {
+  explanation: string | null; steps: readonly RunStep[]; note?: string | null;
+}): string | null {
+  if (explanation) return explanation;
+  const step = currentRunStep(steps);
+  const position = step ? steps.indexOf(step) : -1;
+  const stage = step && (step.status !== 'pending' || position > 0)
+    ? `This run stopped ${step.status === 'pending' ? 'before' : 'at'} step ${position + 1} of ${steps.length}.`
+    : null;
+  // Translate only the recognized report. Keep free-form diagnostics on the run trace.
+  if (typeof note === 'string' && /^synthetic_qa_delivery_unverified:\s/.test(note.trimStart())) {
+    const reason = 'The agent reported that it couldn’t verify a clearly labeled test delivery to capture. Prepare a labeled test delivery before trying again.';
+    return stage ? `${stage} ${reason}` : reason;
+  }
+  return stage;
 }
 
 export function recoveredResultWarning(reason: string | null, steps: RunStep[]): string | null {

@@ -39,6 +39,7 @@ export default function ChatFixture({path, owner = 'owner', coach, run, extraRun
       {path==='/create' && <><ChatBuildIdea token={ideaToken} text={idea}/><ChatBuildCanvas/></>}
       {path==='/work/start' && <OutcomeEntry/>}
       {helpRunId&&<AskTukidoRun runId={helpRunId} actionAnchor="run-revision"
+        inlineReply={helpReply}
         prompt={helpReply ? {message:'I need the source clip to continue.',actionLabel:'Add input'}
           : {message:'This run stopped before delivery.',actionLabel:'View recovery options'}}
         reply={helpReply ? <RunActions runId={helpRunId} agentName={run || 'Demo agent'}

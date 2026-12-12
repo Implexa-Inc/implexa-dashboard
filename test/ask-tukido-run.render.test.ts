@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {render} from '../lib/test/render.ts';
+import {stoppedRunMessage, unroutableRunHelp} from '../lib/run-recovery-presentation.ts';
 
 const runId = '11111111-1111-4111-8111-111111111111';
 const reference = '22222222-2222-4222-8222-222222222222';
 const props = {runId, actionAnchor:`run-recovery-${runId}`, prompt: {
   message:'This run stopped before delivery.', actionLabel:'View recovery options',
 }};
+async function typeQuestion(r: Awaited<ReturnType<typeof render>>, question: string) {
+  const field = r.document.querySelector<HTMLTextAreaElement>(`#run-help-message-${runId}`)!;
+  assert.equal(field.placeholder, 'Ask about this run…');
+  await r.act(() => {
+    Object.getOwnPropertyDescriptor(r.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(field, question);
+    field.dispatchEvent(new r.window.Event('input', {bubbles:true}));
+  });
+}
 
 test('product help shows only the public status and saved checkpoint, with no customer AI action', async t => {
   const requests: string[] = [];
@@ -24,15 +33,20 @@ test('product help shows only the public status and saved checkpoint, with no cu
   assert.equal(r.queryByText('Ask your AI to explain'), null);
   assert.equal(r.queryByText('Resume from planning'), null);
   assert.equal(r.getByText('View recovery options').getAttribute('href'), `#${props.actionAnchor}`);
+  await typeQuestion(r, 'Could I continue from here?');
+  await r.click(r.document.querySelector('button[aria-label="Send message"]')!);
+  assert.match(r.text(), /Could I continue from here\?/);
   assert.deepEqual(requests, ['GET']);
 });
 
-test('agent diagnosis waits for the explicit click and shows the owner explanation', async t => {
+test('the composer sends the actual question after submit and shows the owner explanation', async t => {
+  const question = 'Why did the export stop?';
   const requests: string[] = [];
   const r = await render('./ask-tukido-run', props, {fetch: async (_url, request) => {
     requests.push(request?.method ?? 'GET');
+    if (request?.method === 'POST') assert.deepEqual(JSON.parse(String(request.body)), {question});
     return Response.json({help:request?.method === 'POST'
-      ? {kind:'agent_explained', explanation:'The outline ended before the export.'}
+      ? {kind:'agent_explained', explanation:'The outline ended before the export.', question}
       : {kind:'agent_help_available'}});
   }});
   t.after(() => r.cleanup());
@@ -40,10 +54,34 @@ test('agent diagnosis waits for the explicit click and shows the owner explanati
   assert.deepEqual(requests, ['GET']);
   assert.equal(r.queryByText('Ask Tukido'), null);
   assert.match(r.text(), /This run stopped before delivery/);
-  await r.click(r.getByText('Ask your AI to explain'));
-  assert.match(r.text(), /Explain what happened/);
+  await typeQuestion(r, question);
+  assert.deepEqual(requests, ['GET']);
+  await r.click(r.document.querySelector('button[aria-label="Send message"]')!);
+  assert.match(r.text(), /Why did the export stop\?/);
   assert.match(r.text(), /The outline ended before the export/);
   assert.deepEqual(requests, ['GET','POST']);
+});
+
+test('the stopped Studio run explains its recorded blocker before the user has to ask AI', async t => {
+  const steps = Array.from({length: 9}, (_, index) => ({index: index + 1,
+    status: index < 2 ? 'done' as const : index === 2 ? 'failed' as const : 'pending' as const}));
+  const message = stoppedRunMessage({explanation:null, steps,
+    note:'synthetic_qa_delivery_unverified: visible delivered entries lack a synthetic QA label. No result detail opened or screenshots taken.'});
+  const requests: string[] = [];
+  const r = await render('./ask-tukido-run', {...props, prompt:{...props.prompt, message}}, {
+    fetch:async(_url, request) => {
+      requests.push(request?.method ?? 'GET');
+      return Response.json({help:{kind:'agent_help_available'}});
+    },
+  });
+  t.after(() => r.cleanup());
+  await r.act(() => {});
+  assert.match(r.text(), /stopped at step 3 of 9/);
+  assert.match(r.text(), /couldn’t verify a clearly labeled test delivery/);
+  assert.match(r.text(), /Prepare a labeled test delivery before trying again/);
+  assert.doesNotMatch(r.text(), /synthetic_qa_delivery_unverified/);
+  assert.equal(r.getByText('View recovery options').getAttribute('href'), `#${props.actionAnchor}`);
+  assert.deepEqual(requests, ['GET']);
 });
 
 test('product help uses the existing native check before offering the same-run resume', async t => {
@@ -101,10 +139,8 @@ test('the run help action opens the existing Work dock from the run page', async
 });
 
 test('an engine blocker opens setup first and keeps the separately chosen continuation in chat', async t => {
-  const r = await render('./ask-tukido-run', {...props, prompt:{
-    message:'This run needs an AI engine on this Mac.',
-    actionLabel:'Open AI engine settings', actionHref:'/settings/engines',
-  }, reply:'Existing continuation controls'}, {
+  const prompt = unroutableRunHelp('This run couldn’t start: it needs an available execution engine, which isn’t ready on this machine right now. Enable it (or switch this agent’s engine in Setup), then Continue to run it.', null);
+  const r = await render('./ask-tukido-run', {...props, prompt, reply:'Existing continuation controls'}, {
     fetch:async()=>Response.json({help:{kind:'decision'}}),
   });
   t.after(() => r.cleanup());
@@ -118,7 +154,36 @@ test('an engine blocker opens setup first and keeps the separately chosen contin
   assert.deepEqual(r.calls.backend, []);
 });
 
-test('Work chat shows the question and opens the original run reply inside the conversation', async t => {
+test('the historical command permission hold opens this agent’s setup without granting access', async t => {
+  const setup = '/workflows/animate-cold-install-qa?source=generated&tab=setup';
+  const prompt = unroutableRunHelp("This run needs Run commands on your computer. Open this agent's Setup and grant it for this agent; the grant remains until you revoke it.", setup);
+  const r = await render('./ask-tukido-run', {...props, prompt, reply:'Existing continuation controls'}, {
+    fetch:async()=>Response.json({help:{kind:'decision'}}),
+  });
+  t.after(() => r.cleanup());
+  await r.act(() => {});
+  assert.match(r.text(), /needed permission to run commands/);
+  assert.equal(r.getByText('Open agent setup').getAttribute('href'), setup);
+  assert.equal(r.queryByText('Open AI engine settings'), null);
+  assert.deepEqual(r.calls.backend, []);
+});
+
+test('a different legacy blocker does not send the user to unrelated settings', async t => {
+  const note = 'Setup could not be verified for this agent on this computer. Retry safely once Implexa is back online.';
+  const prompt = unroutableRunHelp(note, '/workflows/test?tab=setup');
+  const r = await render('./ask-tukido-run', {...props, prompt, reply:'Existing continuation controls'}, {
+    fetch:async()=>Response.json({help:{kind:'decision'}}),
+  });
+  t.after(() => r.cleanup());
+  await r.act(() => {});
+  assert.ok(r.getByText('Recorded run details'));
+  assert.equal(r.getByText(note).closest('details')?.hasAttribute('open'), false);
+  assert.equal(r.queryByText('Open agent setup'), null);
+  assert.equal(r.queryByText('Open AI engine settings'), null);
+  assert.ok(r.getByText('Review continuation options'));
+});
+
+test('Work chat keeps the original run reply visible before any input is sent', async t => {
   const helpRequests: string[] = [];
   const r = await render('../../../test/fixtures/tukido-chat.tsx',
     {path:`/runs/${runId}`,run:'Animate test',helpRunId:runId,helpReply:true,sent:()=>{}}, {
@@ -134,9 +199,8 @@ test('Work chat shows the question and opens the original run reply inside the c
   const panel = r.document.querySelector<HTMLElement>('#tukido-chat-panel')!;
   assert.match(panel.textContent!, /I need the source clip/);
   assert.doesNotMatch(panel.textContent!, /Ask Tukido/);
-  assert.equal(r.document.querySelector('textarea[aria-label="Reply to this run"]'),null);
   assert.deepEqual(helpRequests,['GET']);
-  await r.click(r.getByText('Add input'));
+  assert.equal(r.queryByText('Add input'), null);
   const reply = panel.querySelector<HTMLTextAreaElement>('textarea[aria-label="Reply to this run"]')!;
   assert.ok(reply);
   assert.equal(r.document.querySelectorAll('textarea[aria-label="Reply to this run"]').length,1);

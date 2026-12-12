@@ -95,7 +95,8 @@ test('a failed history scan can retry its original cursor without changing visib
 });
 
 test('one overview sorts activity across statuses and links to the exact decision without performing it',async()=>{
- const r=await render(feedFile,{...base,needs:{...needs,homeAttention:[attention],attentionItems:[attention]},
+ const interrupted={...attention,attentionId:'stalled-id',sourceType:'stalled_run',sourceId:'interrupted',runId:'interrupted',requiredAction:'continue_work'};
+ const r=await render(feedFile,{...base,needs:{...needs,homeAttention:[attention,interrupted],attentionItems:[attention]},
   queue:{...queue,items:[result,approval]},reviewDetails:{'root-2':'2 versions'}},
  {exportName:'WorkList',fetch:fetchRows([delivered,{...delivered,id:'root-2'}]),backend:path=>path.startsWith('/api/v2/scheduled-skills/live')?
   {items:[live,{...live,runId:'choice',requestId:'choice-request',headline:'Choose an opening'},{...live,runId:'queued-with-id',requestId:'queued-request',headline:'Queued next',status:'queued'}]}:{ok:true}});
@@ -108,6 +109,7 @@ test('one overview sorts activity across statuses and links to the exact decisio
   assert.equal(choose?.getAttribute('href'),'/runs/choice?keep=1&attention=1#run-attention-choice');
   assert.equal(choose?.textContent,'Choose');
   assert.match(choose?.className||'',/work-action-primary/);
+  assert.equal(match(r,'needs','a[href="/runs/interrupted?keep=1#run-recovery-interrupted"]')?.textContent,'Open run');
   assert.equal(match(r,'needs','a[href^="/runs/approval"]')?.textContent,'Approve');
   assert.doesNotMatch(r.text(),/Private diagnostic wording/);
   assert.equal(r.document.querySelectorAll('.work-item-row button,.work-item-row details,[role="dialog"]').length,0);
@@ -226,11 +228,14 @@ test('an unreadable source never claims empty, and a failing live read can be re
   await flush(r);
   assert.match(r.text(),/Some work couldn’t be checked/);
   assert.match(r.text(),/Last recorded as stalled/);
+  assert.equal(match(r,'needs','a[href="/runs/old?keep=1#run-recovery-old"]')?.textContent,'Open run');
   assert.doesNotMatch(r.text(),/No work yet/);
   await r.click(r.getByText('Try again'));await flush(r);
   assert.equal(reads,2);
   assert.doesNotMatch(r.text(),/Some work couldn’t be checked|Last recorded as stalled/);
-  for(const id of ['stalled-first','stalled-second','failed-run'])assert.ok(match(r,'needs',`a[href^="/runs/${id}?"]`),id);
+  for(const id of ['stalled-first','stalled-second','failed-run']){
+   assert.equal(match(r,'needs',`a[href="/runs/${id}?keep=1#run-recovery-${id}"]`)?.textContent,'Open run',id);
+  }
   assert.match(body(r,'running'),/No recent progress reported/);
  }finally{r.cleanup();}
 });

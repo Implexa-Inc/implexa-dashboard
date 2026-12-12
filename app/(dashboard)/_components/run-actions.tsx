@@ -465,7 +465,7 @@ export default function RunActions({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={3}
-            autoFocus
+            autoFocus={!inChat}
             aria-label={inChat ? 'Reply to this run' : undefined}
             placeholder={inChat ? 'Write a reply…' : needsInput ? 'Answer its question or add the missing inputs…' : 'What should it change? (e.g. punch up the hook)'}
             className="w-full bg-ink-900 border border-ink-700 rounded-md text-ui px-3 py-2 text-ink-100 placeholder:text-ink-500 focus:border-brand-500/60 focus:outline-none resize-y"

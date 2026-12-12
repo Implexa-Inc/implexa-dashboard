@@ -17,7 +17,7 @@
  * never which steps are shown or what they are called.
  */
 
-import type { RunReviewActivity } from '@/lib/run-state';
+import { currentRunStep, type RunReviewActivity } from '@/lib/run-state';
 
 export type StepListStatus = 'pending' | 'running' | 'done' | 'failed';
 export type StepListItem = { index: number; label?: string | null; status: StepListStatus };
@@ -71,7 +71,7 @@ export default function RunStepsList({steps,live=false,compact=false,heading='St
   }
   if(!total&&!progress)return null;
   const state=progress?.state||(live?'running':steps.some(s=>s.status==='failed')?'failed':done===total?'completed':'queued');
-  const current=steps.find(s=>s.status==='failed')||steps.find(s=>s.status==='running')||steps.find(s=>s.status==='pending');
+  const current=currentRunStep(steps);
   const currentPosition=current?steps.indexOf(current):0;
   const waiting=state==='waiting'||state==='stalled',failed=state==='failed',moving=state==='running';
   const tone=failed?'failed':waiting?'waiting':state==='completed'?'completed':moving?'running':'queued';
