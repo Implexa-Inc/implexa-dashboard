@@ -1384,7 +1384,7 @@ export default async function RunDetailPage({
   const recoveryWarning = artifactProvenanceAvailable && r.run_state === 'completed'
     ? recoveredResultWarning(closeReason, stepsState) : null;
   const hasRunDecision = !recoveredGithubSummary && (!!heldRunControls || showRunProblem);
-  const showAskTukido = !recoveredGithubSummary && (hasRunDecision || !!judgeDecision || quietRun);
+  const showAskTukido = !recoveredGithubSummary && (showProgressLayout || !!judgeDecision);
   const planningCandidates = planningIncident?.savedStageIndex != null && checkpointedContinuations.status === 'available'
     ? checkpointedContinuations.items.filter(item => !item.kind && item.continuationAttemptId
       && item.attemptLifecycleState === 'attempt_opened' && item.materializationState === 'verified'
@@ -1413,7 +1413,8 @@ export default async function RunDetailPage({
           : showRunProblem
             ? {message: stoppedMessage ?? 'This run stopped before delivery.',
               actionLabel: 'View recovery options'}
-            : {message: info.label === 'Not started' ? 'This run hasn’t started yet.' : 'This run hasn’t reported progress recently.',
+            : {message: info.label === 'Not started' || info.state === 'queued' ? 'This run hasn’t started yet.'
+              : quietRun ? 'This run hasn’t reported progress recently.' : 'This run is in progress.',
               actionLabel: 'View run progress'};
 
   return (
@@ -1488,7 +1489,8 @@ export default async function RunDetailPage({
 
         {replyInChat && heldRunControls}
         {showAskTukido && <AskTukidoRun key={r.id} runId={r.id} actionAnchor={helpAnchor}
-          prompt={runHelpPrompt} reply={replyInChat ? heldRunDecision : undefined} planningRecovery={planningRecovery} />}
+          prompt={runHelpPrompt} reply={replyInChat ? heldRunDecision : undefined}
+          inlineReply={!unroutable && !playbookCheckpoint && !playbookCheckpointFollowUp} planningRecovery={planningRecovery} />}
         {(judgeDecision||searchParams?.attention==='1')&&<section id={`run-attention-${r.id}`} tabIndex={-1} className="run-attention-anchor mt-4" aria-label="Run decision">
           {judgeDecision?<JudgeReviewCard item={judgeDecision}/>:<p role="status">{attention?.partial||!attention?.live
             ?'Couldn’t check this decision. Reload the run to try again.':'This decision no longer needs your attention.'}</p>}

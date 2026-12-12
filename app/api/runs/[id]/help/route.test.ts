@@ -41,13 +41,18 @@ test('Run help validates owner login and request origin, and relays only safe fi
   const authed = route();
   assert.equal((await authed.POST(new Request(endpoint,{method:'POST',headers:{origin:'https://elsewhere.test'}}),params)).status,403);
   assert.equal(authed.calls.length,0);
-  const result = await authed.POST(new Request(endpoint,{
+  const forged = await authed.POST(new Request(endpoint,{
     method:'POST',headers:{origin:'https://dashboard.test'},body:'{"forgedIncident":true}',
+  }),params);
+  assert.equal(forged.status,400);
+  assert.equal(authed.calls.length,0);
+  const result = await authed.POST(new Request(endpoint,{
+    method:'POST',headers:{origin:'https://dashboard.test'},body:JSON.stringify({question:'  Where did it stop?  '}),
   }),params);
   assert.equal(authed.calls.length,1);
   assert.equal(authed.calls[0].path,`/api/v2/runs/${runId}/help`);
   assert.equal(authed.calls[0].input.method,'POST');
-  assert.equal(authed.calls[0].input.body,undefined);
+  assert.equal(JSON.stringify(authed.calls[0].input.body),JSON.stringify({question:'Where did it stop?'}));
   assert.deepEqual(await result.json(),{help:{kind:'product_incident',reference,savedStep:1}});
   assert.equal(result.headers.get('cache-control'),'private, no-store');
 });

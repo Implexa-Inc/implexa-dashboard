@@ -8,6 +8,14 @@ const reference = '22222222-2222-4222-8222-222222222222';
 const props = {runId, actionAnchor:`run-recovery-${runId}`, prompt: {
   message:'This run stopped before delivery.', actionLabel:'View recovery options',
 }};
+async function typeQuestion(r: Awaited<ReturnType<typeof render>>, question: string) {
+  const field = r.document.querySelector<HTMLTextAreaElement>(`#run-help-message-${runId}`)!;
+  assert.equal(field.placeholder, 'Ask about this run…');
+  await r.act(() => {
+    Object.getOwnPropertyDescriptor(r.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(field, question);
+    field.dispatchEvent(new r.window.Event('input', {bubbles:true}));
+  });
+}
 
 test('product help shows only the public status and saved checkpoint, with no customer AI action', async t => {
   const requests: string[] = [];
@@ -25,15 +33,20 @@ test('product help shows only the public status and saved checkpoint, with no cu
   assert.equal(r.queryByText('Ask your AI to explain'), null);
   assert.equal(r.queryByText('Resume from planning'), null);
   assert.equal(r.getByText('View recovery options').getAttribute('href'), `#${props.actionAnchor}`);
+  await typeQuestion(r, 'Could I continue from here?');
+  await r.click(r.document.querySelector('button[aria-label="Send message"]')!);
+  assert.match(r.text(), /Could I continue from here\?/);
   assert.deepEqual(requests, ['GET']);
 });
 
-test('agent diagnosis waits for the explicit click and shows the owner explanation', async t => {
+test('the composer sends the actual question after submit and shows the owner explanation', async t => {
+  const question = 'Why did the export stop?';
   const requests: string[] = [];
   const r = await render('./ask-tukido-run', props, {fetch: async (_url, request) => {
     requests.push(request?.method ?? 'GET');
+    if (request?.method === 'POST') assert.deepEqual(JSON.parse(String(request.body)), {question});
     return Response.json({help:request?.method === 'POST'
-      ? {kind:'agent_explained', explanation:'The outline ended before the export.'}
+      ? {kind:'agent_explained', explanation:'The outline ended before the export.', question}
       : {kind:'agent_help_available'}});
   }});
   t.after(() => r.cleanup());
@@ -41,8 +54,10 @@ test('agent diagnosis waits for the explicit click and shows the owner explanati
   assert.deepEqual(requests, ['GET']);
   assert.equal(r.queryByText('Ask Tukido'), null);
   assert.match(r.text(), /This run stopped before delivery/);
-  await r.click(r.getByText('Ask your AI to explain'));
-  assert.match(r.text(), /Explain what happened/);
+  await typeQuestion(r, question);
+  assert.deepEqual(requests, ['GET']);
+  await r.click(r.document.querySelector('button[aria-label="Send message"]')!);
+  assert.match(r.text(), /Why did the export stop\?/);
   assert.match(r.text(), /The outline ended before the export/);
   assert.deepEqual(requests, ['GET','POST']);
 });
@@ -168,7 +183,7 @@ test('a different legacy blocker does not send the user to unrelated settings', 
   assert.ok(r.getByText('Review continuation options'));
 });
 
-test('Work chat shows the question and opens the original run reply inside the conversation', async t => {
+test('Work chat keeps the original run reply visible before any input is sent', async t => {
   const helpRequests: string[] = [];
   const r = await render('../../../test/fixtures/tukido-chat.tsx',
     {path:`/runs/${runId}`,run:'Animate test',helpRunId:runId,helpReply:true,sent:()=>{}}, {
@@ -184,9 +199,8 @@ test('Work chat shows the question and opens the original run reply inside the c
   const panel = r.document.querySelector<HTMLElement>('#tukido-chat-panel')!;
   assert.match(panel.textContent!, /I need the source clip/);
   assert.doesNotMatch(panel.textContent!, /Ask Tukido/);
-  assert.equal(r.document.querySelector('textarea[aria-label="Reply to this run"]'),null);
   assert.deepEqual(helpRequests,['GET']);
-  await r.click(r.getByText('Add input'));
+  assert.equal(r.queryByText('Add input'), null);
   const reply = panel.querySelector<HTMLTextAreaElement>('textarea[aria-label="Reply to this run"]')!;
   assert.ok(reply);
   assert.equal(r.document.querySelectorAll('textarea[aria-label="Reply to this run"]').length,1);
