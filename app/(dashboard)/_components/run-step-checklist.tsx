@@ -17,14 +17,15 @@
  * <RunStepsList>, which each Production node section uses too.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
-import { isWatchableRunState, type RunStep } from '@/lib/run-state';
+import { isWatchableRunState, parseRunReviewActivity, type RunReviewActivity, type RunStep } from '@/lib/run-state';
 import RunStepsList, {type ProgressPresentation} from './run-steps-list';
 
 const POLL_MS = 6000;
+const REVIEW_READ_MAX_AGE_MS = 30_000;
 
 export default function RunStepChecklist({
   runId,
@@ -32,6 +33,7 @@ export default function RunStepChecklist({
   initialRunState,
   presentation,
   initialNote,
+  initialReviewActivity = null,
   startedAt,
   endedAt,
   interruptedAt,
@@ -44,6 +46,7 @@ export default function RunStepChecklist({
   initialRunState: string;
   presentation?: ProgressPresentation['state'];
   initialNote?: string | null;
+  initialReviewActivity?: RunReviewActivity | null;
   startedAt?: string | null;
   endedAt?: string | null;
   interruptedAt?: string | null;
@@ -54,14 +57,17 @@ export default function RunStepChecklist({
   const router = useRouter();
   const [steps, setSteps] = useState<RunStep[]>(initialSteps);
   const [running, setRunning] = useState(initialRunState === 'running');
-  const stop = useRef(false);
   const [note,setNote]=useState(initialNote);
+  const [review, setReview] = useState({ activity: initialReviewActivity, observedAt: initialNow });
   const [presentationState,setPresentationState]=useState(presentation);
   useEffect(()=>{setPresentationState(presentation);setSteps(initialSteps);},[runId,presentation,initialSteps]);
   const [now,setNow]=useState(initialNow);
   useEffect(()=>{
     setNote(initialNote);
   },[runId,initialNote]);
+  useEffect(() => {
+    setReview({ activity: initialReviewActivity, observedAt: Date.now() });
+  }, [runId, initialReviewActivity]);
   useEffect(()=>{
     if(!startedAt)return;
     setNow(Date.now());
@@ -72,13 +78,16 @@ export default function RunStepChecklist({
 
   useEffect(() => {
     if (!isWatchableRunState(initialRunState)) return;
-    stop.current = false;
+    let stopped = false;
     let observedState = initialRunState;
+    let observedReview = !!initialReviewActivity;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        const res = await callBackend(`/api/v2/scheduled-skills/runs/${encodeURIComponent(runId)}`, { jwt: session?.access_token });
+        if (stopped) return;
+        const res = await callBackend(`/api/v2/scheduled-skills/runs/${encodeURIComponent(runId)}?reviewActivity=1`, { jwt: session?.access_token });
+        if (stopped) return;
         const item = res?.item;
         if (item) {
           let refreshedThisPoll = false;
@@ -89,12 +98,16 @@ export default function RunStepChecklist({
           const stillRunning = item.run_state === 'running' && !held;
           const stillWatchable = isWatchableRunState(item.run_state) && !held;
           setRunning(stillRunning);
+          const activity = stillRunning ? parseRunReviewActivity(item.reviewActivity) : null;
+          setReview({ activity, observedAt: Date.now() });
+          const reviewChanged = observedReview !== !!activity;
+          observedReview = !!activity;
           // The page can be opened while the reserved run is still queued. Keep
           // polling through queued -> running, and refresh the server-rendered
           // badge once at every observed lifecycle transition. Previously the
           // poller did not mount for queued runs, so the entire page stayed frozen
           // until a manual/browser refresh even while heartbeats were arriving.
-          if (item.run_state !== observedState) {
+          if (item.run_state !== observedState || reviewChanged) {
             observedState = item.run_state;
             refreshedThisPoll = true;
             router.refresh();
@@ -102,16 +115,16 @@ export default function RunStepChecklist({
           // The server finalizes the checklist on completion/hold/failure. Land
           // that final state, refresh the rest of the page, then stop polling.
           if (!stillWatchable) {
-            stop.current = true;
+            stopped = true;
             if (!refreshedThisPoll) router.refresh();
           }
         }
       } catch { /* transient — keep the last good state, try again */ }
-      if (!stop.current) timer = setTimeout(poll, POLL_MS);
+      if (!stopped) timer = setTimeout(poll, POLL_MS);
     }
     // Do not add a full polling interval to the already-visible queue handoff.
     timer = setTimeout(poll, 1_000);
-    return () => { stop.current = true; clearTimeout(timer); };
+    return () => { stopped = true; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runId, initialRunState]);
 
@@ -123,5 +136,10 @@ export default function RunStepChecklist({
   const end=Date.parse(endedAt||'');
   const clock=(presentationState==='completed'||presentationState==='failed')&&Number.isFinite(end)?end:now;
   const elapsedMs=clock>0&&Number.isFinite(start)?Math.max(0,clock-start):null;
-  return <RunStepsList steps={steps} live={running} progress={presentation?{state:presentationState||presentation,note,elapsedMs,expectedMs,startedAt,endedAt,interruptedAt}:undefined}/>;
+  const reviewActivity = running && now - review.observedAt <= REVIEW_READ_MAX_AGE_MS ? review.activity : null;
+  const reviewUpdatedAgoMs = reviewActivity && now ? Math.max(0, now - Date.parse(reviewActivity.activityAt)) : null;
+  return <RunStepsList steps={steps} live={running} progress={presentation ? {
+    state: presentationState || presentation, note, reviewActivity, reviewUpdatedAgoMs,
+    elapsedMs, expectedMs, startedAt, endedAt, interruptedAt,
+  } : undefined}/>;
 }

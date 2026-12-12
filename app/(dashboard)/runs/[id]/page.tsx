@@ -23,7 +23,7 @@ import { getWorkspaceRoot } from '@/lib/run-env';
 import RunMarkdown from '../../_components/run-markdown';
 import { desktopAppLive, appRunUrl } from '@/lib/app-links';
 import { getWorkflow, getMyWorkflow } from '@/lib/workflow-catalog';
-import { deriveRunState, isApprovalContinuationRecovery, runLiveness, shouldShowRunProblem, type RunRow, type RunProgress, type RunStep } from '@/lib/run-state';
+import { deriveRunState, isApprovalContinuationRecovery, parseRunReviewActivity, runLiveness, shouldShowRunProblem, type RunRow, type RunProgress, type RunReviewActivity, type RunStep } from '@/lib/run-state';
 import RunStepChecklist from '../../_components/run-step-checklist';
 import StepTraceRefresh from '../../_components/step-trace-refresh';
 import RunStepTrace from '../../_components/run-step-trace';
@@ -253,6 +253,7 @@ export default async function RunDetailPage({
     status: 'unavailable', reason: 'continuation_history_unavailable',
   };
   let planningIncident: ReturnType<typeof planningTimeoutIncident> = null;
+  let reviewActivity: RunReviewActivity | null = null;
   let stagePreview: StagePreviewRead = { state: 'unavailable' };
   let followUp: FollowUpInput[] | null = null;
   let followUpVersionId: string | null = null;
@@ -265,7 +266,7 @@ export default async function RunDetailPage({
   let requiresCreativeReview = false;
   let revisionCreditChoices: number[] = [];
   try {
-    const response = await callBackend(`/api/v2/runs/${encodeURIComponent(r.id)}?continuationMedia=1`, { jwt: session.access_token });
+    const response = await callBackend(`/api/v2/runs/${encodeURIComponent(r.id)}?continuationMedia=1&reviewActivity=1`, { jwt: session.access_token });
     // Owner continuation clears the approval hold, not its retained Preview.
     // Reuse this existing owner-scoped read; readiness still comes from its summary.
     stagePreview = parseStagePreviewRead(response, r.id);
@@ -274,6 +275,9 @@ export default async function RunDetailPage({
     else if (history?.status === 'unavailable' && typeof history.reason === 'string') checkpointedContinuations = history;
     if (response?.run?.id === r.id) {
       planningIncident = planningTimeoutIncident(response.run.productIncident);
+      if (r.run_state === 'running' && response.run.runState === 'running') {
+        reviewActivity = parseRunReviewActivity(response.run.reviewActivity);
+      }
       if (Array.isArray(response.run.followUpInputs)) followUp = response.run.followUpInputs;
       if (typeof response.run.followUpVersionId === 'string') followUpVersionId = response.run.followUpVersionId;
       playbookCheckpointFollowUp = response.run.playbookCheckpointFollowUp === true;
@@ -837,7 +841,10 @@ export default async function RunDetailPage({
     ...r,
     review_status: approvalContinuationRecovery ? 'pending' : r.review_status,
     routine_paused: routinePaused,
+    reviewActivity,
   });
+  const quietRun = r.run_state === 'running' && !reviewActivity
+    && (info.label === 'Not started' || runLiveness(r).state === 'quiet');
   // `run_close_reason` also records successful settlement provenance (for
   // example brokered_input_settlement_verified). Only a reason that actually
   // maps to failure copy may create the terminal problem panel; treating every
@@ -1184,7 +1191,7 @@ export default async function RunDetailPage({
               <Link href="/work" className="btn-outline text-secondary px-4 py-2">Back to Work</Link>
             </div>
           </div>
-        ) : r.run_state === 'running' && (info.label === 'Not started' || runLiveness(r).state === 'quiet') ? (
+        ) : quietRun ? (
           // A RUNNING run with no deliverable used to fall through to the bare
           // "No deliverable recorded" line below — which is true and useless. The
           // founder sat on this exact page for 20 minutes watching a spinner while
@@ -1194,7 +1201,7 @@ export default async function RunDetailPage({
             <div className="text-secondary font-semibold text-ink-50 mb-1">{info.label === 'Not started' ? 'This run has not actually started' : 'No progress reported recently'}</div>
             <p className="text-reading text-ink-300 ">{info.reason}</p>
           </div>
-        ) : !r.output_markdown && (
+        ) : !reviewActivity && !r.output_markdown && (
           <p className="text-reading text-ink-400 italic">
             {approvalContinuationRecovery
               ? 'The review plan is ready; the final deliverable will be created after approval.'
@@ -1215,6 +1222,7 @@ export default async function RunDetailPage({
         {(stepsState.length > 0 || showProgressLayout) && (
           <RunStepChecklist runId={r.id} initialSteps={stepsState} initialRunState={info.state}
             presentation={held?'waiting':info.state} initialNote={progress?.current?.note||steps.at(-1)?.note}
+            initialReviewActivity={reviewActivity}
             startedAt={r.started_at} endedAt={r.completed_at} interruptedAt={r.stalled_at} expectedMs={r.expected_duration_ms} initialNow={Date.now()}/>
         )}
 
@@ -1360,8 +1368,7 @@ export default async function RunDetailPage({
   const recoveryWarning = artifactProvenanceAvailable && r.run_state === 'completed'
     ? recoveredResultWarning(closeReason, stepsState) : null;
   const hasRunDecision = !recoveredGithubSummary && (!!heldRunControls || showRunProblem);
-  const showAskTukido = !recoveredGithubSummary && (hasRunDecision || !!judgeDecision
-    || (r.run_state === 'running' && (info.label === 'Not started' || runLiveness(r).state === 'quiet')));
+  const showAskTukido = !recoveredGithubSummary && (hasRunDecision || !!judgeDecision || quietRun);
   const planningCandidates = planningIncident?.savedStageIndex != null && checkpointedContinuations.status === 'available'
     ? checkpointedContinuations.items.filter(item => !item.kind && item.continuationAttemptId
       && item.attemptLifecycleState === 'attempt_opened' && item.materializationState === 'verified'

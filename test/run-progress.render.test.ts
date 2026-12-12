@@ -23,7 +23,46 @@ test('the existing poller advances queued to running and a held state, with no a
  const r=await render('run-step-checklist.tsx',{runId:'preview-run',initialSteps:[],initialRunState:'queued',presentation:'queued'}, {backend:()=>({item:++read===1?{run_state:'running',review_status:'none',steps_state:steps,progress:{current:{note:'Choosing visual treatment'}}}:{run_state:'running',review_status:'needs_input',steps_state:steps,progress:{current:{note:'Please approve the next step'}}}})});
  const nativeTimeout=r.window.setTimeout.bind(r.window);
  r.window.setTimeout=((fn:any,ms?:number,...args:any[])=>{if(ms===6000){nextPoll=fn;return 6000;}return nativeTimeout(fn,ms,...args);}) as any;
- try{await r.act(()=>new Promise(resolve=>setTimeout(resolve,1100)));assert.equal(r.calls.backend.length,1);assert.match(r.text(),/Choosing visual treatment/);assert.ok(r.document.querySelector('.is-running.run-progress-panel'));assert.ok(nextPoll);await r.act(async()=>{await nextPoll!();});assert.equal(r.calls.backend.length,2);assert.ok(r.document.querySelector('.is-waiting.run-progress-panel'));assert.match(r.text(),/Please approve the next step/);assert.equal(r.document.querySelector('.run-progress-orbit'),null);assert.ok(r.calls.backend.every(call=>call.path==='/api/v2/scheduled-skills/runs/preview-run'&&!(call.init as any)?.method));}finally{r.cleanup();}
+ try{await r.act(()=>new Promise(resolve=>setTimeout(resolve,1100)));assert.equal(r.calls.backend.length,1);assert.match(r.text(),/Choosing visual treatment/);assert.ok(r.document.querySelector('.is-running.run-progress-panel'));assert.ok(nextPoll);await r.act(async()=>{await nextPoll!();});assert.equal(r.calls.backend.length,2);assert.ok(r.document.querySelector('.is-waiting.run-progress-panel'));assert.match(r.text(),/Please approve the next step/);assert.equal(r.document.querySelector('.run-progress-orbit'),null);assert.ok(r.calls.backend.every(call=>call.path==='/api/v2/scheduled-skills/runs/preview-run?reviewActivity=1'&&!(call.init as any)?.method));}finally{r.cleanup();}
+});
+
+test('an ongoing review replaces the stale note and estimate until the next reported phase', async () => {
+  const activityAt = new Date(Date.now() - 70_000).toISOString();
+  const active = await render('run-steps-list.tsx', {
+    steps,
+    progress: { state: 'running', note: 'Waiting for review', expectedMs: 900000, elapsedMs: 720000,
+      reviewActivity: { phase: 'reviewing', activityAt }, reviewUpdatedAgoMs: 70_000 },
+  });
+  try {
+    assert.equal(active.document.querySelector('[role="status"]')?.textContent?.trim(), 'Independent review is in progress');
+    assert.match(active.text(), /1 min agoLast review update/);
+    assert.doesNotMatch(active.text(), /Waiting for review|min left/);
+  } finally { active.cleanup(); }
+
+  let read = 0;
+  let nextPoll: (() => void) | undefined;
+  const r = await render('run-step-checklist.tsx', {
+    runId: 'video-run', initialSteps: steps, initialRunState: 'running', presentation: 'running',
+    startedAt: new Date(Date.now() - 200_000).toISOString(), initialNote: 'Building the video',
+  }, { backend: () => ({ item: {
+    run_state: 'running', steps_state: steps, progress: { current: { note: 'Building the video' } },
+    reviewActivity: ++read === 1 ? { phase: 'checking', activityAt } : null,
+  } }) });
+  const nativeTimeout = r.window.setTimeout.bind(r.window);
+  r.window.setTimeout = ((fn: any, ms?: number, ...args: any[]) => {
+    if (ms === 6000) { nextPoll = fn; return 6000; }
+    return nativeTimeout(fn, ms, ...args);
+  }) as any;
+  try {
+    await r.act(() => new Promise(resolve => setTimeout(resolve, 1100)));
+    assert.match(r.text(), /Checking the result before delivery/);
+    assert.doesNotMatch(r.text(), /Building the video/);
+    assert.ok(nextPoll);
+    await r.act(async () => { await nextPoll!(); });
+    assert.match(r.text(), /Building the video/);
+    assert.doesNotMatch(r.text(), /Checking the result before delivery/);
+    assert.equal(r.calls.backend.length, 2);
+  } finally { r.cleanup(); }
 });
 
 test('progress files show checked artifacts immediately while retaining exact existing file actions',async()=>{

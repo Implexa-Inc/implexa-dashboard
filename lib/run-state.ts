@@ -33,6 +33,15 @@ export type RunState = 'queued' | 'running' | 'stalled' | 'completed' | 'failed'
 // by record_run_heartbeat(note) at each step boundary so a run shows WHERE it is.
 export type RunProgressEntry = { at: string; note?: string; step?: string };
 export type RunProgress = { current?: RunProgressEntry; history?: RunProgressEntry[] };
+export type RunReviewActivity = { phase: 'checking' | 'reviewing'; activityAt: string };
+
+export function parseRunReviewActivity(value: unknown): RunReviewActivity | null {
+  if (!value || typeof value !== 'object') return null;
+  const { phase, activityAt } = value as Partial<RunReviewActivity>;
+  if ((phase !== 'checking' && phase !== 'reviewing')
+      || typeof activityAt !== 'string' || !Number.isFinite(Date.parse(activityAt))) return null;
+  return { phase, activityAt };
+}
 
 // One step in a run's live CHECKLIST (skill_runs.steps_state, migration 0089).
 // Maintained by record_run_heartbeat(stepIndex/totalSteps/stepLabel) so a chain
@@ -71,6 +80,7 @@ export type RunRow = {
   cancel_requested_at?: string | null;
   // ── 0080 live step trace ──
   progress?: RunProgress | null;
+  reviewActivity?: RunReviewActivity | null;
   // ── 0102 Completion Controller verdict (did it produce its deliverable?) ──
   verification_status?: string | null;
   // Why a terminal run closed (migration 0101). Used to distinguish the exact
@@ -293,6 +303,9 @@ export function deriveRunState(row: RunRow): RunStateInfo {
   if (authoritative) {
     switch (authoritative) {
       case 'running': {
+        if (row.reviewActivity) {
+          return mk('running', 'Running', 'An independent review is in progress.', false, false, false);
+        }
         // "Running" is a CLAIM, and we can check it. attention stays FALSE for both
         // silent cases on purpose: a HeyGen render legitimately reports nothing for
         // minutes, so this must not become a loud false alarm. The escalation to a
