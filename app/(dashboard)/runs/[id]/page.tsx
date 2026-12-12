@@ -1392,23 +1392,28 @@ export default async function RunDetailPage({
     : hasRunDecision ? `run-recovery-${r.id}` : `run-progress-${r.id}`;
   const inputLabels = replyInChat && (heldInputCheckpoint || playbookCheckpointFollowUp)
     ? (followUp ?? []).filter(field => field.required).slice(0, 3).map(field => field.label) : [];
+  const needsEngineSetup = needsInput && !pending && r.run_state === 'failed'
+    && closeReason === 'unroutable_no_engine';
   const interruptedStep = showRunProblem && stepsState?.find(step => step.status === 'running')?.label?.trim();
   const runHelpPrompt: RunHelpPrompt = judgeDecision
     ? {message: 'The review found something that needs your decision.', actionLabel: 'Review decision'}
-    : replyInChat
-      ? {message: heldInputCheckpoint?.question?.trim()
-          || (inputLabels.length ? `I need ${inputLabels.join(', ')} to continue this run.` : 'I need your input to continue this run. You can reply with a note or attach a file.'),
-        actionLabel: 'Add input'}
-      : heldRunControls
-        ? {message: heldApprovalSurface === 'unavailable' ? 'I couldn’t load the approval details. Open the decision to try again.'
-            : needsInput ? 'This run is waiting for your input. Open the pending decision to see what it needs.'
-              : 'This run is waiting for you to review the next step.',
-          actionLabel: needsInput ? 'Open input details' : 'Review next step'}
-        : showRunProblem
-          ? {message: closeReasonExplanation || (interruptedStep ? `This run stopped at “${interruptedStep}”.` : 'This run stopped before delivery.'),
-            actionLabel: 'View recovery options'}
-          : {message: info.label === 'Not started' ? 'This run hasn’t started yet.' : 'This run hasn’t reported progress recently.',
-            actionLabel: 'View run progress'};
+    : needsEngineSetup
+      ? {message: 'This run couldn’t start because it needs an AI engine on this Mac. Check Claude or Codex in AI engine settings, then return to this run.',
+        actionLabel: 'Open AI engine settings', actionHref: '/settings/engines'}
+      : replyInChat
+        ? {message: heldInputCheckpoint?.question?.trim()
+            || (inputLabels.length ? `I need ${inputLabels.join(', ')} to continue this run.` : 'I need your input to continue this run. You can reply with a note or attach a file.'),
+          actionLabel: 'Add input'}
+        : heldRunControls
+          ? {message: heldApprovalSurface === 'unavailable' ? 'I couldn’t load the approval details. Open the decision to try again.'
+              : needsInput ? 'This run is waiting for your input. Open the pending decision to see what it needs.'
+                : 'This run is waiting for you to review the next step.',
+            actionLabel: needsInput ? 'Open input details' : 'Review next step'}
+          : showRunProblem
+            ? {message: closeReasonExplanation || (interruptedStep ? `This run stopped at “${interruptedStep}”.` : 'This run stopped before delivery.'),
+              actionLabel: 'View recovery options'}
+            : {message: info.label === 'Not started' ? 'This run hasn’t started yet.' : 'This run hasn’t reported progress recently.',
+              actionLabel: 'View run progress'};
 
   return (
     <main className="app-page workspace-page">

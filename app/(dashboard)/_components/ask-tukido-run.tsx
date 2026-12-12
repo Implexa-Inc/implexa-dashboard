@@ -14,7 +14,7 @@ const agentCopy: Partial<Record<RunHelp['kind'], string>> = {
   unavailable: 'I couldn’t refresh this run’s status.',
 };
 
-export type RunHelpPrompt = {message: string; actionLabel: string};
+export type RunHelpPrompt = {message: string; actionLabel: string; actionHref?: string};
 
 export default function AskTukidoRun({runId, actionAnchor, prompt, reply, planningRecovery}: {
   runId: string; actionAnchor: string; prompt: RunHelpPrompt;
@@ -87,11 +87,14 @@ export default function AskTukidoRun({runId, actionAnchor, prompt, reply, planni
   const showReply = !!reply && (!help || help.kind === 'decision' || help.kind === 'unavailable');
   const message = settled ? agentCopy[help.kind]
     : reply && !showReply ? 'This run’s status changed. Refresh its details to see the next step.' : prompt.message;
-  const openAction = showReply
-    ? <button type="button" className="btn-primary" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>{prompt.actionLabel}</button>
-    : reply
-      ? <a className="btn-outline inline-flex" href={`/runs/${encodeURIComponent(runId)}`}>Refresh run details</a>
-      : action(settled ? 'View run details' : prompt.actionLabel);
+  const setupHref = !settled && (!reply || showReply) ? prompt.actionHref : undefined;
+  const openAction = setupHref
+    ? <a className="btn-primary inline-flex" href={setupHref}>{prompt.actionLabel}</a>
+    : showReply
+      ? <button type="button" className="btn-primary" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>{prompt.actionLabel}</button>
+      : reply
+        ? <a className="btn-outline inline-flex" href={`/runs/${encodeURIComponent(runId)}`}>Refresh run details</a>
+        : action(settled ? 'View run details' : prompt.actionLabel);
 
   return <>
     {chat && !visible && <button type="button" className="btn-outline" onClick={() => chat.open('Work')}>Open run chat</button>}
@@ -112,7 +115,12 @@ export default function AskTukidoRun({runId, actionAnchor, prompt, reply, planni
             </details>
           </> : <>
             <p className="whitespace-pre-wrap break-words">{message}</p>
-            {!(showReply && replyOpened) && openAction}
+            {(setupHref || !(showReply && replyOpened)) && openAction}
+            {setupHref && showReply && !replyOpened && (
+              <button type="button" className="btn-outline" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>
+                Review continuation options
+              </button>
+            )}
             {help?.kind === 'agent_help_available' &&
               <button type="button" className="btn-outline" disabled={busy} onClick={() => {
                 setAsked(true);
