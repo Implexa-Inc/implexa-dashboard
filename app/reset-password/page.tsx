@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { Logo } from '@/components/logo';
+import { AGENTS_MANAGE_HREF } from '@/lib/navigation';
 
 /**
  * /reset-password — the user lands here AFTER clicking the email's reset link.
@@ -62,7 +63,7 @@ function ResetPasswordInner() {
       setError(error.message);
     } else {
       setDone(true);
-      setTimeout(() => router.push('/skills'), 1500);
+      setTimeout(() => router.replace(AGENTS_MANAGE_HREF), 1500);
     }
   }
 
@@ -97,7 +98,7 @@ function ResetPasswordInner() {
         <div className="w-full max-w-sm card text-center">
           <div className="text-3xl mb-3">✓</div>
           <h1 className="text-2xl font-semibold mb-2">Password updated</h1>
-          <p className="text-ink-500 text-reading">Redirecting you to your skills…</p>
+          <p className="text-ink-500 text-reading">Opening your agents…</p>
         </div>
       </main>
     );
