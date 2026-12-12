@@ -1,3 +1,5 @@
+export const WORK_CAPTURE_INPUT = 'tukido_work_capture';
+
 export type WorkflowInputField = {
   key: string;
   label: string;

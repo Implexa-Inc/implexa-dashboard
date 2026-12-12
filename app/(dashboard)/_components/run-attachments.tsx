@@ -65,6 +65,7 @@ export function composeNoteWithFiles(note: string, files: string[], marker: stri
 // config question uses. It only exists inside the Implexa desktop app, so the attach
 // affordance is gated on it (a plain browser can't hand Claude a local path).
 export type DesktopBridge = TrialRuntimeBridge & {
+  workCaptureProtocolVersion?: number;
   openAgent?: () => Promise<{ ok: boolean }>;
   previewPlaybookCheckpoint?: (selection: { runId: string; gateId: string; snapshotId: string }) => Promise<{ ok: boolean; error?: string }>;
   /** Machine-capability readiness (backend 0346): a re-probe + re-attest of
