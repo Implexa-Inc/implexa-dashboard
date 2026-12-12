@@ -17,6 +17,8 @@
  * never which steps are shown or what they are called.
  */
 
+import type { RunReviewActivity } from '@/lib/run-state';
+
 export type StepListStatus = 'pending' | 'running' | 'done' | 'failed';
 export type StepListItem = { index: number; label?: string | null; status: StepListStatus };
 
@@ -42,6 +44,8 @@ export function stepSummary(steps: StepListItem[]): { done: number; total: numbe
 export type ProgressPresentation = {
   state: 'queued' | 'running' | 'waiting' | 'stalled' | 'failed' | 'completed';
   note?: string | null;
+  reviewActivity?: RunReviewActivity | null;
+  reviewUpdatedAgoMs?: number | null;
   elapsedMs?: number | null;
   expectedMs?: number | null;
   startedAt?: string | null;
@@ -80,6 +84,9 @@ export default function RunStepsList({steps,live=false,compact=false,heading='St
   const stoppedAt=state==='stalled'&&validDate(progress?.interruptedAt)?progress!.interruptedAt:validDate(progress?.endedAt)?progress!.endedAt:null;
   const recordedAt=stoppedAt||(validDate(progress?.startedAt)?progress!.startedAt:null);
   const remaining=typeof elapsed==='number'&&typeof estimate==='number'&&estimate>0?estimate-elapsed:null;
+  const review = moving ? progress?.reviewActivity : null;
+  const reviewMinutesAgo = typeof progress?.reviewUpdatedAgoMs === 'number'
+    ? Math.floor(progress.reviewUpdatedAgoMs / 60_000) : null;
   return <section className={`run-progress-panel is-${tone}`} aria-label="Run progress">
     <div className="run-progress-top">
       <div className="run-progress-ring"><svg viewBox="0 0 100 100" role="img" aria-label={total?`${done} of ${total} steps complete`:'No steps reported yet'}>
@@ -89,16 +96,21 @@ export default function RunStepsList({steps,live=false,compact=false,heading='St
         {moving&&current&&<g className="run-progress-orbit"><circle cx="50" cy="10" r="3.2"/></g>}
       </svg><div className="run-progress-middle"><b>{total?done:'—'}</b><span>{total?`of ${total} done`:'No steps yet'}</span></div></div>
       <div className="run-progress-copy"><p className="run-progress-label">{label}</p><h2>{title}</h2>
-        {progress?.note&&<p className="run-progress-note"><i aria-hidden="true"/>{progress.note}</p>}
+        {review ? <p className="run-progress-note" role="status"><i aria-hidden="true"/>
+          {review.phase === 'checking' ? 'Checking the result before delivery' : 'Independent review is in progress'}
+        </p> : progress?.note&&<p className="run-progress-note"><i aria-hidden="true"/>{progress.note}</p>}
         <div className="run-progress-times">
-          {waiting?<div><b>{state==='stalled'?'Interrupted':'Paused'}</b><span>{state==='waiting'?'Waiting for your input':'Check the recorded run status'}</span></div>:failed?<div><b>Stopped</b><span>Review the details beside this progress</span></div>:moving&&remaining!==null?<div><b>{remaining>0?`About ${Math.max(1,Math.ceil(remaining/60000))} min left`:'Taking longer than estimated'}</b><span>Based on this run’s estimate</span></div>:null}
+          {review ? review.phase === 'reviewing' && reviewMinutesAgo !== null && <div>
+            <b><time dateTime={review.activityAt}>{reviewMinutesAgo ? `${reviewMinutesAgo} min ago` : 'Just now'}</time></b>
+            <span>Last review update</span>
+          </div> : waiting?<div><b>{state==='stalled'?'Interrupted':'Paused'}</b><span>{state==='waiting'?'Waiting for your input':'Check the recorded run status'}</span></div>:failed?<div><b>Stopped</b><span>Review the details beside this progress</span></div>:moving&&remaining!==null?<div><b>{remaining>0?`About ${Math.max(1,Math.ceil(remaining/60000))} min left`:'Taking longer than estimated'}</b><span>Based on this run’s estimate</span></div>:null}
           {isStopped?recordedAt&&<div><b><time dateTime={recordedAt} title={recordedAt}>{new Date(recordedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})}</time></b><span>{stoppedAt?state==='stalled'?'interrupted':'stopped':'started'}</span></div>:typeof elapsed==='number'&&Number.isFinite(elapsed)&&<div><b>{duration(elapsed)}</b><span>elapsed</span></div>}
         </div>
       </div>{action}
     </div>
     {!!total&&<ol className="run-progress-steps">{steps.map(s=>{
       const active=s===current;const rowTone=active?failed?'failed':waiting?'waiting':moving?'running':s.status:s.status;
-      return <li key={s.index} className={`is-${rowTone}`}><span className="run-progress-marker" aria-hidden="true">{s.status==='done'?'✓':rowTone==='failed'||rowTone==='waiting'?'!':rowTone==='running'?<i/>:s.index}</span><div><b>{s.label||`Step ${s.index}`}</b>{active&&progress?.note&&<span>{progress.note}</span>}</div><small>{active?(failed?'Failed':state==='stalled'?'Interrupted':waiting?'Paused':moving?'Now':''):''}</small></li>;
+      return <li key={s.index} className={`is-${rowTone}`}><span className="run-progress-marker" aria-hidden="true">{s.status==='done'?'✓':rowTone==='failed'||rowTone==='waiting'?'!':rowTone==='running'?<i/>:s.index}</span><div><b>{s.label||`Step ${s.index}`}</b>{active&&!review&&progress?.note&&<span>{progress.note}</span>}</div><small>{active?(failed?'Failed':state==='stalled'?'Interrupted':waiting?'Paused':moving?'Now':''):''}</small></li>;
     })}</ol>}
   </section>;
 }
