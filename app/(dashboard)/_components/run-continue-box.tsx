@@ -39,12 +39,15 @@ import Modal from './modal';
 import { localInputRecoveryMessage, verifyContinuationSource } from '@/lib/continuation-local-input';
 import {useTukidoChatDraft} from './tukido-chat-context';
 import type { PlaybookGithubIssueTitle } from '@/lib/playbook-github-issue-title';
+import { confirmedRunRequestId } from '@/lib/run-request-receipt';
+import { WORK_RUNNING_HREF } from '@/lib/navigation';
 
 export default function RunContinueBox({
   runId, agentName, pending = false, initialNote = '', slug = null, workflowVersionId = null,
-  audioEdits = false, higgsfieldCreditChoices = [], presentation, followUp = [], resultRows = [], checkpoint,
+  audioEdits = false, higgsfieldCreditChoices = [], presentation, followUp = [], resultRows = [], checkpoint, inChat = false,
 }: {
   presentation?: 'finished';
+  inChat?: boolean;
   followUp?: FollowUpInput[];
   resultRows?: string[];
   runId: string;
@@ -169,7 +172,7 @@ export default function RunContinueBox({
         }
       }
       const { data: { session } } = await supabase.auth.getSession();
-      await callBackend('/api/v2/me/run-requests', {
+      const result = await callBackend('/api/v2/me/run-requests', {
         jwt: session?.access_token,
         method: 'POST',
         body: {
@@ -189,11 +192,13 @@ export default function RunContinueBox({
       // `done` is set ONLY here, from a successful response. A refusal below
       // leaves the composer exactly as it was — including every character of the
       // user's note, which is the one thing they must never have to retype.
+      if (inChat && !confirmedRunRequestId(result)) throw new Error('The continuation could not be confirmed.');
       setNote('');
       setDone(true);
-      setMsg(checkpoint?.id ? 'Approved. This run will continue from the saved checkpoint.'
+      setMsg(inChat ? 'Your input was sent. The continuation is queued.'
+        : checkpoint?.id ? 'Approved. This run will continue from the saved checkpoint.'
         : 'Queued — continuing this run hands-off; the updated result lands in your inbox.');
-      if (checkpoint?.id) router.refresh();
+      if (checkpoint?.id && !inChat) router.refresh();
     } catch (e) {
       const cap = e instanceof BackendError && e.status === 409 ? e.body?.needsCapability : null;
       if (cap) { setCapCard(cap as CapabilityCardData); return; }
@@ -213,14 +218,18 @@ export default function RunContinueBox({
   }
 
   if (done) {
+    if (inChat) return <div role="status" className="space-y-2">
+      <p>{msg}</p>
+      <a href={WORK_RUNNING_HREF} className="underline">Follow in Work</a>
+    </div>;
     return <p className="text-secondary text-success-600 dark:text-success-400">{msg}</p>;
   }
 
   return (
-    <div className={presentation==='finished'?'finished-continue':'rounded-lg border border-ink-800 bg-ink-900/40 p-4'}>
-      <div className="text-secondary font-semibold text-ink-100">
+    <div className={inChat ? 'space-y-2' : presentation==='finished'?'finished-continue':'rounded-lg border border-ink-800 bg-ink-900/40 p-4'}>
+      {!inChat && <div className="text-secondary font-semibold text-ink-100">
         {checkpoint?.question ?? (checkpoint?'Your decision':presentation==='finished'?'Or ask for changes':pending ? 'Continue with changes or the missing inputs' : 'Continue this run')}
-      </div>
+      </div>}
       {checkpoint?.connectorAction && (
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-reading">
           <dt>Private GitHub issue</dt><dd>{checkpoint.connectorAction.repository} #{checkpoint.connectorAction.issueNumber}</dd>
@@ -235,7 +244,7 @@ export default function RunContinueBox({
           </li>)}
         </ul>
       )}
-      {!checkpoint && <p className={`text-reading text-ink-400 mt-0.5 ${presentation==='finished'?'sr-only':''}`}>
+      {!checkpoint && !inChat && <p className={`text-reading text-ink-400 mt-0.5 ${presentation==='finished'?'sr-only':''}`}>
         Add instructions, feedback, or the inputs it still needs{canAttach ? ' (attach files too)' : ''} — it picks up
         from this run&apos;s output and produces an updated result for <span className="text-ink-200">{agentName}</span>, hands-off.
       </p>}
@@ -336,7 +345,7 @@ export default function RunContinueBox({
         >
           {sourcePhase === 'checking' ? 'Checking original source…'
             : sourcePhase === 'reconnecting' ? 'Reconnect the original source…'
-            : busy ? 'Queuing…' : checkpoint?.connectorAction ? 'Approve title change'
+            : busy ? 'Queuing…' : inChat ? 'Send & continue' : checkpoint?.connectorAction ? 'Approve title change'
               : checkpoint?'Approve and continue':presentation==='finished'?'Run again with these changes':'Continue & re-run'}
         </button>
         {msg && <span className="text-secondary text-state-fail">{msg}</span>}

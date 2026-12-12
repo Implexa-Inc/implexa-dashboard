@@ -4,7 +4,9 @@ import {render} from '../lib/test/render.ts';
 
 const runId = '11111111-1111-4111-8111-111111111111';
 const reference = '22222222-2222-4222-8222-222222222222';
-const props = {runId, actionAnchor:`run-recovery-${runId}`};
+const props = {runId, actionAnchor:`run-recovery-${runId}`, prompt: {
+  message:'This run stopped before delivery.', actionLabel:'View recovery options',
+}};
 
 test('product help shows only the public status and saved checkpoint, with no customer AI action', async t => {
   const requests: string[] = [];
@@ -15,11 +17,11 @@ test('product help shows only the public status and saved checkpoint, with no cu
       diagnostics:'private product internals', triage:'private Claude answer'}});
   }});
   t.after(() => r.cleanup());
-  await r.click(r.getByText('Ask Tukido'));
+  await r.act(() => {});
   assert.match(r.text(), /Step 1 was saved/);
   assert.match(r.text(), /reported the issue/);
   assert.doesNotMatch(r.text(), /private product internals|private Claude answer/);
-  assert.equal(r.queryByText('Ask your AI'), null);
+  assert.equal(r.queryByText('Ask your AI to explain'), null);
   assert.equal(r.queryByText('Resume from planning'), null);
   assert.equal(r.getByText('View recovery options').getAttribute('href'), `#${props.actionAnchor}`);
   assert.deepEqual(requests, ['GET']);
@@ -34,9 +36,12 @@ test('agent diagnosis waits for the explicit click and shows the owner explanati
       : {kind:'agent_help_available'}});
   }});
   t.after(() => r.cleanup());
-  await r.click(r.getByText('Ask Tukido'));
+  await r.act(() => {});
   assert.deepEqual(requests, ['GET']);
-  await r.click(r.getByText('Ask your AI'));
+  assert.equal(r.queryByText('Ask Tukido'), null);
+  assert.match(r.text(), /This run stopped before delivery/);
+  await r.click(r.getByText('Ask your AI to explain'));
+  assert.match(r.text(), /Explain what happened/);
   assert.match(r.text(), /The outline ended before the export/);
   assert.deepEqual(requests, ['GET','POST']);
 });
@@ -66,7 +71,7 @@ test('product help uses the existing native check before offering the same-run r
     fetch:async()=>Response.json({help:{kind:'product_incident',reference,savedStep:1}}),
   });
   t.after(() => r.cleanup());
-  await r.click(r.getByText('Ask Tukido'));
+  await r.act(() => {});
   assert.equal(r.queryByText('Resume from planning'),null);
   await r.click(r.getByText('Check saved planning checkpoint'));
   assert.deepEqual(calls,[[runId,requestId,launchAttemptId]]);
@@ -87,10 +92,47 @@ test('the run help action opens the existing Work dock from the run page', async
   await r.click(r.document.querySelector('button[aria-label="Close chat"]')!);
   assert.equal(panel.hidden,true);
   const trigger = Array.from(r.document.querySelectorAll('button')).find(button=>
-    button.textContent==='Ask Tukido' && !panel.contains(button));
+    button.textContent==='Open run chat' && !panel.contains(button));
   assert.ok(trigger);
   await r.click(trigger);
   assert.equal(panel.hidden,false);
   assert.match(panel.textContent!,/Step 1 was saved/);
-  assert.equal(panel.querySelectorAll('[aria-label="Ask Tukido about this run"]').length,1);
+  assert.equal(panel.querySelectorAll('[aria-label="Run conversation"]').length,1);
+});
+
+test('Work chat shows the question and opens the original run reply inside the conversation', async t => {
+  const helpRequests: string[] = [];
+  const r = await render('../../../test/fixtures/tukido-chat.tsx',
+    {path:`/runs/${runId}`,run:'Animate test',helpRunId:runId,helpReply:true,sent:()=>{}}, {
+      fetch:async (url, request) => {
+        if (url === `/api/runs/${runId}/help`) helpRequests.push(request?.method ?? 'GET');
+        return Response.json({help:{kind:'decision'}});
+      },
+      backend: async () => ({ok:true,request:{id:'queued-continuation'}}),
+    });
+  t.after(()=>r.cleanup());
+  r.window.requestAnimationFrame = callback => r.window.setTimeout(() => callback(0), 0);
+  await r.act(() => {});
+  const panel = r.document.querySelector<HTMLElement>('#tukido-chat-panel')!;
+  assert.match(panel.textContent!, /I need the source clip/);
+  assert.doesNotMatch(panel.textContent!, /Ask Tukido/);
+  assert.equal(r.document.querySelector('textarea[aria-label="Reply to this run"]'),null);
+  assert.deepEqual(helpRequests,['GET']);
+  await r.click(r.getByText('Add input'));
+  const reply = panel.querySelector<HTMLTextAreaElement>('textarea[aria-label="Reply to this run"]')!;
+  assert.ok(reply);
+  assert.equal(r.document.querySelectorAll('textarea[aria-label="Reply to this run"]').length,1);
+  const continuationCalls = () => r.calls.backend.filter(call => call.path === '/api/v2/me/run-requests');
+  assert.deepEqual(continuationCalls(),[]);
+  await r.act(() => {
+    Object.getOwnPropertyDescriptor(r.window.HTMLTextAreaElement.prototype,'value')!.set!.call(reply,'Here is the requested source.');
+    reply.dispatchEvent(new r.window.Event('input',{bubbles:true}));
+  });
+  await r.click(r.getByText('Send & continue'));
+  assert.match(panel.textContent!, /The continuation is queued/);
+  assert.equal(continuationCalls().length,1);
+  assert.deepEqual(JSON.parse(JSON.stringify((continuationCalls()[0].init as {body:unknown}).body)),
+    {kind:'continue',runId,note:'Here is the requested source.',source:'dashboard'});
+  assert.deepEqual(helpRequests,['GET']);
+  assert.deepEqual(r.calls.push,[]);
 });
