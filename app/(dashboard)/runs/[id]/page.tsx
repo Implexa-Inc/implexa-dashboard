@@ -1456,7 +1456,7 @@ export default async function RunDetailPage({
           </NotInApp>
         )}
 
-        <header className="app-page-head mt-4"><div className="run-detail-title">
+        <header className="app-page-head mt-4" data-work-run-id={r.id}><div className="run-detail-title">
           {/* The title itself is the primary way back to the agent now (founder
               ask: the small "open agent" text link below was too easy to miss).
               The Link lives INSIDE the h1 so the page keeps its heading landmark

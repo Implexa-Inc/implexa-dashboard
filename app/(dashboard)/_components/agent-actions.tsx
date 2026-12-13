@@ -31,6 +31,7 @@ import { mapActivationChecklist } from '@/lib/activation-core';
 import { prepareInstalledRuntime, type InstalledRuntimeTarget, type InstalledRuntimeSetupResult } from '@/lib/installed-agent-runtime';
 import { prepareOwnerTrial, submitOwnerTrial, type PreparedOwnerTrial } from '@/lib/managed-browser-owner-trial';
 import Modal from './modal';
+import WorkCaptureTargetPicker from './work-capture-target-picker';
 import SetupChoiceField from './setup-choice-field';
 import { firstRunPermsSeen, markFirstRunPermsSeen } from './first-run-permissions-note';
 import { getAgentNoteDraft, clearAgentNoteDraft } from '@/lib/agent-note-draft';
@@ -41,7 +42,7 @@ import { SetupRequiredModal } from './setup-required-gate';
 import { isExactMachineOfflineSetupRefusal, isManagedVideoToolsSetupRefusal, isProbeOnlySetupRefusal, parseSetupRequired, parseVersionContractRefusal, videoToolsStorageCard, type SetupRequiredCard as SetupRequiredCardData, type VersionContractRefusal } from '@/lib/setup-required';
 import {
   acceptsDirectorySnapshot, bindInputValue, missingRequiredInputs, orderedInputFields, reusablePreferences,
-  playbookFileSelected,
+  playbookFileSelected, WORK_CAPTURE_INPUT,
   resolvePickerResult, timeInputIssue, revisionAuthorityIssue, serializeArtifactBindings,
   type ArtifactBinding, type RunInputBindings, type WorkflowInputContract, type WorkflowInputField,
 } from '@/lib/workflow-input-contract';
@@ -268,6 +269,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const trainingCheckingRef = useRef(false);
   const [adoptionError, setAdoptionError] = useState('');
   const typedFields = orderedInputFields(inputContract);
+  const needsWorkCapture = typedFields.some(field => field.key === WORK_CAPTURE_INPUT);
+  const workCaptureRuntimeReady = !needsWorkCapture || desktopBridge()?.workCaptureProtocolVersion === 1;
   const higgsfieldBudgetField = typedFields.find(field => field.key === 'higgsfield_credit_limit'
     && field.kind === 'choice' && field.cardinality === 'one' && !field.required && field.options?.includes('0'));
   // TWO LAYERS, kept apart on purpose (see lib/run-input-defaults).
@@ -279,6 +282,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // setup was complete still opened Run now with every control blank.
   const [inputDefaults, setInputDefaults] = useState<RunInputBindings>({});
   const [inputOverrides, setInputOverrides] = useState<RunInputOverrides>({});
+  const [workCapturePickerRevision, setWorkCapturePickerRevision] = useState(0);
   const [allDeferredSelections, setDeferredSelections] = useState<Record<string, DeferredRunInputSelection>>({});
   const [presenterMinutes, setPresenterMinutes] = useState<{ fileId: string; value: string } | null>(null);
   /** The saved answers as text, for naming the source a file field starts from. */
@@ -701,6 +705,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // "Open in a session to watch" also goes through the pop-up, so your note is
   // pushed into the live session you're about to supervise.
   async function openWatch() {
+    if (needsWorkCapture) return;
     await openPreRun('watch');
   }
 
@@ -858,7 +863,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // REQUIRED-ONLY. Blocking on every displayed field made an optional preference
     // — correctly skippable during activation — required again at the first Run
     // click, which silently undid the whole tier split one surface later.
-    if (runStatusUnavailable.current || (pendingUpdate && !runInstalledVersionConfirmed)
+    if (runStatusUnavailable.current || !workCaptureRuntimeReady || (needsWorkCapture && preRunMode !== 'queue')
+        || (pendingUpdate && !runInstalledVersionConfirmed)
         || blankRequired.length || missingRequiredForRun().length
         || awaitingBrollBudget
         || revisionIssue
@@ -953,7 +959,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       }
       // Keep a deferred picker in view until Desktop accepts the preparation or
       // Tukido can show a specific next action. A failed check keeps the input.
-      if (!hasDeferredInput) setShowSetupModal(false);
+      if (!hasDeferredInput && !needsWorkCapture) setShowSetupModal(false);
       // Carry the per-run note into the run: the queue path sends it as the run-request
       // `note`; the watch path puts it (paths included) in the prefilled prompt of the
       // session you're about to supervise.
@@ -1236,7 +1242,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       }
       requestId.current = confirmedRequestId;
       pollStart.current = Date.now();
-      if (hasDeferredInput) setShowSetupModal(false);
+      if (hasDeferredInput || needsWorkCapture) setShowSetupModal(false);
       // The override belonged to the run that just went out. Keeping it would
       // make the NEXT Run open on a value the user chose for a different run and
       // never asked to keep — exactly the carried-over input a per-run contract
@@ -1264,6 +1270,17 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       }
       if(presentation==='training'){setShowSetupModal(false);setShowRunModal(true);onQueuedRef.current?.();}
     } catch (e) {
+      if (needsWorkCapture && e instanceof BackendError && [
+        'work_capture_target_required','work_capture_target_not_delivered','work_capture_target_unavailable',
+      ].includes(e.body?.reason)) {
+        setInputOverrides(previous=>({...previous,[WORK_CAPTURE_INPUT]:''}));
+        setWorkCapturePickerRevision(previous=>previous+1);
+        setInputError(WORK_CAPTURE_INPUT,e.message);
+        setState('idle');
+        setMsg('');
+        setShowSetupModal(true);
+        return;
+      }
       const bundle = projectBundleRefusal(e);
       if (bundle) {
         setState('idle'); setMsg(''); setBundleRefusal(bundle);
@@ -1457,7 +1474,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       {/* Secondary: supervise the run live instead of hands-off. Goes through the
           same pop-up (so the note rides into the watched session). Shown only
           before queuing so the paths stay mutually exclusive (no double-run). */}
-      {presentation!=='training' && presentation!=='dock' && isActive && !statusUnavailable && !revisePending && !pendingUpdate && blocking === 0 && !trainingTest && !managedRuntimeTarget && (state === 'idle' || state === 'error') && (
+      {presentation!=='training' && presentation!=='dock' && isActive && !statusUnavailable && !revisePending && !pendingUpdate && blocking === 0 && !trainingTest && !managedRuntimeTarget && !needsWorkCapture && (state === 'idle' || state === 'error') && (
         <button
           type="button"
           onClick={openWatch}
@@ -1788,7 +1805,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           )}
         </div>
       )}
-      {preRunMode === 'queue' && !trainingTest && setupRouteClass === 'browser' && workflowVersionId && desktopBridge()?.managedBrowserTrialRuntime && <details className="mt-3 rounded-md border border-ink-700 p-3">
+      {preRunMode === 'queue' && !trainingTest && !needsWorkCapture && setupRouteClass === 'browser' && workflowVersionId && desktopBridge()?.managedBrowserTrialRuntime && <details className="mt-3 rounded-md border border-ink-700 p-3">
         <summary className="cursor-pointer text-ui text-ink-500">Advanced beta browser diagnostics</summary>
         <label className="flex items-start gap-2 text-ui text-ink-300"><input type="checkbox" checked={betaTrial} onChange={event => setBetaTrial(event.target.checked)} />Review a one-run Codex beta browser trial (unqualified)</label>
         {betaTrial && <>
@@ -1963,7 +1980,12 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
                       : 'Opening the file picker…'}
                   </p>}
                 </div>
-                {field.kind === 'text' ? (
+                {field.key === WORK_CAPTURE_INPUT ? (
+                  <WorkCaptureTargetPicker key={workCapturePickerRevision} value={scalar} onChange={value=>{
+                    setInputError(WORK_CAPTURE_INPUT,'');
+                    override(value);
+                  }}/>
+                ) : field.kind === 'text' ? (
                   <input
                     aria-label={field.label}
                     inputMode={field.unit==='seconds'?'decimal':undefined}
@@ -2148,9 +2170,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           Start with settings collapsed next time (they stay one click away)
         </label>
       )}
-      {presentation==='dock'&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
+      {presentation==='dock'&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&!needsWorkCapture&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
       </fieldset>
       {statusUnavailable && <p role="status" className="mt-3 text-reading text-ink-300">You can run once Setup is ready. Your inputs are still here.</p>}
+      {!workCaptureRuntimeReady && <p role="status" className="mt-3 text-reading text-ink-300">Open this agent in the updated Tukido Desktop app to capture a Work delivery.</p>}
       <div className="mt-4 flex items-center justify-end gap-3">
         <button
           type="button"
@@ -2163,7 +2186,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         <button
           type="button"
           onClick={submitPreRun}
-          disabled={statusUnavailable || setupSaving || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0)) || deferredStartBusy}
+          disabled={statusUnavailable || !workCaptureRuntimeReady || setupSaving || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0)) || deferredStartBusy}
           className="btn-success text-ui px-5 py-2 disabled:opacity-50"
         >
           {deferredStartBusy ? 'Starting…' : setupSaving ? 'Saving…' : betaTrial ? 'Review beta trial' : preRunMode === 'watch' ? 'Open in Claude →' : pendingUpdate ? 'Run installed version' : setupFields.length ? 'Save & run' : '▶ Run now'}

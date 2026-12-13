@@ -38,6 +38,10 @@ export function planningTimeoutIncident(value: unknown): {
 }
 
 export function closeReasonMessage(reason: string | null | undefined): string | null {
+  if (reason === 'capability_setup_required:work_capture_target_unverified'
+    || reason === 'capability_setup_required:work_capture_scope_invalid') {
+    return 'Tukido couldn’t verify the selected Work delivery in this browser. Check the delivery and the Tukido browser sign-in before continuing.';
+  }
   if (reason === 'capability_setup_required:attestation_unavailable') return 'Tukido could not verify setup on this Mac before starting the agent.';
   if (reason === 'capability_setup_required' || reason?.startsWith('capability_setup_required:')) {
     return 'Tukido paused this run before starting the agent because it could not verify the required setup.';
