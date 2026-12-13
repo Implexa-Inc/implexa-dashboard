@@ -73,7 +73,7 @@ import { isValidatedVideoOutput } from '@/lib/generation-entry-eligibility';
 import StageCompetenceProof from '../../_components/stage-competence-proof';
 import StageManagerProof from '../../_components/stage-manager-proof';
 import TasteFitReviewCard from '../../_components/taste-fit-review';
-import { closeReasonMessage, planningTimeoutIncident, recoveredResultWarning, runProblemHeadline, stoppedRunMessage, suppressDuplicateRetry, unroutableRunHelp } from '@/lib/run-recovery-presentation';
+import { closeReasonMessage, planningTimeoutIncident, recoveredResultWarning, runProblemHeadline, stoppedRunMessage, suppressDuplicateRetry, unroutableRunHelp, workCaptureBlocker } from '@/lib/run-recovery-presentation';
 import ReviewRoom from '../../_components/review-room';
 import RecoveredExportFeedback from '../../_components/recovered-export-feedback';
 import type {ReactNode} from 'react';
@@ -1397,10 +1397,13 @@ export default async function RunDetailPage({
     ? (followUp ?? []).filter(field => field.required).slice(0, 3).map(field => field.label) : [];
   const unroutable = needsInput && !pending && r.run_state === 'failed'
     && closeReason === 'unroutable_no_engine';
+  const agentSetupHref = r.skill_slug ? `${agentHref}${agentHref.includes('?') ? '&' : '?'}tab=setup` : null;
+  const captureBlocker = workCaptureBlocker(recordedProgressNote);
+  const captureSetup = captureBlocker?.openSetup && stoppedMessage?.includes(captureBlocker.message) ? agentSetupHref : null;
   const runHelpPrompt: RunHelpPrompt = judgeDecision
     ? {message: 'The review found something that needs your decision.', actionLabel: 'Review decision'}
     : unroutable
-      ? unroutableRunHelp(r.output_markdown, r.skill_slug ? `${agentHref}${agentHref.includes('?') ? '&' : '?'}tab=setup` : null)
+      ? unroutableRunHelp(r.output_markdown, agentSetupHref)
       : replyInChat
         ? {message: heldInputCheckpoint?.question?.trim()
             || (inputLabels.length ? `I need ${inputLabels.join(', ')} to continue this run.` : 'I need your input to continue this run. You can reply with a note or attach a file.'),
@@ -1412,7 +1415,8 @@ export default async function RunDetailPage({
             actionLabel: needsInput ? 'Open input details' : 'Review next step'}
           : showRunProblem
             ? {message: stoppedMessage ?? 'This run stopped before delivery.',
-              actionLabel: 'View recovery options'}
+              ...(captureSetup ? {actionLabel: 'Open agent setup', actionHref: captureSetup}
+                : {actionLabel: 'View recovery options'})}
             : {message: info.label === 'Not started' || info.state === 'queued' ? 'This run hasn’t started yet.'
               : quietRun ? 'This run hasn’t reported progress recently.' : 'This run is in progress.',
               actionLabel: 'View run progress'};
