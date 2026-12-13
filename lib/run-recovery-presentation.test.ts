@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { closeReasonMessage, recoveredArtifactHeadline, recoveredResultWarning, runProblemHeadline, stoppedRunMessage, suppressDuplicateRetry } from './run-recovery-presentation.ts';
+import { closeReasonMessage, recoveredArtifactHeadline, recoveredResultWarning, runProblemHeadline, stoppedRunMessage, suppressDuplicateRetry, workCaptureBlocker } from './run-recovery-presentation.ts';
 import { deriveRunState, shouldShowRunProblem, type RunRow } from './run-state.ts';
 
 test('an interrupted revision with a completed lifecycle projection still needs attention', () => {
@@ -50,6 +50,19 @@ test('the stopped summary favors known close reasons and does not copy arbitrary
   assert.equal(stoppedRunMessage({...input, explanation:null}), 'This run stopped before step 2 of 2.');
   assert.equal(stoppedRunMessage({...input, explanation:'The executor reached its time limit.'}), 'The executor reached its time limit.');
   assert.equal(stoppedRunMessage({steps:steps.slice(1), explanation:null}), null);
+});
+
+test('Work capture explains a verified blocker without repeating the recorded diagnostic', () => {
+  const steps = [{index:1,status:'done' as const},{index:2,status:'failed' as const}];
+  const explanation = closeReasonMessage('exit_code_nonzero');
+  const note = 'work_capture_target_unverified: private page details and identifier';
+  const summary = stoppedRunMessage({steps, explanation, note});
+  assert.match(summary!, /^This run stopped at step 2 of 2\. Tukido couldn’t verify the selected Work delivery/);
+  assert.doesNotMatch(summary!, /private page details|work_capture_target_unverified/);
+  assert.equal(workCaptureBlocker(note)?.openSetup, true);
+  assert.equal(workCaptureBlocker('work_capture_page_not_approved: unrelated page')?.openSetup, undefined);
+  assert.equal(workCaptureBlocker('work_capture_unrecognized: untrusted trace'), null);
+  assert.match(stoppedRunMessage({steps, explanation:null, note:'local_tool_failed: the previously healthy managed Tukido browser stopped responding to click, navigation and snapshot. Old trace.'})!, /Studio signed in, then couldn’t open an approved capture screen/);
 });
 
 test('recovered result warnings use recorded interruption details across recovery types', () => {

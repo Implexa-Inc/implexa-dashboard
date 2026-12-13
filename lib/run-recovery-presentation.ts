@@ -74,15 +74,37 @@ export function closeReasonMessage(reason: string | null | undefined): string | 
   }
 }
 
+export function workCaptureBlocker(note: string | null | undefined): {message: string; openSetup?: true} | null {
+  const reason = note?.trimStart().match(/^(work_capture_[a-z_]+):/)?.[1];
+  switch (reason) {
+    case 'work_capture_page_not_approved':
+      return {message:'Tukido blocked a page outside the approved capture screens. Use the approved Marketplace or select the intended Work delivery before trying again.'};
+    case 'work_capture_target_unverified':
+      return {message:'Tukido couldn’t verify the selected Work delivery in the Agent browser. Check that the delivery is still available and that you’re signed in to the same Tukido account.',openSetup:true};
+    case 'work_capture_browser_unavailable':
+      return {message:'Tukido couldn’t reopen an approved capture screen in the Agent browser. Open the agent’s Setup and verify its Tukido browser sign-in before trying again.',openSetup:true};
+    case 'work_capture_view_changed':
+      return {message:'The approved screen changed before Tukido could capture it. Reopen the intended screen in the Agent browser before trying again.'};
+    case 'work_capture_tool_failed':
+      return {message:'Tukido couldn’t capture the approved screen. Check the agent’s browser setup and the details in this run before trying again.',openSetup:true};
+    default:
+      return /^local_tool_failed: the previously healthy managed Tukido browser stopped responding to click, navigation and snapshot\./.test(note?.trimStart() ?? '')
+        ? {message:'Studio signed in, then couldn’t open an approved capture screen. Review the capture details before trying again.'}
+        : null;
+  }
+}
+
 export function stoppedRunMessage({ explanation, steps, note }: {
   explanation: string | null; steps: readonly RunStep[]; note?: string | null;
 }): string | null {
-  if (explanation) return explanation;
+  const captureBlocker = workCaptureBlocker(note);
+  if (explanation && (!captureBlocker || explanation !== closeReasonMessage('exit_code_nonzero'))) return explanation;
   const step = currentRunStep(steps);
   const position = step ? steps.indexOf(step) : -1;
   const stage = step && (step.status !== 'pending' || position > 0)
     ? `This run stopped ${step.status === 'pending' ? 'before' : 'at'} step ${position + 1} of ${steps.length}.`
     : null;
+  if (captureBlocker) return stage ? `${stage} ${captureBlocker.message}` : captureBlocker.message;
   // Translate only the recognized report. Keep free-form diagnostics on the run trace.
   if (typeof note === 'string' && /^synthetic_qa_delivery_unverified:\s/.test(note.trimStart())) {
     const reason = 'The agent reported that it couldn’t verify a clearly labeled test delivery to capture. Prepare a labeled test delivery before trying again.';
