@@ -9,6 +9,7 @@ import {categorizeAgent} from '@/lib/agent-category';
 import Modal from './modal';
 import {CollectionEmpty} from './collection-state';
 import RetryButton from './retry-button';
+import AgentListingCover,{MarketplaceAgentLabel} from './marketplace-cover';
 
 /** One searchable catalog, retaining the existing admitted and listing contracts. */
 export default function MarketplaceSampleGallery({listings,approved={status:'ready',listings:[]},discovery={status:'ready',agents:[]},forAgent}:{listings:MarketplaceSample[];approved?:ApprovedRead;discovery?:AgentDiscoveryResult;forAgent?:string}){
@@ -21,6 +22,9 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
  const runnable=discovery.status==='ready'?discovery.agents.filter(agent=>agent.discovery?.state!=='link_only'||ownLink(agent)):[];
  const hiring=discovery.status==='ready'?discovery.hiring:undefined;
  const nativeSlugs=new Set(runnable.filter(a=>a.nativeFirstRun).map(a=>a.slug));
+ const coversByVersion = new Map((approved.status === 'ready' ? approved.listings : [])
+   .filter(listing => listing.cover)
+   .map(listing => [listing.versionId, listing.cover!]));
  const actual=approved.status==='ready'?approved.listings.filter(a=>!nativeSlugs.has(a.slug)):[];
  const realSlugs=new Set(actual.map(a=>a.slug));
  const admitted=runnable.filter(a=>!realSlugs.has(a.slug));
@@ -85,12 +89,10 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
   {showAvailable&&count>0&&<p className="work-section-note">Tukido hasn’t featured any agents yet.</p>}
   {(approved.status==='unavailable'||discovery.status==='unavailable')&&<p role="status" className="mb-5 text-reading text-state-needs">Some trained agents couldn’t be loaded. Known listings are shown below. <RetryButton appearance="button"/></p>}
   {count>0&&<div className="marketplace-grid" data-view={view}>
-   {shownActual.map(a=><article className="marketplace-card" key={a.id}>
-    {a.cover&&<button type="button" className="marketplace-card-art" aria-label={`Preview ${a.name} example`} onClick={()=>setPreview(a.cover!)}>
-     <img src={sampleUrl(a.cover.id)} alt="" loading="lazy" decoding="async"/>
-     <span aria-hidden="true">{a.cover.mediaType==='video/mp4'&&<svg width="14" height="14"><use href="/brand/tukido-icons.svg#play"/></svg>} Preview</span>
-    </button>}
+   {shownActual.map(a=><article className="marketplace-card" key={a.id} data-agent-kind={a.agentKind}>
+    <AgentListingCover name={a.name} category={a.category} src={a.cover?sampleUrl(a.cover.id):undefined} onPreview={a.cover?()=>setPreview(a.cover!):undefined}/>
     <div className="marketplace-card-body">
+     <MarketplaceAgentLabel kind={a.agentKind}/>
      <h3><Link href={`/workflows/${encodeURIComponent(a.slug)}?source=generated`}>{a.name}</Link></h3>
      <p>{a.output}</p>
      {specialistBadge(a.slug)}
@@ -99,8 +101,13 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
      <p className="marketplace-card-price">${(a.servicePriceCents/100).toFixed(2)}/{a.pricePeriod==='per_run'?'run':'month'} <small>Planned price</small></p>
     </div>
    </article>)}
-   {shownAdmitted.map(a=><article className="marketplace-card" key={a.id}>
+   {shownAdmitted.map(a=>{
+    const cover = a.discovery?.state === 'discoverable' ? coversByVersion.get(a.version.id) : undefined;
+    return <article className="marketplace-card" key={a.id} data-agent-kind={a.agentKind}>
+    <AgentListingCover name={a.name} category={a.listing?.category||a.job}
+      src={cover ? sampleUrl(cover.id) : undefined} onPreview={cover ? () => setPreview(cover) : undefined}/>
     <div className="marketplace-card-body">
+     <MarketplaceAgentLabel kind={a.agentKind}/>
      <h3><Link href={`/workflows/${encodeURIComponent(a.slug)}`}>{a.name}</Link></h3>
      <p>{a.job}</p>
      {specialistBadge(a.slug)}
@@ -109,15 +116,16 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
      <p className="marketplace-meta">Trained by {a.builder.name}{!!a.listing?.sampleCount&&<> · {a.listing.sampleCount} {a.listing.sampleCount===1?'sample':'samples'}</>}</p>
      {a.audition&&a.audition.allowance>0&&<p className="marketplace-meta">Free first run. You still pay for any tools it uses on your own accounts.</p>}
     </div>
-   </article>)}
+   </article>; })}
    {shownShared.map(agent=><article className="marketplace-card" key={agent.id}>
+    <AgentListingCover name={agent.name} category=""/>
     <div className="marketplace-card-body">
       <h3><Link href={`/workflows/${encodeURIComponent(agent.slug)}`}>{agent.name}</Link></h3>
       <p className="marketplace-meta">Your agent · Shared by link</p>
       <Link href={`/training/${encodeURIComponent(agent.slug)}/listing`} className="btn-outline">Prepare listing</Link>
     </div>
    </article>)}
-   {shownSamples.map(a=><article className="marketplace-card" key={a.slug}><div className="marketplace-card-body"><span className="marketplace-meta">Sample listing</span><h3>{a.name}</h3><p>{a.outcome}</p><p className="marketplace-meta">You provide: {a.input}</p><p className="marketplace-meta">Sample trainer · {a.owner.handle}</p><button type="button" onClick={()=>setSample(a)} className="btn-outline">Preview sample</button></div></article>)}
+   {shownSamples.map(a=><article className="marketplace-card" key={a.slug}><AgentListingCover name={a.name} category={a.outcome}/><div className="marketplace-card-body"><span className="marketplace-meta">Sample listing</span><h3>{a.name}</h3><p>{a.outcome}</p><p className="marketplace-meta">You provide: {a.input}</p><p className="marketplace-meta">Sample trainer · {a.owner.handle}</p><button type="button" onClick={()=>setSample(a)} className="btn-outline">Preview sample</button></div></article>)}
   </div>}
   {featured&&!count&&discovery.status==='ready'&&<div className="work-section-note">
     <p>{category==='all'?'Tukido hasn’t featured any agents yet.':`No featured agents in ${categories.get(category)||category}.`}</p>

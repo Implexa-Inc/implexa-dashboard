@@ -11,7 +11,7 @@ test('both Agents tabs always show; each tab has one shared Build action',async(
 });
 test('real approved cards replace duplicate samples and open existing permission-aware setup directly',async()=>{
  const r=await render('marketplace-sample-gallery.tsx',{listings:[video],approved:{status:'ready',listings:[actual]},discovery:{status:'ready',agents:[{...generated.available,slug:actual.slug}]}});
- try{assert.equal(r.document.querySelectorAll('article').length,1);assert.match(r.text(),/Real trained studio|Actual studio/);assert.match(r.text(),/Planned price/);assert.doesNotMatch(r.text(),/The Video Studio|89%|Try for free/);assert.equal(r.getByText('Real trained studio').getAttribute('href'),'/workflows/trained-studio?source=generated');assert.equal(r.document.querySelectorAll('article a').length,1);assert.equal(r.document.querySelector('article .marketplace-card-art'),null);assert.equal(r.document.querySelector('.marketplace-grid aside'),null);assert.equal(r.calls.backend.length,0);assert.equal(r.document.querySelector('[role="dialog"]'),null);}finally{r.cleanup();}
+ try{assert.equal(r.document.querySelectorAll('article').length,1);assert.match(r.text(),/Real trained studio|Actual studio/);assert.match(r.text(),/Planned price/);assert.doesNotMatch(r.text(),/The Video Studio|89%|Try for free/);assert.equal(r.getByText('Real trained studio').getAttribute('href'),'/workflows/trained-studio?source=generated');assert.equal(r.document.querySelectorAll('article a').length,1);assert.ok(r.document.querySelector('article .marketplace-card-art [data-cover-theme="motion"]'));assert.equal(r.document.querySelector('article img'),null);assert.equal(r.document.querySelector('.marketplace-grid aside'),null);assert.equal(r.calls.backend.length,0);assert.equal(r.document.querySelector('[role="dialog"]'),null);}finally{r.cleanup();}
 });
 test('unavailable catalogs stay unavailable rather than asserting an empty marketplace',async()=>{
  const r=await render('marketplace-sample-gallery.tsx',{listings:[video],approved:{status:'unavailable',listings:[]},discovery:{status:'unavailable',agents:[],reason:'timeout'}});
@@ -43,6 +43,33 @@ test('a runnable reviewed listing wins over its beta card and keeps its reviewed
  assert.match(r.text(),/1 sample/);
  assert.doesNotMatch(r.text(),/Planned price/);
  assert.equal(r.getByText('Runnable Orbit').getAttribute('href'),'/workflows/trained-studio');
+});
+
+test('native cards reuse approved artwork only for the same discoverable version',async t=>{
+ const cover={id:'12000000-0000-4000-8000-000000000003',name:'Map',kind:'uploaded',mediaType:'image/jpeg',provenance:'trainer_uploaded'};
+ const base={...generated.available,nativeFirstRun:true,listing:{category:'Maps',input:'Locations',sampleCount:1}};
+ for(const [state,versionId,wantCover] of [['discoverable',base.version.id,true],['link_only',base.version.id,false],['discoverable',actual.versionId,false]] as const){
+  const agent={...base,slug:actual.slug,name:'Map example',ownership:'Owned',ownerMarketplacePreview:true,discovery:{state,featuredPosition:null}};
+  const r=await render('marketplace-sample-gallery.tsx',{listings:[],approved:{status:'ready',listings:[{...actual,cover,versionId}]},discovery:{status:'ready',agents:[agent]}});
+  try {const art=r.getByText('Map example').closest('article')!;
+   assert.equal(Boolean(art.querySelector('img')),wantCover);
+   if(wantCover)assert.ok(art.querySelector('img')?.getAttribute('src')?.includes(cover.id));
+  } finally {r.cleanup();}
+ }
+});
+
+test('published roles show the correct border hook and neutral labeled icon alongside covers',async t=>{
+ const base={...generated.available,nativeFirstRun:true};
+ const harness={...base,id:'studio-role',slug:'studio-role',name:'Raw Video Studio',agentKind:'harness'};
+ const specialist={...base,id:'map-role',slug:'map-role',name:'Map Story',agentKind:'specialist'};
+ const r=await render('marketplace-sample-gallery.tsx',{listings:[],discovery:{status:'ready',agents:[harness,specialist]}});
+ t.after(()=>r.cleanup());
+ for (const [label,kind] of [['Agent Harness','harness'],['Specialist Agent','specialist']]){
+  const role=r.getByText(label);
+  assert.equal(role.closest('article')?.getAttribute('data-agent-kind'),kind);
+  assert.equal(role.querySelector('use')?.getAttribute('href'),`/brand/tukido-icons.svg#${kind}`);
+  assert.ok(role.closest('article')?.querySelector('.marketplace-card-art-media'));
+ }
 });
 
 test('Featured and Hiring For are separate from All and shared-link listings are absent', async t => {

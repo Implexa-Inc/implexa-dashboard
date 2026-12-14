@@ -600,10 +600,31 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
 .marketplace-segments button[aria-pressed="true"] { color:var(--text-strong); border-color:var(--border-control); background:var(--bg-surface); box-shadow:var(--shadow-1); }
 .marketplace-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:var(--sp-4); }
 .marketplace-card {border:1px solid var(--border-subtle);border-radius:var(--r-md);background:var(--bg-surface);display:flex;flex-direction:column;min-width:0;}
-.marketplace-card-art { position:relative; aspect-ratio:16/9; background:var(--bg-sunken); border-radius:var(--r-md) var(--r-md) 0 0; }
-.marketplace-card-art img { width:100%; height:100%; object-fit:cover; border-radius:inherit; }
-.marketplace-card-art span { position:absolute; inset:auto 10px 10px auto; display:inline-flex; align-items:center; gap:4px; padding:4px 8px; border-radius:var(--r-sm); background:var(--bg-surface); color:var(--text-strong); font-size:var(--fs-secondary); }
-.marketplace-card-art:hover span { text-decoration:underline; text-underline-offset:3px; }
+.marketplace-card[data-agent-kind="harness"] {--marketplace-role-border:#4f69a1;}
+.marketplace-card[data-agent-kind="specialist"] {--marketplace-role-border:#a55b38;}
+.dark .marketplace-card[data-agent-kind="harness"] {--marketplace-role-border:#819ace;}
+.dark .marketplace-card[data-agent-kind="specialist"] {--marketplace-role-border:#c98b68;}
+.marketplace-card[data-agent-kind="harness"],.marketplace-card[data-agent-kind="specialist"] {border-color:var(--marketplace-role-border);border-width:2px;}
+.marketplace-card-art { position:relative; display:block; flex:none; width:100%; aspect-ratio:16/9; overflow:hidden; isolation:isolate; background:var(--bg-sunken); border-radius:var(--r-md) var(--r-md) 0 0; }
+.marketplace-card-art-media {position:absolute;inset:0;display:block;overflow:hidden;border-radius:inherit;}
+.marketplace-card-art-media > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.marketplace-card[data-agent-kind="specialist"] .marketplace-card-art {background:transparent;}
+.marketplace-card[data-agent-kind="specialist"] .marketplace-card-art-media {inset:50% auto auto 50%;width:calc(100% - clamp(56px,7.2cqi,80px));aspect-ratio:16/9;transform:translate(-50%,-50%);border-radius:var(--r-sm);outline:1px solid var(--border-subtle);}
+.marketplace-card[data-agent-kind="specialist"] .marketplace-card-art-media > img {object-fit:contain;background:var(--bg-surface);}
+.agent-listing-cover-preview { position:absolute; inset:auto 10px 10px auto; display:inline-flex; align-items:center; gap:4px; padding:4px 8px; border-radius:var(--r-sm); background:var(--bg-surface); color:var(--text-strong); font-size:var(--fs-secondary); }
+.marketplace-card-art:hover .agent-listing-cover-preview { text-decoration:underline; text-underline-offset:3px; }
+.agent-listing-illustration { --paper:#ede4d0; --deep:#253d36; --shape:#59836c; --bright:#e2a16f; position:absolute; inset:0; display:grid; place-items:center; overflow:hidden;
+  background:repeating-linear-gradient(115deg,#21150d06 0 1px,transparent 1px 6px),radial-gradient(ellipse at 28% 20%,#fff7ea,transparent 58%),var(--paper); }
+.agent-listing-illustration i { position:absolute; display:block; width:35%; height:69%; border-radius:50%; box-shadow:6px 8px 14px #24191028; }
+.agent-listing-illustration i:nth-child(1) { background:var(--deep); transform:translateX(-35%) rotate(-34deg) scaleY(.82); border-radius:48% 52% 24% 64%; }
+.agent-listing-illustration i:nth-child(2) { background:var(--shape); transform:translateX(28%) rotate(42deg) scale(.86); border-radius:54% 27% 47% 46%; }
+.agent-listing-illustration i:nth-child(3) { background:var(--bright); transform:translate(15%,7%) rotate(-18deg) scale(.52); border-radius:50% 50% 28% 57%; }
+.agent-listing-illustration[data-cover-theme="map"] { --paper:#e8dfb9; --deep:#316053; --shape:#849d52; --bright:#c84d32; }
+.agent-listing-illustration[data-cover-theme="objects"] { --paper:#e5e0ef; --deep:#32284d; --shape:#785e96; --bright:#efab69; }
+.agent-listing-illustration[data-cover-theme="paper"] { --paper:#f2dacc; --deep:#a33a35; --shape:#d8725a; --bright:#f1b156; }
+.agent-listing-illustration[data-cover-theme="motion"] { --paper:#f1dfc4; --deep:#862b21; --shape:#dd7550; --bright:#e9b562; }
+.agent-listing-illustration[data-cover-theme="research"] { --paper:#d9e8e5; --deep:#24515a; --shape:#579899; --bright:#e8b762; }
+#listing-preview .marketplace-card-art { margin-top:var(--sp-4); border-radius:var(--r-md); }
 .marketplace-card :is(button,a):focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
 .marketplace-card .marketplace-card-art:focus-visible { outline-offset:-3px; }
 .marketplace-card-body { padding:var(--sp-4); display:flex; flex-direction:column; align-items:flex-start; gap:var(--sp-2); flex:1; min-width:0; overflow-wrap:anywhere; }
@@ -612,12 +633,16 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
 .marketplace-card h3 a:hover { text-decoration-color:currentColor; }
 .marketplace-card-body>p {font-size:var(--fs-reading);line-height:var(--lh-reading);}
 .marketplace-card-body>p.marketplace-meta,.marketplace-meta {font-size:var(--fs-secondary);color:var(--text-muted);}
+.marketplace-card-body>p.marketplace-agent-kind {display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-secondary);font-weight:600;color:var(--text-muted);}
+.marketplace-agent-kind svg {flex:none;}
 .marketplace-card-price { width:100%; margin-top:auto; padding-top:var(--sp-2); border-top:1px solid var(--border-subtle); font-weight:700; }
 .marketplace-card-price small { margin-inline-start:5px; font-size:var(--fs-secondary); font-weight:400; color:var(--text-muted); }
 .marketplace-card .btn-outline {font-size:var(--fs-ui);}
 .marketplace-grid[data-view="list"] {grid-template-columns:1fr;}
 .marketplace-grid[data-view="list"] .marketplace-card:has(.marketplace-card-art) {display:grid;grid-template-columns:clamp(180px, 26%, 260px) minmax(0,1fr);}
 .marketplace-grid[data-view="list"] .marketplace-card-art {border-radius:var(--r-md) 0 0 var(--r-md);height:100%;min-height:120px;aspect-ratio:auto;}
+.marketplace-grid[data-view="list"] .marketplace-card[data-agent-kind="specialist"] .marketplace-card-art {min-height:150px;}
+.marketplace-grid[data-view="list"] .marketplace-card[data-agent-kind="specialist"] .marketplace-card-art-media {width:calc(100% - 56px);}
 @container marketplace (max-width: 800px) {
   .marketplace-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .marketplace-grid[data-view="list"] { grid-template-columns:1fr; }
