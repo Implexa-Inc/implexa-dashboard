@@ -18,15 +18,17 @@
  */
 
 import { currentRunStep, type RunReviewActivity } from '@/lib/run-state';
+import { workCaptureBlocker } from '@/lib/run-recovery-presentation';
+import LocalTime from './local-time';
 
 export type StepListStatus = 'pending' | 'running' | 'done' | 'failed';
 export type StepListItem = { index: number; label?: string | null; status: StepListStatus };
 
-// Per-status glyph + tint. running = spinner (it's the live one), done = check,
+// Per-status glyph + tint. Running uses a spinner in compact lists, done = check,
 // failed = ✕, pending = hollow dot.
 export function StepIcon({ status }: { status: StepListStatus }) {
   if (status === 'running') {
-    return <span className="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-sky-500/25 border-t-sky-500 animate-spin" aria-hidden="true" />;
+    return <span className="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-sky-500/25 border-t-sky-500 motion-safe:animate-spin" aria-hidden="true" />;
   }
   if (status === 'done') {
     return <span className="h-3.5 w-3.5 shrink-0 rounded-full bg-emerald-500/15 text-state-ok grid place-items-center text-secondary font-bold" aria-hidden="true">✓</span>;
@@ -43,6 +45,8 @@ export function stepSummary(steps: StepListItem[]): { done: number; total: numbe
 
 export type ProgressPresentation = {
   state: 'queued' | 'running' | 'waiting' | 'stalled' | 'failed' | 'completed';
+  quiet?: 'quiet' | 'unborn';
+  stoppedByUser?: boolean;
   note?: string | null;
   reviewActivity?: RunReviewActivity | null;
   reviewUpdatedAgoMs?: number | null;
@@ -51,6 +55,7 @@ export type ProgressPresentation = {
   startedAt?: string | null;
   endedAt?: string | null;
   interruptedAt?: string | null;
+  lastProgressAt?: string | null;
 };
 
 function duration(ms:number){
@@ -71,46 +76,68 @@ export default function RunStepsList({steps,live=false,compact=false,heading='St
   }
   if(!total&&!progress)return null;
   const state=progress?.state||(live?'running':steps.some(s=>s.status==='failed')?'failed':done===total?'completed':'queued');
-  const current=currentRunStep(steps);
+  const current=state==='queued'||state==='completed'?undefined:currentRunStep(steps);
   const currentPosition=current?steps.indexOf(current):0;
-  const waiting=state==='waiting'||state==='stalled',failed=state==='failed',moving=state==='running';
-  const tone=failed?'failed':waiting?'waiting':state==='completed'?'completed':moving?'running':'queued';
-  const label=total&&current?`${failed?'Stopped at step':'Step'} ${currentPosition+1} of ${total}${state==='waiting'?' · paused':state==='stalled'?' · interrupted':''}`:state==='completed'?'Steps complete':state==='queued'?'Waiting to start':failed?'Run stopped':state==='stalled'?'Progress interrupted':waiting?'Waiting for you':'Getting started';
-  const title=current?.label||(current?`Step ${current.index}`:state==='completed'?'All steps complete':state==='queued'?'Waiting to start':failed?'Run stopped':state==='stalled'?'Progress interrupted':waiting?'Waiting for you':'Working on your result');
+  const paused=state==='waiting',interrupted=state==='stalled',failed=state==='failed';
+  const ownerStopped=failed&&progress?.stoppedByUser===true;
+  const review = state==='running' ? progress?.reviewActivity : null;
+  const quiet = state==='running'&&!review ? progress?.quiet : undefined;
+  const moving=state==='running'&&!quiet;
+  const tone=ownerStopped?'stopped':quiet?'quiet':state;
+  const stepPosition=`step ${currentPosition+1} of ${total}`;
+  const failedAt=current?.status==='pending'?'before':'at';
+  const label=current?(ownerStopped?`Stopped ${failedAt} ${stepPosition}`:failed?`Failed ${failedAt} ${stepPosition}`
+    :interrupted?`Interrupted · ${stepPosition}`:paused?`Needs you · ${stepPosition}`
+    :quiet?`Last reported · ${stepPosition}`:`Step ${currentPosition+1} of ${total}`):null;
+  const title=current?(current.label||`Step ${current.index}`):state==='completed'?'Run complete'
+    :state==='queued'?'Waiting to start':ownerStopped?'Run stopped':failed?'Run failed':interrupted?'Progress interrupted'
+    :paused?'Waiting for you':quiet==='unborn'?'Waiting for first progress update'
+    :quiet?'No recent progress reported':'Working on your result';
   const elapsed=progress?.elapsedMs;
   const estimate=progress?.expectedMs;
-  const isStopped=state==='stalled'||state==='failed';
+  const isStopped=interrupted||failed;
   const validDate=(value:string|null|undefined)=>typeof value==='string'&&Number.isFinite(Date.parse(value));
   const stoppedAt=state==='stalled'&&validDate(progress?.interruptedAt)?progress!.interruptedAt:validDate(progress?.endedAt)?progress!.endedAt:null;
   const recordedAt=stoppedAt||(validDate(progress?.startedAt)?progress!.startedAt:null);
   const remaining=typeof elapsed==='number'&&typeof estimate==='number'&&estimate>0?estimate-elapsed:null;
-  const review = moving ? progress?.reviewActivity : null;
+  const note = ownerStopped?'You stopped this run before it finished.'
+    :failed?workCaptureBlocker(progress?.note)?.message ?? progress?.note:progress?.note;
+  const timestamps = paused || isStopped || state==='completed';
   const reviewMinutesAgo = typeof progress?.reviewUpdatedAgoMs === 'number'
     ? Math.floor(progress.reviewUpdatedAgoMs / 60_000) : null;
+  const lastProgressAt=quiet==='quiet'&&validDate(progress?.lastProgressAt)?progress?.lastProgressAt:null;
   return <section className={`run-progress-panel is-${tone}`} aria-label="Run progress">
     <div className="run-progress-top">
-      <div className="run-progress-ring"><svg viewBox="0 0 100 100" role="img" aria-label={total?`${done} of ${total} steps complete`:'No steps reported yet'}>
+      {total>0&&<div className="run-progress-ring"><svg viewBox="0 0 100 100" role="img" aria-label={`${done} of ${total} steps complete`}>
         <circle className="run-progress-track" cx="50" cy="50" r="40"/>
         {done>0&&<circle className="run-progress-done" cx="50" cy="50" r="40" pathLength="100" strokeDasharray={`${done/total*96} 100`} transform="rotate(-90 50 50)"/>}
         {current&&<circle className="run-progress-current" cx="50" cy="50" r="40" pathLength="100" strokeDasharray={`${Math.max(.5,96/total-1.2)} 100`} strokeDashoffset={-currentPosition*96/total-.6} transform="rotate(-90 50 50)"/>}
         {moving&&current&&<g className="run-progress-orbit"><circle cx="50" cy="10" r="3.2"/></g>}
-      </svg><div className="run-progress-middle"><b>{total?done:'—'}</b><span>{total?`of ${total} done`:'No steps yet'}</span></div></div>
-      <div className="run-progress-copy"><p className="run-progress-label">{label}</p><h2>{title}</h2>
+      </svg><div className="run-progress-middle" aria-hidden="true"><b>{done}</b><span>of {total} done</span></div></div>}
+      <div className="run-progress-copy">{label&&<p className="run-progress-label">{label}</p>}<h2>{title}</h2>
         {review ? <p className="run-progress-note" role="status"><i aria-hidden="true"/>
           {review.phase === 'checking' ? 'Checking the result before delivery' : 'Independent review is in progress'}
-        </p> : progress?.note&&<p className="run-progress-note"><i aria-hidden="true"/>{progress.note}</p>}
+        </p> : quiet ? <p className="run-progress-note" role="status">{current&&(quiet==='unborn'?'Waiting for the first progress update. ':'No recent progress reported. ')}Tukido is still checking this run.</p>
+          : state!=='completed'&&note&&<p className="run-progress-note">{note}</p>}
         <div className="run-progress-times">
           {review ? review.phase === 'reviewing' && reviewMinutesAgo !== null && <div>
             <b><time dateTime={review.activityAt}>{reviewMinutesAgo ? `${reviewMinutesAgo} min ago` : 'Just now'}</time></b>
             <span>Last review update</span>
-          </div> : waiting?<div><b>{state==='stalled'?'Interrupted':'Paused'}</b><span>{state==='waiting'?'Waiting for your input':'Check the recorded run status'}</span></div>:failed?<div><b>Stopped</b><span>Review the details beside this progress</span></div>:moving&&remaining!==null?<div><b>{remaining>0?`About ${Math.max(1,Math.ceil(remaining/60000))} min left`:'Taking longer than estimated'}</b><span>Based on this run’s estimate</span></div>:null}
-          {isStopped?recordedAt&&<div><b><time dateTime={recordedAt} title={recordedAt}>{new Date(recordedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})}</time></b><span>{stoppedAt?state==='stalled'?'interrupted':'stopped':'started'}</span></div>:typeof elapsed==='number'&&Number.isFinite(elapsed)&&<div><b>{duration(elapsed)}</b><span>elapsed</span></div>}
+          </div> : moving&&remaining!==null?<div><b>{remaining>0?`About ${Math.max(1,Math.ceil(remaining/60000))} min left`:'Taking longer than estimated'}</b><span>Based on this run’s estimate</span></div>:null}
+          {lastProgressAt&&<div><b><LocalTime iso={lastProgressAt}/></b><span>Last progress update</span></div>}
+          {timestamps?recordedAt&&<div><b><time dateTime={recordedAt} title={recordedAt}>{new Date(recordedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})}</time></b><span>{stoppedAt?interrupted?'Interrupted':paused?'Paused':ownerStopped?'Stopped':failed?'Failed':'Finished':'Started'}</span></div>:moving&&typeof elapsed==='number'&&Number.isFinite(elapsed)&&<div><b>{duration(elapsed)}</b><span>Elapsed</span></div>}
         </div>
       </div>{action}
     </div>
     {!!total&&<ol className="run-progress-steps">{steps.map(s=>{
-      const active=s===current;const rowTone=active?failed?'failed':waiting?'waiting':moving?'running':s.status:s.status;
-      return <li key={s.index} className={`is-${rowTone}`}><span className="run-progress-marker" aria-hidden="true">{s.status==='done'?'✓':rowTone==='failed'||rowTone==='waiting'?'!':rowTone==='running'?<i/>:s.index}</span><div><b>{s.label||`Step ${s.index}`}</b>{active&&!review&&progress?.note&&<span>{progress.note}</span>}</div><small>{active?(failed?'Failed':state==='stalled'?'Interrupted':waiting?'Paused':moving?'Now':''):''}</small></li>;
+      const active=s===current;
+      const status=active?(ownerStopped?'Stopped':failed?'Failed':interrupted?'Interrupted':paused?'Needs you':quiet?'Last reported':'In progress'):null;
+      const rowTone=active?(ownerStopped?'stopped':failed?'failed':interrupted?'stalled':paused?'waiting':quiet?'quiet':'running'):s.status;
+      return <li key={s.index} className={`is-${rowTone}`} aria-current={active&&moving?'step':undefined}>
+        <span className="run-progress-marker" aria-hidden="true">{s.status==='done'?'✓':rowTone==='failed'?'×':rowTone==='stalled'?'!':rowTone==='waiting'?'Ⅱ':rowTone==='stopped'?'■':active&&moving?<i/>:s.index}</span>
+        <b>{s.label||`Step ${s.index}`}</b>
+        {status?<small>{status}</small>:s.status==='done'?<span className="sr-only">Completed</span>:null}
+      </li>;
     })}</ol>}
   </section>;
 }

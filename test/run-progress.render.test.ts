@@ -1,18 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {render} from '../lib/test/render.ts';
+import {deriveRunState,presentationFor} from '../lib/run-state.ts';
 const steps=[{index:1,label:'Read footage',status:'done'},{index:2,label:'Choose treatment',status:'running'},{index:3,label:'Build the video',status:'pending'}];
 test('the progress dial uses real steps and the recorded run estimate, without invented step timings',async()=>{
  const r=await render('run-steps-list.tsx',{steps,progress:{state:'running',note:'Comparing the scene options',elapsedMs:192000,expectedMs:1800000}});
  try{assert.ok(r.document.querySelector('svg[aria-label="1 of 3 steps complete"]'));assert.match(r.text(),/Step 2 of 3/);assert.match(r.text(),/Choose treatment/);assert.match(r.text(),/About 27 min left/);assert.match(r.text(),/3:12/);assert.equal(r.document.querySelectorAll('.run-progress-steps li').length,3);assert.equal(r.document.querySelectorAll('.run-progress-orbit').length,1);assert.doesNotMatch(r.text(),/usually take|1 min|8 min|credits|charged/);assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
 });
-for(const state of ['waiting','stalled','failed'])test(`${state} uses its honest paused/stopped state and never an active orbit`,async()=>{
+for(const state of ['waiting','stalled','failed'])test(`${state} names its exact state and never shows an active orbit`,async()=>{
  const r=await render('run-steps-list.tsx',{steps,progress:{state,note:'Read the run details'}});
- try{assert.match(r.text(),state==='failed'?/Stopped at step 2 of 3/:state==='stalled'?/Step 2 of 3 · interrupted/:/Step 2 of 3 · paused/);assert.equal(r.document.querySelector('.run-progress-orbit'),null);assert.equal(r.document.querySelector('.run-progress-steps li:nth-child(2) small')?.textContent,state==='failed'?'Failed':state==='stalled'?'Interrupted':'Paused');assert.doesNotMatch(r.text(),/min left|usually take/);}finally{r.cleanup();}
+ try{assert.match(r.text(),state==='failed'?/Failed at step 2 of 3/:state==='stalled'?/Interrupted · step 2 of 3/:/Needs you · step 2 of 3/);assert.equal(r.document.querySelector('.run-progress-orbit'),null);assert.equal(r.document.querySelector('.run-progress-steps li:nth-child(2) small')?.textContent,state==='failed'?'Failed':state==='stalled'?'Interrupted':'Needs you');assert.doesNotMatch(r.text(),/min left|usually take|Stopped/);}finally{r.cleanup();}
 });
 test('unknown steps and missing estimate do not become invented step counts or a countdown',async()=>{
  const r=await render('run-steps-list.tsx',{steps:[],progress:{state:'queued'}});
- try{assert.match(r.text(),/Waiting to start/);assert.ok(r.document.querySelector('svg[aria-label="No steps reported yet"]'));assert.doesNotMatch(r.text(),/of 6|0 of 0|min left|elapsed/);assert.equal(r.document.querySelector('ol'),null);}finally{r.cleanup();}
+ try{assert.equal(r.document.querySelector('h2')?.textContent,'Waiting to start');assert.equal(r.document.querySelector('.run-progress-ring'),null);assert.doesNotMatch(r.text(),/of 6|0 of 0|min left|elapsed/i);assert.equal(r.document.querySelector('ol'),null);}finally{r.cleanup();}
+});
+test('quiet and held runs show no countdown or active motion, then a fresh progress read restores it',async()=>{
+ const start = new Date(Date.now()-75*60_000).toISOString();
+ const r=await render('run-step-checklist.tsx',{
+  runId:'quiet-run',initialSteps:steps,initialRunState:'running',presentation:'running',
+  startedAt:start,lastProgressAt:start,expectedMs:90*60_000,initialNow:Date.now(),
+ },{backend:()=>({item:{run_state:'running',steps_state:steps,last_progress_at:new Date().toISOString()}})});
+ try{
+  assert.match(r.text(),/Waiting for the first progress update/);
+  assert.doesNotMatch(r.text(),/min left|elapsed/i);
+  assert.equal(r.document.querySelector('.run-progress-orbit'),null);
+  await r.act(()=>new Promise(resolve=>setTimeout(resolve,1100)));
+  assert.ok(r.document.querySelector('.run-progress-orbit'));
+  assert.match(r.text(),/min left/);
+ }finally{r.cleanup();}
+ const held=await render('run-steps-list.tsx',{steps:[],progress:{state:'waiting',elapsedMs:10*86_400_000,startedAt:start}});
+ try{assert.match(held.text(),/Waiting for you/);assert.doesNotMatch(held.text(),/10d|elapsed|min left/i);}finally{held.cleanup();}
+ const lastUpdate=new Date(Date.now()-12*60_000).toISOString();
+ const quiet=await render('run-steps-list.tsx',{steps,progress:{state:'running',quiet:'quiet',lastProgressAt:lastUpdate}});
+ try{assert.match(quiet.text(),/Last progress update/);assert.equal(quiet.document.querySelector('time')?.dateTime,lastUpdate);}finally{quiet.cleanup();}
+});
+
+test('owner cancellation is a neutral stop and a completed run leaves its last live note behind',async()=>{
+ const info=deriveRunState({id:'run',skill_slug:'agent',ran_at:'2026-12-12T12:00:00Z',status:'failed',run_state:'failed',run_close_reason:'user_cancelled'});
+ assert.equal(info.label,'Stopped');
+ assert.equal(presentationFor(info).pulse,false);
+ assert.doesNotMatch(presentationFor(info).classes,/text-state-fail/);
+ for(const state of ['failed','completed']){
+  const r=await render('run-steps-list.tsx',{steps,progress:{state,stoppedByUser:state==='failed',note:'Comparing scene options',elapsedMs:192000}});
+  try{
+   assert.match(r.text(),state==='failed'?/You stopped this run before it finished/:/Run complete/);
+   assert.doesNotMatch(r.text(),/Comparing scene options|min left|elapsed/i);
+   assert.equal(r.document.querySelector('.run-progress-orbit'),null);
+   assert.equal(r.document.querySelector('[aria-current="step"]'),null);
+  }finally{r.cleanup();}
+ }
 });
 test('compact Production checklists retain every supplied row and no full progress panel',async()=>{
  const r=await render('run-steps-list.tsx',{steps,compact:true,heading:null});

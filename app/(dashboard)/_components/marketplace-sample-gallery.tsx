@@ -58,13 +58,15 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
  const shownShared=featured||forAgent?[]:shared.filter(a=>matches(a.name,'',[]));
  const count=shownActual.length+shownAdmitted.length+shownSamples.length+shownShared.length;
  const showView=count>0;
- const art=<div className="marketplace-card-art" aria-hidden="true"><svg><use href="/brand/tukido-icons.svg#agents"/></svg></div>;
  return <section className="marketplace-collection" aria-label="Expert Agents Marketplace">
   {forAgent && <div className="flex flex-wrap items-center gap-3 text-secondary">
     <span>{consumer ? `Works with your ${consumer.name}` : 'Compatible specialists'}</span>
     <Link className="text-action-accent underline" href="/workflows?tab=rent">Show all agents</Link>
   </div>}
-  <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setTab('all');}} placeholder="What do you need done? For example: turn my podcast into Shorts" aria-label="Search trained agents" className="input"/>
+  <div className="agent-search">
+    <svg aria-hidden="true" width="18" height="18"><use href="/brand/tukido-icons.svg#search"/></svg>
+    <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setTab('all');}} placeholder="What do you need done?" aria-label="Search trained agents" className="input"/>
+  </div>
   <nav className="agent-filter-chips" aria-label="Agent categories"><button type="button" aria-pressed={category==='all'} onClick={()=>setCategory('all')}>All</button>{Array.from(categories,([key,label])=><button key={key} type="button" aria-pressed={category===key} onClick={()=>setCategory(key)}>{label}</button>)}</nav>
   <nav className="marketplace-segments marketplace-sections" aria-label="Marketplace sections">
    <button type="button" aria-pressed={featured} onClick={()=>{setQuery('');setTab('featured');}}>Featured &amp; Hiring For</button>
@@ -83,17 +85,39 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
   {showAvailable&&count>0&&<p className="work-section-note">Tukido hasn’t featured any agents yet.</p>}
   {(approved.status==='unavailable'||discovery.status==='unavailable')&&<p role="status" className="mb-5 text-reading text-state-needs">Some trained agents couldn’t be loaded. Known listings are shown below. <RetryButton appearance="button"/></p>}
   {count>0&&<div className="marketplace-grid" data-view={view}>
-   {shownActual.map(a=><article className="marketplace-card" key={a.id}>{a.cover?<button type="button" className="marketplace-card-art relative p-0" aria-label={`Preview ${a.name} example`} onClick={()=>setPreview(a.cover!)}><img src={sampleUrl(a.cover.id)} alt={`${a.name} — trainer-provided example`} className="h-full w-full object-cover"/><span className="absolute inset-0 flex items-center justify-center text-3xl text-white" aria-hidden="true">▶</span></button>:art}<div className="marketplace-card-body"><h3><Link href={`/workflows/${encodeURIComponent(a.slug)}?source=generated`}>{a.name}</Link></h3><p>{a.output}</p>{specialistBadge(a.slug)}<p className="marketplace-meta">You provide: {a.input}</p><p className="marketplace-trainer">Trained by {a.studioName}</p><p className="marketplace-meta">{a.cover&&<>Trainer-provided example · </>}{a.sampleCount} {a.sampleCount===1?'sample':'samples'}</p><div className="marketplace-card-footer"><span>${(a.servicePriceCents/100).toFixed(2)}/{a.pricePeriod==='per_run'?'run':'month'} <small>planned price</small></span><Link href={`/workflows/${encodeURIComponent(a.slug)}?source=generated`} className="btn-outline">View agent</Link></div><small className="marketplace-meta">Check the tools you’ll need before you start.</small></div></article>)}
-   {shownAdmitted.map(a=><article className="marketplace-card" key={a.id}>{art}<div className="marketplace-card-body"><h3><Link href={`/workflows/${encodeURIComponent(a.slug)}`}>{a.name}</Link></h3><p>{a.job}</p>{specialistBadge(a.slug)}{ownLink(a)&&<p className="marketplace-meta">Your listing · Shared by link</p>}{a.listing&&<p className="marketplace-meta">You provide {a.listing.input}</p>}<p className="marketplace-trainer">Trained by {a.builder.name}</p>{a.listing&&<p className="marketplace-meta">{a.listing.sampleCount} {a.listing.sampleCount===1?'sample':'samples'}</p>}{a.audition&&a.audition.allowance>0&&<p className="marketplace-meta">Free first run. You still pay for any tools it uses on your own accounts.</p>}<Link href={`/workflows/${encodeURIComponent(a.slug)}`} className="btn-outline">View agent</Link></div></article>)}
-   {shownShared.map(agent=><article className="marketplace-card" key={agent.id}>{art}
+   {shownActual.map(a=><article className="marketplace-card" key={a.id}>
+    {a.cover&&<button type="button" className="marketplace-card-art" aria-label={`Preview ${a.name} example`} onClick={()=>setPreview(a.cover!)}>
+     <img src={sampleUrl(a.cover.id)} alt="" loading="lazy" decoding="async"/>
+     <span aria-hidden="true">{a.cover.mediaType==='video/mp4'&&<svg width="14" height="14"><use href="/brand/tukido-icons.svg#play"/></svg>} Preview</span>
+    </button>}
+    <div className="marketplace-card-body">
+     <h3><Link href={`/workflows/${encodeURIComponent(a.slug)}?source=generated`}>{a.name}</Link></h3>
+     <p>{a.output}</p>
+     {specialistBadge(a.slug)}
+     <p className="marketplace-meta">You provide: {a.input}</p>
+     <p className="marketplace-meta">Trained by {a.studioName}{a.sampleCount>0&&<> · {a.sampleCount} {a.sampleCount===1?'sample':'samples'}</>}</p>
+     <p className="marketplace-card-price">${(a.servicePriceCents/100).toFixed(2)}/{a.pricePeriod==='per_run'?'run':'month'} <small>Planned price</small></p>
+    </div>
+   </article>)}
+   {shownAdmitted.map(a=><article className="marketplace-card" key={a.id}>
+    <div className="marketplace-card-body">
+     <h3><Link href={`/workflows/${encodeURIComponent(a.slug)}`}>{a.name}</Link></h3>
+     <p>{a.job}</p>
+     {specialistBadge(a.slug)}
+     {ownLink(a)&&<p className="marketplace-meta">Your listing · Shared by link</p>}
+     {a.listing&&<p className="marketplace-meta">You provide: {a.listing.input}</p>}
+     <p className="marketplace-meta">Trained by {a.builder.name}{!!a.listing?.sampleCount&&<> · {a.listing.sampleCount} {a.listing.sampleCount===1?'sample':'samples'}</>}</p>
+     {a.audition&&a.audition.allowance>0&&<p className="marketplace-meta">Free first run. You still pay for any tools it uses on your own accounts.</p>}
+    </div>
+   </article>)}
+   {shownShared.map(agent=><article className="marketplace-card" key={agent.id}>
     <div className="marketplace-card-body">
       <h3><Link href={`/workflows/${encodeURIComponent(agent.slug)}`}>{agent.name}</Link></h3>
       <p className="marketplace-meta">Your agent · Shared by link</p>
       <Link href={`/training/${encodeURIComponent(agent.slug)}/listing`} className="btn-outline">Prepare listing</Link>
     </div>
    </article>)}
-   {shownSamples.map(a=><article className="marketplace-card" key={a.slug}>{art}<div className="marketplace-card-body"><span className="marketplace-meta">Sample listing</span><h3>{a.name}</h3><p>{a.outcome}</p><p className="marketplace-meta">You provide: {a.input}</p><p className="marketplace-trainer">Sample trainer · {a.owner.handle}</p><button type="button" onClick={()=>setSample(a)} className="btn-outline">Preview sample</button></div></article>)}
-   {!featured&&<aside className="marketplace-build-card"><h3>Build yours, free</h3><p>Describe the work you want done. We’ll work out the steps together.</p><Link href="/create" className="btn-outline">Describe the job →</Link></aside>}
+   {shownSamples.map(a=><article className="marketplace-card" key={a.slug}><div className="marketplace-card-body"><span className="marketplace-meta">Sample listing</span><h3>{a.name}</h3><p>{a.outcome}</p><p className="marketplace-meta">You provide: {a.input}</p><p className="marketplace-meta">Sample trainer · {a.owner.handle}</p><button type="button" onClick={()=>setSample(a)} className="btn-outline">Preview sample</button></div></article>)}
   </div>}
   {featured&&!count&&discovery.status==='ready'&&<div className="work-section-note">
     <p>{category==='all'?'Tukido hasn’t featured any agents yet.':`No featured agents in ${categories.get(category)||category}.`}</p>

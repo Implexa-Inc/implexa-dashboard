@@ -270,11 +270,11 @@ export default function TukidoChat({ownerId, connected, children}: {
               {threadLabel && <p className="tukido-chat-subject" title={threadLabel}>{threadLabel}</p>}
             </div>
             {otherThreads.length>0&&<details className="tukido-chat-history" key={path}>
-              <summary aria-label="Recent threads">⌄</summary>
+              <summary aria-label="Recent threads" className="chat-header-control"><svg aria-hidden="true" width="20" height="20"><use href="/brand/tukido-icons.svg#chev"/></svg></summary>
               <ul>{otherThreads.map(entry=><li key={entry.href}><Link prefetch={false} href={entry.href}>{entry.label}</Link></li>)}</ul>
             </details>}
           </div>
-          <button type="button" aria-label="Close chat" onClick={close}>×</button>
+          <button type="button" aria-label="Close chat" onClick={close} className="chat-header-control"><svg aria-hidden="true" width="20" height="20"><use href="/brand/tukido-icons.svg#x"/></svg></button>
         </header>
         {CHAT_SECTIONS.map(area => <section key={area} id={`tukido-chat-content-${area}`}
           aria-label={area} className="tukido-chat-content"
@@ -300,7 +300,7 @@ export default function TukidoChat({ownerId, connected, children}: {
             <div ref={setBuildTarget}/>
           </>}
           {area === 'Work' && <>
-            {(!subjects.Work || workPageAction) && <div className="tukido-chat-empty">
+            {(!subjects.Work || workPageAction) && <div className="tukido-chat-empty" data-chat-fallback={!workPageAction}>
               {workPageAction ? <a href={`#${workPageAction.anchor}`} className="btn-outline" onClick={event => {
                 const target = document.getElementById(workPageAction.anchor);
                 if (!target || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

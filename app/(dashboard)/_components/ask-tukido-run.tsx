@@ -111,9 +111,9 @@ export default function AskTukidoRun({runId, actionAnchor, prompt, reply, inline
   };
 
   const openAction = setupHref
-    ? <a className="btn-primary inline-flex" href={setupHref}>{prompt.actionLabel}</a>
+    ? <a className="btn-success inline-flex" href={setupHref}>{prompt.actionLabel}</a>
     : showReply
-      ? <button type="button" className="btn-primary" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>{prompt.actionLabel}</button>
+      ? <button type="button" className="btn-success" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>{prompt.actionLabel}</button>
       : reply
         ? <a className="btn-outline inline-flex" href={`/runs/${encodeURIComponent(runId)}`}>Refresh run details</a>
         : action(settled ? 'View run details' : prompt.actionLabel);

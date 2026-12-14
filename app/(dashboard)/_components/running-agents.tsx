@@ -51,6 +51,7 @@ type LiveCard = {
   source: string | null;
   status: LiveStatus;
   runState?: string | null;
+  reviewStatus?: string | null;
   /** Canonical request lifecycle for definition work without a run row. */
   lifecyclePhase?: 'queued' | 'installing_media_support' | 'preparing_inputs' | 'selecting_executor' | 'claimed' | 'starting' | 'switching_executor' | 'resuming' | 'fallback_blocked' | 'running' | 'verifying' | 'built' | 'start_failed' | 'claim_expired' | 'failed' | 'cancelled' | null;
   since: string | null;
@@ -79,6 +80,7 @@ type LiveCard = {
   /** A heartbeat gap is a quiet run, with its last confirmed state still live. */
   stuck?: boolean;
   liveness?: 'alive' | 'quiet' | 'unborn' | 'unknown' | null;
+  lastProgressAt?: string | null;
   /** The agent's own routine task id (for the stuck deep-link when scheduled). */
   claudeTaskId?: string | null;
   executor?: 'claude' | 'codex' | null;
@@ -214,6 +216,10 @@ export type LiveWorkRow = {
   key:string; href:string|null; title:string; agentName:string; detail:string|null; runId:string|null;
   at:string|null; orderAt:number; status:string; freshness:Freshness; needsYou:boolean; interrupted:boolean;
   progress?:{value:number;total:number};
+  stoppedByUser?:boolean;
+  needsInput?:boolean;
+  quiet?:boolean;
+  lastProgressAt?:string|null;
 };
 
 export default function RunningAgents({ alertsOnly = false, bare = false, onState, compact = false, onFinished, pollMs = POLL_MS, renderList, agentNames = {} }: {
@@ -574,6 +580,7 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
           const hardStall = c.status==='needs_attention'&&c.runState==='stalled';
           const quietRun = c.status==='running'&&c.stuck&&c.liveness!=='unknown';
           if (renderList) {
+            const needsInput=c.status==='waiting_approval'&&c.reviewStatus==='needs_input';
             const agentName=agentNames[c.skillSlug]||humanize(c.skillSlug)||'Agent';
             const isStatusHeadline=!!c.headline&&/^(?:needs? (?:you|attention|input|approval)|waiting (?:for|on)|(?:run |build |start )?failed|error|approval (?:needed|required))\s*[:—-]/i.test(c.headline);
             const progress=c.freshness==='fresh'&&c.status==='running'&&!quietRun&&c.currentStepIndex!=null&&c.totalSteps
@@ -581,14 +588,18 @@ export default function RunningAgents({ alertsOnly = false, bare = false, onStat
             const step=progress?`Step ${Math.min(c.currentStepIndex||1,progress.total)} of ${progress.total}${c.currentStepLabel?` · ${c.currentStepLabel}`:''}`:null;
             const detail=freshnessNotice(c.freshness)
               ?? (c.runId&&stoppingRunIds.has(c.runId)?'Stopping…'
-                : hardStall?'Stalled'
+                : hardStall?'No progress was confirmed before interruption.'
+                : needsInput?'Your agent needs more information to continue.'
                 : quietRun?(c.liveness==='unborn'?'Waiting for the first progress update.':'No recent progress reported.')
                 : step
-                ?? (c.status==='running'?null:s.chip));
+                ?? (c.status==='running'||c.status==='queued'?null:c.status==='failed'?closeReasonMessage(c.failureReason)??'Ended before it finished.':s.chip));
             return {
               key,href,title:(!isStatusHeadline&&c.headline)||agentName,agentName,detail,runId:c.runId,
               at:c.finishedAt||c.since,orderAt:continuity.current.entries.get(key)?.firstRecordedAt??(Date.parse(c.since??'')||0),
               status:c.status,freshness:c.freshness,needsYou:NOTIFY.has(c.status),
+              stoppedByUser:c.status==='failed'&&c.failureReason==='user_cancelled',
+              needsInput,
+              quiet:!!quietRun,lastProgressAt:c.liveness==='quiet'?c.lastProgressAt:undefined,
               interrupted:c.freshness==='fresh'&&(c.status==='failed'||hardStall),progress,
             };
           }

@@ -13,7 +13,7 @@ import type {OutcomeProductionListLoad} from '@/lib/outcome-production-load';
 import {liveWorkNotifications,workViewHref, type WorkView,type ShellNotification} from '@/lib/navigation';
 import {LIVE_IN_FLIGHT_STATUSES,LIVE_NEEDS_YOU_STATUSES} from '@/lib/live-lifecycle-continuity';
 import RunningAgents,{type LiveWorkRow} from '../../_components/running-agents';
-import WorkItemRow from '../../_components/work-item-row';
+import WorkItemRow, {type WorkRowStatus} from '../../_components/work-item-row';
 import {useDeliveredRuns} from './use-delivered-runs';
 import {coalesceUnstartedDrafts} from './outcome-productions-list';
 
@@ -49,7 +49,8 @@ export default function WorkFeed({view,children}:{view:WorkView;children:ReactNo
 
 type WorkRow={
   key:string; title:string; detail?:string; at?:string|null; href?:string|null; action:string;
-  queued?:boolean; phase?:'needs'|'running'|'delivered'; lastSeen?:boolean; timeStyle?:'queued'|'waiting'|'started'|'delivered'; progress?:{value:number;total:number}; toReview?:boolean;
+  phase:'needs'|'running'|'delivered'|'stopped'; status:WorkRowStatus;
+  timeStyle?:'queued'|'waiting'|'started'|'delivered'|'progress'; progress?:{value:number;total:number}; lastProgressAt?:string|null;
 };
 const actionCopy:Record<RequiredAction, {label:string; detail:string}>={
   provide_information:{label:'Choose',detail:'Your agent needs your input to continue.'},
@@ -60,7 +61,11 @@ const actionCopy:Record<RequiredAction, {label:string; detail:string}>={
 };
 const runHref=(id:string)=>`/runs/${encodeURIComponent(id)}`;
 const runDecisionHref=(id:string,anchor:'decision'|'recovery')=>`${runHref(id)}?keep=1#run-${anchor}-${id}`;
-const rowTime=(row:Pick<WorkRow,'at'|'timeStyle'>)=>row.timeStyle==='queued'?'Starts next':row.at?<LocalTime iso={row.at} mode={row.timeStyle}/>:null;
+function rowTime({at,timeStyle,lastProgressAt}:Pick<WorkRow,'at'|'timeStyle'|'lastProgressAt'>){
+  if(timeStyle==='queued')return 'Starts next';
+  if(timeStyle==='progress')return lastProgressAt&&<>Last update <LocalTime iso={lastProgressAt}/></>;
+  return at?<LocalTime iso={at} mode={timeStyle}/>:null;
+}
 const newest=(a:WorkRow,b:WorkRow)=>(Date.parse(b.at||'')||0)-(Date.parse(a.at||'')||0)||a.key.localeCompare(b.key);
 
 function WorkSection({id,title,count,rows,children}:{id:string;title:string;count?:string;rows:WorkRow[];children?:ReactNode}){
@@ -81,8 +86,7 @@ function WorkSection({id,title,count,rows,children}:{id:string;title:string;coun
       pointerInside.current=false;
       if(!event.currentTarget.contains(document.activeElement))setHeldOrder(null);
     }}>{shown.map(({key,...row})=><li key={key} data-phase={row.phase}>
-      <WorkItemRow {...row} urgent={row.phase==='needs'} when={rowTime(row)}
-        status={row.phase==='needs'?'Needs you':row.phase==='delivered'?'Delivered':row.lastSeen?'Last seen running':row.queued?'Queued':'Running'}/>
+      <WorkItemRow {...row} when={rowTime(row)}/>
     </li>)}</ul>}
     {children}
   </section>;
@@ -107,6 +111,11 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
 
   return <RunningAgents bare agentNames={displayNames} onFinished={handleFinished} renderList={(rows,status,retryRead)=>{
     const byRun=new Map(rows.flatMap(row=>row.runId?[[row.runId,row] as const]:[]));
+    const stoppedRows:WorkRow[]=rows.flatMap(row=>row.stoppedByUser&&row.runId?[{
+      key:row.runId,title:row.title,detail:row.title===row.agentName?'Stopped by you':`${row.agentName} · Stopped by you`,
+      at:row.at,href:row.href,action:'Open run',phase:'stopped',status:'stopped',
+    }]:[]);
+    const stoppedIds=new Set(stoppedRows.map(row=>row.key));
     const titleFor=(id:string,slug:string|null)=>byRun.get(id)?.title??agentName(slug,'Agent result');
     const knownLive=status==='ready';
     const reviewUnavailable=!loadingReview&&(!queue.live||Object.values(queue.sources).includes('unavailable'));
@@ -134,28 +143,38 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
       attentionByRun.set(item.runId,item);
     }
     const needByKey=new Map<string,WorkRow>();
-    function addNeed(row:WorkRow){if(!needByKey.has(row.key))needByKey.set(row.key,{...row,phase:'needs',timeStyle:'waiting'});}
+    function addNeed(row:Omit<WorkRow,'phase'|'status'> & {status?:'needs'|'failed'|'interrupted'}){
+      if(!stoppedIds.has(row.key)&&!needByKey.has(row.key)){
+        const rowStatus=row.status??'needs';
+        needByKey.set(row.key,{...row,phase:'needs',status:rowStatus,timeStyle:rowStatus==='needs'?'waiting':undefined});
+      }
+    }
     for(const [id,item] of attentionByRun){
       const copy=actionCopy[item.requiredAction]??{label:'View',detail:'This run needs your attention.'};
       const href=item.sourceType==='judge_block'?`${runHref(id)}?keep=1&attention=1#run-attention-${id}`
         :runDecisionHref(id,item.sourceType==='stalled_run'?'recovery':'decision');
-      addNeed({key:id,title:titleFor(id,item.agentSlug),detail:`${agentName(item.agentSlug,item.agentName||'Agent')} · ${copy.detail}`,
-        at:item.createdAt,href,action:copy.label});
+      const stopped = item.sourceType==='stalled_run';
+      addNeed({key:id,title:titleFor(id,item.agentSlug),detail:`${agentName(item.agentSlug,item.agentName||'Agent')} · ${stopped?'No progress was confirmed before interruption.':copy.detail}`,
+        at:item.createdAt,href,action:copy.label,status:stopped?'interrupted':undefined});
     }
     for(const item of approvals){
       const id=item.latestRunId;
-      if(byRun.get(id)?.interrupted)continue;
+      if(byRun.get(id)?.interrupted||byRun.get(id)?.needsInput)continue;
       addNeed({key:id,title:titleFor(id,item.slug),detail:`${agentName(item.slug)} · Waiting for approval`,at:item.latestAt,
         href:runDecisionHref(id,'decision'),action:'Approve'});
     }
     for(const row of rows.filter(item=>item.needsYou)){
       const href=row.runId&&row.status==='action_available'?`${runHref(row.runId)}?keep=1&action=1#run-action-${row.runId}`
         :row.runId?runDecisionHref(row.runId,row.interrupted?'recovery':'decision'):row.href;
-      addNeed({key:row.runId??row.key,title:row.title,detail:[row.agentName,row.detail].filter(Boolean).join(' · '),at:row.at,href,
-        action:!row.runId?'Agent runs':row.interrupted?'Open run':row.status==='waiting_approval'||row.status==='action_available'?'Approve':'View'});
+      const rowStatus = row.freshness==='fresh'
+        ? row.status==='failed'||row.status==='start_failed'||row.status==='claim_expired'?'failed':row.interrupted?'interrupted':undefined
+        : undefined;
+      const action=!row.runId?'Agent runs':row.interrupted?'Open run':row.needsInput?'Add input'
+        :row.status==='waiting_approval'||row.status==='action_available'?'Approve':'View';
+      addNeed({key:row.runId??row.key,title:row.title,detail:[row.title===row.agentName?null:row.agentName,row.detail].filter(Boolean).join(' · '),at:row.at,href,status:rowStatus,action});
     }
     if(!knownLive)for(const item of needs.stalled){
-      addNeed({key:item.id,title:titleFor(item.id,item.slug),detail:'Last recorded as stalled.',at:item.at,href:runDecisionHref(item.id,'recovery'),action:'Open run'});
+      addNeed({key:item.id,title:titleFor(item.id,item.slug),detail:'Last recorded as interrupted.',at:item.at,href:runDecisionHref(item.id,'recovery'),action:'Open run',status:'interrupted'});
     }
     for(const item of needs.needGrant)addNeed({key:`grant:${item.slug}`,title:agentName(item.slug,item.name),detail:'Approve the access this agent needs.',href:setupHref(item.slug),action:'Approve'});
     for(const item of needs.setupQuestions??[]){
@@ -171,32 +190,35 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
     const inFlight=rows.filter(row=>LIVE_IN_FLIGHT_STATUSES.has(row.status)&&!needByKey.has(row.runId??row.key));
     const runningRows:WorkRow[]=inFlight.map((row:LiveWorkRow)=>({
       key:row.key,title:row.title,detail:[row.title!==row.agentName?row.agentName:null,row.detail].filter(Boolean).join(' · '),
-      href:row.runId?row.href:null,action:'View',progress:row.progress,at:row.at,phase:'running',lastSeen:row.freshness!=='fresh',
-      queued:row.status==='queued',timeStyle:row.freshness==='fresh'?(row.status==='running'?'started':row.status==='queued'?'queued':undefined):undefined,
+      href:row.runId?row.href:null,action:'View',progress:row.progress,at:row.at,phase:'running',
+      status:row.freshness==='fresh'?(row.status==='queued'?'queued':row.quiet?'quiet':'running')
+        :(row.status==='queued'?'lastSeenQueued':'lastSeenRunning'),
+      timeStyle:row.freshness==='fresh'?(row.quiet?'progress':row.status==='running'?'started':row.status==='queued'?'queued':undefined):undefined,
+      lastProgressAt:row.lastProgressAt,
     }));
     const runningIds=new Set(inFlight.map(row=>row.runId??row.key));
     const reviewById=new Map<string,WorkRow>();
     const reviewAliases=new Set<string>();
     for(const item of queue.items){
       const id=item.latestRunId;
-      if(approvals.includes(item)||needByKey.has(id)||needByKey.has(item.rootRunId)||runningIds.has(id))continue;
+      if(approvals.includes(item)||needByKey.has(id)||needByKey.has(item.rootRunId)||runningIds.has(id)||stoppedIds.has(id))continue;
       reviewAliases.add(item.rootRunId);reviewAliases.add(id);
       reviewById.set(id,{key:id,title:titleFor(id,item.slug),detail:[agentName(item.slug),reviewDetails[item.rootRunId]].filter(Boolean).join(' · '),
-        at:item.latestAt,href:runHref(id),action:'Review',toReview:true,phase:'delivered',timeStyle:'delivered'});
+        at:item.latestAt,href:runHref(id),action:'Review',status:'review',phase:'delivered',timeStyle:'delivered'});
     }
     for(const row of rows){
       const id=row.runId;
       if(row.status==='built'&&id&&!reviewAliases.has(id)&&!needByKey.has(id)){
-        reviewById.set(id,{key:id,title:row.title,detail:'Agent update ready to review',at:row.at,href:runHref(id),action:'Review',toReview:true,phase:'delivered',timeStyle:'delivered'});
+        reviewById.set(id,{key:id,title:row.title,detail:'Agent update',at:row.at,href:runHref(id),action:'Review',status:'review',phase:'delivered',timeStyle:'delivered'});
       }
     }
-    const coveredByWork=(id:string)=>reviewAliases.has(id)||reviewById.has(id)||needByKey.has(id)||runningIds.has(id);
+    const coveredByWork=(id:string)=>reviewAliases.has(id)||reviewById.has(id)||needByKey.has(id)||runningIds.has(id)||stoppedIds.has(id);
     const recent:WorkRow[]=delivered.rows.filter(row=>!coveredByWork(row.id)).map(row=>{
       const title=titleFor(row.id,row.skill_slug);
       const agent=agentName(row.skill_slug);
       return {
-        key:row.id,title,detail:[title!==agent?agent:null,row.outputName,row.review_status==='approved'?'Accepted':row.status==='partial'?'Partly delivered':null].filter(Boolean).join(' · '),
-        at:row.delivered_at??row.ran_at,href:runHref(row.id),action:'Open',phase:'delivered',timeStyle:'delivered',
+        key:row.id,title,detail:[title!==agent?agent:null,row.outputName,row.review_status==='approved'?'Accepted':null].filter(Boolean).join(' · '),
+        at:row.delivered_at??row.ran_at,href:runHref(row.id),action:'Open',status:row.status==='partial'?'partial':'delivered',phase:'delivered',timeStyle:'delivered',
       };
     });
 
@@ -208,11 +230,11 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
       const hold=productionHold(production);
       if(choice)addNeed({...row,detail:'Choose a file to continue',action:'Choose'});
       else if(hold)addNeed({...row,detail:hold.detail,action:'View'});
-      else if(production.state==='running'&&!production.settled)runningRows.push({...row,detail:'Multi-agent work',action:'View',phase:'running',
+      else if(production.state==='running'&&!production.settled)runningRows.push({...row,detail:'Multi-agent work',action:'View',phase:'running',status:'running',
         progress:{value:production.progress.completedNodes,total:production.progress.totalNodes}});
       else if(production.settled&&['succeeded','partial'].includes(production.state))
-        recent.push({...row,detail:production.state==='partial'?'Partly delivered · Multi-agent work':'Multi-agent work',action:'Open',phase:'delivered',timeStyle:'delivered'});
-      else if(production.state==='failed')addNeed({...row,detail:'Multi-agent work stopped before delivery.',action:'View'});
+        recent.push({...row,detail:'Multi-agent work',action:'Open',status:production.state==='partial'?'partial':'delivered',phase:'delivered',timeStyle:'delivered'});
+      else if(production.state==='failed')addNeed({...row,detail:'Multi-agent work stopped before delivery.',action:'View',status:'failed'});
     }
 
     const needRows=[...needByKey.values()].sort(newest);
@@ -221,7 +243,7 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
     const needsComplete=!loadingNeeds&&!loadingReview&&!loadingProductions&&!needs.partial&&!needs.truncated&&knownLive&&!warning&&!reviewUnavailable
       && !productionsUnavailable&&!(productions?.status==='ready'&&productions.truncated);
     const knownRunning=inFlight.filter(row=>row.freshness==='fresh');
-    const visibleRows=(overview?[...needRows,...runningRows,...deliveredRows]
+    const visibleRows=(overview?[...needRows,...runningRows,...deliveredRows,...stoppedRows]
       :view==='needs'?needRows:view==='running'?runningRows:deliveredRows).sort(newest);
     const title=overview?'Recent work':view==='needs'?'Needs you':view==='running'?'Running':view==='review'?'To review':'Delivered';
     const emptyCopy=overview?'No work yet. Pick an agent to start.':view==='needs'?'Nothing needs you right now.'
@@ -234,8 +256,8 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
     const notices:ShellNotification[]=[
       ...needRows.map(row=>({id:`work:${row.key}`,section:'needs' as const,phase:'needs' as const,label:`${row.title} · Needs you`,href:row.href||workViewHref('needs')})),
       ...runningRows.filter(row=>!inFlight.some(item=>item.key===row.key&&item.freshness!=='fresh')).map(row=>({
-        id:`work:${row.key}`,section:'activity' as const,phase:row.queued?'queued' as const:'running' as const,
-        label:`${row.title} · ${row.queued?'Queued':'In progress'}`,href:row.href||workViewHref('running'),
+        id:`work:${row.key}`,section:'activity' as const,phase:row.status==='queued'?'queued' as const:'running' as const,
+        label:`${row.title} · ${row.status==='queued'?'Queued':'In progress'}`,href:row.href||workViewHref('running'),
       })),
       ...bellLive,
     ];

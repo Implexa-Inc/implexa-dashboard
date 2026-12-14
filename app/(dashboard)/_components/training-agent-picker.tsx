@@ -15,16 +15,19 @@ function AgentRows({agents,recordingId,summary,covers,loading=false,onRetry,retr
  return <ul className="coach-agent-list">{agents.map(agent=>{
   const facts=summary?.agents.find(row=>row.slug===agent.slug);
   const href=`/training/${encodeURIComponent(agent.slug)}${recordingId?`?annotateRecording=${encodeURIComponent(recordingId)}`:''}`;
+  const cover=covers?.[facts?.id||agent.workflow_id||''];
   return <li key={agent.slug} className="coach-agent-row">
-   <div className="coach-agent-picture"><AgentSampleThumbnail cover={covers?.[facts?.id||agent.workflow_id||'']} icon="coach"/></div>
-   <div><h3><Link href={href} prefetch={false}>{agent.name.trim()||humanize(agent.slug)}</Link></h3>{oneLine(agent.description)&&<p className="text-reading">{oneLine(agent.description)}</p>}</div>
+   <div className="coach-agent-identity">
+    {cover&&<div className="coach-agent-picture"><AgentSampleThumbnail cover={cover}/></div>}
+    <div><h3><Link href={href} prefetch={false}>{agent.name.trim()||humanize(agent.slug)}</Link></h3>{oneLine(agent.description)&&<p>{oneLine(agent.description)}</p>}</div>
+   </div>
    {!recordingId&&facts&&<>
     <div className="coach-row-decisions">{facts.versionId===null?<span className="text-ink-400">No active version</span>:facts.decisions.length===0&&facts.decisionsComplete?<span className="text-ink-400">Nothing waiting</span>:<span className="coach-decision-pill"><b>{coachingCount(facts.decisions.length,facts.decisionsComplete)}</b> to decide</span>}</div>
     <div className="coach-row-learnings" title={facts.versionId===null?'No active version; lessons are not counted':facts.liveLessons===null?'Live training unavailable':`${facts.liveLessons} live lessons`}><span><b>{facts.versionId===null?'—':facts.liveLessons===null?'?':facts.liveLessons}</b>{facts.versionId===null?' · No active version':facts.lastTaughtAt?<> · taught <LocalTime iso={facts.lastTaughtAt}/></>:facts.liveLessons===null?' · Unknown':facts.liveLessons===0?' · Not taught yet':''}</span></div>
     <div className="coach-row-marketplace"><span className={`coach-listing-pill ${facts.listing==='listed'?'listed':'idle'}`}>{({listed:'Listed',draft:'Draft listing',submitted:'In review',not_listed:'Not listed',public_not_submitted:'Public, not yet submitted for review',unknown:'Unknown'})[facts.listing]}</span></div>
    </>}
    {!recordingId&&!facts&&onRetry&&<><div className="coach-row-decisions" >{loading?'Loading counts…':<>Count unavailable <button type="button" className="underline" disabled={!!retrying?.size||!retryable?.has(agent.slug)} onClick={()=>onRetry(agent)}>{retrying?.has(agent.slug)?'Checking…':'Retry count'}</button></>}</div><div className="coach-row-learnings">—</div><div className="coach-row-marketplace">—</div></>}
-   <Link href={href} prefetch={false} className="btn-outline">{recordingId?'Choose agent':facts?.decisions.length?`Review ${coachingCount(facts.decisions.length,facts.decisionsComplete)}`:'Train'}</Link>
+   <Link href={href} prefetch={false} className="btn-outline coach-agent-action">{recordingId?'Choose agent':facts?.decisions.length?`Review ${coachingCount(facts.decisions.length,facts.decisionsComplete)}`:'Train'}</Link>
   </li>;
  })}</ul>;
 }
@@ -100,7 +103,7 @@ export default function TrainingAgentPicker({owned,recordingId,partial=false,loa
   setAll(false);
   document.getElementById('all-coach-agents')?.focus();
  }
- const columns=<div className="coach-column-head" aria-hidden="true"><span/><span>Agent</span><span>Decisions</span><span>Learnings</span><span>Marketplace</span><span/></div>;
+ const columns=<div className="coach-column-head" aria-hidden="true"><span>Agent</span><span>Decisions</span><span>Learnings</span><span>Marketplace</span></div>;
  return <>
   {!emptyKnown&&!counts&&loadSummary&&<div className="coach-summary-tiles" aria-label="Coaching summary"><div className="card"><b>—</b><span>{countsLoading?'Loading counts…':'Decision count unavailable'}</span></div><div className="card"><b>{coachingCount(knownAgents,!partial&&identitiesComplete)}</b><span>Agents you train</span></div><div className="card"><b>—</b><span>{countsLoading?'Loading counts…':'Listed count unavailable'}</span></div></div>}
   {!emptyKnown&&counts&&<div className="coach-summary-tiles" aria-label="Coaching summary"><div className={counts.decisions?'card needs':'card'}><b>{coachingCount(counts.decisions,counts.decisionsComplete)}</b><span>Decisions waiting for you</span>{!!counts.decisions&&<button type="button" className="coach-summary-review" aria-controls="all-coach-agents" onClick={reviewWaitingAgents}>Review decisions</button>}</div><div className="card"><b>{coachingCount(knownAgents,!partial&&identitiesComplete)}</b><span>Agents you train</span></div><div className="card"><b>{coachingCount(counts.listed,counts.listedComplete)}</b><span>Agents listed</span></div></div>}
@@ -109,7 +112,10 @@ export default function TrainingAgentPicker({owned,recordingId,partial=false,loa
   {counts&&(!counts.decisionsComplete||!counts.agentsComplete||!counts.listedComplete)&&<p className="text-secondary text-ink-400 mb-6">+ means the count may be higher.</p>}
   {loadSummary&&agents.length>0&&<p role="status" className="mb-6 text-reading text-ink-400">{countsLoading?'Loading decision and lesson counts…':retryableCountsUnavailable?<>Some counts are unavailable. <button type="button" className="underline" disabled={!!retrying.size} onClick={()=>setSummaryRetry(n=>n+1)}>Retry counts</button></>:'Available counts checked.'}</p>}
   <div className="coach-collection-tools">
-   {agents.length>0&&<><input type="search" className="input" value={query} onChange={e=>{setQuery(e.target.value);setAll(false);}} placeholder="Search your agents" aria-label="Search agents you train"/><button type="button" aria-pressed={filter==='all'&&!needle} onClick={()=>{setQuery('');setFilter('all');}} className="coach-all-count">All · {partial?`${agents.length}+`:agents.length}</button></>}
+   {agents.length>0&&<><div className="agent-search">
+    <svg aria-hidden="true" width="18" height="18"><use href="/brand/tukido-icons.svg#search"/></svg>
+    <input type="search" className="input" value={query} onChange={e=>{setQuery(e.target.value);setAll(false);}} placeholder="Search your agents" aria-label="Search agents you train"/>
+   </div><button type="button" aria-pressed={filter==='all'&&!needle} onClick={()=>{setQuery('');setFilter('all');}} className="coach-all-count">All · {partial?`${agents.length}+`:agents.length}</button></>}
    {summary&&<>{(['waiting','listed','not_listed'] as const).map(value=><button key={value} type="button" className="coach-all-count" aria-pressed={filter===value} onClick={()=>{setFilter(value);setAll(false);}}>{value==='waiting'?'Needs a decision':value==='listed'?'Listed':'Not listed'} · {coachingCount(summary.agents.filter(a=>value==='waiting'?a.decisions.length>0:value==='listed'?a.listing==='listed':a.listing!=='listed'&&a.listing!=='unknown').length,summary.complete&&summary.agents.every(a=>value==='waiting'?a.decisionsComplete:a.listing!=='unknown'))}</button>)}</>}
    <Link href="/training?view=review" className="coach-history-entry" prefetch={false}>Feedback from runs →</Link>
   </div>

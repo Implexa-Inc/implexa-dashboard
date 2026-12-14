@@ -108,8 +108,9 @@ test('one overview sorts activity across statuses and links to the exact decisio
   const choose=match(r,'needs','a[href^="/runs/choice"]');
   assert.equal(choose?.getAttribute('href'),'/runs/choice?keep=1&attention=1#run-attention-choice');
   assert.equal(choose?.textContent,'Choose');
-  assert.match(choose?.className||'',/work-action-primary/);
+  assert.match(choose?.className||'',/btn-success/);
   assert.equal(match(r,'needs','a[href="/runs/interrupted?keep=1#run-recovery-interrupted"]')?.textContent,'Open run');
+  assert.equal(match(r,'needs','[data-state="interrupted"]')?.textContent,'Interrupted');
   assert.equal(match(r,'needs','a[href^="/runs/approval"]')?.textContent,'Approve');
   assert.doesNotMatch(r.text(),/Private diagnostic wording/);
   assert.equal(r.document.querySelectorAll('.work-item-row button,.work-item-row details,[role="dialog"]').length,0);
@@ -122,11 +123,31 @@ test('one overview sorts activity across statuses and links to the exact decisio
   assert.equal(match(r,'running','[role="progressbar"]')?.getAttribute('aria-valuenow'),'1');
   assert.deepEqual(list(r,'delivered').map(row=>row.querySelector('a')?.getAttribute('href')),['/runs/result-1','/runs/result-2']);
   assert.deepEqual(list(r,'delivered').map(row=>row.querySelector('a')?.textContent),['Open','Review']);
-  assert.deepEqual(Array.from(list(r,'delivered')[1].querySelectorAll('.work-status-label'),node=>node.textContent),['Delivered','To review']);
+  assert.deepEqual(Array.from(list(r,'delivered')[1].querySelectorAll('.work-status-label'),node=>node.textContent),['Ready to review']);
   assert.equal(r.document.querySelector('.work-rows li a')?.getAttribute('href'),'/runs/result-1');
   assert.match(list(r,'needs')[0].textContent||'',/Needs you/);
   assert.match(list(r,'running').find(row=>row.textContent?.includes('Editing the interview'))?.textContent||'',/Running/);
   assert.ok(r.calls.backend.every(call=>!call.path.includes('/cancel')&&!call.path.includes('/resolve')));
+ }finally{r.cleanup();}
+});
+
+test('confirmed stops, failures, and partial deliveries keep their status and exact run link in the activity list',async()=>{
+ const failure={...live,runId:'failed-run',requestId:'failed-request',status:'failed',headline:'Failed interview'};
+ const stopped={...failure,runId:'stopped-run',requestId:'stop-request',failureReason:'user_cancelled',headline:'Stopped interview'};
+ const waiting={...live,runId:'input-run',requestId:'input-request',status:'waiting_approval',reviewStatus:'needs_input',headline:'Supply source footage'};
+ const partial={...delivered,id:'partial-result',status:'partial'};
+ const r=await render(feedFile,base,{exportName:'WorkList',fetch:fetchRows([partial]),backend:()=>({items:[failure,stopped,waiting]})});
+ try{
+  await flush(r);
+  assert.equal(list(r,'stopped')[0].querySelector('.work-status-label')?.textContent,'Stopped');
+  assert.match(body(r,'stopped'),/Stopped by you/);
+  assert.equal(match(r,'stopped','a')?.getAttribute('href'),'/runs/stopped-run');
+  assert.equal(match(r,'needs','[data-state="failed"]')?.textContent,'Failed');
+  assert.equal(match(r,'needs','a[href^="/runs/failed-run"]')?.getAttribute('href'),'/runs/failed-run?keep=1#run-recovery-failed-run');
+  assert.equal(match(r,'needs','a[href^="/runs/input-run"]')?.textContent,'Add input');
+  assert.equal(match(r,'delivered','[data-state="partial"]')?.textContent,'Partly delivered');
+  await r.rerender({...base,view:'needs'});
+  assert.equal(r.document.querySelector('a[href^="/runs/stopped-run"]'),null);
  }finally{r.cleanup();}
 });
 
@@ -227,16 +248,17 @@ test('an unreadable source never claims empty, and a failing live read can be re
  try{
   await flush(r);
   assert.match(r.text(),/Some work couldn’t be checked/);
-  assert.match(r.text(),/Last recorded as stalled/);
+  assert.match(r.text(),/Last recorded as interrupted/);
   assert.equal(match(r,'needs','a[href="/runs/old?keep=1#run-recovery-old"]')?.textContent,'Open run');
   assert.doesNotMatch(r.text(),/No work yet/);
   await r.click(r.getByText('Try again'));await flush(r);
   assert.equal(reads,2);
-  assert.doesNotMatch(r.text(),/Some work couldn’t be checked|Last recorded as stalled/);
+  assert.doesNotMatch(r.text(),/Some work couldn’t be checked|Last recorded as interrupted/);
   for(const id of ['stalled-first','stalled-second','failed-run']){
    assert.equal(match(r,'needs',`a[href="/runs/${id}?keep=1#run-recovery-${id}"]`)?.textContent,'Open run',id);
   }
   assert.match(body(r,'running'),/No recent progress reported/);
+  assert.match(body(r,'running'),/Checking progress/);
  }finally{r.cleanup();}
 });
 
@@ -286,7 +308,7 @@ test('the picker prioritizes recently used agents, caps at six, and only opens n
  const r=await render('../work/_components/work-start-agents.tsx',{agents});
  try{
   const items=Array.from(r.document.querySelectorAll('.work-start-agents a'));
-  assert.deepEqual(items.map(link=>link.textContent),['Agent 7','Agent 6','Agent 5','Agent 4','Agent 3','Agent 2','All agents']);
+  assert.deepEqual(items.map(link=>link.textContent?.trim()),['Agent 7','Agent 6','Agent 5','Agent 4','Agent 3','Agent 2','All agents']);
   assert.equal(items[0].getAttribute('href'),'/workflows/agent-7/activate?source=generated');
   assert.equal(items[1].getAttribute('href'),'/workflows/agent-6?source=generated&run=1');
   assert.equal(r.calls.backend.length,0);

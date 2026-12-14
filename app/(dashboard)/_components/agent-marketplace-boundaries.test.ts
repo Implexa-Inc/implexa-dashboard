@@ -25,7 +25,6 @@ test('owned Agents search is separate from marketplace discovery and removed fil
 
 test('agent resume uses locked ownership/action language and never package-install language', () => {
   for (const phrase of ['Use agent', 'Finish setup']) assert.match(`${list}\n${resume}`, new RegExp(phrase));
-  assert.match(readFileSync(join(import.meta.dirname,'marketplace-sample-gallery.tsx'),'utf8'),/View agent/);
   assert.doesNotMatch(`${list}\n${resume}`, /Install package|Install item|Marketplace item/i);
   assert.match(resume, /agent\.ownership === 'Owned'/);
   assert.match(resume, /agent\.ownership === 'Owned' \? 'Finish setup' : 'Use agent'/,

@@ -11,7 +11,7 @@ test('both Agents tabs always show; each tab has one shared Build action',async(
 });
 test('real approved cards replace duplicate samples and open existing permission-aware setup directly',async()=>{
  const r=await render('marketplace-sample-gallery.tsx',{listings:[video],approved:{status:'ready',listings:[actual]},discovery:{status:'ready',agents:[{...generated.available,slug:actual.slug}]}});
- try{assert.equal(r.document.querySelectorAll('article').length,1);assert.match(r.text(),/Real trained studio|Actual studio/);assert.match(r.text(),/planned price/);assert.doesNotMatch(r.text(),/The Video Studio|89%|Try for free/);assert.equal(r.getByText('View agent').getAttribute('href'),'/workflows/trained-studio?source=generated');assert.equal(r.calls.backend.length,0);assert.equal(r.document.querySelector('[role="dialog"]'),null);}finally{r.cleanup();}
+ try{assert.equal(r.document.querySelectorAll('article').length,1);assert.match(r.text(),/Real trained studio|Actual studio/);assert.match(r.text(),/Planned price/);assert.doesNotMatch(r.text(),/The Video Studio|89%|Try for free/);assert.equal(r.getByText('Real trained studio').getAttribute('href'),'/workflows/trained-studio?source=generated');assert.equal(r.document.querySelectorAll('article a').length,1);assert.equal(r.document.querySelector('article .marketplace-card-art'),null);assert.equal(r.document.querySelector('.marketplace-grid aside'),null);assert.equal(r.calls.backend.length,0);assert.equal(r.document.querySelector('[role="dialog"]'),null);}finally{r.cleanup();}
 });
 test('unavailable catalogs stay unavailable rather than asserting an empty marketplace',async()=>{
  const r=await render('marketplace-sample-gallery.tsx',{listings:[video],approved:{status:'unavailable',listings:[]},discovery:{status:'unavailable',agents:[],reason:'timeout'}});
@@ -19,17 +19,17 @@ test('unavailable catalogs stay unavailable rather than asserting an empty marke
 });
 test('one search filters authoritative admitted agents and approved listings without acquiring either',async()=>{
  const r=await render('marketplace-sample-gallery.tsx',{listings:[],approved:{status:'ready',listings:[actual]},discovery:{status:'ready',agents:[{...generated.available,id:'another',name:'Proof Reader',job:'Review a draft'}]}});
- try{const search=r.document.querySelector('input')!;await r.act(()=>{Object.getOwnPropertyDescriptor(r.window.HTMLInputElement.prototype,'value')!.set!.call(search,'Proof Reader');search.dispatchEvent(new r.window.Event('input',{bubbles:true}));});assert.match(r.text(),/Proof Reader/);assert.doesNotMatch(r.text(),/Real trained studio/);assert.equal(r.document.querySelector('article a.btn-outline')?.getAttribute('href'),`/workflows/${generated.available.slug}`);assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
+ try{const search=r.document.querySelector('input')!;await r.act(()=>{Object.getOwnPropertyDescriptor(r.window.HTMLInputElement.prototype,'value')!.set!.call(search,'Proof Reader');search.dispatchEvent(new r.window.Event('input',{bubbles:true}));});assert.match(r.text(),/Proof Reader/);assert.doesNotMatch(r.text(),/Real trained studio/);assert.equal(r.document.querySelector('article h3 a')?.getAttribute('href'),`/workflows/${generated.available.slug}`);assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
 });
 
 test('empty Find states use plain list-state wording, and an empty search does not promote a build card',async()=>{
  const r=await render('marketplace-sample-gallery.tsx',{listings:[]});
- try{assert.match(r.text(),/No results/);assert.match(r.text(),/No trained agents are listed yet/);assert.equal(r.document.querySelector('.marketplace-build-card'),null);}finally{r.cleanup();}
+ try{assert.match(r.text(),/No results/);assert.match(r.text(),/No trained agents are listed yet/);assert.equal(r.document.querySelector('a[href="/create"]'),null);}finally{r.cleanup();}
 });
 
  test('an approved cover opens its authenticated preview and labels uploaded examples honestly',async t=>{
  const cover={id:'12000000-0000-4000-8000-000000000099',kind:'uploaded',name:'Sample movie',mediaType:'video/mp4',width:320,height:180,durationMs:2000,provenance:'trainer_uploaded'};
- const r=await render('marketplace-sample-gallery.tsx',{listings:[],approved:{status:'ready',listings:[{...actual,samples:[cover],cover,samplePlayback:'hosted_examples'}]}});t.after(()=>r.cleanup());await r.click(r.getByText('▶').closest('button')!);assert.match(r.document.querySelector('[role="dialog"]')!.textContent!,/not a verified result/);assert.match(r.document.querySelector('video')!.getAttribute('src')!,/id=12000000-0000-4000-8000-000000000099&variant=preview/);assert.equal(r.calls.backend.length,0);
+ const r=await render('marketplace-sample-gallery.tsx',{listings:[],approved:{status:'ready',listings:[{...actual,samples:[cover],cover,samplePlayback:'hosted_examples'}]}});t.after(()=>r.cleanup());await r.click(r.document.querySelector('button[aria-label="Preview Real trained studio example"]')!);assert.match(r.document.querySelector('[role="dialog"]')!.textContent!,/not a verified result/);assert.match(r.document.querySelector('video')!.getAttribute('src')!,/id=12000000-0000-4000-8000-000000000099&variant=preview/);assert.equal(r.calls.backend.length,0);
  });
 
 test('a runnable reviewed listing wins over its beta card and keeps its reviewed buyer copy',async t=>{
@@ -41,8 +41,8 @@ test('a runnable reviewed listing wins over its beta card and keeps its reviewed
  assert.match(r.text(),/Runnable Orbit/);
  assert.match(r.text(),/One sample video/);
  assert.match(r.text(),/1 sample/);
- assert.doesNotMatch(r.text(),/planned price/);
- assert.equal(r.getByText('View agent').getAttribute('href'),'/workflows/trained-studio');
+ assert.doesNotMatch(r.text(),/Planned price/);
+ assert.equal(r.getByText('Runnable Orbit').getAttribute('href'),'/workflows/trained-studio');
 });
 
 test('Featured and Hiring For are separate from All and shared-link listings are absent', async t => {

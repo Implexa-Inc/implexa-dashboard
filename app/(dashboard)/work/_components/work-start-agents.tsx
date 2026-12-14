@@ -16,9 +16,9 @@ export default function WorkStartAgents({agents,loading=false,unavailable=false}
         const params=new URLSearchParams();
         if(agent.source)params.set('source',agent.source);
         if(agent.ready)params.set('run','1');
-        return <Link key={agent.slug} href={`${path}${agent.ready?'':'/activate'}${params.size?`?${params}`:''}`} prefetch={false} className="btn-outline">{agent.name}</Link>;
+        return <Link key={agent.slug} href={`${path}${agent.ready?'':'/activate'}${params.size?`?${params}`:''}`} prefetch={false} className="btn-ghost">{agent.name}</Link>;
       })}
-      <Link href={AGENTS_MANAGE_HREF} prefetch={false} className="btn-outline work-start-all">All agents</Link>
+      <Link href={AGENTS_MANAGE_HREF} prefetch={false} className="btn-ghost work-start-all">All agents <svg aria-hidden="true" width="16" height="16"><use href="/brand/tukido-icons.svg#arrow"/></svg></Link>
     </div>}
     {loading&&<p className="work-start-status" role="status">Loading your agents…</p>}
     {unavailable&&<p className="work-start-status" role="status">Couldn’t load your agents here.</p>}
