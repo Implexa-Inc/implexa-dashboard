@@ -189,7 +189,11 @@ test('Build reopens a recording under its original draft and only explicit Send 
       prepareCreationTurn:async({turn}:{turn:{draftId:string;message:string}})=>{plannerMessages.push(turn.message);return draftResponse(turn.draftId);}},
   });
   t.after(()=>r.cleanup());
-  await r.click(r.getByText('Record screen'));
+  const record = ctl(r,'Record screen');
+  assert.equal(record.textContent?.trim(), '');
+  assert.equal(record.getAttribute('title'), 'Record screen');
+  assert.ok(record.querySelector('svg[aria-hidden="true"]'));
+  await r.click(record);
   await r.rerender({...props,path:'/work'});
   await r.act(()=>recording.finish());
   assert.deepEqual(plannerMessages,[]);
@@ -479,7 +483,7 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
   assert.ok(preview.contains(runButton) && work.contains(runButton));
   assert.equal(r.queryAllByText(/^Run revision$/).length,1);
   assert.equal((runButton as HTMLButtonElement).disabled,false);
-  await r.click(r.getByText('Record screen'));
+  await r.click(ctl(r,'Record screen'));
   await r.act(()=>recording.finish());
   const pending=element(r,'[aria-label="Revision recording"]');
   assert.match(pending.textContent??'',/Not sent/);
@@ -487,7 +491,7 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
   await r.click(r.getByText('Remove recording'));
   assert.equal(r.document.querySelector('[aria-label="Revision recording"]'),null);
   assert.ok(!recording.calls.some(call=>call.operation==='attachReviewRecording'));
-  await r.click(r.getByText('Record screen'));
+  await r.click(ctl(r,'Record screen'));
   await r.click(r.getByText(/^Run revision$/));
   assert.deepEqual(recording.calls.filter(call=>call.operation==='attachReviewRecording').map(call=>({...call.args})),[
     {expectedOwnerId:recordingOwner,recordingId:chatRecordingId,runId,sessionId,targetArtifactId:artifactId},

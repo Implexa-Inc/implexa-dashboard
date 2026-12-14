@@ -144,7 +144,7 @@ export default function AskTukidoRun({runId, actionAnchor, prompt, reply, inline
               <summary>Recorded run details</summary>
               <p className="whitespace-pre-wrap break-words">{prompt.details}</p>
             </details>}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="chat-message-actions">
               {(setupHref || (!replyComposer && !(showReply && replyOpened))) && openAction}
               {setupHref && showReply && !replyOpened && (
                 <button type="button" className="btn-outline" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>

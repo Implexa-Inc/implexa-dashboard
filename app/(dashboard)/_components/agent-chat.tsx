@@ -15,7 +15,7 @@ export function ChatFrame({children,composer,title='Chat with AI',subtitle,onClo
 }
 
 export function ChatMessage({role,children}:{role:'user'|'assistant';children:ReactNode}){
- return <div className={role==='user'?'ml-6 rounded-xl bg-ink-800/60 px-4 py-3':'mr-2 space-y-3'}><span className="sr-only">{role==='user'?'You':'AI'}: </span>{children}</div>;
+ return <div className={role==='user'?'chat-message chat-message-user ml-auto rounded-xl bg-ink-800/60 px-4 py-3':'chat-message space-y-3'}><span className="sr-only">{role==='user'?'You':'AI'}: </span>{children}</div>;
 }
 
 export type ChatNoteLocation={id:string;at:number;caption:string;body:string;onOpen:()=>void};
@@ -75,7 +75,7 @@ export function ChatAttachmentMenu({children,disabled}:{children:React.ReactNode
  },[position]);
  return <div ref={container}>
   <button ref={trigger} type="button" aria-label="Add attachments" title="Add attachments" aria-expanded={!!position} disabled={disabled}
-   className="flex h-10 w-10 items-center justify-center rounded-full text-ink-200 hover:bg-ink-800 focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-40"
+   className="chat-icon-button"
    onClick={event=>{
     if(position){close();return;}
     const rect=event.currentTarget.getBoundingClientRect();
@@ -84,7 +84,7 @@ export function ChatAttachmentMenu({children,disabled}:{children:React.ReactNode
     setPosition({left:Math.max(8,Math.min(rect.left,window.innerWidth-264)),maxHeight:space-16,
      ...(above?{bottom:window.innerHeight-rect.top+6}:{top:rect.bottom+6})});
    }}>
-   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
   </button>
   <div hidden={!position} role="group" aria-label="Attachment options" style={position??undefined}
    className="fixed z-50 w-64 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl border border-ink-700 bg-ink-900 p-1.5 shadow-xl"
@@ -100,17 +100,18 @@ export function ChatComposer({maxLength=2000,id='agent-chat-message',value,onCha
  useEffect(()=>setVoiceOverflow(''),[voiceScope||id]);
  const latestValue=useRef(value);latestValue.current=value;
  const voice=<ChatDictation micIcon={micIcon} onFeedback={inlineAttachments?setDictationFeedback:undefined} scope={voiceScope||id} disabled={disabled||sending} onBusy={value=>{setDictating(value);onVoiceBusy?.(value);}} onInsert={text=>{const next=[latestValue.current.trim(),text].filter(Boolean).join(' ');if(next.length<=maxLength)onChange(next);else setVoiceOverflow(text);}}/>;
- const input=<label className="block" htmlFor={id}><span className="sr-only">Message AI</span><textarea ref={textareaRef} id={id} rows={3} maxLength={Number.isFinite(maxLength)?maxLength:undefined} value={value} disabled={disabled||sending} onChange={event=>onChange(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();if(!disabled&&!sending&&!dictating&&!sendDisabled&&(value.trim()||attachedMessage))onSend();}}} placeholder={placeholder} className={`block max-h-48 min-h-20 w-full resize-y rounded-xl border-0 bg-transparent px-3 py-2 text-ui text-ink-100 outline-none placeholder:text-ink-500 disabled:opacity-50 ${standalone?'':'focus-visible:ring-1 focus-visible:ring-brand-500'}`}/></label>;
+ const input=<label className="block" htmlFor={id}><span className="sr-only">Message AI</span><textarea ref={textareaRef} id={id} rows={inlineAttachments?2:3} maxLength={Number.isFinite(maxLength)?maxLength:undefined} value={value} disabled={disabled||sending} onChange={event=>onChange(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();if(!disabled&&!sending&&!dictating&&!sendDisabled&&(value.trim()||attachedMessage))onSend();}}} placeholder={placeholder} className={`chat-composer-input block max-h-48 w-full resize-y rounded-xl border-0 bg-transparent px-2 py-2 text-ui text-ink-100 outline-none placeholder:text-ink-400 disabled:opacity-50 ${inlineAttachments?'min-h-14':'min-h-20'} ${standalone?'':'focus-visible:ring-1 focus-visible:ring-brand-500'}`}/></label>;
  const submitButton=<button type="button" aria-label="Send message" title="Send message" disabled={disabled||sending||dictating||sendDisabled||(!value.trim()&&!attachedMessage)} onClick={onSend}
-  className={inlineAttachments?'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink-100 text-ink-950 disabled:opacity-40':'btn-primary ml-auto px-4 py-2 text-ui disabled:opacity-40'}>
+  className={inlineAttachments?'chat-icon-button chat-icon-send':'btn-primary ml-auto px-4 py-2 text-ui disabled:opacity-40'}>
   {inlineAttachments?<><span className="sr-only">{sending?'Thinking…':'Send'}</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></>:sending?'Thinking…':standalone?'↑':'Send'}
  </button>;
- const submit=inlineAttachments?<div className="flex items-end justify-between gap-2">
-  {attachments}<div className="ml-auto flex min-w-0 items-start gap-1">{voice}{recordScreen}{submitButton}</div>
+ const submit=inlineAttachments?<div className="flex flex-wrap items-end justify-between gap-2">
+  {(attachments||recordScreen)&&<div className="flex min-w-0 flex-wrap items-center gap-1">{attachments}{recordScreen}</div>}
+  <div className="ml-auto flex items-center gap-2">{voice}{submitButton}</div>
  </div>:<div className="flex flex-wrap items-end gap-2">{!standalone&&attachments}{voice}{recordScreen}{submitButton}</div>;
  return <div className="space-y-2">
   {voiceOverflow&&<div className="space-y-2 rounded-lg border border-ink-700 p-3"><p className="text-secondary text-state-needs">This voice note is too long to add. Shorten it below; your message is unchanged.</p><textarea aria-label="Shorten voice transcript" value={voiceOverflow} onChange={e=>setVoiceOverflow(e.target.value)} className="w-full bg-transparent text-ui"/><button type="button" disabled={disabled||sending||([value.trim(),voiceOverflow.trim()].filter(Boolean).join(' ').length>maxLength)} onClick={()=>{onChange([value.trim(),voiceOverflow.trim()].filter(Boolean).join(' '));setVoiceOverflow('');}} className="text-ui text-action-accent">Add to message</button><button type="button" onClick={()=>setVoiceOverflow('')} className="ml-3 text-ui text-ink-500">Discard transcript</button></div>}
-  <div className="space-y-2 rounded-2xl border border-ink-700 bg-ink-950 p-3 focus-within:border-brand-500">{anchorChip}{input}{attachmentPreview}{submit}{toolNotice}
+  <div className="space-y-2 rounded-2xl border border-ink-700 bg-ink-950 p-3 focus-within:border-ink-600">{anchorChip}{input}{attachmentPreview}{submit}{toolNotice}
    {inlineAttachments&&dictationFeedback&&<p role={dictationFeedback.error?'alert':'status'} className={dictationFeedback.error?'px-2 text-secondary text-state-needs':'px-2 text-secondary text-ink-400'}>{dictationFeedback.message}</p>}
   </div>
   {standalone&&<div className="flex items-start justify-between gap-3"><div className="min-w-0">{!inlineAttachments&&attachments}</div>{details&&<details className="relative mt-2 text-secondary text-ink-400"><summary aria-label="Chat details" className="cursor-pointer list-none rounded-full px-2 py-1">ⓘ</summary><div className="absolute right-0 top-8 z-10 max-h-80 w-72 overflow-y-auto rounded-xl border border-ink-700 bg-ink-900 p-4 leading-5 shadow-xl">{details}</div></details>}</div>}

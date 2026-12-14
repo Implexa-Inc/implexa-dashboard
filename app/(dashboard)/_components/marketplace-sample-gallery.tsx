@@ -66,9 +66,9 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
   </div>}
   <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setTab('all');}} placeholder="What do you need done? For example: turn my podcast into Shorts" aria-label="Search trained agents" className="input"/>
   <nav className="agent-filter-chips" aria-label="Agent categories"><button type="button" aria-pressed={category==='all'} onClick={()=>setCategory('all')}>All</button>{Array.from(categories,([key,label])=><button key={key} type="button" aria-pressed={category===key} onClick={()=>setCategory(key)}>{label}</button>)}</nav>
-  <nav className="flex flex-wrap gap-3" aria-label="Marketplace sections">
-   <button type="button" className="btn-outline" aria-pressed={featured} onClick={()=>{setQuery('');setTab('featured');}}>Featured &amp; Hiring For</button>
-   <button type="button" className="btn-outline" aria-pressed={!featured} onClick={()=>setTab('all')}>All agents</button>
+  <nav className="marketplace-segments marketplace-sections" aria-label="Marketplace sections">
+   <button type="button" aria-pressed={featured} onClick={()=>{setQuery('');setTab('featured');}}>Featured &amp; Hiring For</button>
+   <button type="button" aria-pressed={!featured} onClick={()=>setTab('all')}>All agents</button>
   </nav>
   {featured&&<section className="my-6 space-y-3" aria-labelledby="marketplace-hiring-heading">
    <h2 id="marketplace-hiring-heading" className="text-xl font-medium">Hiring For</h2>
@@ -79,7 +79,7 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
     </article>)}
    </div>:<p role="status" className="text-reading text-ink-400">{hiring?.status==='ready'?'No open briefs right now.':'Hiring briefs are unavailable.'}</p>}
   </section>}
-  <div className="agent-section-head"><h2>{showAvailable?'Available agents':featured?'Featured agents':'All agents'}</h2>{showView&&<div className="marketplace-view" aria-label="Listing view">{(['gallery','list'] as const).map(v=><button key={v} type="button" aria-pressed={view===v} onClick={()=>setView(v)}>{v==='gallery'?'Gallery':'List'}</button>)}</div>}</div>
+  <div className="agent-section-head"><h2>{showAvailable?'Available agents':featured?'Featured agents':'All agents'}</h2>{showView&&<div className="marketplace-segments marketplace-view" role="group" aria-label="Listing view">{(['gallery','list'] as const).map(v=><button key={v} type="button" aria-pressed={view===v} onClick={()=>setView(v)}>{v==='gallery'?'Gallery':'List'}</button>)}</div>}</div>
   {showAvailable&&count>0&&<p className="work-section-note">Tukido hasn’t featured any agents yet.</p>}
   {(approved.status==='unavailable'||discovery.status==='unavailable')&&<p role="status" className="mb-5 text-reading text-state-needs">Some trained agents couldn’t be loaded. Known listings are shown below. <RetryButton appearance="button"/></p>}
   {count>0&&<div className="marketplace-grid" data-view={view}>
