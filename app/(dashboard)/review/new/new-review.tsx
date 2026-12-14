@@ -153,7 +153,29 @@ export default function NewReview({ownerId,trainingSlug,presentation='review',on
         </>}
       </Modal>);
   if(presentation==='training'){
-    const recordScreen=<button ref={recordButtonRef} type="button" disabled={!ready||!ownerId||busy('record')||(recorderBusy&&(active?.origin==='voice_note'||active?.state!=='permission_required'))} onClick={()=>void record()} className="inline-flex items-center gap-2 rounded-lg border border-ink-700 px-4 py-2.5 text-ui text-ink-200 hover:border-ink-500 disabled:opacity-40">{busy('record')?'Opening recorder…':active?.state==='permission_required'?'Open permission setup':renderTools?'Record screen':'◉ Record'}</button>;
+    const openingRecorder = busy('record');
+    const needsPermission = active?.state === 'permission_required';
+    const recordingScreen = active?.state === 'recording' && active.origin !== 'voice_note';
+    const iconOnly = !!renderTools && !needsPermission;
+    let recordLabel = renderTools ? 'Record screen' : '◉ Record';
+    if (renderTools && recordingScreen) recordLabel = 'Screen recording in progress';
+    if (needsPermission) recordLabel = 'Open permission setup';
+    if (openingRecorder) recordLabel = 'Opening recorder…';
+    const recordScreen = <button
+      ref={recordButtonRef}
+      type="button"
+      aria-label={iconOnly ? recordLabel : undefined}
+      title={iconOnly ? recordLabel : undefined}
+      data-recording={iconOnly && recordingScreen ? '' : undefined}
+      disabled={!ready || !ownerId || openingRecorder || (recorderBusy && (active?.origin === 'voice_note' || !needsPermission))}
+      onClick={() => void record()}
+      className={iconOnly ? 'chat-icon-button' : 'btn-outline disabled:opacity-40'}
+    >
+      {iconOnly ? <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="12" cy="12" r="3" />
+      </svg> : recordLabel}
+    </button>;
     const uploadControl=<button type="button" disabled={uploadDisabled||!!uploadStatus||busy('upload')||(!onTrainingUpload&&!ready)} onClick={()=>onTrainingUpload?onTrainingUpload():void upload()} className="inline-flex items-center gap-2 rounded-lg border border-ink-700 px-4 py-2.5 text-ui text-ink-200 hover:border-ink-500 disabled:opacity-40">{uploadStatus?`${uploadStatus}…`:busy('upload')?'Opening your example…':renderTools?'Upload a recording':'↑ Upload'}</button>;
     const savedRecordings=<details className="relative text-secondary text-ink-400"><summary className="cursor-pointer rounded-lg border border-ink-700 px-4 py-2.5 hover:border-ink-500">Saved recordings</summary><div className={renderTools?"p-2":"absolute left-0 top-full z-20 mt-2 w-72 max-w-[80vw] rounded-xl border border-ink-700 bg-ink-950 p-3 shadow-xl"}><ul className="max-h-64 space-y-1 overflow-y-auto">{recordings?.map(r=><li key={r.recordingId}><button type="button" className="w-full rounded-lg px-3 py-2 text-left hover:bg-ink-800/50" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');if(onRecordingReady)onRecordingReady(r.recordingId);else router.push(recordingHref(r.recordingId));}}><span className="block text-ink-200">{r.title||'Recording'}</span><span className="text-secondary text-ink-500">{formatRecordingDuration(r.durationMs)} · {r.state}</span></button></li>)}</ul>{recordings?.length===0&&<p className="px-3 py-2 text-secondary">No recordings yet.</p>}{loadError&&<p role="status" className="px-3 py-2 text-secondary text-state-needs">{loadError}</p>}</div></details>;
     const recordingStatus=<>
@@ -162,11 +184,12 @@ export default function NewReview({ownerId,trainingSlug,presentation='review',on
     {chatPurpose==='Coach'&&<TrainingInfo label="About recording and uploads"><span data-testid="record-notice">{RECORD_NOTICE}</span> Recording includes your microphone. The source stays on this Mac; selected feedback and evidence are used to propose training for your review.</TrainingInfo>}
     {availability&&availability.state!=='ready'&&<p className="basis-full text-secondary text-ink-400">{availability.message}</p>}
     {trainingRecording&&<div role="status" className="basis-full text-secondary text-ink-300"><p>{trainingRecording.state==='ready'?'Your recording is ready to annotate.':trainingRecording.state==='failed'?failureMessage(trainingRecording.failureReason):'Recording interrupted. Open it to recover the saved portion.'}</p><Link href={recordingHref(trainingRecording.recordingId)} className="mt-2 inline-block underline underline-offset-4">{trainingRecording.state==='ready'?'Annotate recording':'Open recording'}</Link></div>}
+    {renderTools && openingRecorder && !active && <p role="status" className="text-secondary text-ink-400">Opening recorder…</p>}
     {active&&<p role="status" className="basis-full text-secondary text-ink-400">{activeLabel}</p>}
     {error&&<p role="alert" className="basis-full text-reading text-state-fail">{error}</p>}
     </>;
     if(renderTools)return renderTools({
-      recordScreen:active?.state==='recording'||(chatPurpose!=='Coach'&&!ready)?null:recordScreen,
+      recordScreen:chatPurpose!=='Coach'&&!ready?null:recordScreen,
       recordingOptions:chatPurpose!=='Coach'&&!ready?null:<>{uploadControl}{savedRecordings}</>,
       recordingStatus,
     });

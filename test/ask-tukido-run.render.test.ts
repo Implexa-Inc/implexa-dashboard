@@ -129,8 +129,8 @@ test('the run help action opens the existing Work dock from the run page', async
   assert.ok(panel);
   await r.click(r.document.querySelector('button[aria-label="Close chat"]')!);
   assert.equal(panel.hidden,true);
-  const trigger = Array.from(r.document.querySelectorAll('button')).find(button=>
-    button.textContent==='Open run chat' && !panel.contains(button));
+  const trigger = Array.from(r.document.querySelectorAll('.tukido-chat-page button')).find(button=>
+    button.textContent==='Ask Worker Assistant');
   assert.ok(trigger);
   await r.click(trigger);
   assert.equal(panel.hidden,false);

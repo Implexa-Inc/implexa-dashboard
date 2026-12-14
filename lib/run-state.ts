@@ -244,7 +244,7 @@ export type Liveness = 'alive' | 'quiet' | 'unborn' | 'unknown';
  * with last_progress_at === started_at. Equal means "not one word, ever".
  */
 export function runLiveness(
-  row: RunRow,
+  row: Pick<RunRow, 'started_at' | 'last_progress_at'>,
   now: number = Date.now(),
 ): { state: Liveness; silentMs: number | null; everReported: boolean | null } {
   const started = Date.parse(row.started_at || '');
@@ -348,6 +348,9 @@ export function deriveRunState(row: RunRow): RunStateInfo {
           true, permissionBlocked, false,
         );
       case 'failed':
+        if (row.run_close_reason === 'user_cancelled') {
+          return mk('failed', 'Stopped', 'You stopped this run before it finished.', false, false, false);
+        }
         return mk(
           'failed', 'Failed',
           permissionBlocked
@@ -408,8 +411,8 @@ export const RUN_STATE_PRESENTATION: Record<RunState, RunPresentation> = {
     label: 'Stalled',
     classes: 'bg-amber-500/20 text-state-needs',
     dot: 'bg-amber-500 dark:bg-amber-400',
-    pulse: true,
-    spinCls: 'border-amber-500/30 border-t-amber-500',
+    pulse: false,
+    spinCls: '',
   },
   completed: {
     label: 'Done',
@@ -434,14 +437,13 @@ export const RUN_STATE_PRESENTATION: Record<RunState, RunPresentation> = {
   },
 };
 
-// A held-for-approval run derives state='completed' but label='Waiting for
-// approval'; give it its own amber, spinner treatment (it's active, needs you).
+// A held run needs a decision before it can make progress.
 const AWAITING_PRESENTATION: RunPresentation = {
-  label: 'Waiting for approval',
+  label: 'Waiting',
   classes: 'bg-amber-500/20 text-state-needs',
   dot: 'bg-amber-500 dark:bg-amber-400',
-  pulse: true,
-  spinCls: 'border-amber-500/30 border-t-amber-500',
+  pulse: false,
+  spinCls: '',
 };
 
 // A `partial` run derives state='completed' but must NOT read as a clean success
@@ -473,8 +475,9 @@ const PAUSED_PRESENTATION: RunPresentation = {
  *  else the per-state spec. */
 export function presentationFor(info: RunStateInfo): RunPresentation {
   if (info.label === 'Partial') return PARTIAL_PRESENTATION;
-  if (info.label === 'Waiting for approval') return AWAITING_PRESENTATION;
+  if (info.label === 'Waiting for approval' || info.label === 'Needs your input') return AWAITING_PRESENTATION;
   if (info.label === 'Paused') return PAUSED_PRESENTATION;
+  if (info.label === 'Stopped' || info.label === 'Not started') return RUN_STATE_PRESENTATION.queued;
   return RUN_STATE_PRESENTATION[info.state];
 }
 

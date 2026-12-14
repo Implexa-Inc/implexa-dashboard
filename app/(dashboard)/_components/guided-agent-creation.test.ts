@@ -234,7 +234,7 @@ test('a folder and a playbook use the same attachment menu and send only shareab
  assert.doesNotMatch(message,/\/example\/private/);
 });
 
-const cue=(r:Rendered)=>r.document.querySelector('section[aria-label="Chat with AI"] [aria-label="Build approval"]');
+const cue=(r:Rendered)=>r.document.querySelector('section[aria-label="Ask Builder Assistant"] [aria-label="Build approval"]');
 test('the chat itself says the plan is ready and builds the same selected draft as the cards',async t=>{
  const {r,calls}=await setup(t,[turn(2)]);const box=cue(r)!;assert.ok(box,'the build cue sits inside the chat');
  assert.match(box.textContent||'',/Plan ready/);

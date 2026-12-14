@@ -21,7 +21,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
-import { isWatchableRunState, parseRunReviewActivity, type RunReviewActivity, type RunStep } from '@/lib/run-state';
+import { isWatchableRunState, parseRunReviewActivity, runLiveness, type RunReviewActivity, type RunStep } from '@/lib/run-state';
 import RunStepsList, {type ProgressPresentation} from './run-steps-list';
 
 const POLL_MS = 6000;
@@ -33,6 +33,8 @@ export default function RunStepChecklist({
   initialRunState,
   presentation,
   initialNote,
+  lastProgressAt,
+  stoppedByUser:initiallyStoppedByUser = false,
   initialReviewActivity = null,
   startedAt,
   endedAt,
@@ -46,6 +48,8 @@ export default function RunStepChecklist({
   initialRunState: string;
   presentation?: ProgressPresentation['state'];
   initialNote?: string | null;
+  lastProgressAt?: string | null;
+  stoppedByUser?: boolean;
   initialReviewActivity?: RunReviewActivity | null;
   startedAt?: string | null;
   endedAt?: string | null;
@@ -58,13 +62,16 @@ export default function RunStepChecklist({
   const [steps, setSteps] = useState<RunStep[]>(initialSteps);
   const [running, setRunning] = useState(initialRunState === 'running');
   const [note,setNote]=useState(initialNote);
+  const [lastProgress,setLastProgress]=useState(lastProgressAt);
+  const [stoppedByUser,setStoppedByUser]=useState(initiallyStoppedByUser);
   const [review, setReview] = useState({ activity: initialReviewActivity, observedAt: initialNow });
   const [presentationState,setPresentationState]=useState(presentation);
-  useEffect(()=>{setPresentationState(presentation);setSteps(initialSteps);},[runId,presentation,initialSteps]);
+  useEffect(()=>{setPresentationState(presentation);setSteps(initialSteps);setStoppedByUser(initiallyStoppedByUser);},[runId,presentation,initialSteps,initiallyStoppedByUser]);
   const [now,setNow]=useState(initialNow);
   useEffect(()=>{
     setNote(initialNote);
-  },[runId,initialNote]);
+    setLastProgress(lastProgressAt);
+  },[runId,initialNote,lastProgressAt]);
   useEffect(() => {
     setReview({ activity: initialReviewActivity, observedAt: Date.now() });
   }, [runId, initialReviewActivity]);
@@ -93,8 +100,10 @@ export default function RunStepChecklist({
           let refreshedThisPoll = false;
           if (Array.isArray(item.steps_state)) setSteps(item.steps_state as RunStep[]);
           if(typeof item.progress?.current?.note==='string')setNote(item.progress.current.note);
+          if(typeof item.last_progress_at==='string'||item.last_progress_at===null)setLastProgress(item.last_progress_at);
           const held = item.review_status === 'pending' || item.review_status === 'needs_input';
           if(presentation&&['queued','running','stalled','failed','completed'].includes(item.run_state))setPresentationState(held?'waiting':item.run_state);
+          if(item.run_state==='failed'&&item.run_close_reason==='user_cancelled')setStoppedByUser(true);
           const stillRunning = item.run_state === 'running' && !held;
           const stillWatchable = isWatchableRunState(item.run_state) && !held;
           setRunning(stillRunning);
@@ -138,8 +147,10 @@ export default function RunStepChecklist({
   const elapsedMs=clock>0&&Number.isFinite(start)?Math.max(0,clock-start):null;
   const reviewActivity = running && now - review.observedAt <= REVIEW_READ_MAX_AGE_MS ? review.activity : null;
   const reviewUpdatedAgoMs = reviewActivity && now ? Math.max(0, now - Date.parse(reviewActivity.activityAt)) : null;
+  const liveness=lastProgress!==undefined&&now?runLiveness({started_at:startedAt,last_progress_at:lastProgress},now).state:null;
   return <RunStepsList steps={steps} live={running} progress={presentation ? {
-    state: presentationState || presentation, note, reviewActivity, reviewUpdatedAgoMs,
-    elapsedMs, expectedMs, startedAt, endedAt, interruptedAt,
+    state: presentationState || presentation, note, reviewActivity, reviewUpdatedAgoMs, stoppedByUser,
+    quiet:!reviewActivity&&(liveness==='quiet'||liveness==='unborn')?liveness:undefined,
+    elapsedMs, expectedMs, startedAt, endedAt, interruptedAt, lastProgressAt:lastProgress,
   } : undefined}/>;
 }

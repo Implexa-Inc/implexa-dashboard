@@ -4,7 +4,7 @@ import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {MAX_RUN_QUESTION_LENGTH, parseRunHelp, type RunHelp} from '@/lib/run-help';
 import {ChatComposer, ChatFrame, ChatMessage} from './agent-chat';
 import CheckpointedContinuationHistoryCard, {type CheckpointedContinuationItem} from './checkpointed-continuation-history';
-import {ChatPageBlock, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
+import {CHAT_ASSISTANT_LABELS, ChatPageBlock, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
 
 const agentCopy: Partial<Record<RunHelp['kind'], string>> = {
   finished: 'This run has finished. You can open the result in Work.',
@@ -111,15 +111,15 @@ export default function AskTukidoRun({runId, actionAnchor, prompt, reply, inline
   };
 
   const openAction = setupHref
-    ? <a className="btn-primary inline-flex" href={setupHref}>{prompt.actionLabel}</a>
+    ? <a className="btn-success inline-flex" href={setupHref}>{prompt.actionLabel}</a>
     : showReply
-      ? <button type="button" className="btn-primary" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>{prompt.actionLabel}</button>
+      ? <button type="button" className="btn-success" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>{prompt.actionLabel}</button>
       : reply
         ? <a className="btn-outline inline-flex" href={`/runs/${encodeURIComponent(runId)}`}>Refresh run details</a>
         : action(settled ? 'View run details' : prompt.actionLabel);
 
   return <>
-    {chat && !visible && <button type="button" className="btn-outline" onClick={() => chat.open('Work')}>Open run chat</button>}
+    {chat && !visible && <button type="button" className="btn-outline" onClick={() => chat.open('Work')}>{CHAT_ASSISTANT_LABELS.Work}</button>}
     <ChatPageBlock section="Work">
       <ChatFrame title="Run conversation" hideHeader fillDock scrollKey={`${help?.kind}:${recordedQuestion ?? ''}:${localAnswer?.question ?? ''}`}
         composer={replyComposer ? reply : <ChatComposer id={`run-help-message-${runId}`} value={draft} onChange={setDraft}
@@ -144,7 +144,7 @@ export default function AskTukidoRun({runId, actionAnchor, prompt, reply, inline
               <summary>Recorded run details</summary>
               <p className="whitespace-pre-wrap break-words">{prompt.details}</p>
             </details>}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="chat-message-actions">
               {(setupHref || (!replyComposer && !(showReply && replyOpened))) && openAction}
               {setupHref && showReply && !replyOpened && (
                 <button type="button" className="btn-outline" aria-expanded={replyOpened} onClick={() => setReplyOpened(true)}>

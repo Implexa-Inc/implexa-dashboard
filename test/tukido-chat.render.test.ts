@@ -30,12 +30,15 @@ test('background work keeps context and focus, and private drafts remain account
   await r.click(ctl(r,'Close chat'));
   await r.rerender({...props,count:3});
   assert.equal(panel(r).hidden,true);
+  assert.equal(launcher(r).textContent?.trim(),'Ask Coach Assistant');
   await r.click(launcher(r));
   await type(r,'Private draft');
   currentDraft(r).focus();
   await r.rerender({...props,count:4});
   assert.equal(r.document.activeElement,currentDraft(r));
-  assert.match(element(r,'.tukido-chat-title').textContent!,/Coaching First agent/);
+  assert.equal(element(r,'.tukido-chat-title').textContent,'Ask Coach Assistant');
+  assert.equal(element(r,'.tukido-chat-subject').textContent,'Coaching First agent');
+  assert.equal(panel(r).getAttribute('aria-labelledby'),'tukido-chat-title');
   await r.rerender({...props,path:'/training/second',coach:'Second agent'});
   assert.equal(currentDraft(r).value,'');
   await type(r,'Another agent note');
@@ -71,6 +74,8 @@ test('moving between product areas follows the page without opening chat or losi
   await type(r,'Keep this coaching draft');
   await r.rerender({...props,path:'/runs/example',run:'Running job',coach:undefined});
   assert.equal(activeArea(r),'Work');
+  assert.equal(element(r,'.tukido-chat-title').textContent,'Ask Worker Assistant');
+  assert.equal(element(r,'.tukido-chat-subject').textContent,'Run Running job');
   await r.rerender({...props,path:'/settings',coach:undefined});
   assert.equal(panel(r).hidden,true,'an account page has no attached thread');
   await r.rerender(props);
@@ -79,6 +84,7 @@ test('moving between product areas follows the page without opening chat or losi
   await r.click(ctl(r,'Close chat'));
   await r.rerender({...props,path:'/workflows',coach:undefined});
   assert.equal(panel(r).hidden,true);
+  assert.equal(launcher(r).textContent?.trim(),'Ask Builder Assistant');
 });
 
 test('the create page and the dock share one saved builder and one build action', async t => {
@@ -103,6 +109,8 @@ test('the create page and the dock share one saved builder and one build action'
   });
   t.after(() => r.cleanup());
   assert.equal(panel(r).hidden,false);
+  assert.equal(element(r,'.tukido-chat-title').textContent,'Ask Builder Assistant');
+  assert.equal(element(r,'.tukido-chat-subject').textContent,'Building an agent');
   const canvas=element(r,'[aria-label="Agent plan"]');
   assert.match(canvas.textContent!,/Video editor/);
   assert.ok(canvas.querySelector('.build-plan-document'));
@@ -112,7 +120,10 @@ test('the create page and the dock share one saved builder and one build action'
   assert.equal(canvas.querySelector('.btn-primary'),null);
   assert.ok(element(r,'#tukido-chat-content-Build .build-thread-history').contains(r.getByText('Copy to a new draft')));
   await r.click(ctl(r,'Close chat'));
-  await r.click(r.getByText('Open Build chat'));
+  const openBuilder = Array.from(canvas.querySelectorAll('button'))
+    .find(button => button.textContent === 'Ask Builder Assistant');
+  assert.ok(openBuilder);
+  await r.click(openBuilder);
   assert.equal(activeArea(r),'Build');
   assert.equal(r.document.querySelectorAll('#tukido-chat-content-Build textarea').length,1);
   await r.rerender({...props,path:'/workflows'});
@@ -189,7 +200,11 @@ test('Build reopens a recording under its original draft and only explicit Send 
       prepareCreationTurn:async({turn}:{turn:{draftId:string;message:string}})=>{plannerMessages.push(turn.message);return draftResponse(turn.draftId);}},
   });
   t.after(()=>r.cleanup());
-  await r.click(r.getByText('Record screen'));
+  const record = ctl(r,'Record screen');
+  assert.equal(record.textContent?.trim(), '');
+  assert.equal(record.getAttribute('title'), 'Record screen');
+  assert.ok(record.querySelector('svg[aria-hidden="true"]'));
+  await r.click(record);
   await r.rerender({...props,path:'/work'});
   await r.act(()=>recording.finish());
   assert.deepEqual(plannerMessages,[]);
@@ -233,7 +248,7 @@ test('Work chat follows the current run and its link focuses the existing action
   assert.equal(r.document.activeElement,element(r,'#run-revision'));
   await r.rerender({...original,path:'/runs/two',extraRun:'Approval'});
   assert.equal(r.document.querySelectorAll('#tukido-chat-content-Work input').length, 0);
-  assert.match(element(r, '.tukido-chat-title').textContent!, /Approval/);
+  assert.equal(element(r, '.tukido-chat-subject').textContent,'Run Approval');
   assert.equal(r.document.querySelector('#run-revision'),null);
   const decision = element<HTMLInputElement>(r,'#run-decision input');
   assert.equal(decision.value, '');
@@ -479,7 +494,7 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
   assert.ok(preview.contains(runButton) && work.contains(runButton));
   assert.equal(r.queryAllByText(/^Run revision$/).length,1);
   assert.equal((runButton as HTMLButtonElement).disabled,false);
-  await r.click(r.getByText('Record screen'));
+  await r.click(ctl(r,'Record screen'));
   await r.act(()=>recording.finish());
   const pending=element(r,'[aria-label="Revision recording"]');
   assert.match(pending.textContent??'',/Not sent/);
@@ -487,7 +502,7 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
   await r.click(r.getByText('Remove recording'));
   assert.equal(r.document.querySelector('[aria-label="Revision recording"]'),null);
   assert.ok(!recording.calls.some(call=>call.operation==='attachReviewRecording'));
-  await r.click(r.getByText('Record screen'));
+  await r.click(ctl(r,'Record screen'));
   await r.click(r.getByText(/^Run revision$/));
   assert.deepEqual(recording.calls.filter(call=>call.operation==='attachReviewRecording').map(call=>({...call.args})),[
     {expectedOwnerId:recordingOwner,recordingId:chatRecordingId,runId,sessionId,targetArtifactId:artifactId},

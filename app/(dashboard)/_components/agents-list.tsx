@@ -27,7 +27,7 @@
  * Neither verb ever touches the shared agent — only the caller's own rows.
  */
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -244,8 +244,8 @@ function Row({ a, onArchive, onDeactivate, onRename, onToggleFavorite, busy, car
     finally { setSaving(false); }
   }
 
-  return <li className={`agent-roster-row ${card?'agent-favorite-card':''}`}>
-    {card&&<div className="agent-card-art"><AgentSampleThumbnail cover={cover}/></div>}
+  return <li className={`agent-roster-row ${card?'agent-favorite-card':''}`} data-cover={card&&!!cover||undefined}>
+    {card&&cover&&<div className="agent-card-art"><AgentSampleThumbnail cover={cover}/></div>}
     <button type="button" className="agent-star" onClick={()=>onToggleFavorite(a)} aria-label={a.favorite?`Unfavorite ${a.name}`:`Add ${a.name} to favorites`} aria-pressed={!!a.favorite}>{a.favorite?'★':'☆'}</button>
     <div className="agent-row-name">
       {editing?<input autoFocus value={draft} onChange={e=>setDraft(e.target.value)} onBlur={save} onKeyDown={e=>{if(e.key==='Enter')save();if(e.key==='Escape'){setDraft(a.name);setEditing(false);}}} maxLength={120} disabled={saving} aria-label={`Name for ${a.name}`} className="input"/>:
@@ -262,13 +262,13 @@ function Row({ a, onArchive, onDeactivate, onRename, onToggleFavorite, busy, car
   </li>;
 }
 
-function Section({ title, agents, onArchive, onDeactivate, onRename, onToggleFavorite, busySlug, subtitle, collapsible = false, cards=false, limit=8,covers }: {covers?:CoverMap; title: string; agents: ListAgent[]; onArchive: (a: ListAgent) => void; onDeactivate: (a: ListAgent) => void; onRename: (slug: string, name: string) => Promise<void>; onToggleFavorite: (a: ListAgent) => void; busySlug: string | null; subtitle?: string; collapsible?: boolean;cards?:boolean;limit?:number }) {
+function Section({ title, agents, onArchive, onDeactivate, onRename, onToggleFavorite, busySlug, subtitle, collapsible = false, cards=false, limit=8,covers,actions }: {covers?:CoverMap; title: string; agents: ListAgent[]; onArchive: (a: ListAgent) => void; onDeactivate: (a: ListAgent) => void; onRename: (slug: string, name: string) => Promise<void>; onToggleFavorite: (a: ListAgent) => void; busySlug: string | null; subtitle?: string; collapsible?: boolean;cards?:boolean;limit?:number;actions?:ReactNode }) {
   const [all,setAll]=useState(false);
   if (!agents.length) return null;
   const content=<><ul className={cards?'agent-favorites-grid':'agent-roster-list'}>{(all?agents:agents.slice(0,limit)).map(a=><Row key={a.slug} a={a} cover={a.familyId?covers?.[a.familyId]:undefined} card={cards} onArchive={onArchive} onDeactivate={onDeactivate} onRename={onRename} onToggleFavorite={onToggleFavorite} busy={busySlug===a.slug}/>)}</ul>
     {agents.length>limit&&<p className="agent-section-more">Showing {all?agents.length:limit} of {agents.length} · <button type="button" onClick={()=>setAll(!all)}>{all?'Show less':`Show all ${agents.length}`}</button></p>}</>;
   return collapsible?<details className="agent-collapsed-group"><summary>{title} <span>{agents.length}{subtitle?` · ${subtitle}`:''}</span></summary><div>{content}</div></details>:
-    <section className="agent-section" aria-label={title}><div className="agent-section-head"><h2>{title}</h2><span>{agents.length}</span>{subtitle&&<p>{subtitle}</p>}</div>{content}</section>;
+    <section className="agent-section" aria-label={title}><div className="agent-section-head"><h2>{title}</h2><span>{agents.length}</span>{subtitle&&<p>{subtitle}</p>}{actions}</div>{content}</section>;
 }
 
 const EMPTY_ARCHIVED:ArchivedAgent[]=[];
@@ -462,15 +462,15 @@ export default function AgentsList({ agents, archived = EMPTY_ARCHIVED, rosterKn
       {error && <p className="text-secondary text-state-fail mb-3">{error}</p>}
 
       {/* One outcome-first query spans owned/hired and eligible available agents. */}
-      {(rosterKnown||list.length>0)&&<div className="relative mb-4">
-          <span aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-500"><svg width="16" height="16"><use href="/brand/tukido-icons.svg#search"/></svg></span>
+      {(rosterKnown||list.length>0)&&<div className="agent-search">
+          <svg aria-hidden="true" width="18" height="18"><use href="/brand/tukido-icons.svg#search"/></svg>
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Find one of your agents"
             aria-label="Search your agents"
-            className="w-full bg-ink-900 border border-ink-700 rounded-md text-ui pl-8 pr-3 py-2 text-ink-100 placeholder:text-ink-500 focus:border-brand-500/60 focus:outline-none"
+            className="input"
           />
       </div>}
 
@@ -481,8 +481,7 @@ export default function AgentsList({ agents, archived = EMPTY_ARCHIVED, rosterKn
         {categories.length>3&&<details><summary>More</summary><div>{categories.slice(3).map(c=><button key={c.key} type="button" aria-pressed={activeCat===c.key} onClick={()=>setCat(activeCat===c.key?'':c.key)}>{c.label} · {c.n}</button>)}</div></details>}
       </nav>}
       <Section title="Favorites" agents={favorites} cards limit={4} covers={covers} {...rowHandlers}/>
-      {activated.length>0&&<div className="agent-sort"><label>Sort <select value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">Recently run</option><option value="name">Name</option></select></label></div>}
-      <Section title="All active agents" agents={activated} {...rowHandlers}/>
+      <Section title="All active agents" agents={activated} {...rowHandlers} actions={<div className="agent-sort"><label htmlFor="sort-active-agents">Sort</label><select id="sort-active-agents" value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">Recently run</option><option value="name">Name</option></select></div>}/>
       <Section title="Installed agents" agents={installed} {...rowHandlers}/>
       <Section title="Drafts" subtitle="saved but not turned on" agents={drafts} collapsible limit={3} {...rowHandlers}/>
       <Section title="Paused" agents={paused} collapsible limit={3} {...rowHandlers}/>

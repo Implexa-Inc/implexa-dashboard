@@ -15,7 +15,7 @@ import {desktopAppLive} from '@/lib/app-links';
 import {useRouter} from 'next/navigation';
 import PublisherTeachingRelease,{GuidedPublicationReview} from './publisher-teaching-release';
 import TrainingChat,{type TrainingChatRequest} from './training-chat';
-import {ChatPageAction,ChatPageBlock,CoachThreadBlocks,useTukidoChat} from '../../_components/tukido-chat-context';
+import {CHAT_ASSISTANT_LABELS,ChatPageAction,ChatPageBlock,CoachThreadBlocks,useTukidoChat} from '../../_components/tukido-chat-context';
 import TrainingOpportunities from './training-opportunities';
 import TrainingOperatingChanges from './training-operating-changes';
 import CustomerTrainingInbox from './customer-training-inbox';
@@ -2497,7 +2497,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
         </div>;
   const coachingChat=<div id="training-companion" className={tukidoChat?undefined:'training-chat-rail'}>
       {!tukidoChat&&<div className="training-chat-intro"><h2>Say it</h2><p>Tell Tukido in a sentence. Type or talk.</p><div><span>Small fixes</span><span>Adding a tool</span><span>Simple rules</span></div></div>}
-      <ChatPageAction key={`coach:${slug}:${currentVersion ?? 'unavailable'}:${session ?? 'new'}`} section="Coach" label={agentName} action="Coach in chat"
+      <ChatPageAction key={`coach:${slug}:${currentVersion ?? 'unavailable'}:${session ?? 'new'}`} section="Coach" label={agentName} action={CHAT_ASSISTANT_LABELS.Coach}
         pending={coachAgent?.versionId===currentVersion?coachAgent?.decisions.length:undefined}
         complete={coachAgent?.decisionsComplete}>
       {tukidoChat && hasLocalCoaching === false ? <div className="space-y-3">

@@ -839,6 +839,7 @@ export default async function RunDetailPage({
 
   const info = deriveRunState({
     ...r,
+    run_close_reason: closeReason,
     review_status: approvalContinuationRecovery ? 'pending' : r.review_status,
     routine_paused: routinePaused,
     reviewActivity,
@@ -1078,7 +1079,7 @@ export default async function RunDetailPage({
           // A run can stop after writing a partial result. Show recovery
           // alongside that material and keep the two states distinct.
           <div className={`rounded-lg border p-5 ${
-            supersededByRelated ? 'border-ink-800 bg-ink-950/40' : 'border-amber-500/40 bg-amber-500/[0.06]'
+            supersededByRelated || info.label==='Stopped' ? 'border-ink-800 bg-ink-950/40' : 'border-amber-500/40 bg-amber-500/[0.06]'
           }`}>
             {/* When a related run is the authority for this production node,
                 the stall is a fact about an ABANDONED ATTEMPT, not about the
@@ -1089,6 +1090,7 @@ export default async function RunDetailPage({
             <div className={`text-secondary mb-1 ${supersededByRelated ? 'text-ink-300' : 'font-semibold text-ink-50'}`}>
               {supersededByRelated
                 ? 'What this superseded attempt recorded before it was replaced'
+                : info.label==='Stopped'&&!recoveredFinalArtifact ? 'Run stopped'
                 : planningIncident && !recoveredFinalArtifact ? 'Planning couldn’t finish' : runProblemHeadline(recoveryPresentation, info.label === 'Failed')}
             </div>
             <p className="text-reading text-ink-300 ">{planningIncident && !recoveredFinalArtifact
@@ -1239,6 +1241,8 @@ export default async function RunDetailPage({
           <RunStepChecklist runId={r.id} initialSteps={stepsState} initialRunState={info.state}
             presentation={held?'waiting':info.state} initialNote={recordedProgressNote}
             initialReviewActivity={reviewActivity}
+            lastProgressAt={r.last_progress_at}
+            stoppedByUser={info.label==='Stopped'}
             startedAt={r.started_at} endedAt={r.completed_at} interruptedAt={r.stalled_at} expectedMs={r.expected_duration_ms} initialNow={Date.now()}/>
         )}
 
@@ -1477,7 +1481,7 @@ export default async function RunDetailPage({
             ) : name}
           </h1>
           <div className="flex items-center gap-2.5 mt-2 flex-wrap">
-            {recoveredGithubSummary?<span className="finished-review-state">Summary recovered</span>:showRecoveredResult?<span className="finished-review-state">Recovered export · Ungraded</span>:showFinishedReview?<span className="finished-review-state">{competencePacket.sources.session!=='ready'?'Review status unavailable':competencePacket.session?.state==='accepted'?'Accepted':competencePacket.session?.state==='submitted'?'Changes requested':'Ready for your review'}</span>:<RunStateBadge info={info} size="xs" />}
+            {recoveredGithubSummary?<span className="finished-review-state">Summary recovered</span>:showRecoveredResult?<span className="finished-review-state">Recovered export · Ungraded</span>:showFinishedReview?<span className="finished-review-state">{competencePacket.sources.session!=='ready'?'Review status unavailable':competencePacket.session?.state==='accepted'?'Accepted':competencePacket.session?.state==='submitted'?'Changes requested':'Ready for your review'}</span>:<RunStateBadge info={info} size="xs" animated={!quietRun} />}
             {!showFinishedReview&&!showRecoveredResult&&!recoveredGithubSummary&&<RunVerificationBadge status={verificationStatus} size="xs" />}
             <span className="text-secondary text-ink-500">{rel(r.ran_at)}</span>
 

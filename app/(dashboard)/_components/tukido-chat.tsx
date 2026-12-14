@@ -8,7 +8,7 @@ import {isNavItemActive, PRIMARY_NAV} from '@/lib/navigation';
 import {createReviewRecorderClient} from '@/lib/review-recorder';
 import BuildingAgents from './building-agents';
 import {ChatComposer,ChatAttachmentMenu} from './agent-chat';
-import {TukidoChatContext, type ChatSection, type ChatSubject, type ChatRecording} from './tukido-chat-context';
+import {CHAT_ASSISTANT_LABELS, CHAT_SECTIONS, TukidoChatContext, type ChatSection, type ChatSubject, type ChatRecording} from './tukido-chat-context';
 
 const GuidedAgentCreation = lazy(() => import('./guided-agent-creation'));
 
@@ -172,13 +172,14 @@ export default function TukidoChat({ownerId, connected, children}: {
   }, [path,section]);
 
   const subject=section ? subjects[section] : undefined;
-  const header=section==='Build'?(path==='/create'?'Building an agent':'Agents')
-    :section==='Work'?(subject?`Run ${subject.label}`:'Work')
-    :section==='Coach'?(subject?`Coaching ${subject.label}`:'Coach'):'Chat';
+  const assistantLabel = section ? CHAT_ASSISTANT_LABELS[section] : 'Chat';
+  const threadLabel = section === 'Work' && subject ? `Run ${subject.label}`
+    : section === 'Coach' && subject ? `Coaching ${subject.label}`
+    : section === 'Build' ? subject?.label ?? (path === '/create' ? 'Building an agent' : null) : null;
   useEffect(()=>{
-    if(!restored||!opened||!isThreadRoute(path)||(!subject&&path!=='/create'))return;
-    setRecent(list=>[{href:path,label:header},...list.filter(entry=>entry.href!==path)].slice(0,8));
-  },[restored,opened,path,subject?.label,header]);
+    if(!restored||!opened||!isThreadRoute(path)||!threadLabel)return;
+    setRecent(list=>[{href:path,label:threadLabel},...list.filter(entry=>entry.href!==path)].slice(0,8));
+  },[restored,opened,path,threadLabel]);
   useEffect(()=>{
     if(restored)try{localStorage.setItem(historyKey,JSON.stringify(recent));}catch{/* History is optional. */}
   },[recent,restored,historyKey]);
@@ -218,7 +219,7 @@ export default function TukidoChat({ownerId, connected, children}: {
       }}>
       {opened&&<div className="tukido-narrow-switch" role="group" aria-label="Workspace view">
         <button type="button" aria-pressed={narrowPage==='source'} onClick={()=>setNarrowPage('source')}>{section==='Build'?'Plan':'Workspace'}</button>
-        <button type="button" aria-pressed={narrowPage==='chat'} onClick={()=>setNarrowPage('chat')}>Chat</button>
+        <button type="button" aria-label={assistantLabel} aria-pressed={narrowPage==='chat'} onClick={()=>setNarrowPage('chat')}>Assistant</button>
       </div>}
       <div className="tukido-chat-page" onKeyDownCapture={event=>{
         if((event.key==='m'||event.key==='M')&&!(event.target as Element).closest('input,textarea,select,[contenteditable]'))markSource();
@@ -227,9 +228,9 @@ export default function TukidoChat({ownerId, connected, children}: {
       </div>
       {section&&<button ref={launcher} type="button" className="tukido-chat-launcher" aria-controls="tukido-chat-panel"
         hidden={opened} aria-expanded={opened} onClick={() => open(section)}>
-        Chat
+        {assistantLabel}
       </button>}
-      <aside id="tukido-chat-panel" ref={panel} className="tukido-chat-panel" aria-label="Tukido chat" hidden={!opened}
+      <aside id="tukido-chat-panel" ref={panel} className="tukido-chat-panel" aria-labelledby="tukido-chat-title" hidden={!opened}
         onKeyDown={event => {
           if ((event.target as HTMLElement).closest('[aria-modal="true"]')) return;
           if (event.key === 'Escape' && !event.defaultPrevented) {
@@ -264,15 +265,18 @@ export default function TukidoChat({ownerId, connected, children}: {
           }}/>
         <header className="tukido-chat-heading">
           <div>
-            <h2 className="tukido-chat-title" tabIndex={-1}>{header}</h2>
+            <div className="tukido-chat-heading-copy">
+              <h2 id="tukido-chat-title" className="tukido-chat-title" tabIndex={-1}>{assistantLabel}</h2>
+              {threadLabel && <p className="tukido-chat-subject" title={threadLabel}>{threadLabel}</p>}
+            </div>
             {otherThreads.length>0&&<details className="tukido-chat-history" key={path}>
-              <summary aria-label="Recent threads">⌄</summary>
+              <summary aria-label="Recent threads" className="chat-header-control"><svg aria-hidden="true" width="20" height="20"><use href="/brand/tukido-icons.svg#chev"/></svg></summary>
               <ul>{otherThreads.map(entry=><li key={entry.href}><Link prefetch={false} href={entry.href}>{entry.label}</Link></li>)}</ul>
             </details>}
           </div>
-          <button type="button" aria-label="Close chat" onClick={close}>×</button>
+          <button type="button" aria-label="Close chat" onClick={close} className="chat-header-control"><svg aria-hidden="true" width="20" height="20"><use href="/brand/tukido-icons.svg#x"/></svg></button>
         </header>
-        {(['Build','Work','Coach'] as const).map(area => <section key={area} id={`tukido-chat-content-${area}`}
+        {CHAT_SECTIONS.map(area => <section key={area} id={`tukido-chat-content-${area}`}
           aria-label={area} className="tukido-chat-content"
           data-work-feedback={area==='Work' && !!subjects.Work && !workPageAction} hidden={section !== area}>
           {area === 'Build' && <>
@@ -296,7 +300,7 @@ export default function TukidoChat({ownerId, connected, children}: {
             <div ref={setBuildTarget}/>
           </>}
           {area === 'Work' && <>
-            {(!subjects.Work || workPageAction) && <div className="tukido-chat-empty">
+            {(!subjects.Work || workPageAction) && <div className="tukido-chat-empty" data-chat-fallback={!workPageAction}>
               {workPageAction ? <a href={`#${workPageAction.anchor}`} className="btn-outline" onClick={event => {
                 const target = document.getElementById(workPageAction.anchor);
                 if (!target || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
