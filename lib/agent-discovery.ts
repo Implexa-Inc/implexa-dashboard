@@ -1,9 +1,12 @@
 import { BackendError, callBackend } from '@/lib/api';
 
+export type MarketplaceAgentKind = 'harness' | 'specialist';
+
 export type DiscoveredAgent = {
   id: string;
   slug: string;
   name: string;
+  agentKind?: MarketplaceAgentKind;
   job: string;
   builder: { id: string; name: string };
   ownership: 'Available' | 'Hired' | 'Owned';
