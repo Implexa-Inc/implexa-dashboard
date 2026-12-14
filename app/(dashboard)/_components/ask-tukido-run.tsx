@@ -4,7 +4,7 @@ import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {MAX_RUN_QUESTION_LENGTH, parseRunHelp, type RunHelp} from '@/lib/run-help';
 import {ChatComposer, ChatFrame, ChatMessage} from './agent-chat';
 import CheckpointedContinuationHistoryCard, {type CheckpointedContinuationItem} from './checkpointed-continuation-history';
-import {ChatPageBlock, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
+import {CHAT_ASSISTANT_LABELS, ChatPageBlock, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
 
 const agentCopy: Partial<Record<RunHelp['kind'], string>> = {
   finished: 'This run has finished. You can open the result in Work.',
@@ -119,7 +119,7 @@ export default function AskTukidoRun({runId, actionAnchor, prompt, reply, inline
         : action(settled ? 'View run details' : prompt.actionLabel);
 
   return <>
-    {chat && !visible && <button type="button" className="btn-outline" onClick={() => chat.open('Work')}>Open run chat</button>}
+    {chat && !visible && <button type="button" className="btn-outline" onClick={() => chat.open('Work')}>{CHAT_ASSISTANT_LABELS.Work}</button>}
     <ChatPageBlock section="Work">
       <ChatFrame title="Run conversation" hideHeader fillDock scrollKey={`${help?.kind}:${recordedQuestion ?? ''}:${localAnswer?.question ?? ''}`}
         composer={replyComposer ? reply : <ChatComposer id={`run-help-message-${runId}`} value={draft} onChange={setDraft}

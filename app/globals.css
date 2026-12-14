@@ -859,6 +859,7 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
   align-items: center;
   gap: 8px;
   min-height: 44px;
+  max-width: calc(100% - 48px);
   padding: 10px 18px;
   color: var(--on-action-strong);
   background: var(--action-strong);
@@ -885,23 +886,26 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
   background: var(--bg-surface);
 }
 .tukido-chat-heading {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-2);
   flex: 0 0 auto;
-  padding: 8px 14px 4px 18px;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);
   font-size: var(--fs-ui);
 }
-.tukido-chat-title { font-size:var(--fs-ui); font-weight:600; overflow-wrap:anywhere; }
+.tukido-chat-title { font-size:var(--fs-ui); font-weight:600; line-height:1.35; overflow-wrap:anywhere; }
 .tukido-chat-heading > div { display:flex; align-items:center; min-width:0; gap:8px; }
+.tukido-chat-heading-copy { min-width:0; }
+.tukido-chat-subject { margin-top:2px; color:var(--text-muted); font-size:var(--fs-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tukido-chat-heading button, .tukido-chat-history summary { border-radius:var(--r-sm); min-height:36px; padding:4px 8px; cursor:pointer; }
-.tukido-chat-heading button[aria-label="Close chat"] { font-size:22px; }
+.tukido-chat-heading button[aria-label="Close chat"] { font-size:22px; flex:none; }
 .tukido-chat-heading button:hover, .tukido-chat-history summary:hover { background:var(--bg-hover); }
 .tukido-chat-heading { border-bottom:1px solid var(--border-subtle); }
-.tukido-chat-history { position:relative; }
+.tukido-chat-history { flex:none; }
 .tukido-chat-history summary { display:grid; place-items:center; list-style:none; }
-.tukido-chat-history ul { position:absolute; z-index:3; left:0; min-width:190px; max-width:270px; padding:8px; background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:var(--r-md); box-shadow:var(--shadow-pop); }
+.tukido-chat-history ul { position:absolute; z-index:3; inset:100% var(--sp-3) auto auto; width:min(270px, calc(100% - var(--sp-6))); padding:8px; background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:var(--r-md); box-shadow:var(--shadow-pop); }
 .tukido-chat-history a { display:block; padding:7px; }
 .tukido-chat-history a:hover { background:var(--bg-hover); }
 .tukido-chat-content {

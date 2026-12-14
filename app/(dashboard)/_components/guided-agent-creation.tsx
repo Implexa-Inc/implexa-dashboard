@@ -13,7 +13,7 @@ import {fileName,MAX_RUN_FILES,composeNoteWithFiles,useRunAttachments,ATTACH_BUI
 import {isCreationDraftRead,type CreationDraftRead,type CreationEngine,type CreationPlanner,type CreationTurn} from '@/lib/agent-creation-brief';
 import {createReviewRecorderClient, formatRecordingDuration, recorderErrorMessage, recordingMomentText, recordingPlayerHref, type RecordingDetail} from '@/lib/review-recorder';
 import NewReview,{type RecorderComposerTools} from '../review/new/new-review';
-import {useTukidoChat} from './tukido-chat-context';
+import {CHAT_ASSISTANT_LABELS,useTukidoChat} from './tukido-chat-context';
 
 type PlannerEngine = {engine:CreationEngine;connected:boolean;defaultModel:string|null;models?:string[]};
 type ReplyActivity = {draftId:string;message:string};
@@ -374,7 +374,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const replyStatus=<p role="status" className={replyMessage?'flex items-center gap-2 text-reading text-ink-300':'sr-only'}>
   {replyMessage&&<><span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-ink-600 border-t-brand-500 motion-safe:animate-spin"/>{replyMessage}</>}
  </p>;
- const conversation = <aside className={!chatLayout&&!starting?"min-w-0 lg:sticky lg:top-6":"min-w-0"}>{!chatLayout&&starting?<>{replyStatus}{chatComposer}</>:<ChatFrame hideHeader={chatLayout} fillDock={chatLayout} contentSized={!chatLayout} scrollKey={data?.turns.at(-1)?.turnId+':'+data?.turns.at(-1)?.status+':'+(replyMessage??'')} title="Chat with AI" subtitle="Build your agent" details={chatLayout?undefined:draftDetails} composer={<>{buildCue}{chatComposer}</>}>
+ const conversation = <aside className={!chatLayout&&!starting?"min-w-0 lg:sticky lg:top-6":"min-w-0"}>{!chatLayout&&starting?<>{replyStatus}{chatComposer}</>:<ChatFrame hideHeader={chatLayout} fillDock={chatLayout} contentSized={!chatLayout} scrollKey={data?.turns.at(-1)?.turnId+':'+data?.turns.at(-1)?.status+':'+(replyMessage??'')} title={CHAT_ASSISTANT_LABELS.Build} subtitle="Build your agent" details={chatLayout?undefined:draftDetails} composer={<>{buildCue}{chatComposer}</>}>
    {chatLayout&&history}
    {heldIndexMessage&&<div className="chat-action-block"><p className="whitespace-pre-wrap">{heldIndexMessage}</p><button type="button" className="btn-outline"
     onClick={()=>{setText(previous=>[previous,heldIndexMessage].filter(Boolean).join('\n\n'));setHeldIndexMessage(null);}}>Add to my draft message</button></div>}
@@ -471,7 +471,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   {chatLayout&&chatVisible&&status}
   {canvasTarget ? createPortal(<div className="space-y-4">
     {ideaCard}{plan}
-    {!chatVisible&&<button type="button" className="btn-outline" onClick={onEditPlan}>Open Build chat</button>}
+    {!chatVisible&&<button type="button" className="btn-outline" onClick={onEditPlan}>{CHAT_ASSISTANT_LABELS.Build}</button>}
     {!chatVisible&&status}
   </div>,canvasTarget) : !chatLayout&&<>{plan}{status}</>}
  </section>;

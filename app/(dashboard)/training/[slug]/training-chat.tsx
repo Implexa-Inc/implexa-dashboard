@@ -2,7 +2,7 @@
 import type {RecorderComposerTools} from '../../review/new/new-review';
 import {useCoachReplyPublisher} from '../../_components/sidebar';
 
-import {CoachThreadBlocks,useTukidoChatDraft} from '../../_components/tukido-chat-context';
+import {CHAT_ASSISTANT_LABELS,CoachThreadBlocks,useTukidoChatDraft} from '../../_components/tukido-chat-context';
 import {useEffect,useRef,useState} from 'react';
 import Modal from '../../_components/modal';
 import ImproveAgent from '../../_components/improve-agent';
@@ -89,11 +89,11 @@ export default function TrainingChat({sessionId,versionId,slug,sources,selectedS
   finally{setSending(false);}
  };
  if(!opened)return <section aria-labelledby="training-chat-heading" className="rounded border border-brand-500 p-4 space-y-3">
-  <h2 id="training-chat-heading" className="text-lg font-semibold">Chat with AI</h2>
+  <h2 id="training-chat-heading" className="text-lg font-semibold">{CHAT_ASSISTANT_LABELS.Coach}</h2>
   <p className="text-reading">Discuss this agent and turn a recording or feedback into reviewed improvements.</p>
   <button type="button" disabled={!sessionId||busy} onClick={()=>setOpened(true)}>Open conversation</button>
  </section>;
- return <><ChatFrame hideHeader={plain} fillDock={fillDock} scrollKey={turns.at(-1)?.turnId+':'+turns.at(-1)?.status} embedded={embedded} subtitle={source?.localName||'Your agent'} onClose={onClose} details={<>  <details className="text-secondary text-ink-400"><summary className="cursor-pointer">Conversation context · {source?.localName||'Agent setup'}</summary>
+ return <><ChatFrame title={CHAT_ASSISTANT_LABELS.Coach} hideHeader={plain} fillDock={fillDock} scrollKey={turns.at(-1)?.turnId+':'+turns.at(-1)?.status} embedded={embedded} subtitle={source?.localName||'Your agent'} onClose={onClose} details={<>  <details className="text-secondary text-ink-400"><summary className="cursor-pointer">Conversation context · {source?.localName||'Agent setup'}</summary>
   <label className="block">Recording or image for this conversation<select className="block w-full rounded bg-ink-900 border p-2" value={selectedSourceId||''} disabled={sending||disabled} onChange={e=>onSelectSource(e.target.value)}>
    <option value="">Agent setup only</option>{sources.map((s,i)=><option key={s.sourceId} value={s.sourceId}>{s.localName||`Source ${i+1}`} · {s.metadata.mediaType}</option>)}
   </select></label>
