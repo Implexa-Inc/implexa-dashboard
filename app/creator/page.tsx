@@ -30,6 +30,7 @@ export default async function CreatorPage() {
         <p className="text-secondary">Rental earnings are amounts owed for verified deliveries. Collection and payouts are handled separately.</p>
       </> : user.identities?.some(identity => identity.provider === 'x')
         ? <p>No agents have been credited to this X account yet.</p>
+        : process.env.MARKETPLACE_X_AUTH_READY !== 'true' ? <p>Creator claims through X are coming soon. Any earnings already recorded will be available when you connect.</p>
         : <><p>Connect the X account credited on your Tukido listings to see their usage and earnings.</p><LinkX/></>}
     <Link className="inline-block underline" href="/start">Continue to Tukido</Link>
   </main>;

@@ -59,7 +59,7 @@ export default async function SignupPage({
   }
 
   // Adopt → post-auth `next` = the agent page (no build intent stashed).
-  return <SignupForm initialNext={adoptNext || next} initialInvite={inviteToken} initialIntent={adoptNext ? null : intent} />;
+  return <SignupForm xEnabled={process.env.MARKETPLACE_X_AUTH_READY === 'true'} initialNext={adoptNext || next} initialInvite={inviteToken} initialIntent={adoptNext ? null : intent} />;
 }
 
 export const metadata = {
