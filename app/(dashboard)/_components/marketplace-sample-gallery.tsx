@@ -54,8 +54,8 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
  const isFeatured=(agent:typeof admitted[number])=>agent.discovery?.state==='discoverable'&&Number.isInteger(agent.discovery.featuredPosition);
  const hasFeatured=admitted.some(isFeatured);
  const showAvailable=featured&&discovery.status==='ready'&&!hasFeatured;
- const shownActual=featured&&!showAvailable?[]:actual.filter(a=>supportsTarget(a.slug)&&matches(a.name,a.category,[a.output,a.input,a.studioName,...compatibilityWords(a.slug)]));
- const shownAdmitted=admitted.filter(a=>supportsTarget(a.slug)&&matches(a.name,a.listing?.category||a.job,[a.job,a.listing?.input||'',a.builder.name,...a.capabilities||[],...compatibilityWords(a.slug)])
+ const shownActual=featured&&!showAvailable?[]:actual.filter(a=>supportsTarget(a.slug)&&matches(a.name,a.category,[a.output,a.input,a.studioName,a.creatorHandle||'',...compatibilityWords(a.slug)]));
+ const shownAdmitted=admitted.filter(a=>supportsTarget(a.slug)&&matches(a.name,a.listing?.category||a.job,[a.job,a.listing?.input||'',a.builder.name,a.creatorHandle||'',...a.capabilities||[],...compatibilityWords(a.slug)])
   &&(!featured||!ownLink(a)&&(showAvailable||isFeatured(a))));
  if(featured&&!showAvailable)shownAdmitted.sort((a,b)=>a.discovery!.featuredPosition!-b.discovery!.featuredPosition!);
  const shownSamples=featured||forAgent?[]:samples.filter(a=>matches(a.name,a.category,[a.outcome,a.input,a.owner.handle]));
@@ -97,7 +97,7 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
      <p>{a.output}</p>
      {specialistBadge(a.slug)}
      <p className="marketplace-meta">You provide: {a.input}</p>
-     <p className="marketplace-meta">Trained by {a.studioName}{a.sampleCount>0&&<> · {a.sampleCount} {a.sampleCount===1?'sample':'samples'}</>}</p>
+     <p className="marketplace-meta">{a.creatorHandle ? 'Creator @'+a.creatorHandle : 'Trained by '+a.studioName}{a.sampleCount>0&&<> · {a.sampleCount} {a.sampleCount===1?'sample':'samples'}</>}</p>
      <p className="marketplace-card-price">${(a.servicePriceCents/100).toFixed(2)}/{a.pricePeriod==='per_run'?'run':'month'} <small>Planned price</small></p>
     </div>
    </article>)}
@@ -113,7 +113,8 @@ export default function MarketplaceSampleGallery({listings,approved={status:'rea
      {specialistBadge(a.slug)}
      {ownLink(a)&&<p className="marketplace-meta">Your listing · Shared by link</p>}
      {a.listing&&<p className="marketplace-meta">You provide: {a.listing.input}</p>}
-     <p className="marketplace-meta">Trained by {a.builder.name}{!!a.listing?.sampleCount&&<> · {a.listing.sampleCount} {a.listing.sampleCount===1?'sample':'samples'}</>}</p>
+     <p className="marketplace-meta">{a.creatorHandle ? 'Creator @'+a.creatorHandle : 'Trained by '+a.builder.name}{!!a.listing?.sampleCount&&<> · {a.listing.sampleCount} {a.listing.sampleCount===1?'sample':'samples'}</>}</p>
+     {a.rentalCents ? <p className="marketplace-card-price">${(a.rentalCents/100).toFixed(2)} per verified delivery</p> : null}
      {a.audition&&a.audition.allowance>0&&<p className="marketplace-meta">Free first run. You still pay for any tools it uses on your own accounts.</p>}
     </div>
    </article>; })}

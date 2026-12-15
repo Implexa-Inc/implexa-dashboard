@@ -6,7 +6,8 @@ export type DiscoveredAgent = {
   id: string;
   slug: string;
   name: string;
-  agentKind?: MarketplaceAgentKind;
+  creatorHandle?:string; agentKind?: MarketplaceAgentKind;
+  rentalCents?: number;
   job: string;
   builder: { id: string; name: string };
   ownership: 'Available' | 'Hired' | 'Owned';

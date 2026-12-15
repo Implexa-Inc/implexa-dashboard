@@ -81,7 +81,7 @@ export default function SignupForm({
     else setSent(true);
   }
 
-  async function handleOAuth(provider: 'google' | 'azure' | 'github') {
+  async function handleOAuth(provider: 'google' | 'azure' | 'github' | 'x') {
     setError(null);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
@@ -132,6 +132,7 @@ export default function SignupForm({
             </svg>
             Continue with GitHub
           </button>
+          <button onClick={() => handleOAuth('x')} className="btn-outline w-full">Continue with X</button>
           <button onClick={() => handleOAuth('google')} className="btn-outline w-full flex items-center justify-center gap-2">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>

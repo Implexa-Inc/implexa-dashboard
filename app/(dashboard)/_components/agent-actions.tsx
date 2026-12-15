@@ -114,10 +114,11 @@ const POLL_MAX_MS = 5 * 60 * 1000; // stop after 5 min; the run still lands in t
 // ./run-attachments. The per-run note rides the run-request `note` (a one-off
 // channel), never the saved standing note.
 
-export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',runButtonAppearance }: {
+export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,rentalCents,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',runButtonAppearance }: {
   /** Opens the existing input/review gate only; submission remains explicit. */
   openOnArrival?:boolean;
   consumerMarketplace?: boolean;
+  rentalCents?: number;
   managedRuntimeTarget?: InstalledRuntimeTarget | null;
   onManagedRuntimeNotReady?: (result: InstalledRuntimeSetupResult) => void;
   slug: string;
@@ -191,6 +192,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const [runInstalledVersionConfirmed, setRunInstalledVersionConfirmed] = useState(false);
   const [betaTrial, setBetaTrial] = useState(false);
   const [betaTrialExpiry, setBetaTrialExpiry] = useState('');
+  const [rentalReview, setRentalReview] = useState(false);
+  const rentalReply = useRef<((accepted:boolean) => void) | null>(null);
   const [trialReview, setTrialReview] = useState<PreparedOwnerTrial | null>(null);
   const [trialReviewConfirmed, setTrialReviewConfirmed] = useState(false);
   const trialReply = useRef<((approved: boolean) => void) | null>(null);
@@ -231,7 +234,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // What the pre-run pop-up does on submit: queue it hands-off, or open a session
   // to watch (so the note is pushed into the live session you're watching).
   const [preRunMode, setPreRunMode] = useState<'queue' | 'watch'>('queue');
-  const specialistRunVersion = presentation !== 'training' && preRunMode === 'queue'
+  const specialistRunVersion = !rentalCents && presentation !== 'training' && preRunMode === 'queue'
     && !trainingTest && acceptsSpecialist(inputContract) ? workflowVersionId : null;
   useEffect(() => {
     if (!showSetupModal || !specialistRunVersion) return;
@@ -403,11 +406,11 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[openOnArrival]);
   useEffect(() => {
-    const changed = () => { trialEpoch.current++; trialReply.current?.(false); trialReply.current = null; setTrialReview(null); };
+    const changed = () => { trialEpoch.current++; rentalReply.current?.(false); trialReply.current?.(false); trialReply.current = null; setTrialReview(null); };
     const subscription = supabase.auth.onAuthStateChange?.((event) => {
       if (['SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED'].includes(event)) changed();
     }).data.subscription;
-    return () => { trialEpoch.current++; trialReply.current?.(false); trialReply.current = null; subscription?.unsubscribe(); };
+    return () => { trialEpoch.current++; rentalReply.current?.(false); trialReply.current?.(false); trialReply.current = null; subscription?.unsubscribe(); };
   }, [supabase.auth, trialTargetKey]);
 
   // Preserve semantic identity across remount/back navigation. Only opaque ids,
@@ -705,7 +708,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // "Open in a session to watch" also goes through the pop-up, so your note is
   // pushed into the live session you're about to supervise.
   async function openWatch() {
-    if (needsWorkCapture) return;
+    if (needsWorkCapture || rentalCents) return;
     await openPreRun('watch');
   }
 
@@ -1121,7 +1124,23 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       if(needsFollowUpMachine&&!executionMachineId){
         throw new Error('Open this agent on the desktop that holds the inputs so the next step can continue there.');
       }
+      let rentalOrderId: string | undefined;
+      if (rentalCents && workflowVersionId) {
+        setRentalReview(true);
+        const approved = await new Promise<boolean>(resolve => { rentalReply.current = resolve; });
+        rentalReply.current = null;
+        setRentalReview(false);
+        if (!approved) { setState('idle'); return; }
+        const current = (await supabase.auth.getUser()).data.user;
+        if (!current || current.id !== session?.user.id) throw Error('Sign in again to confirm this rental.');
+        const {data, error} = await supabase.rpc('confirm_marketplace_rental', {
+          p_version: workflowVersionId, p_cents: rentalCents, p_confirmation: crypto.randomUUID(),
+        });
+        if (error || typeof data !== 'string') throw Error('This rental offer changed or is unavailable. Reopen the agent to check the price.');
+        rentalOrderId = data;
+      }
       const requestBody = {
+        ...(rentalOrderId ? {rentalOrderId, workflowVersionId} : {}),
         ...(needsFollowUpMachine ? {requiredMachineId:executionMachineId} : {}),
         workflowSlug: slug, source: 'dashboard', kind: 'run',
         ...(trainingTest?{trainingTest}:{}),
@@ -1474,7 +1493,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       {/* Secondary: supervise the run live instead of hands-off. Goes through the
           same pop-up (so the note rides into the watched session). Shown only
           before queuing so the paths stay mutually exclusive (no double-run). */}
-      {presentation!=='training' && presentation!=='dock' && isActive && !statusUnavailable && !revisePending && !pendingUpdate && blocking === 0 && !trainingTest && !managedRuntimeTarget && !needsWorkCapture && (state === 'idle' || state === 'error') && (
+      {presentation!=='training' && presentation!=='dock' && isActive && !statusUnavailable && !revisePending && !pendingUpdate && blocking === 0 && !trainingTest && !managedRuntimeTarget && !needsWorkCapture && !rentalCents && (state === 'idle' || state === 'error') && (
         <button
           type="button"
           onClick={openWatch}
@@ -1523,6 +1542,11 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         {bundleRechecking ? 'Rechecking…' : 'Recheck and run'}
       </button>
       <button className="mr-2 rounded-lg border border-ink-600 px-3 py-2 text-ui disabled:opacity-50" type="button" disabled={bundleRechecking} onClick={() => { setBundleRefusal(null); setShowSetupModal(true); }}>Choose updated export</button>
+    </Modal>
+    <Modal open={rentalReview} title="Rent for one run" onClose={() => rentalReply.current?.(false)}>
+      <p>{name || slug} costs ${((rentalCents || 0)/100).toFixed(2)} for one verified delivery. By confirming, you agree to pay that amount after delivery. Collection is separate.</p>
+      <div className="mt-4 flex gap-3"><button className="btn-secondary" onClick={() => rentalReply.current?.(false)}>Cancel</button>
+        <button className="btn-primary" onClick={() => rentalReply.current?.(true)}>Confirm rental and run</button></div>
     </Modal>
     <Modal open={!!trialReview} title="Confirm one beta browser trial" onClose={() => { trialReply.current?.(false); }}>
       {trialReview && <div className="space-y-3">
@@ -1805,7 +1829,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           )}
         </div>
       )}
-      {preRunMode === 'queue' && !trainingTest && !needsWorkCapture && setupRouteClass === 'browser' && workflowVersionId && desktopBridge()?.managedBrowserTrialRuntime && <details className="mt-3 rounded-md border border-ink-700 p-3">
+      {preRunMode === 'queue' && !trainingTest && !needsWorkCapture && !rentalCents && setupRouteClass === 'browser' && workflowVersionId && desktopBridge()?.managedBrowserTrialRuntime && <details className="mt-3 rounded-md border border-ink-700 p-3">
         <summary className="cursor-pointer text-ui text-ink-500">Advanced beta browser diagnostics</summary>
         <label className="flex items-start gap-2 text-ui text-ink-300"><input type="checkbox" checked={betaTrial} onChange={event => setBetaTrial(event.target.checked)} />Review a one-run Codex beta browser trial (unqualified)</label>
         {betaTrial && <>
@@ -2170,7 +2194,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           Start with settings collapsed next time (they stay one click away)
         </label>
       )}
-      {presentation==='dock'&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&!needsWorkCapture&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
+      {presentation==='dock'&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&!needsWorkCapture&&!rentalCents&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
       </fieldset>
       {statusUnavailable && <p role="status" className="mt-3 text-reading text-ink-300">You can run once Setup is ready. Your inputs are still here.</p>}
       {!workCaptureRuntimeReady && <p role="status" className="mt-3 text-reading text-ink-300">Open this agent in the updated Tukido Desktop app to capture a Work delivery.</p>}

@@ -52,6 +52,7 @@ export default async function SharedAgentPage({ params, searchParams }: {
       <Link href="/" className="text-lg font-medium text-ink-400">Tukido</Link>
       <section className="mt-6 rounded-2xl border border-ink-700 p-8">
         <h1 className="text-4xl font-medium tracking-tight">{agent.name}</h1>
+        {agent.creatorHandle && <p className="mt-2">Creator @{agent.creatorHandle} · <Link className="underline" href="/creator">View my creator activity</Link></p>}
         {agent.description && <p className="mt-4 text-reading text-ink-400">{agent.description}</p>}
         <Link href={href} className="btn-primary mt-7 inline-flex">
           {session?.user ? 'Set up this agent' : 'Sign in to use this agent'}

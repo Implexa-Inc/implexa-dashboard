@@ -7,7 +7,7 @@ type Context = { params: { section: string } };
 async function forward(request: Request, { params }: Context) {
   const { section } = params;
   const method = request.method;
-  const allowed = section === 'hiring' || (section === 'featured' && method === 'POST') ||
+  const allowed = section === 'hiring' || (['featured', 'creator'].includes(section) && method === 'POST') ||
     (section === 'safety-reports' && method === 'GET');
   if (!allowed) return NextResponse.json({ ok: false }, { status: 404 });
   const { data: { session } } = await createClient().auth.getSession();

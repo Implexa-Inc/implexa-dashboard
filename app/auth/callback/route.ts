@@ -47,7 +47,7 @@ export async function GET(request: Request) {
   const code       = url.searchParams.get('code');
   const tokenHash  = url.searchParams.get('token_hash');
   const otpType    = url.searchParams.get('type') as EmailOtpType | null;
-  const next       = sanitizeNext(url.searchParams.get('next'));
+  let next         = sanitizeNext(url.searchParams.get('next'));
   const supabase   = createClient();
 
   // ─── Path A — token_hash flow (cross-browser email verification) ──────
@@ -126,6 +126,11 @@ export async function GET(request: Request) {
       // diagnose if avatars stop updating.
       console.warn('[auth/callback] github sync-profile failed:', (e as Error).message);
     }
+  }
+
+  if (user.identities?.some(identity => identity.provider === 'x')) {
+    const { data: credited } = await supabase.rpc('claim_my_marketplace_agents');
+    if (!next && credited === true) next = '/creator';
   }
 
   let profile;

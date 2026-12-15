@@ -13,7 +13,7 @@ const compiled = transformSync(readFileSync(join(__dirname, 'login-form.tsx'), '
   loader: 'tsx', jsx: 'automatic', format: 'cjs',
 }).code;
 
-async function renderLogin(bridge, next = null) {
+async function renderLogin(bridge, next = null, auth = {}) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'https://example.invalid/login' });
   const previous = [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT];
   global.window = dom.window;
@@ -22,7 +22,7 @@ async function renderLogin(bridge, next = null) {
   const stubs = {
     'next/navigation': { useRouter: () => ({}) },
     'next/link': ({ children, ...props }) => React.createElement('a', props, children),
-    '@/lib/supabase/client': { createClient: () => ({}) },
+    '@/lib/supabase/client': { createClient: () => ({auth}) },
     '@/components/logo': { Logo: () => null },
     '@/components/password-input': (props) => React.createElement('input', { ...props, type: 'password' }),
     '@/app/(dashboard)/_components/api-key-row': {
@@ -84,4 +84,14 @@ test('device approval login stays in its existing approval flow', async () => {
     assert.equal(page.button('Email me a sign-in link'), undefined);
     assert.ok(page.button('Sign in with password'));
   } finally { await page.close(); }
+});
+
+test('Continue with X keeps the creator return destination',async()=>{
+  let oauth;
+  const page=await renderLogin(null,'/creator',{signInWithOAuth:async input=>{oauth=input;return {error:null};}});
+  try {
+    await React.act(async()=>page.button('Continue with X').click());
+    assert.equal(oauth.provider,'x');
+    assert.equal(new URL(oauth.options.redirectTo).searchParams.get('next'),'/creator');
+  } finally {await page.close();}
 });

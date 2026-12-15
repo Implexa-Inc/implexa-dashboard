@@ -31,7 +31,7 @@ export default function LoginForm({
   const supabase = createClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState<null | 'password' | 'magic' | 'google' | 'azure' | 'github' | 'desktop'>(null);
+  const [loading, setLoading] = useState<null | 'password' | 'magic' | 'google' | 'azure' | 'github' | 'x' | 'desktop'>(null);
   const [error, setError] = useState<string | null>(initialError);
   const [magicSent, setMagicSent] = useState(false);
 
@@ -74,7 +74,7 @@ export default function LoginForm({
     setError('Could not open Tukido Desktop sign-in. Try again.');
   }
 
-  async function handleOAuth(provider: 'google' | 'azure' | 'github') {
+  async function handleOAuth(provider: 'google' | 'azure' | 'github' | 'x') {
     setError(null); setLoading(provider);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
@@ -138,6 +138,7 @@ export default function LoginForm({
             </svg>
             {loading === 'github' ? 'Redirecting…' : 'Continue with GitHub'}
           </button>
+          <button onClick={() => handleOAuth('x')} disabled={!!loading} className="btn-outline w-full">Continue with X</button>
           <button onClick={() => handleOAuth('google')} disabled={!!loading} className="btn-outline w-full flex items-center justify-center gap-2">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
