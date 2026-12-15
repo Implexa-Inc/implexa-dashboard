@@ -6,7 +6,7 @@ export function agentSharePath(id: string) {
   return `/s/agent/${id}`;
 }
 
-type SharedAgent = { id: string; slug: string; source: string; name: string; description: string };
+type SharedAgent = { id: string; slug: string; source: string; name: string; description: string; creatorHandle?: string };
 
 export async function readSharedAgent(id: string): Promise<
   { state: 'ready'; agent: SharedAgent } | { state: 'missing' | 'unavailable' }

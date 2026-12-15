@@ -24,6 +24,31 @@ async function editorialRequest(section: string, body?: object) {
   return result;
 }
 
+export function CreatorCredit({submissionId,initialHandle,onSaved}: {submissionId: string; initialHandle?:string; onSaved:(handle:string)=>void}) {
+  const [handle, setHandle] = useState(initialHandle || '');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const result = await editorialRequest('creator', {submissionId, handle});
+      onSaved(result.handle);
+      setMessage('Credited to @' + result.handle + '. They can see activity when they sign in with X.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not save creator.');
+    } finally { setBusy(false); }
+  }
+  return <details className="proof-disclosure"><summary>{initialHandle ? 'Creator @'+initialHandle : 'Credit an X creator'}</summary>
+    <form className="mt-3 space-y-3" onSubmit={save}>
+      <label className="block">Creator’s X handle <input className="input" value={handle} required
+        placeholder="@creator" pattern="@?[A-Za-z0-9_]{1,15}" onChange={e => setHandle(e.target.value)}/></label>
+      <button className="btn-secondary" disabled={busy}>Assign creator</button>
+      {message && <p role="status">{message}</p>}
+    </form>
+  </details>;
+}
+
 export function FeaturedPlacement({ versionId }: { versionId: string }) {
   const [position, setPosition] = useState('1');
   const [busy, setBusy] = useState(false);

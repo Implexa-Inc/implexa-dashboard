@@ -1,7 +1,7 @@
 import type {MarketplaceAgentKind} from './agent-discovery';
 
 export type ListingSample={id:string;kind:'uploaded';name:string;mediaType:'image/jpeg'|'video/mp4';width:number;height:number;durationMs:number;provenance:'trainer_uploaded'};
-export type ApprovedListing={id:string;slug:string;versionId:string;revision:number;name:string;agentKind?:MarketplaceAgentKind;studioName:string;category:string;input:string;output:string;servicePriceCents:number;pricePeriod:'per_run'|'per_month';engines:string[];sampleCount:number;samplePlayback:'not_hosted'|'hosted_examples';samples?:ListingSample[];cover?:ListingSample|null;billing:'not_enabled';funding:'not_activated';tools:{id:string;mode:string;maximumChargeCents:number|null;validUntil:string|null}[]};
+export type ApprovedListing={id:string;slug:string;versionId:string;revision:number;name:string;creatorHandle?:string; agentKind?:MarketplaceAgentKind;studioName:string;category:string;input:string;output:string;servicePriceCents:number;pricePeriod:'per_run'|'per_month';engines:string[];sampleCount:number;samplePlayback:'not_hosted'|'hosted_examples';samples?:ListingSample[];cover?:ListingSample|null;billing:'not_enabled';funding:'not_activated';tools:{id:string;mode:string;maximumChargeCents:number|null;validUntil:string|null}[]};
 export type ApprovedRead={status:'ready';listings:ApprovedListing[]}|{status:'unavailable';listings:[]};
 export function parseApprovedListings(value:any):ApprovedRead{
  if(value?.ok!==true||!Array.isArray(value.listings))return {status:'unavailable',listings:[]};

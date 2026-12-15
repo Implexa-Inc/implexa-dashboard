@@ -531,7 +531,7 @@ export default async function WorkflowDetailPage({
   );
 
   const setupPanel = () => {
-    const activation = checklist && <ActivationCard checklist={checklist} surface="setup" consumerMarketplace={canRunThroughNativeSetup} inFlight={inFlight}
+    const activation = checklist && <ActivationCard checklist={checklist} surface="setup" consumerMarketplace={canRunThroughNativeSetup} rentalCents={marketplaceAgent?.ownership==='Owned'?undefined:marketplaceAgent?.rentalCents} inFlight={inFlight}
       pendingUpdate={workflow.update_available ? { version: workflow.update_available.version, state: workflow.update_available.state } : null}
       setupBlockedReason={blockedByMarketplaceSetup ? 'Finish the marketplace setup or update above first.' : undefined}
       runInputs={workflowRunInputs(workflow)} statusUnavailable={actionsBlocked} revisePending={revisePending} />;
@@ -616,7 +616,7 @@ export default async function WorkflowDetailPage({
         <AgentPageHeader
           title={<AgentNameEditor slug={workflow.slug} source={workflow.source} initialName={workflow.name} editable={true}/>}
           description={workflow.job || workflow.description}
-          byline={<><span>{canTrain?'Built by you':marketplaceAgent?`Trained by ${marketplaceAgent.builder.name}`:checklist?.requiresLocal?'Runs on your computer':'Agent'}</span><span>·</span><span>{workflow.activity.run_count} recorded runs</span>{typeof workflow.version==='number'&&<><span>·</span><span data-testid="active-version">Version {workflow.version}</span></>}{!checklist?.creativeReviewRequired && judgePolicy === 'observe' && <><span>·</span><span title="Reviews each run without changing or rerunning it">Judge on</span></>}{judgePolicy === 'every_run' && <><span>·</span><span title="Reviews and may rerun one repair using your subscription">Judge on · may repair</span></>}{workflow.unproven&&<><span>·</span><span>Not proven by runs yet</span></>}</>}
+          byline={<><span>{marketplaceAgent?.creatorHandle?'Creator @'+marketplaceAgent.creatorHandle:canTrain?'Built by you':marketplaceAgent?`Trained by ${marketplaceAgent.builder.name}`:checklist?.requiresLocal?'Runs on your computer':'Agent'}</span><span>·</span><span>{workflow.activity.run_count} recorded runs</span>{typeof workflow.version==='number'&&<><span>·</span><span data-testid="active-version">Version {workflow.version}</span></>}{!checklist?.creativeReviewRequired && judgePolicy === 'observe' && <><span>·</span><span title="Reviews each run without changing or rerunning it">Judge on</span></>}{judgePolicy === 'every_run' && <><span>·</span><span title="Reviews and may rerun one repair using your subscription">Judge on · may repair</span></>}{workflow.unproven&&<><span>·</span><span>Not proven by runs yet</span></>}</>}
           actions={workflow.recipient_private_install ? null : <ShareAgentButton key={workflow.id} id={workflow.id} slug={workflow.slug}
             canPublish={canTrain && workflow.source === 'generated'} invitationVersionId={workflow.private_invitation_version_id}/>}
           more={<>
@@ -701,7 +701,7 @@ export default async function WorkflowDetailPage({
                 : completingFirstRunSetup || (managedRuntimeSetup && activeTab === 'setup') ? null
                 : marketplaceAgent&&blockedByMarketplaceSetup&&!outputReadiness?<AgentResume agent={marketplaceAgent} surface="action"/>:<AgentActions
                 runLabel="Run" presentation="dock"
-                consumerMarketplace={canRunThroughNativeSetup}
+                consumerMarketplace={canRunThroughNativeSetup} rentalCents={marketplaceAgent?.ownership==='Owned'?undefined:marketplaceAgent?.rentalCents}
                 managedRuntimeTarget={managedSetupContext
                   ? { slug: workflow.slug, accountId: managedSetupContext.accountId, versionId: managedSetupContext.versionId } : null}
                 openOnArrival={openRunForm && (!canRunThroughNativeSetup || isActive)}

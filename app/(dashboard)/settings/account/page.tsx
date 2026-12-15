@@ -20,6 +20,7 @@ export default async function AccountSettingsPage() {
   const profile = await readUserProfile(supabase
     .from('users').select('id, email, display_name, created_at').eq('id', session.user.id));
   if (!profile) redirect('/onboarding');
+  const receipts = await supabase.rpc('my_marketplace_rental_receipts');
 
   return (
     <section className="settings-page">
@@ -31,6 +32,11 @@ export default async function AccountSettingsPage() {
           </p>
         </PageHeader>
 
+        <a className="btn-secondary mb-4" href="/creator">Creator activity and earnings</a>
+        {!!receipts.data?.length && <section className="card mb-4 space-y-2"><h2>Rental receipts</h2>
+          {receipts.data.map((row: {run_id:string;name:string;cents:number}) => <p key={row.run_id}>
+            <a className="underline" href={'/runs/'+row.run_id}>{row.name}</a> · ${(row.cents/100).toFixed(2)} owed on delivery
+          </p>)}</section>}
         <AccountForm
           currentEmail={profile.email}
           currentDisplayName={profile.display_name || ''}

@@ -9,12 +9,12 @@ const q = fixture.trialRequest, preview = fixture.trialContext, version = q.work
 const props = { slug: q.workflow_slug, name: 'Synthetic browser Agent', isActive: true, requiresLocal: true, setupRouteClass: 'browser',
   workflowVersionId: version, inputContractDigest: q.input_contract_digest, activeVersionNumber: 88,
   inputContract: { version: 1, fields: [] } };
-async function ui(options: { outcome?: 'lost' | 'refused'; noBridge?: boolean; requiredFile?: boolean; setupRouteClass?: 'headless' | 'browser' | 'computer_use' | null } = {}) {
+async function ui(options: { rentalCents?: number; outcome?: 'lost' | 'refused'; noBridge?: boolean; requiredFile?: boolean; setupRouteClass?: 'headless' | 'browser' | 'computer_use' | null } = {}) {
   let owner = q.user_id, authChange: ((event: string) => void) | undefined;
   const reads: unknown[] = [], picks: string[] = [];
-  const auth = { getSession: async () => ({ data: { session: { user: { id: owner }, access_token: 'synthetic-test-session' } } }),
+  const auth = { getUser: async () => ({data:{user:{id:owner}}}), getSession: async () => ({ data: { session: { user: { id: owner }, access_token: 'synthetic-test-session' } } }),
     onAuthStateChange: (callback: (event: string) => void) => { authChange = callback; return { data: { subscription: { unsubscribe() {} } } }; } };
-  const r = await render('agent-actions.tsx', { ...props, ...('setupRouteClass' in options ? { setupRouteClass: options.setupRouteClass } : {}), ...(options.requiredFile ? { inputContract: { version: 1,
+  const r = await render('agent-actions.tsx', { ...props, rentalCents:options.rentalCents, ...('setupRouteClass' in options ? { setupRouteClass: options.setupRouteClass } : {}), ...(options.requiredFile ? { inputContract: { version: 1,
     fields: [{ key: 'source', label: 'Presenter video', kind: 'file', cardinality: 'one', required: true, order: 1 }] } } : {}) }, { auth, bridge: options.noBridge ? null : {
     executionMachineId: async () => native.output.machineId,
     managedBrowserTrialRuntime: async (input: unknown) => { reads.push(input); return native.output; },
@@ -147,5 +147,30 @@ test('ordinary non-browser and unresolved run forms do not offer the internal be
       assert.equal(f.reads.length, 0);
       assert.equal(f.births().length, 0);
     } finally { f.r.cleanup(); }
+  }
+});
+
+test('paid Work asks once for this price and binds only the confirmed rental order',async()=>{
+  for (const approve of [false,true]) {
+    const f=await ui({rentalCents:325});
+    const confirmations:any[]=[];
+    (f.r.window as any).__testRpc=async(name:string,args:any)=>{
+      confirmations.push({name,args});return {data:q.id};
+    };
+    try {
+      await f.open();
+      const run=[...f.r.document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent?.includes('Run now'));
+      assert.ok(run,f.r.text());await f.r.click(run);
+      assert.match(f.r.text(),/costs \$3.25 for one verified delivery/);
+      assert.equal(confirmations.length,0);assert.equal(f.births().length,0);
+      await f.click(approve?'Confirm rental and run':'Cancel');
+      if(!approve) {assert.equal(confirmations.length,0);assert.equal(f.births().length,0);continue;}
+      await f.settled();
+      assert.equal(confirmations.length,1);
+      assert.equal(confirmations[0].name,'confirm_marketplace_rental');
+      assert.equal(confirmations[0].args.p_cents,325);
+      assert.equal(confirmations[0].args.p_version,version);
+      assert.equal((f.births()[0].init as any).body.rentalOrderId,q.id);
+    } finally {f.r.cleanup();}
   }
 });

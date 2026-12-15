@@ -46,7 +46,7 @@ export default async function LoginPage({
     redirect(postAuthDestination({ next }));
   }
 
-  return <LoginForm initialError={error} initialNext={next} />;
+  return <LoginForm xEnabled={process.env.MARKETPLACE_X_AUTH_READY === 'true'} initialError={error} initialNext={next} />;
 }
 
 export const metadata = {

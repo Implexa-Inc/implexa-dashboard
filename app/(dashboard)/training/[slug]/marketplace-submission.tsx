@@ -119,6 +119,7 @@ export default function MarketplaceSubmission({slug,versionId}:{slug:string;vers
     </section>
     <section className="card space-y-4"><ListingHeading number={3} done={Number.isSafeInteger(listing.servicePriceCents)&&listing.servicePriceCents>=0}>Your price</ListingHeading>
      <div className="grid gap-4 sm:grid-cols-2"><label className="text-ui">Service price (USD)<input type="number" aria-label="Service price (USD)" min="0" max="10000" step="0.01" className={field} value={listing.servicePriceCents/100} onChange={e=>change('servicePriceCents',Math.round(Number(e.target.value)*100))}/></label><label className="text-ui">Charge per<select className={field} value={listing.pricePeriod} onChange={e=>change('pricePeriod',e.target.value as Listing['pricePeriod'])}><option value="per_run">Run</option><option value="per_month">Month</option></select></label></div>
+     {listing.pricePeriod==='per_run'&&listing.servicePriceCents>0&&<p className="text-secondary">For approved creator rentals, each buyer confirms this price before running. The creator earns it on verified delivery.</p>}
      <MarketplaceStripe key={slug} slug={slug} submissionId={savedPriceRevision} cents={listing.servicePriceCents}
       period={listing.pricePeriod} dirty={dirty}/>
     </section>

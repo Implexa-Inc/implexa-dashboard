@@ -723,7 +723,7 @@ export function ActivationCard({
   statusUnavailable,
   revisePending,
   setupBlockedReason,
-  consumerMarketplace,
+  consumerMarketplace, rentalCents,
   pendingUpdate,
   inFlight,
 }: {
@@ -753,6 +753,7 @@ export function ActivationCard({
   /** Existing marketplace acquisition/update must finish before native completion. */
   setupBlockedReason?:string;
   consumerMarketplace?: boolean;
+  rentalCents?: number;
   pendingUpdate?: { version: number; state: string } | null;
   inFlight?: 'queued' | 'running' | null;
 }) {
@@ -1123,7 +1124,7 @@ export function ActivationCard({
       )}
 
       {runtimeTarget && <InstalledAgentRuntimeSetup target={runtimeTarget} result={runtimeSetup.result} recheck={runtimeSetup.recheck} />}
-      {showManagedRun && runtimeTarget && <AgentActions
+      {showManagedRun && runtimeTarget && <AgentActions rentalCents={rentalCents}
         slug={checklist.slug}
         name={checklist.name}
         isActive
@@ -1271,7 +1272,7 @@ export function ActivationCard({
                   only these three let <AgentActions/> render the inputs form that
                   builds it. Omitting them here is what made "Run now" from this
                   card a dead end on any contract-bearing agent. */}
-              <AgentActions
+              <AgentActions rentalCents={rentalCents}
                 slug={checklist.slug}
                 name={checklist.name}
                 isActive
