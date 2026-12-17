@@ -431,6 +431,34 @@ test('the Work index suppresses the pane and launcher even after a run chat was 
   assert.equal(activeArea(r),'Work');
 });
 
+test('a future preference in Work offers the owner the exact result in Coach without saving a lesson', async t => {
+  const runId = '11111111-1111-4111-8111-111111111111';
+  const artifactId = '22222222-2222-4222-8222-222222222222';
+  const sessionId = '33333333-3333-4333-8333-333333333333';
+  const issueId = '44444444-4444-4444-8444-444444444444';
+  const revisionPilot = {
+    revisionChatPilot: true, runMarkup: true, runId, agentName: 'Video Studio', agentSlug: 'studio', production: null,
+    session: { id: sessionId, runId, state: 'draft', selectedArtifactId: artifactId },
+    reviewArtifacts: [], isApprovalHold: false, initialArtifactId: artifactId,
+    sources: { issues: 'ready', artifacts: 'ready', session: 'ready', evidence: 'ready', reviewer_resolutions: 'ready', review_artifacts: 'ready' },
+    artifacts: [{ id: artifactId, runId, relativePath: 'out/review.mp4', role: 'final_output', status: 'validated', sha256: 'a'.repeat(64), sizeBytes: 100, validatedAt: '2026-11-28T12:00:00Z' }],
+  };
+  const props = (body: string, customerOwnerId?: string) => ({
+    path: '/review/video', owner: recordingOwner, sent: () => {},
+    revisionPilot: { ...revisionPilot, customerOwnerId, issues: [{ id: issueId, runId, artifactId, sessionId,
+      body, status: 'draft', purpose: 'revision', anchor: { kind: 'general' }, createdAt: '2026-11-28T12:00:00Z' }] },
+  });
+  const note = 'Loved the maps. Always do that for my real estate videos.';
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', props(note));
+  t.after(() => r.cleanup());
+  const link = () => r.document.querySelector('a[href^="/training/studio/review/"]');
+  assert.equal(link()?.getAttribute('href'), `/training/studio/review/${runId}?artifact=${artifactId}`);
+  await r.rerender(props(note, recordingOwner));
+  assert.equal(link(), null);
+  await r.rerender(props('Make the map bigger for this scene.'));
+  assert.equal(link(), null);
+});
+
 test('revision chat saves an exact timestamp and leaves the only Run revision action beside the video', async t => {
   const runId='11111111-1111-4111-8111-111111111111', artifactId='22222222-2222-4222-8222-222222222222';
   const sessionId='33333333-3333-4333-8333-333333333333', issueId='44444444-4444-4444-8444-444444444444';

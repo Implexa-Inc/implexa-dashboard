@@ -1853,6 +1853,9 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     || (submitView.mode === 'send_changes' && sources.review_artifacts !== 'ready');
   const pilotReview = pilot && activeIssues.length > 0
     && (submitView.mode === 'send_changes' || submitView.mode === 'in_flight');
+  // This cue only offers the existing owner review. It never promotes a Work note into training.
+  const offerCoaching = pilotReview && !props.customerOwnerId && pilotVideoSelected
+    && activeIssues.some(issue => /\b(always|never|from now on|going forward|for future|every time|remember this)\b/i.test(issue.body));
   const pilotRunDisabled = primaryDisabled || !pilotChatAvailable || !pilotVideoSelected || !!draft
     || !!pendingRange || !!chatFeedback.trim() || !!artifactPicker || voiceDirty || recordingMoved;
   const showRecordingTools=chat?.pageSection==='Work'&&pilotChatAvailable&&pilotVideoSelected&&canAttachReviewFiles&&!!recordingVersion&&!registeredRecording.current;
@@ -2079,6 +2082,14 @@ export default function ReviewRoom(props: ReviewRoomProps) {
             <p className="break-words">{issue.body}</p>
           </li>)}
         </ul>
+        {offerCoaching && props.agentSlug && latestFinalOutput && (
+          <p className="mt-3 text-secondary text-ink-400">
+            Want to keep this for future work?{' '}
+            <Link className="workspace-decision-link" href={trainingReviewHref(props.agentSlug, runId, latestFinalOutput.id)}>
+              Teach from this video in Coach
+            </Link>
+          </p>
+        )}
         {supportingReviewFiles.length > 0 && <details className="mt-3 text-secondary text-ink-400">
           <summary className="cursor-pointer">{supportingReviewFiles.length} {supportingReviewFiles.length===1?'file':'files'} included</summary>
           <ul className="mt-2 space-y-1">{supportingReviewFiles.map(entry=><li key={entry.artifactId} className="break-words">{entry.displayName}</li>)}</ul>

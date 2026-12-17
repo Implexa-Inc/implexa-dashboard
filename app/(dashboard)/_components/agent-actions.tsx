@@ -875,6 +875,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         || Object.keys(preparingInputRef.current).length) return;
     if (specialistStarting.current) return;
     const usingSpecialists = selectedSpecialists.length > 0;
+    if (usingSpecialists && runNote.trim().length > 2000) {
+      setMsg('Shorten your creative direction to 2,000 characters or fewer.');
+      return;
+    }
     if (usingSpecialists && (!specialistRunVersion || betaTrial || pendingUpdate || !presenterFile || !inputSessionId
         || Object.keys(deferredSelections).length || Object.keys(inputBindings).some(key => key !== 'presenter_video'))) {
       setMsg(presenterFile && !Object.keys(deferredSelections).length
@@ -950,6 +954,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           rememberPlan: plan => { attempt.plan = plan; },
         });
         specialistAttempt.current = null;
+        writeRunNoteDraft(slug, '');
+        setRunNote('');
         setInputOverrides({});
         setDeferredSelections({});
         inputSessionRef.current = null;
@@ -1802,6 +1808,22 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       {specialistRunVersion && !betaTrial && !pendingUpdate && <RunSpecialists
         primaryVersionId={specialistRunVersion} options={specialistOptions} selected={selectedSpecialists} onSelect={setSelectedSpecialists}
         onChangeConnection={changeSpecialistConnection} disabled={setupSaving}/>}
+      {selectedSpecialists.length > 0 && (
+        <label className="mb-4 block text-ui text-ink-200">
+          Creative direction <span className="font-normal text-ink-500">(optional)</span>
+          <span className="mt-1 block text-reading text-ink-400">
+            Tell your editor what to include or leave out for this run. Leave the rest to its judgment.
+          </span>
+          <textarea
+            value={runNote}
+            onChange={event => setRunNote(event.target.value)}
+            disabled={setupSaving}
+            rows={3}
+            placeholder="Use Vox-style maps for every map scene. Keep the rest understated."
+            className="mt-2 block w-full resize-y rounded-md border border-ink-700 bg-ink-900 px-3 py-2 text-ui text-ink-100 placeholder:text-ink-500 focus:border-brand-500/60 focus:outline-none"
+          />
+        </label>
+      )}
       {setupFields.length > 0 && (
         <div className="rounded-md border border-ink-800 bg-ink-950/40 px-3 py-2.5 mb-4">
           {/* A COLLAPSE toggle, never a hide. The settings are always here so the
@@ -1903,6 +1925,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
             </p>
           </div>
           {typedFields.map((field) => {
+            // Empty optional inputs are supplied by the production. Keep any existing
+            // selection visible so the user can explicitly clear it.
+            if (selectedSpecialists.length && !field.required && !inputBindings[field.key]
+                && !deferredSelections[field.key] && !preparingInputs[field.key] && !inputErrors[field.key]) return null;
             const selectedFile = playbookFileSelected(field.key, inputContract, inputBindings);
             if (selectedFile === false) return null;
             const required = selectedFile ?? field.required;
@@ -2137,9 +2163,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         />
       </div>
 
-      {/* Per-run note: always available, rides into THIS run only (distinct from
-          the standing note above). */}
-      <div className="mt-4">
+      {/* Specialist runs edit the same one-off note next to the picker. */}
+      {selectedSpecialists.length === 0 && <div className="mt-4">
         <label className="block text-ui text-ink-200 mb-1">Anything to add for this run? <span className="text-ink-500 font-normal">(just this run)</span></label>
         <p className="text-reading text-ink-500 mb-1.5">Steers this one run only — it doesn’t change the agent. To change it for every run, use “Change how this agent works” in Setup.</p>
         <textarea
@@ -2157,7 +2182,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
             (a browser can't hand over a local path) — disabled with a hint elsewhere. */}
         {!typedFields.length && <AttachFiles files={runFiles} canAttach={canAttach} canAttachFolder={canAttachFolder}
           onAttach={attachFile} onAttachFolder={attachFolder} onRemove={removeFile} error={attachError} />}
-      </div>
+      </div>}
 
       {typeof activeVersionNumber === 'number' && (
         <details className="mt-4 text-reading text-ink-500" data-testid="run-version">
@@ -2194,7 +2219,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           Start with settings collapsed next time (they stay one click away)
         </label>
       )}
-      {presentation==='dock'&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&!needsWorkCapture&&!rentalCents&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
+      {presentation==='dock'&&!selectedSpecialists.length&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&!needsWorkCapture&&!rentalCents&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
       </fieldset>
       {statusUnavailable && <p role="status" className="mt-3 text-reading text-ink-300">You can run once Setup is ready. Your inputs are still here.</p>}
       {!workCaptureRuntimeReady && <p role="status" className="mt-3 text-reading text-ink-300">Open this agent in the updated Tukido Desktop app to capture a Work delivery.</p>}

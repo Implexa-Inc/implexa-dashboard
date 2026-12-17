@@ -50,9 +50,10 @@ export async function runWithSpecialists({
 }) {
   if (prepared) return startSpecialistPlan(prepared);
   const selected = [...versions].sort();
+  const direction = note?.trim().replace(/\s+/g, ' ') || '';
   const payload = await specialistAction({
     action: 'prepare', idempotency_key: idempotencyKey, goal: `Complete the video using ${name}.`,
-    ...(note ? { run_instructions: note } : {}),
+    ...(direction ? { run_instructions: direction } : {}),
     quality: 'balanced', max_budget_credits: 100,
     consequential_action_ceiling: { max_provider_calls: 0, max_spend_minor: 0, currency: 'USD' },
     input_references: [{
@@ -62,6 +63,9 @@ export async function runWithSpecialists({
     specialists: { primary_version_id: primaryVersionId, version_ids: selected },
   });
   const outcome = parsePlanResponse(payload);
+  if (outcome?.kind === 'plan' && (outcome.intent.run_instructions ?? '') !== direction) {
+    throw new Error('Tukido couldn’t confirm your creative direction. Review the note and try again.');
+  }
   const single = outcome?.kind === 'plan' ? outcome.intent.agent_handoff : undefined;
   const handoffs = outcome?.kind === 'plan' ? outcome.intent.specialist_handoffs : undefined;
   const exact = selected.length === 1
