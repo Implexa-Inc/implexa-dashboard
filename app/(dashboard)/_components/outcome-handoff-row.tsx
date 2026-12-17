@@ -19,6 +19,7 @@ import type { ProductionHandoff } from '@/lib/outcome-production-detail';
 const STATE_TONE: Record<ProductionHandoff['state'], string> = {
   accepted: 'border-emerald-500/30 bg-emerald-500/[0.06]',
   validated: 'border-emerald-500/30 bg-emerald-500/[0.06]',
+  skipped: 'border-ink-800 bg-ink-950/40',
   pending: 'border-ink-800 bg-ink-950/40',
   blocked: 'border-amber-500/40 bg-amber-500/[0.06]',
   failed: 'border-amber-500/40 bg-amber-500/[0.06]',
@@ -35,6 +36,14 @@ export default function OutcomeHandoffRow({ handoff }: { handoff: ProductionHand
   const consumer = `Agent ${handoff.consumerOrdinal + 1}`;
   const validated = handoff.validationStatus === 'validated';
 
+  if (handoff.state === 'skipped') {
+    return (
+      <p role="status" className={`rounded-lg border px-4 py-3 text-secondary text-ink-300 ${STATE_TONE.skipped}`}>
+        {handoff.producerAgentName || producer} couldn’t deliver a usable clip. This clip was optional, so the editor can continue without it.
+      </p>
+    );
+  }
+
   return (
     <section
       aria-label={`Handoff from agent ${handoff.producerOrdinal + 1} to agent ${handoff.consumerOrdinal + 1}`}
@@ -45,7 +54,7 @@ export default function OutcomeHandoffRow({ handoff }: { handoff: ProductionHand
           {producer}{handoff.producerAgentName ? ` — ${handoff.producerAgentName}` : ''}
           {' '}
           <span className="text-ink-400">
-            {handoff.state === 'pending' ? 'still running' : handoff.state === 'blocked' ? 'did not succeed' : 'completed'}
+            {handoff.state === 'pending' ? 'still running' : handoff.state === 'blocked' && !validated ? 'did not succeed' : 'completed'}
           </span>
         </li>
 

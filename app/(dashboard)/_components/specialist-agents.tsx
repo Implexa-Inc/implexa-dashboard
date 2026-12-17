@@ -35,7 +35,7 @@ export function RunSpecialists({ primaryVersionId, options, selected, onSelect, 
     </summary>
     <div className="mt-3 space-y-3 text-secondary">
       {connected.length > 0 && <>
-        <p className="text-ink-300">Each specialist you select runs on your video and uses Work credits. Your editor chooses what fits.</p>
+        <p className="text-ink-300">Each specialist you select runs on your video and uses Work credits. Your editor chooses what fits and can skip an optional clip if it fails.</p>
         <fieldset disabled={disabled || busy} className="space-y-2">
           <legend className="sr-only">Specialists for this run</legend>
           {connected.map(option => {
