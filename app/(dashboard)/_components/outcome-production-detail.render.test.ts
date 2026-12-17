@@ -454,3 +454,32 @@ test('an unknown event type renders its own name rather than vanishing', async (
     assert.match(rendered.text(), /some future event/);
   } finally { rendered.cleanup(); }
 });
+
+test('Work identifies an omitted clip without implying a failed editor or an accepted file', async () => {
+  const raw = structuredClone(fixture.details.succeeded) as any;
+  const production = parseProduction(raw)!;
+  const edge = raw.handoffs[0];
+  Object.assign(edge, { state: 'skipped', validationStatus: 'not_reached', artifactId: null,
+    artifactName: null, artifactKind: 'specialist_blender_clip', digest: null, digestPrefix: null, validatedAt: null });
+  assert.equal(parseProductionDetail(raw, production), null, 'success cannot be presented as a skipped failure');
+  Object.assign(raw.nodes[0].execution, { state: 'failed', outcomeLabel: 'failed' });
+  const parsed = parseProductionDetail(raw, production);
+  assert.ok(parsed?.finalDeliverable);
+  const row = await render('outcome-handoff-row.tsx', { handoff: parsed.handoffs[0] });
+  try {
+    assert.match(row.text(), /optional.*continue without it/);
+    assert.doesNotMatch(row.text(), /released|digest verified|handed to/);
+  } finally { row.cleanup(); }
+  edge.artifactName = 'rejected.mp4';
+  assert.equal(parseProductionDetail(raw, production), null);
+});
+
+test('a verified clip stays completed when another failure releases the editor', async () => {
+  const handoff = { ...detail('succeeded').handoffs[0], state: 'blocked', dispatchedAt: null };
+  const row = await render('outcome-handoff-row.tsx', { handoff });
+  try {
+    assert.match(row.text(), /completed/);
+    assert.doesNotMatch(row.text(), /did not succeed/);
+    assert.match(row.text(), /released/);
+  } finally { row.cleanup(); }
+});

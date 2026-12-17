@@ -85,7 +85,7 @@ export type ProductionNode = {
   execution: NodeExecution;
 };
 
-export type HandoffState = 'pending' | 'validated' | 'accepted' | 'blocked' | 'failed';
+export type HandoffState = 'pending' | 'validated' | 'accepted' | 'blocked' | 'failed' | 'skipped';
 
 export type ProductionHandoff = {
   producerOrdinal: number;
@@ -183,7 +183,7 @@ const TRACE_SOURCES: ReadonlyArray<TraceSource> = [
   'outcome_production_events', 'run_execution_contexts', 'run_artifacts',
 ];
 const HANDOFF_STATES: ReadonlyArray<HandoffState> = [
-  'pending', 'validated', 'accepted', 'blocked', 'failed',
+  'pending', 'validated', 'accepted', 'blocked', 'failed', 'skipped',
 ];
 
 function readStep(v: unknown): NodeStep | null {
@@ -364,6 +364,9 @@ export function parseProductionDetail(v: unknown, production: Production): Produ
     const consumer = nodes.find((n) => n.ordinal === handoff.consumerOrdinal);
     if (!producer || !consumer) return null;
     if (handoff.producerOrdinal === handoff.consumerOrdinal) return null;
+    if (handoff.state === 'skipped' && (handoff.artifactId || handoff.artifactName || handoff.digest || handoff.digestPrefix
+      || handoff.validationStatus !== 'not_reached' || producer.execution.grantState !== 'settled'
+      || !['failed', 'partial'].includes(producer.execution.outcomeLabel ?? ''))) return null;
     // Names must match the nodes the ordinals point at, or the row can read
     // "Agent 1 — <agent 2's name>" and the seam becomes unattributable.
     if (handoff.producerAgentName !== null && handoff.producerAgentName !== producer.agentName) return null;
