@@ -389,3 +389,21 @@ test('a document choice names two validated final files from the same pending ha
   source.documentChoice.options[1].sha256 = 'e'.repeat(64);
   assert.equal(parseProductionDetail(source, production), null);
 });
+
+test('late video links stay on the settled editor and leave the partial receipt intact', () => {
+  const { raw, production } = parsed('partial');
+  const late = structuredClone(raw);
+  const runId = late.nodes[1].execution.runId;
+  late.lateVideoRunId = runId;
+  assert.equal(parseProductionDetail(late, production), null);
+  late.nodes[1].execution.artifacts = structuredClone(RAW.details.succeeded.nodes[1].execution.artifacts);
+  assert.equal(parseProductionDetail(late, production), null, 'another run cannot supply the result');
+  late.nodes[1].execution.artifacts[0].runId = runId;
+  const detail = parseProductionDetail(late, production);
+  assert.equal(detail?.lateVideoRunId, runId);
+  assert.equal(detail?.state, 'partial');
+  assert.equal(detail?.finalDeliverable, null);
+  assert.equal(parseProductionDetail(late, { ...production, state: 'cancelled' }), null);
+  late.lateVideoRunId = late.nodes[0].execution.runId;
+  assert.equal(parseProductionDetail(late, production), null);
+});

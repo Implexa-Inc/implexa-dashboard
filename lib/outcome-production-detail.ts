@@ -126,6 +126,7 @@ export type ProductionDocumentChoice = {
 };
 
 export type ProductionDetail = Production & {
+  lateVideoRunId?: string;
   documentChoice?: ProductionDocumentChoice;
   savedPlan?: SavedOutcomePlan;
   nodes: ProductionNode[];
@@ -426,6 +427,19 @@ export function parseProductionDetail(v: unknown, production: Production): Produ
     finalDeliverable = { ...artifact, ordinal: raw.ordinal, agentName: raw.agentName };
   }
 
+  let lateVideoRunId: string | undefined;
+  if (v.lateVideoRunId != null) {
+    const editor = nodes.at(-1);
+    const child = production.children.at(-1);
+    if (!str(v.lateVideoRunId) || production.state !== 'partial' || !production.settled || finalDeliverable
+      || editor?.role !== 'produce_outcome' || editor.execution.outcomeLabel !== 'failed'
+      || editor.execution.runId !== v.lateVideoRunId || child?.runId !== v.lateVideoRunId
+      || child.state !== 'settled' || child.order !== editor.ordinal
+      || !editor.execution.artifacts.some(file => file.runId === v.lateVideoRunId
+        && file.role === 'final_output' && file.digest)) return null;
+    lateVideoRunId = v.lateVideoRunId;
+  }
+
   let savedPlan: SavedOutcomePlan | undefined;
   if (v.savedPlan != null) {
     if (production.state!=='ready' || !production.planDigest || !production.canCancel
@@ -456,7 +470,7 @@ export function parseProductionDetail(v: unknown, production: Production): Produ
     documentChoice = { runId: raw.runId, expiresAt: raw.expiresAt, options };
   }
   return { ...production, nodes, handoffs, trace, traceTruncated: v.traceTruncated, finalDeliverable,
-    ...(savedPlan && { savedPlan }), ...(documentChoice && { documentChoice }) };
+    ...(lateVideoRunId && { lateVideoRunId }), ...(savedPlan && { savedPlan }), ...(documentChoice && { documentChoice }) };
 }
 
 export function parseLineage(v: unknown): ProductionLineage | null {
