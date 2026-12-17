@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { runWithSpecialists } from './agent-specialists.ts';
 import fixture from '../test-fixtures/generated/outcome-orchestration.json' with { type: 'json' };
 import {
   canStartPlan, parsePlanResponse, parseProductionListResponse, parseProductionResponse,
@@ -112,3 +113,49 @@ test('a four-agent plan requires all specialist versions and every distinct hand
   fourAgentPlan.nodes[3].inputs?.pop();
   assert.equal(parsePlanResponse(reply), null);
 });
+
+for (const count of [5, 10]) {
+  test(`a ${count}-specialist run starts only with the original direction and selected versions`, async t => {
+    const versions = Array.from({ length: count }, (_, i) => `00000000-0000-4000-8000-00000000000${i}`);
+    const handoffs = versions.map((id, i) => ({
+      producer_version_id: id, consumer_version_id: VERSION_ID, input_type: i ? `specialist_${i}_clip` : 'map_clip',
+    }));
+    const nodes = [
+      ...versions.map((id, ordinal) => ({ ...plan.nodes[0], ordinal, role: 'generate_asset', workflow_version_id: id, budget_credits: 30 / count })),
+      { ...plan.nodes[0], ordinal: count, budget_credits: 70,
+        inputs: handoffs.map((handoff, ordinal) => ({ kind: 'artifact_of_node', ordinal, expected_kind: handoff.input_type })) },
+    ];
+    const direction = 'Use Vox-style maps for every map scene. Keep the rest understated.';
+    let returned: string | undefined;
+    const calls: string[] = [];
+    const saved: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (_url: string, request: RequestInit) => {
+      const body = JSON.parse(String(request.body));
+      calls.push(body.action);
+      if (body.action === 'start') return Response.json({ ok: true, productionId: PRODUCTION_ID });
+      assert.deepEqual(body.specialists.version_ids, versions);
+      assert.deepEqual(body.consequential_action_ceiling, intent.consequential_action_ceiling);
+      assert.equal(body.run_instructions, calls.length === 1 ? undefined : direction);
+      return Response.json({ ok: true, kind: 'plan', productionId: PRODUCTION_ID,
+        intent: { ...body, run_instructions: returned, specialist_handoffs: handoffs },
+        plan: { ...plan, nodes, stop_conditions: { ...plan.stop_conditions, max_nodes: 11 },
+          budget: { ...plan.budget, allocations: nodes.map(({ ordinal, budget_credits }) => ({ ordinal, budget_credits })) } },
+      });
+    });
+    const run = (note: string) => runWithSpecialists({
+      primaryVersionId: VERSION_ID, versions: [...versions].reverse(), name: 'Video Studio',
+      input: { artifactId: ARTIFACT_ID, sha256: DIGEST, displayName: 'source.mp4' },
+      inputSessionId: INPUT_SESSION_ID, idempotencyKey: INPUT_SESSION_ID, note,
+      rememberPlan: prepared => { saved.push(prepared.digest); },
+    });
+    assert.equal(await run('  '), PRODUCTION_ID);
+    await assert.rejects(run(direction), /confirm your creative direction/);
+    returned = 'Use every contribution.';
+    await assert.rejects(run(direction), /confirm your creative direction/);
+    assert.deepEqual(saved, [DIGEST]);
+    returned = direction;
+    assert.equal(await run('  ' + direction.replace('. ', '.\n  ')), PRODUCTION_ID);
+    assert.deepEqual(calls, ['prepare', 'start', 'prepare', 'prepare', 'prepare', 'start']);
+    assert.deepEqual(saved, [DIGEST, DIGEST]);
+  });
+}

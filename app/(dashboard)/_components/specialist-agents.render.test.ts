@@ -35,6 +35,23 @@ test('the regular agent page Run action shows specialists in its docked form', a
   const choices = view.getByText('Specialist agents').parentElement!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
   assert.equal(choices.length, 1);
   assert.equal(choices[0].checked, false);
+  const ordinary = 'textarea[aria-label="Instructions for this run"]';
+  assert.ok(view.document.querySelector(ordinary));
+  await view.act(() => choices[0].click());
+  assert.equal(view.document.querySelector(ordinary), null);
+  assert.match(view.text(), /Your editor chooses what fits/);
+  const field = view.document.querySelector<HTMLTextAreaElement>('textarea[placeholder*="Vox-style"]')!;
+  const direction = 'Use Vox-style maps for every map scene. Keep the rest understated.';
+  await view.act(() => {
+    Object.getOwnPropertyDescriptor(view.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(field, direction);
+    field.dispatchEvent(new view.window.Event('input', { bubbles: true }));
+  });
+  assert.equal(field.value, direction);
+  assert.equal(view.document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Standing instructions for every run"]')!.value, '');
+  await view.act(() => choices[0].click());
+  assert.equal(view.document.querySelector<HTMLTextAreaElement>(ordinary)!.value, direction);
+  assert.equal(view.document.querySelector('textarea[placeholder*="Vox-style"]'), null);
+  assert.equal(calls.length, 1);
 });
 
 test('connecting a specialist uses one explicit action and confirms the connection', async t => {
