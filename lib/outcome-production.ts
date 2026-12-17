@@ -610,7 +610,7 @@ export function productionHold(production: Production) {
   if (production.settled) return undefined;
   return production.blockers.find(({ reasonCode }) => [
     'work_training_required', 'work_agent_setup_required', 'work_agent_version_changed',
-    'work_machine_required', 'work_reconciliation_retrying',
+    'work_machine_required', 'work_storage_required', 'work_reconciliation_retrying',
   ].includes(reasonCode));
 }
 

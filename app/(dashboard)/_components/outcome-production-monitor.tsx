@@ -57,6 +57,7 @@ function stateBadgeClass(state: string): string {
 export default function OutcomeProductionMonitor({
   production,
   finalDeliverable = null,
+  lateVideoRunId,
   savedPlan,
   documentChoice,
   /**
@@ -69,6 +70,7 @@ export default function OutcomeProductionMonitor({
 }: {
   production: Production;
   finalDeliverable?: FinalDeliverable | null;
+  lateVideoRunId?: string;
   savedPlan?: SavedOutcomePlan;
   documentChoice?: ProductionDocumentChoice;
   showChildActivity?: boolean;
@@ -161,7 +163,7 @@ export default function OutcomeProductionMonitor({
   const hold = productionHold(production);
   const retrying = hold?.reasonCode === 'work_reconciliation_retrying';
   const holdLabel = retrying ? 'Checking progress' : 'Needs you';
-  const blockerHeading = production.settled ? 'Production error' : retrying ? holdLabel : 'Waiting on you';
+  const blockerHeading = lateVideoRunId ? 'Original production status' : production.settled ? 'Production error' : retrying ? holdLabel : 'Waiting on you';
   const needsAttention = Boolean(hold || (documentChoice && !choiceRecorded));
   const holdAction = hold?.agentSlug && (hold.reasonCode === 'work_training_required'
     ? { label: 'Open Coach', href: `/training/${encodeURIComponent(hold.agentSlug)}` }
@@ -259,6 +261,16 @@ export default function OutcomeProductionMonitor({
           <dd className="text-secondary text-ink-100 mt-1 capitalize">{production.quality}</dd>
         </div>
       </dl>
+
+      {lateVideoRunId && (
+        <div role="status" aria-label="Video delivered after timeout" className="mt-5 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] p-4">
+          <p className="text-reading font-medium text-state-ok">Your video finished after the production timed out</p>
+          <p className="mt-1.5 text-secondary text-ink-300">
+            The original receipt still shows partial delivery. You can open the video without running the agents again.
+          </p>
+          <Link className="btn-primary mt-3 inline-flex" href={`/runs/${encodeURIComponent(lateVideoRunId)}`}>View finished video</Link>
+        </div>
+      )}
 
       {/* The finished thing, first — a completed production's whole point. It
           renders through the same verified-artifact control as a run page, so

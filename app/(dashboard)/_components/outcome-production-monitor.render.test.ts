@@ -217,3 +217,26 @@ test('choosing a document requires an explicit selection and posts its exact run
     assert.ok(rendered.getByText('Choice saved'));
   } finally { rendered.cleanup(); }
 });
+
+test('a late delivery links to the finished editor without offering a retry', async () => {
+  const production = fixture.productions.partial;
+  const lateVideoRunId = production.children[1].runId;
+  const rendered = await render('outcome-production-monitor.tsx', { production, lateVideoRunId });
+  try {
+    assert.match(rendered.text(), /Partially delivered/);
+    assert.equal(rendered.getByText('View finished video').getAttribute('href'), '/runs/' + lateVideoRunId);
+    assert.doesNotMatch(rendered.text(), /Retry|Start again/);
+  } finally { rendered.cleanup(); }
+});
+
+test('a storage hold explains automatic recovery without sending users to agent Setup', async () => {
+  const production = { ...fixture.productions.running, blockers: [
+    { reasonCode: 'work_storage_required', agentSlug: 'editor', detail: 'Free up disk space on that Mac.' },
+  ] };
+  const rendered = await render('outcome-production-monitor.tsx', { production });
+  try {
+    assert.match(rendered.text(), /Needs you/);
+    assert.match(rendered.text(), /Free up disk space/);
+    assert.doesNotMatch(rendered.text(), /Open Setup/);
+  } finally { rendered.cleanup(); }
+});
