@@ -698,3 +698,23 @@ test('a DECLARED artifact may have no digest — it is not evidence yet', () => 
   const junk = { ...boundPacket(), artifacts: [{ id: 'a1', runId: 'run-1', relativePath: 'x.mp4', role: null, status: 'declared', sha256: 'nope' }] };
   assert.equal(parseReviewPacketResponse(junk, 'run-1'), null);
 });
+
+test('verified video revision displays the paired editable ZIP and source as supporting files', () => {
+  const video = { id: 'video', runId: 'run-1', relativePath: 'out/orbit.mp4', role: 'final_output', status: 'validated', sha256: 'a'.repeat(64) };
+  const zip = { ...video, id: 'zip', relativePath: 'out/editable.zip', sha256: 'b'.repeat(64) };
+  const source = { ...video, id: 'source', relativePath: 'project/src/index.tsx', role: 'source', sha256: 'c'.repeat(64) };
+  const packet = {
+    ...goodPacket(),
+    session: { id: 's1', runId: 'run-1', state: 'submitted', selectedArtifactId: 'video', carriedIssueIds: [] },
+    artifacts: [video, zip, source],
+    reviewArtifacts: [zip, source].map(a => ({ artifactId: a.id, purpose: 'supporting', displayName: a.relativePath.split('/').pop(), createdAt: 'now' })),
+  };
+  assert.equal(parseReviewPacketResponse(packet, 'run-1')?.reviewArtifacts.length, 2);
+  for (const change of [{ status: 'declared' }, { sha256: '' }, { runId: 'other' }, { relativePath: 'other.mp4' }]) {
+    assert.equal(parseReviewPacketResponse({ ...packet, artifacts: [video, { ...zip, ...change }, source] }), null);
+  }
+  assert.equal(parseReviewPacketResponse({ ...packet, session: null }), null);
+  assert.equal(parseReviewPacketResponse({ ...packet, session: { ...packet.session, selectedArtifactId: 'zip' } }), null);
+  assert.equal(parseReviewPacketResponse({ ...packet, reviewArtifacts: packet.reviewArtifacts.slice(0, 1) }), null);
+  assert.equal(parseReviewPacketResponse({ ...packet, reviewArtifacts: [{ ...packet.reviewArtifacts[0], purpose: 'review_target' }, packet.reviewArtifacts[1]] }), null);
+});
