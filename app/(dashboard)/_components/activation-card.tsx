@@ -66,17 +66,19 @@ function permissionAllowed(item: PermissionItem, optIns: Record<string, boolean>
   return item.granted === true || (hasAgentOnlyCommandChoice(item, versionBound) && !!optIns[item.group]);
 }
 
-function PermissionList({ items, optIns, onToggle, savingGroup, isActive, versionBound }: {
+function PermissionList({ items, optIns, onToggle, savingGroup, isActive, versionBound, scopedOnly }: {
   items: PermissionItem[];
   optIns: Record<string, boolean>;
   onToggle: (group: string, on: boolean) => void;
   savingGroup?: string | null;
   isActive: boolean;
   versionBound: boolean;
+  scopedOnly?: boolean;
 }) {
   return (
     <ul className="mt-3 space-y-2 rounded-lg border border-ink-800 bg-ink-950/40 p-3">
       {items.map((it) => {
+        const proposalShell = scopedOnly && it.group === 'shell';
         const inherited = it.group === 'shell' && it.granted === true && it.grantScope === 'account_until_revoked';
         const reusable = offersAccountCommandApproval(it);
         const agentOnlyChoice = hasAgentOnlyCommandChoice(it, versionBound);
@@ -105,7 +107,9 @@ function PermissionList({ items, optIns, onToggle, savingGroup, isActive, versio
                 </p>
               ) : required && (
                 <p className="text-reading text-state-needs mt-1 ">
-                  {reusable && !allowed
+                  {proposalShell && !allowed
+                    ? agentOnlyChoice ? 'Review command access for this agent only.' : 'This version cannot request agent-only access here.'
+                    : reusable && !allowed
                     ? agentOnlyChoice ? 'Choose which agents can run commands on your linked computers.'
                       : 'Confirm once to allow your agents to run commands on linked computers.'
                     : 'Grant once to this agent. It stays available for its future runs until you revoke it.'}
@@ -116,7 +120,7 @@ function PermissionList({ items, optIns, onToggle, savingGroup, isActive, versio
               <button
                 type="button"
                 data-permission-action={it.group}
-                disabled={savingGroup === it.group}
+                disabled={savingGroup === it.group || !!(proposalShell && !allowed && !agentOnlyChoice)}
                 onClick={() => onToggle(it.group, !allowed)}
                 className={`flex-none text-ui font-medium rounded-md px-2.5 py-1 transition-colors disabled:opacity-60 ${
                   allowed && !inherited
@@ -127,6 +131,7 @@ function PermissionList({ items, optIns, onToggle, savingGroup, isActive, versio
                 {savingGroup === it.group ? 'Saving…'
                   : inherited ? 'Turn off for this agent'
                   : allowed ? 'Allowed for this agent'
+                  : proposalShell ? 'Review command access'
                   : reusable ? agentOnlyChoice ? 'Review command access' : 'Allow commands for my agents'
                   : required ? 'Allow for this agent' : 'Allow'}
               </button>
@@ -580,7 +585,7 @@ export function SchedulePicker({ slug, onSaved, initial }: { slug: string; onSav
   );
 }
 
-function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerified, defaultOpen, savingGroup, workedAround, onToggleWorkAround, permissionNote, isActive = false, versionBound = false }: {
+function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerified, defaultOpen, savingGroup, workedAround, onToggleWorkAround, permissionNote, isActive = false, versionBound = false, scopedOnly }: {
   step: ActivationStep;
   slug: string;
   optIns: Record<string, boolean>;
@@ -592,6 +597,7 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
   permissionNote?: string | null;
   isActive?: boolean;
   versionBound?: boolean;
+  scopedOnly?: boolean;
   workedAround: Set<string>;
   onToggleWorkAround: (key: string, on: boolean) => void;
 }) {
@@ -674,7 +680,7 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
       {step.id === 'permissions' && open && (items.length > 0 || previousCommands || permissionNote) && (
         <>
           {!!items.length && <PermissionList items={items} optIns={optIns} onToggle={onToggleOptIn} savingGroup={savingGroup} isActive={isActive}
-            versionBound={versionBound} />}
+            versionBound={versionBound} scopedOnly={scopedOnly} />}
           {previousCommands && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-secondary">
             <p>An earlier version had permission to run commands. This version doesn’t need it.</p>
             <button type="button" disabled={!!savingGroup} className="btn-outline text-ui px-2.5 py-1"
@@ -723,7 +729,7 @@ export function ActivationCard({
   statusUnavailable,
   revisePending,
   setupBlockedReason,
-  consumerMarketplace, rentalCents,
+  consumerMarketplace, rentalCents, proposal,
   pendingUpdate,
   inFlight,
 }: {
@@ -753,6 +759,7 @@ export function ActivationCard({
   /** Existing marketplace acquisition/update must finish before native completion. */
   setupBlockedReason?:string;
   consumerMarketplace?: boolean;
+  proposal?: import('@/lib/agent-proposal').ProposalPin;
   rentalCents?: number;
   pendingUpdate?: { version: number; state: string } | null;
   inFlight?: 'queued' | 'running' | null;
@@ -1011,6 +1018,16 @@ export function ActivationCard({
 
   function requestPermissionChange(group: string, on: boolean) {
     const permission = tier2.find((item) => item.group === group);
+    if (proposal && group === 'shell' && on) {
+      if (!permission || permission.granted || !hasAgentOnlyCommandChoice(permission, scopedConsentSupported)
+        || checklist.commandApprovalAccountId !== proposal.accountId || checklist.setupContext?.accountId !== proposal.accountId
+        || expectedVersionId !== proposal.workflowVersionId || checklist.slug !== proposal.workflowSlug) {
+        setError('Agent-only command access is unavailable. Reopen this proposal to check setup.');
+        return;
+      }
+      openCommandConfirmation(true);
+      return;
+    }
     if (on && permission && offersAccountCommandApproval(permission)) {
       openCommandConfirmation(hasAgentOnlyCommandChoice(permission, scopedConsentSupported));
       return;
@@ -1073,7 +1090,7 @@ export function ActivationCard({
 
   return (
     <div className={setupSurface ? 'card mb-6 agent-required-setup' : 'card max-w-2xl'}>
-      {commandConfirmation?.target === completionKey && <AgentCommandConfirmation accountId={commandConfirmation.accountId}
+      {commandConfirmation?.target === completionKey && <AgentCommandConfirmation accountId={commandConfirmation.accountId} scopedOnly={!!proposal}
         onAgentOnly={commandConfirmation.allowAgentOnly ? () => {
           if (!mounted.current || currentCompletion.current !== commandConfirmation.target) return;
           setCommandConfirmation(null);
@@ -1124,7 +1141,8 @@ export function ActivationCard({
       )}
 
       {runtimeTarget && <InstalledAgentRuntimeSetup target={runtimeTarget} result={runtimeSetup.result} recheck={runtimeSetup.recheck} />}
-      {showManagedRun && runtimeTarget && <AgentActions rentalCents={rentalCents}
+      {showManagedRun && (runtimeTarget || (proposal && !checklist.managedRuntimeSetup && boundSetupVersion)) && <AgentActions rentalCents={rentalCents}
+        proposal={proposal}
         slug={checklist.slug}
         name={checklist.name}
         isActive
@@ -1140,7 +1158,7 @@ export function ActivationCard({
         consumerMarketplace={consumerMarketplace}
         pendingUpdate={pendingUpdate}
         inFlight={inFlight}
-        runLabel="Run"
+        runLabel={proposal ? 'Choose video' : 'Run'}
         presentation="dock"
         align="start"
       />}
@@ -1165,7 +1183,7 @@ export function ActivationCard({
             savingGroup={savingGroup}
             isActive={isActive}
             permissionNote={localGrantNote}
-            versionBound={scopedConsentSupported}
+            versionBound={scopedConsentSupported} scopedOnly={!!proposal}
             workedAround={workedAround}
             onToggleWorkAround={toggleWorkAround}
             defaultOpen={((needsGrant || showStallNudge || firstMissingHasScopedChoice) && s.id === 'permissions') || (s.id === 'connections' && s.status === 'todo')}
@@ -1330,10 +1348,10 @@ export function ActivationCard({
               disabled={!!savingGroup}
               className="btn-outline border-amber-500/50 text-state-needs"
             >
-              {firstMissingOffersAccountApproval ? firstMissingHasScopedChoice ? 'Review command access' : 'Allow commands for my agents' : firstMissingHasScopedChoice ? 'Allow for this agent' : 'Allow required permission'}
+              {proposal && firstMissingPermission?.group === 'shell' ? 'Review command access' : firstMissingOffersAccountApproval ? firstMissingHasScopedChoice ? 'Review command access' : 'Allow commands for my agents' : firstMissingHasScopedChoice ? 'Allow for this agent' : 'Allow required permission'}
             </button>
             <span className="text-secondary text-state-needs max-w-md leading-snug">
-              {firstMissingOffersAccountApproval
+              {proposal && firstMissingPermission?.group === 'shell' ? 'Review access for this agent only.' : firstMissingOffersAccountApproval
                 ? firstMissingHasScopedChoice ? 'Choose access for this agent or for your account.'
                   : 'Confirm once to allow commands on your account. You can turn it off in Settings.'
                 : 'This agent cannot deliver its final output without the highlighted permission. Grant it once to this agent, or leave the agent inactive.'}

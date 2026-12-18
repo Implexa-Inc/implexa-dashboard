@@ -435,3 +435,49 @@ test('HTML negotiation does not alter verified access or genuine sign-out', asyn
   assert.equal(signedOut.status, 307);
   assert.equal(new URL(signedOut.headers.get('location')!).pathname, '/login');
 });
+
+test('signed-out proposal returns via the normal callback without putting the handle in login URLs', async () => {
+  const handle = 'Review-A_b'.repeat(20);
+  const path = '/agent-proposals/'+handle;
+  const signedOut = await middleware(request(path+'?run=1', false));
+  const login = new URL(signedOut.headers.get('location')!);
+  const next = login.searchParams.get('next')!;
+  assert.equal(login.pathname, '/login');
+  assert.match(next, /^\/agent-proposals\/return\/[a-f0-9-]{36}$/);
+  assert.ok(!login.href.includes(handle));
+  assert.equal(signedOut.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(signedOut.headers.get('cache-control'), 'private, no-store');
+  const cookie = signedOut.cookies.get('__Secure-tukido-review');
+  assert.equal(cookie.value,handle);
+  assert.equal(cookie.path,next);
+  assert.ok(cookie.secure && cookie.httpOnly && cookie.sameSite === 'lax' && cookie.maxAge === 600);
+  const other = await middleware(request(path,false));
+  assert.notEqual(new URL(other.headers.get('location')!).searchParams.get('next'), next);
+
+  // Exercise the actual post-password callback with only auth/profile reads substituted.
+  const callback = buildSync({entryPoints:[new URL('./app/auth/callback/route.ts',import.meta.url).pathname],
+    bundle:true,write:false,platform:'node',format:'cjs',packages:'external',
+    external:['@/lib/supabase/server','@/lib/profile-read','@/lib/desktop-signin-server']}).outputFiles[0].text;
+  const m={exports:{} as any};
+  const client = {auth:{getUser:async()=>({data:{user}})},from:()=>({select:()=>({eq:()=>null})})};
+  new Function('require','module','exports',callback)((name:string)=>{
+    if(name==='@/lib/supabase/server')return {createClient:()=>client};
+    if(name==='@/lib/profile-read')return {readUserProfile:async()=>({organization_id:'fixture-org'})};
+    if(name==='@/lib/desktop-signin-server')return {};
+    return require(name);
+  },m,m.exports);
+  const after = await m.exports.GET(new Request(url+'/auth/callback'+login.search));
+  assert.equal(after.headers.get('location'),url+next);
+  globalThis.fetch=async()=>json(user);
+  const browser = request(next);
+  browser.cookies.set(cookie.name,cookie.value);
+  const returned = await middleware(browser);
+  assert.equal(returned.headers.get('location'),url+path);
+  assert.equal(returned.headers.get('referrer-policy'),'no-referrer');
+  assert.equal(returned.cookies.get(cookie.name).maxAge,0);
+  const missing = await middleware(request(next));
+  assert.equal(missing.headers.get('location'),url+'/agent-proposals/reopen');
+  browser.cookies.set(cookie.name,'//other.invalid');
+  assert.equal((await middleware(browser)).headers.get('location'),url+'/agent-proposals/reopen');
+  assert.equal((await middleware(request(path))).status,200);
+});

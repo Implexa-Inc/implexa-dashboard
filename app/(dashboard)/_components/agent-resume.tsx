@@ -42,7 +42,7 @@ function stableJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export default function AgentResume({ agent,surface='page',detailUnavailable=false }: { agent: DiscoveredAgent;surface?:'page'|'setup'|'action';detailUnavailable?:boolean }) {
+export default function AgentResume({ agent,surface='page',proposalAccountId,detailUnavailable=false }: { agent: DiscoveredAgent;surface?:'page'|'setup'|'action'|'proposal';proposalAccountId?:string;detailUnavailable?:boolean }) {
   const query=useSearchParams();
   const activeTab=query.get('tab')==='setup'?'setup':query.get('tab')==='runs'?'runs':'overview';
   const setupQuery = new URLSearchParams({ tab: 'setup' });
@@ -97,6 +97,8 @@ export default function AgentResume({ agent,surface='page',detailUnavailable=fal
     setBusy(true); setError(null);
     try {
       const { data: { session } } = await createClient().auth.getSession();
+      if (surface === 'proposal' && (!proposalAccountId || session?.user.id !== proposalAccountId))
+        throw Error('Reopen the proposal with the same Tukido account.');
       const payload = { versionId: agent.version.id, inputBindings: {}, ...extra };
       const fingerprint = `${path}\u0000${stableJson(payload)}`;
       let idempotencyKey = operationKeys.current.get(fingerprint);
@@ -107,7 +109,7 @@ export default function AgentResume({ agent,surface='page',detailUnavailable=fal
         return;
       }
       if (agent.nativeFirstRun && path.endsWith('/acquire')) {
-        continueNativeSetup();
+        if (surface !== 'proposal') continueNativeSetup();
         router.refresh();
         return;
       }
@@ -134,6 +136,11 @@ export default function AgentResume({ agent,surface='page',detailUnavailable=fal
         : agent.readiness.state === 'Ready'
           ? detailUnavailable?<button type="button" disabled className="btn-primary px-4 py-2 text-ui opacity-50">Run status unavailable</button>:<Link href={`/workflows/${encodeURIComponent(agent.slug)}?run=1`} className="btn-primary px-4 py-2 text-secondary">Run</Link>
           : null;
+  if (surface === 'proposal') return <section className="card space-y-3">
+    <p>First, add this version to your agents. You’ll review setup and choose a video before it runs.</p>
+    {agent.readiness.state === 'Available' && action}
+    {error && <p role="alert" className="text-state-needs">{error}</p>}
+  </section>;
   const auditionAction = agent.audition && agent.readiness.state === 'Ready' ? (
     <div className="mt-5 rounded-md border border-brand-500/30 bg-brand-500/5 p-4">
       <p className="text-reading font-medium text-ink-100">Try this exact version free</p>

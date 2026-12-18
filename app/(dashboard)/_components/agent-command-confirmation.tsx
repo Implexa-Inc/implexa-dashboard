@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   commandApprovalAccountMatches, commandApprovalError, confirmAgentCommandApproval,
   readAgentCommandApproval, verifiedCommandSignInMessage, type CommandApproval,
@@ -17,11 +17,12 @@ export async function getCommandApprovalSession(accountId: string) {
   return session;
 }
 
-export default function AgentCommandConfirmation({ accountId, onClose, onGranted, onAgentOnly }: {
+export default function AgentCommandConfirmation({ accountId, onClose, onGranted, onAgentOnly, scopedOnly = false }: {
   accountId: string;
   onClose: () => void;
   onGranted: () => void;
   onAgentOnly?: () => void;
+  scopedOnly?: boolean;
 }) {
   const [allAgents, setAllAgents] = useState(true);
   const [account, setAccount] = useState<{ email?: string; approval: CommandApproval } | null>(null);
@@ -29,9 +30,20 @@ export default function AgentCommandConfirmation({ accountId, onClose, onGranted
   const [pending, setPending] = useState(false);
   const [readAttempt, setReadAttempt] = useState(0);
   const request = useRef<AbortController | null>(null);
-  const accountWide = !onAgentOnly || allAgents;
+  const accountWide = !scopedOnly && (!onAgentOnly || allAgents);
+
+  // Fence both confirmation modes at teardown, before a delayed identity check can settle.
+  useLayoutEffect(() => {
+    setPending(false);
+    setError('');
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [accountId, scopedOnly]);
 
   useEffect(() => {
+    if (scopedOnly) return;
     const controller = new AbortController();
     setAccount(null);
     setError('');
@@ -44,8 +56,25 @@ export default function AgentCommandConfirmation({ accountId, onClose, onGranted
     }).catch(cause => {
       if (!controller.signal.aborted) setError(commandApprovalError(cause, 'Could not check command access. Try again.'));
     });
-    return () => { controller.abort(); request.current?.abort(); };
-  }, [accountId, readAttempt]);
+    return () => controller.abort();
+  }, [accountId, readAttempt, scopedOnly]);
+
+  async function confirmScoped() {
+    if (!scopedOnly || !onAgentOnly || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(true);
+    setError('');
+    try {
+      await getCommandApprovalSession(accountId);
+      if (!controller.signal.aborted) onAgentOnly();
+    } catch {
+      if (!controller.signal.aborted) setError('Check that Desktop and Dashboard are signed in to the same account.');
+    } finally {
+      if (request.current === controller) request.current = null;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
 
   async function confirmAccountWide() {
     if (!accountWide || request.current || !account?.approval.available || account.approval.granted) return;
@@ -70,7 +99,7 @@ export default function AgentCommandConfirmation({ accountId, onClose, onGranted
 
   return (
     <Modal open onClose={() => { if (!request.current) onClose(); }} title={onAgentOnly ? 'Allow command access' : 'Allow account-wide commands'}>
-      {onAgentOnly && !account?.approval.granted && (
+      {!scopedOnly && onAgentOnly && !account?.approval.granted && (
         <label className="flex items-start gap-2 text-ink-100">
           <input type="checkbox" className="mt-1" checked={allAgents} disabled={pending}
             onChange={event => setAllAgents(event.target.checked)} />
@@ -81,8 +110,13 @@ export default function AgentCommandConfirmation({ accountId, onClose, onGranted
         Confirming lets agents on {account?.email ? <strong>{account.email}</strong> : 'this Tukido account'} run the commands their work needs on linked computers.
         This applies to current and future agents. You can turn it off in Settings.
       </p> : <p className="mt-2 text-ink-300">Command access applies only to this agent’s runs until you revoke it.</p>}
-      {accountWide && error && <p className="mt-3 text-state-needs" role="alert">{error}</p>}
-      {!accountWide ? <button type="button" className="btn btn-primary mt-4" onClick={onAgentOnly}>Allow commands for this agent</button>
+      {(accountWide || scopedOnly) && error && <p className="mt-3 text-state-needs" role="alert">{error}</p>}
+      {scopedOnly ? <div className="flex flex-wrap gap-3 mt-4">
+        {/* The modal focuses its first non-close control. Enter must not grant by default. */}
+        <button type="button" className="btn-outline" disabled={pending} onClick={onClose}>Cancel</button>
+        <button type="button" className="btn btn-primary" disabled={pending || !onAgentOnly}
+          onClick={() => void confirmScoped()}>Allow commands for this agent</button>
+      </div> : !accountWide ? <button type="button" className="btn btn-primary mt-4" onClick={onAgentOnly}>Allow commands for this agent</button>
         : !account ? (error ? <button type="button" className="btn btn-primary mt-4" onClick={() => setReadAttempt(readAttempt + 1)}>Try again</button>
           : <p className="mt-3 text-secondary" role="status">Checking command access…</p>)
         : account.approval.granted ? <div className="mt-4">

@@ -233,3 +233,99 @@ test('a private agent invitation keeps its existing per-agent action and never o
     optIns: { shell: true }, onDemand: true, completeSetup: true, expectedVersionId: versionId,
   } }]);
 });
+
+function proposalSetup(shell: Record<string,boolean|string> = {}) {
+  return {...versionedSetup(shell),proposal:{accountId,workflowVersionId:versionId,workflowSlug:'test-agent'}};
+}
+test('proposal review focuses Cancel and requires an explicit agent-only command decision',async t=>{
+  const checks: unknown[]=[];
+  const r=await render('activation-card.tsx',proposalSetup(),{
+    exportName:'ActivationCard',auth,backend:()=>({ok:true}),
+    bridge:{commandApproval:async(decision:unknown)=>{checks.push(structuredClone(decision));return {ok:true};}},
+  });
+  t.after(()=>r.cleanup());
+  assert.deepEqual(writes(r),[]);
+  await r.click(r.getByText('Review command access'));
+  assert.equal(r.document.querySelector('[role="dialog"] input[type="checkbox"]'),null);
+  assert.doesNotMatch(r.text(),/all (my Tukido )?agents|Choose which agents|account-wide/i);
+  assert.equal(r.document.activeElement,r.getByText('Cancel'));
+  // jsdom does not synthesize the browser's native button click on Enter.
+  const focused=r.document.activeElement as HTMLButtonElement;
+  await r.act(()=>focused.dispatchEvent(new r.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true})));
+  await r.click(focused);
+  assert.equal(r.document.querySelector('[role="dialog"]'),null);
+  assert.deepEqual(writes(r),[]);
+  await r.click(r.getByText('Review command access'));
+  await r.click(r.getByText('Allow commands for this agent'));
+  assert.deepEqual(checks,[{operation:'check',accountId}]);
+  assert.ok(!r.calls.backend.some(call=>call.path===path));
+  assert.deepEqual(writes(r),[{path:'/api/v2/agents/test-agent/activate',body:{
+    optIns:{shell:true},onDemand:true,completeSetup:true,expectedVersionId:versionId,shellConsent:'agent_only',
+  }}]);
+});
+for(const scope of ['agent','account_until_revoked']){
+  test('proposal respects an existing '+scope+' approval without new consent',async t=>{
+    const r=await render('activation-card.tsx',proposalSetup({granted:true,grantScope:scope}),{
+      exportName:'ActivationCard',auth,backend:()=>({ok:true}),
+    });
+    t.after(()=>r.cleanup());
+    assert.equal(r.document.querySelector('[role="dialog"]'),null);
+    assert.ok(!r.calls.backend.some(call=>call.path===path));
+    assert.deepEqual(writes(r),[{path:'/api/v2/agents/test-agent/activate',body:{
+      optIns:scope==='agent'?{shell:true}:{},onDemand:true,completeSetup:true,expectedVersionId:versionId,
+    }}]);
+  });
+}
+test('a proposal cannot fall back to account approval when scoped consent is missing',async t=>{
+  const r=await render('activation-card.tsx',proposalSetup({agentOnlyCommandConsent:false}),{
+    exportName:'ActivationCard',auth,backend:()=>({ok:true}),
+  });
+  t.after(()=>r.cleanup());
+  if(!r.queryByText('Review command access'))await r.click(r.getByText('Review'));
+  assert.equal((r.getByText('Review command access') as HTMLButtonElement).disabled,true);
+  assert.doesNotMatch(r.text(),/Allow commands for my agents/);
+  assert.deepEqual(writes(r),[]);
+});
+test('a proposal refuses a changed Desktop identity at the scoped confirmation',async t=>{
+  const r=await render('activation-card.tsx',proposalSetup(),{
+    exportName:'ActivationCard',auth,backend:()=>({ok:true}),bridge:{commandApproval:async()=>({ok:false})},
+  });
+  t.after(()=>r.cleanup());
+  await r.click(r.getByText('Review command access'));
+  await r.click(r.getByText('Allow commands for this agent'));
+  assert.match(r.text(),/same account/);
+  assert.deepEqual(writes(r),[]);
+});
+
+for (const transition of ['unmount', 'account change']) {
+  test('delayed scoped confirmation is discarded on ' + transition, async () => {
+    let finish!: (result: {ok: boolean}) => void;
+    const delayed = new Promise<{ok: boolean}>(resolve => { finish = resolve; });
+    const decisions: string[] = [];
+    const props = { accountId, scopedOnly: true, onClose: () => {},
+      onGranted: () => decisions.push('account'), onAgentOnly: () => decisions.push('old') };
+    let checks = 0;
+    const r = await render('agent-command-confirmation.tsx', props, {
+      auth, bridge: { commandApproval: () => { checks++; return delayed; } },
+    });
+    let unmounted = false;
+    try {
+      await r.click(r.getByText('Allow commands for this agent'));
+      assert.equal(checks, 1);
+      assert.deepEqual(decisions, []);
+      if (transition === 'unmount') {
+        r.cleanup();
+        unmounted = true;
+      } else {
+        await r.rerender({ ...props, accountId: versionId, onAgentOnly: () => decisions.push('new') });
+      }
+      finish({ok: true});
+      await new Promise<void>(resolve => setImmediate(resolve));
+      assert.deepEqual(decisions, []);
+      assert.deepEqual(writes(r), []);
+      if (!unmounted) assert.equal((r.getByText('Cancel') as HTMLButtonElement).disabled, false);
+    } finally {
+      if (!unmounted) r.cleanup();
+    }
+  });
+}

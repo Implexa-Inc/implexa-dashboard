@@ -31,6 +31,8 @@ export function scrubAnalyticsUrl(raw: string): string | null {
     return null;
   }
   let path = url.pathname;
+  // Drop the entire opaque segment, suffix and query (even ref/utm aliases).
+  if (/^\/agent-proposals(?:\/|$)/i.test(path)) return `${url.origin}/agent-proposals/[handle]`;
   for (const [pattern, mask] of TOKEN_PATHS) {
     if (pattern.test(path)) {
       path = path.replace(pattern, mask);

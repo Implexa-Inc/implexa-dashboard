@@ -58,6 +58,23 @@ function isSignedOutError(error: unknown) {
   ));
 }
 
+// Keep opaque handles out of login, email and OAuth callback URLs. A random
+// return path scopes a short-lived HttpOnly cookie to the originating browser.
+// This is only navigation. The authenticated review GET still verifies ownership.
+const proposalPath = /^\/agent-proposals\/([A-Za-z0-9_-]{120,800})$/;
+const returnPath = /^\/agent-proposals\/return\/[a-f0-9-]{36}$/;
+const reviewCookie = '__Secure-tukido-review';
+
+function reviewRedirect(request: NextRequest, target: URL, cookiePath: string, value = '') {
+  const redirect = NextResponse.redirect(target);
+  redirect.headers.set('Referrer-Policy', 'no-referrer');
+  redirect.headers.set('Cache-Control', 'private, no-store');
+  redirect.cookies.set(reviewCookie, value, {
+    path: cookiePath, secure: true, httpOnly: true, sameSite: 'lax', maxAge: value ? 600 : 0,
+  });
+  return redirect;
+}
+
 export async function middleware(request: NextRequest) {
   const response = NextResponse.next({ request });
   if (request.nextUrl.pathname === '/download/macos') return response;
@@ -164,6 +181,20 @@ export async function middleware(request: NextRequest) {
   pendingCookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
 
   const path = request.nextUrl.pathname;
+  const proposal = proposalPath.exec(path);
+  if (request.method === 'GET' && !user && proposal) {
+    const destination = '/agent-proposals/return/' + crypto.randomUUID();
+    const login = new URL('/login', request.url);
+    login.searchParams.set('next', destination);
+    return reviewRedirect(request, login, destination, proposal[1]);
+  }
+  if (request.method === 'GET' && returnPath.test(path)) {
+    const original = '/agent-proposals/' + (request.cookies.get(reviewCookie)?.value || '');
+    const destination = user && proposalPath.test(original) ? original : '/agent-proposals/reopen';
+    const redirect = reviewRedirect(request, new URL(destination, request.url), path);
+    pendingCookies.forEach(({ name, value, options }) => redirect.cookies.set(name, value, options));
+    return redirect;
+  }
   const isProtected = PROTECTED_PREFIXES.some(p => path.startsWith(p));
   if (isProtected && !user) {
     const loginUrl = new URL('/login', request.url);
