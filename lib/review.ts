@@ -691,11 +691,22 @@ export function parseReviewPacketResponse(body: unknown, expectedRunId?: string)
   if (body.run.recoveredRevisionAvailable !== undefined
       && (body.run.recoveredRevisionAvailable !== true || recoveredFeedbackArtifactId === undefined)) return null;
 
-  if (!Array.isArray(body.reviewArtifacts) || !body.reviewArtifacts.every((entry) => {
+  const links = body.reviewArtifacts;
+  if (!Array.isArray(links)) return null;
+  const artifacts = body.artifacts as ReviewArtifact[];
+  const selectedId = (body.session as Record<string, unknown> | null)?.selectedArtifactId;
+  const selected = artifacts.find(a => a.id === selectedId);
+  // Migration 0751 persists a verified ZIP and source together for an MP4
+  // revision. These links are for display only. Never infer them from filenames.
+  const pairedVideo = links.length === 2 && selected?.role === 'final_output' && selected.status === 'validated'
+    && selected.relativePath.endsWith('.mp4') && links.some(link => isObject(link)
+      && link.purpose === 'supporting' && artifacts.some(a => a.id === link.artifactId
+        && a.role === 'source' && a.status === 'validated'));
+  if (!links.every((entry) => {
     if (!isObject(entry) || !isId(entry.artifactId) || !isId(entry.displayName) || !isId(entry.createdAt)) return false;
     if (!['review_target', 'supporting'].includes(String(entry.purpose))) return false;
     if (!artifactIds.has(String(entry.artifactId))) return false;
-    const artifact = (body.artifacts as Array<Record<string, unknown>>).find((a) => a.id === entry.artifactId);
+    const artifact = artifacts.find(a => a.id === entry.artifactId);
     // These are authenticated, persisted session links, not inferred inventory.
     // Recovered Review binds its adopted plan/transcript as validated sources;
     // database 0288 governs that exception. Displaying a link grants no new
@@ -703,7 +714,9 @@ export function parseReviewPacketResponse(body: unknown, expectedRunId?: string)
     return entry.purpose === 'review_target'
       ? artifact?.role === 'review_input'
       : artifact?.role === 'review_attachment'
-        || (artifact?.role === 'source' && artifact.status === 'validated');
+        || (artifact?.role === 'source' && artifact.status === 'validated')
+        || (pairedVideo && artifact?.role === 'final_output' && artifact.status === 'validated'
+          && artifact.relativePath.endsWith('.zip'));
   })) return null;
   const reviewArtifactIds = (body.reviewArtifacts as Array<Record<string, unknown>>).map((entry) => String(entry.artifactId));
   if (new Set(reviewArtifactIds).size !== reviewArtifactIds.length) return null;
