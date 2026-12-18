@@ -27,7 +27,7 @@ export type DiscoveredAgent = {
   permissions?: string[];
   requiredInputs?: { version: 1; fields: Array<{ key: string; label: string; description: string; kind: 'text' | 'choice' | 'file'; required: boolean; options?: string[] }> } | null;
   requirements?: { requirements: Array<{ id: string; requirement_type: string; required: boolean; permission_category: string; setup: { title: string; instructions: string[] } }> };
-  version: { id: string; number: string; updatedAt: string };
+  version: { id: string; number: string; updatedAt: string; inputContractDigest?: string };
   readiness: { state: 'Available' | 'Installed' | 'Needs setup' | 'Ready' | 'Update available' | 'Disabled' | 'Incompatible' | 'Blocked'; reason: string | null };
   primaryAction: 'View agent' | 'Use agent' | 'Finish setup';
   nativeFirstRun?: true;

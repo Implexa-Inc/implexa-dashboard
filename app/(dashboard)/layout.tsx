@@ -62,7 +62,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
     if (!appOpen) {
       const { headers } = await import('next/headers');
       const pathname = headers().get('x-pathname') || '';
-      const allowed = pathname === '/create' || ALLOW_WHEN_DISCONNECTED.some((p) => pathname.startsWith(p));
+      // Review can explain the Desktop handoff before the first Desktop poll.
+      // The actual picker and confirmation remain Desktop-only.
+      const allowed = pathname === '/create' || /^\/agent-proposals\/[A-Za-z0-9_-]{120,800}$/.test(pathname) || ALLOW_WHEN_DISCONNECTED.some((p) => pathname.startsWith(p));
       if (!allowed) redirect('/get-app');
     }
   }

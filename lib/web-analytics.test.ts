@@ -1,4 +1,5 @@
 // Tests for lib/web-analytics.ts: no secret in an app URL reaches Vercel Web Analytics.
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -36,4 +37,16 @@ test('ordinary pages pass through and unparseable URLs are dropped', () => {
   assert.equal(scrubAnalyticsUrl('https://app.implexa.ai/coach'), 'https://app.implexa.ai/coach');
   assert.equal(scrubAnalyticsUrl('https://app.implexa.ai/session-review'), 'https://app.implexa.ai/session-review');
   assert.equal(scrubAnalyticsUrl('not a url'), null);
+});
+
+test('proposal links expose no opaque path, query or fragment to analytics or referrers', async () => {
+  const handle = 'Private-A_b'.repeat(20);
+  for (const suffix of ['', '/more', '?ref='+handle+'&utm_source='+handle+'#'+handle]) {
+    assert.equal(scrubAnalyticsUrl('https://app.implexa.ai/agent-proposals/'+handle+suffix),
+      'https://app.implexa.ai/agent-proposals/[handle]');
+  }
+  const config = createRequire(import.meta.url)('../next.config.js');
+  const rules = await config.headers();
+  assert.ok(rules.some((rule:any) => rule.source === '/agent-proposals/:path*'
+    && rule.headers.some((header:any) => header.key === 'Referrer-Policy' && header.value === 'no-referrer')));
 });
