@@ -9,7 +9,7 @@ const nextConfig = {
       { key: 'Content-Security-Policy', value: "base-uri 'self'; frame-ancestors 'self'; object-src 'none'" },
     ];
     const sensitive = [
-      '/agent-proposals/:path*', '/login', '/signup', '/auth/:path*', '/cli-auth', '/get-app',
+      '/agent-proposals/:path*', '/review/:path*', '/login', '/signup', '/auth/:path*', '/cli-auth', '/get-app',
       '/forgot-password', '/reset-password', '/install', '/onboarding/:path*',
     ];
     // Keep the default and exceptions in the same routing layer. Vercel's
