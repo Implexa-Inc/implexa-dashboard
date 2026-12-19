@@ -968,3 +968,38 @@ export function versionSummary(item: Pick<ReviewQueueItem, 'versionCount' | 'lin
   if (item.versionCount <= 1) return 'Original';
   return `${item.versionCount} versions`;
 }
+
+// The launch envelope lists eligible rules. Only the separate stage records
+// can say what was actually disclosed, and they aggregate multiple item types.
+export type LearningRuleSource = {
+  managerPolicy?: string;
+  contractVersion?: number;
+  ruleReferences?: unknown[];
+};
+
+export function learningSourceNote(context: LearningRuleSource & { rules?: unknown[] }, proof: StageManagerProof): string {
+  if (context.managerPolicy !== 'stage_selected_private') {
+    return context.rules?.length ? 'These rules were included in the plan at launch.' : 'No direct rules were included at launch.';
+  }
+  const refs = context.ruleReferences;
+  const id = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+  const digest = /^[a-f0-9]{64}$/;
+  function validReference(value: unknown) {
+    if (!value || typeof value !== 'object') return false;
+    const ref = value as Record<string, unknown>;
+    return id.test(String(ref.id)) && id.test(String(ref.decisionTraceId))
+      && digest.test(String(ref.versionDigest)) && digest.test(String(ref.decisionTraceDigest));
+  }
+  if (![4, 5].includes(context.contractVersion ?? 0) || !Array.isArray(refs)
+    || refs.length > 8 || !refs.every(validReference)
+    || !Array.isArray(context.rules) || context.rules.length > 0) {
+    return 'The private rule list could not be verified.';
+  }
+  const count = refs.length === 0 ? 'No private rules were available at launch.'
+    : refs.length === 1 ? 'One private rule was available for this run.'
+      : `${refs.length} private rules were available for this run.`;
+  const usage = proof.status === 'unavailable' ? 'Stage handling could not be loaded.'
+    : proof.status === 'none' ? 'No stage record is available to confirm use.'
+      : 'Manager verification above shows what the agent reported using at each stage. Those counts can include other guidance.';
+  return `${count} ${usage}`;
+}

@@ -78,7 +78,7 @@ import { closeReasonMessage, planningTimeoutIncident, recoveredResultWarning, ru
 import ReviewRoom from '../../_components/review-room';
 import RecoveredExportFeedback from '../../_components/recovered-export-feedback';
 import type {ReactNode} from 'react';
-import { getReviewPacket } from '@/lib/review';
+import { learningSourceNote, type LearningRuleSource, getReviewPacket } from '@/lib/review';
 import { loadReviewAmendmentTarget } from '@/lib/review-amendment-target';
 import { classifyHeldApprovalSurface, parsePaidActionApprovalRead, type PaidActionApprovalView } from '@/lib/paid-action-approval';
 import CheckpointedContinuationHistoryCard, { type CheckpointedContinuationHistory } from '../../_components/checkpointed-continuation-history';
@@ -420,7 +420,7 @@ export default async function RunDetailPage({
   type FrozenRule = { id: string; version: number; versionDigest: string; ruleClass: string; instruction: string };
   type HandlingReceipt = { rule_version_id: string; handling: string; reason: string; evidence_binding: unknown; causation_claim: string };
   type LearningProof = { id: string; launch_attempt_id: string; fencing_epoch: number; context_digest: string;
-    context: { rules?: FrozenRule[]; trainingProvenance?: Record<string, string> } };
+    context: LearningRuleSource & { rules?: FrozenRule[]; trainingProvenance?: Record<string, string> } };
   let learningProof: LearningProof | null = null;
   let learningHandling: HandlingReceipt[] = [];
   let humanReview: HumanReview = 'unavailable';
@@ -432,11 +432,16 @@ export default async function RunDetailPage({
     if (proofResult.error) learningProofUnavailable = true;
     else if (proofResult.data) {
       learningProof = proofResult.data as LearningProof;
-      const handlingResult = await supabase.from('run_learning_handling_receipts')
-        .select('rule_version_id,handling,reason,evidence_binding,causation_claim')
-        .eq('attempt_context_id', proofResult.data.id).order('created_at', { ascending: true });
-      if (handlingResult.error) learningProofUnavailable = true;
-      else learningHandling = (handlingResult.data || []) as HandlingReceipt[];
+      if (!Array.isArray(learningProof.context?.rules)
+        || (learningProof.context.managerPolicy === 'stage_selected_private' && learningProof.context.rules.length > 0)) {
+        learningProofUnavailable = true;
+      } else if (learningProof.context.rules.length) {
+        const handlingResult = await supabase.from('run_learning_handling_receipts')
+          .select('rule_version_id,handling,reason,evidence_binding,causation_claim')
+          .eq('attempt_context_id', proofResult.data.id).order('created_at', { ascending: true });
+        if (handlingResult.error || !Array.isArray(handlingResult.data)) learningProofUnavailable = true;
+        else learningHandling = (handlingResult.data || []) as HandlingReceipt[];
+      }
       ({ humanReview, associatedHumanReview } = await readHumanReview(supabase, session.user.id, r.id, learningProof.id));
     }
   } catch { learningProofUnavailable = true; }
@@ -1578,11 +1583,11 @@ export default async function RunDetailPage({
 
         <section className="mb-6 rounded-lg border border-ink-800 bg-ink-950/40 p-4" aria-label="Learnings used">
           <h2 className="text-ui font-semibold text-ink-100">Learnings used</h2>
-          <p className="mt-1 text-secondary text-ink-500">Owner-approved rules frozen for this attempt. This is separate from stage skills above.</p>
-          {learningProofUnavailable && !learningProof ? (
+          {learningProofUnavailable ? (
             <p className="mt-2 text-secondary text-state-needs">The attempt-bound learning proof is unavailable. No handling state is inferred.</p>
           ) : learningProof ? (
             <div className="mt-2">
+              <p className="mt-1 text-secondary text-ink-400">{learningSourceNote(learningProof.context, competencePacket.managerProof)}</p>
               <p className="text-reading text-ink-500">Frozen for attempt {learningProof.launch_attempt_id.slice(0, 12)} at fence {learningProof.fencing_epoch} · context {learningProof.context_digest.slice(0, 12)}</p>
               <p className="text-reading text-ink-500">Human review: {humanReviewLabels[humanReview]}. This is separate from delivery and the Judge’s review.</p>
               <p className="text-reading text-ink-500">{associatedHumanReview === 'not_associated'

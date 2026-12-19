@@ -197,3 +197,22 @@ test('question-mode disclosure count remains readable without treating held refe
   for (const count of [0, 16]) assert.ok(parseStageManagerProof({ ...proof, stages: [{ ...proof.stages[0], undisclosedReferenceCount: count }, proof.stages[1]] }));
   assert.ok(parseStageManagerProof(passing), 'legacy aggregate remains valid');
 });
+
+test('Run and Review distinguish eligible private rules from actual handling without disclosing traces', async () => {
+  const { learningSourceNote } = await import('./review.ts');
+  // Real freezeForAttempt output in the backend learning-influence.service suite.
+  const context = JSON.parse(readFileSync(new URL('../test-fixtures/manager-stage-attempt.json', import.meta.url), 'utf8'));
+  const { proof } = JSON.parse(readFileSync(new URL('../fixtures/adaptive-manager-proof-aggregate.v1.json', import.meta.url), 'utf8'));
+  const note = learningSourceNote;
+  const html = note(context, proof);
+  assert.match(html, /One private rule was available/);
+  assert.match(html, /counts can include other guidance/);
+  assert.doesNotMatch(html, /applied|supplied|instruction|trace/i);
+  for (const value of Object.values(context.ruleReferences[0])) assert.equal(html.includes(String(value)), false);
+  assert.match(note(context, { ...proof, status: 'unavailable' }), /could not be loaded/);
+  assert.match(note(context, { ...proof, status: 'none' }), /No stage record/);
+  assert.match(note({ ...context, ruleReferences: null }, proof), /could not be verified/);
+  const broken = structuredClone(context);
+  delete broken.ruleReferences[0].decisionTraceDigest;
+  assert.match(note(broken, proof), /could not be verified/);
+});
