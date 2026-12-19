@@ -80,6 +80,28 @@ function ExpertRecommendations({ native }: { native: DesktopBridge | null | unde
 export default function EnginesClient({ reports }: { reports: EngineReport[] | null }) {
   const [native, setNative] = useState<DesktopBridge | null>();
   const [localReports, setLocalReports] = useState<EngineReport[] | null>();
+  const [revision, setRevision] = useState(0);
+  const [updating, setUpdating] = useState<EngineReport['engine'] | null>(null);
+  const [failed, setFailed] = useState<EngineReport['engine'] | null>(null);
+
+  async function update(engine: EngineReport['engine']) {
+    if (updating) return;
+    if (!native) { window.location.href = `/install?surface=${engine}`; return; }
+    setUpdating(engine);
+    setFailed(null);
+    try {
+      const result = await native.runUpdate?.(engine) as { ok?: boolean } | undefined;
+      if (result?.ok !== true) { setFailed(engine); return; }
+      // The installer receipt is not a connection report. Read this Mac again.
+      setLocalReports(undefined);
+      setRevision(n => n + 1);
+    } catch {
+      setFailed(engine);
+    } finally {
+      setUpdating(null);
+    }
+  }
+
   useEffect(() => {
     const native = bridge();
     setNative(native);
@@ -109,7 +131,7 @@ export default function EnginesClient({ reports }: { reports: EngineReport[] | n
       })));
     }).catch(() => { if (live) setLocalReports(null); });
     return () => { live = false; };
-  }, []);
+  }, [revision]);
   // An account report can describe another computer. Never show it as this Mac's status.
   const effectiveReports = native === null ? reports : localReports;
   const rows = useMemo(() => newestByEngine(effectiveReports ?? []), [effectiveReports]);
@@ -117,11 +139,16 @@ export default function EnginesClient({ reports }: { reports: EngineReport[] | n
     <ExpertRecommendations native={native} />
     {effectiveReports === undefined ? <p role="status">Checking AI engines…</p>
       : effectiveReports === null ? <p role="status">AI engine status is unavailable. Refresh to try again.</p>
-      : <div className="grid lg:grid-cols-2 gap-5">{(['claude', 'codex'] as const).map((engine) => <EngineCard key={engine} engine={engine} report={rows.get(engine) || null} />)}</div>}
+      : <div className="grid lg:grid-cols-2 gap-5">{(['claude', 'codex'] as const).map((engine) => <EngineCard key={engine} engine={engine} report={rows.get(engine) || null}
+        update={update} updating={updating} updateFailed={failed === engine} />)}</div>}
   </>;
 }
 
-function EngineCard({ engine, report }: { engine: 'claude' | 'codex'; report: EngineReport | null }) {
+function EngineCard({ engine, report, update, updating, updateFailed }: {
+  engine: EngineReport['engine']; report: EngineReport | null;
+  update: (engine: EngineReport['engine']) => Promise<void>;
+  updating: EngineReport['engine'] | null; updateFailed: boolean;
+}) {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const name = engine === 'claude' ? 'Claude' : 'Codex';
@@ -134,7 +161,6 @@ function EngineCard({ engine, report }: { engine: 'claude' | 'codex'; report: En
   const act = async (key: string, fn: (b: DesktopBridge) => Promise<unknown> | unknown) => {
     const native = bridge();
     const fallback: DesktopBridge = {
-      runUpdate: () => { window.location.href = `/install?surface=${engine}`; },
       openEngine: () => { window.location.href = engine === 'codex' ? 'codex://threads/new' : 'claude://code/new'; },
       openEnginePermissions: () => {
         if (engine === 'codex') window.location.href = 'codex://settings/browser-use';
@@ -175,7 +201,7 @@ function EngineCard({ engine, report }: { engine: 'claude' | 'codex'; report: En
 
       <div className="mt-5 flex flex-wrap gap-2">
         {!report?.plugin_connected && <Link href={`/install?surface=${engine}`} className="btn-primary text-secondary px-3 py-1.5">Install</Link>}
-        {report?.plugin_connected && report.latest_plugin_version && report.plugin_version !== report.latest_plugin_version && <button className="btn-primary text-ui px-3 py-1.5" disabled={!!busy} onClick={() => act('update', (b) => b.runUpdate?.(engine))}>{busy === 'update' ? 'Updating…' : 'Update'}</button>}
+        {report?.plugin_connected && report.latest_plugin_version && report.plugin_version !== report.latest_plugin_version && <button className="btn-primary text-ui px-3 py-1.5" disabled={!!busy || !!updating} onClick={() => update(engine)}>{updating === engine ? 'Updating…' : 'Update'}</button>}
         {/* "Test" read as optional/technical (Codex's design audit, 2026-07-01) —
             this is the step that actually finishes the connection. */}
         <button className="btn-outline text-ui px-3 py-1.5" onClick={() => act('test', (b) => b.handoffAgent?.(testPrompt, engine, 'code'))}>Finish setup in {name}</button>
@@ -184,6 +210,7 @@ function EngineCard({ engine, report }: { engine: 'claude' | 'codex'; report: En
         <button className="btn-outline text-ui px-3 py-1.5" onClick={() => act('permissions', (b) => b.openEnginePermissions?.(engine, caps.computerUse ? 'browser' : 'computerUse'))}>Permissions</button>
         {caps.automation && <button className="btn-outline text-ui px-3 py-1.5" onClick={() => act('automations', (b) => b.openEngineAutomations?.(engine))}>Automations</button>}
       </div>
+      {updateFailed && <p role="alert" className="mt-3 text-secondary text-state-needs">Couldn’t verify the {name} plugin update. Check Updates on this Mac or try again.</p>}
       {notice && <p className="mt-3 text-secondary text-state-needs">{notice}</p>}
 
       <div className="mt-4 pt-4 border-t border-ink-800 flex flex-wrap gap-2 text-secondary text-ink-400">
