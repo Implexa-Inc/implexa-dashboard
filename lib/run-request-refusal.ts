@@ -68,6 +68,11 @@ const COPY: Record<string, { kind: RefusalKind; message: string; action: Refusal
       + 'Fully quit and reopen the executor — that lets Tukido confirm the old process is gone — then retry.',
     action: { type: 'restart_executor_then_retry', executorLabel: 'ChatGPT / Codex' },
   },
+  review_continuation_delivery_verification_required: {
+    kind: 'transient',
+    message: 'Tukido needs to verify the revised result before it can offer a retry. No new attempt was queued.',
+    action: { type: 'wait' },
+  },
   review_continuation_not_terminal: {
     kind: 'still_running',
     message: 'The previous revision has not finished yet. Nothing was queued — wait for it to reach a safe state.',

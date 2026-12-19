@@ -160,6 +160,7 @@ export default function ReviewContinuationRecovery({
         const verified = result.deliveryVerified === true && !!result.runId && !!result.artifactId;
         setState(result.state === 'completed' && !verified ? 'settling' : result.state);
         setDetail(result);
+        if (verified && result.state === 'completed') setError(null);
         if (result.state === 'completed' && verified) {
           onCompletedRef.current?.({ runId: result.runId || null, completedAt: result.completedAt || null });
         }
@@ -226,6 +227,14 @@ export default function ReviewContinuationRecovery({
       });
     } catch (e) {
       const classified = classifyRunRequestRefusal(e);
+      // The queue checked the locked submission. An older eligibility read
+      // cannot keep offering a retry if the subsequent refresh fails.
+      if (classified?.reason === 'review_continuation_delivery_verification_required') {
+        setState('settling');
+        setDetail(null);
+        setError(classified.message);
+        return;
+      }
       setError(classified ? classified.message : 'Tukido could not queue this revision. Nothing was started.');
       // Re-read rather than guess: the refusal may itself be the news that the
       // old attempt is now provably over, or newly running again.
