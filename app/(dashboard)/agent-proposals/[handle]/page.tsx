@@ -50,8 +50,9 @@ export default async function ProposalPage({ params: { handle } }: { params: { h
   if (installation === 'blocked') return blocked();
   const render = (content: React.ReactNode) => <main className="mx-auto max-w-3xl space-y-6 px-6 py-10">
     <header className="space-y-2">
-      <p className="text-secondary text-ink-400">Review a run · {agent.version.number}</p>
+      <p className="text-secondary text-ink-400">Tukido proposal · {agent.version.number}</p>
       <h1 className="text-2xl font-medium">{name}</h1>
+      <p className="text-secondary text-ink-400">Review the agent and its requirements. This link alone can’t start a run or access your files.</p>
       <p className="text-reading text-ink-300">{agent.job}</p>
       {outputs.length > 0 && <p className="text-reading text-ink-200">{outputs.join(' · ')}</p>}
       <p className="text-secondary text-ink-400">Codex on this Mac · No rental fee · Paid media off</p>

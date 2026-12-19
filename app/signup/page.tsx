@@ -15,24 +15,17 @@
 
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { postAuthDestination } from '@/lib/navigation';
+import { postAuthDestination, safeReturnPath } from '@/lib/navigation';
 import SignupForm from './signup-form';
 
 export const dynamic = 'force-dynamic';
-
-function sanitizeNext(next: string | undefined): string | null {
-  if (!next) return null;
-  if (!next.startsWith('/')) return null;
-  if (next.startsWith('//')) return null;
-  return next;
-}
 
 export default async function SignupPage({
   searchParams,
 }: {
   searchParams?: { next?: string; invite?: string; intent?: string; agent?: string };
 }) {
-  const next        = sanitizeNext(searchParams?.next);
+  const next        = safeReturnPath(searchParams?.next);
   const inviteToken = typeof searchParams?.invite === 'string' ? searchParams.invite : null;
   // The website's job description becomes an idea in the private builder.
   const intent = typeof searchParams?.intent === 'string' ? searchParams.intent.slice(0, 500) : null;

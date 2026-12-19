@@ -114,7 +114,7 @@ export default function ApiKeysManager({ jwt, initial, next }: { jwt: string; in
           <div className="text-secondary text-ink-300 leading-relaxed">
             <p className="mb-2">No active installs.</p>
             <p className="text-reading text-ink-400">
-              Run <code className="bg-ink-800 px-1 rounded">curl -fsSL https://core.implexa.ai/install.sh | bash</code> to install Tukido — it creates the connection automatically.
+              <a className="underline" href="/install">Review Tukido installation options</a> to connect this computer.
             </p>
           </div>
         ) : (

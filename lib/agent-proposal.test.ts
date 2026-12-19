@@ -224,6 +224,9 @@ test('web handoff uses the proposal path and never renders a runnable form on we
   try {
     assert.equal(r.getByText('Open Tukido').getAttribute('href'),'implexa://agent-proposals/'+handle);
     assert.doesNotMatch(r.text(),/Hidden form/);
+    assert.match(r.text(),/Implexa Inc/);
+    assert.match(r.text(),/confirm the run separately/);
+    assert.equal(r.document.querySelector('input, form, [download]'),null);
     assert.equal(r.calls.backend.length,0);
   }finally{r.cleanup();}
 });

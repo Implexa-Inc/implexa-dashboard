@@ -36,6 +36,7 @@ export default function LoginForm({
   const [loading, setLoading] = useState<null | 'password' | 'magic' | 'google' | 'azure' | 'github' | 'x' | 'desktop'>(null);
   const [error, setError] = useState<string | null>(initialError);
   const [magicSent, setMagicSent] = useState(false);
+  const [continuedFor, setContinuedFor] = useState<string | null>(null);
 
   function callbackUrl() {
     const url = new URL(`${window.location.origin}/auth/callback`);
@@ -102,6 +103,22 @@ export default function LoginForm({
     }
   }
 
+  // Only the opaque return destination is present here. The server checks
+  // account and proposal ownership after sign-in, never from the URL hint.
+  if (/^\/agent-proposals\/return\/[a-f0-9-]{36}$/.test(next) && continuedFor !== next) {
+    return (
+      <main className="min-h-screen flex items-center justify-center px-4">
+        <section className="card w-full max-w-md space-y-4">
+          <Logo height={18} />
+          <h1 className="text-2xl font-semibold">Review a Tukido proposal</h1>
+          <p className="text-reading text-ink-300">Tukido is operated by Implexa Inc. Only continue if you asked your AI assistant to propose a job. Otherwise, close this tab.</p>
+          <p className="text-reading text-ink-300">Sign in with the Tukido account you used with your assistant. Reviewing a proposal won’t install anything, access files or start a run.</p>
+          <button type="button" className="btn-primary w-full" onClick={() => setContinuedFor(next)}>Continue to Tukido sign-in</button>
+        </section>
+      </main>
+    );
+  }
+
   if (magicSent) {
     return (
       <main className="min-h-screen flex items-center justify-center px-4">
@@ -118,8 +135,8 @@ export default function LoginForm({
     <main className="min-h-screen flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="mb-6"><Logo height={18} /></div>
-        <h1 className="text-3xl font-semibold tracking-tight mb-2 text-ink-50">Sign in</h1>
-        <p className="text-ink-300 text-reading mb-8">Build and run powerful agents in your own Claude or Codex.</p>
+        <h1 className="text-3xl font-semibold tracking-tight mb-2 text-ink-50">Sign in to Tukido</h1>
+        <p className="text-ink-300 text-reading mb-8">Tukido is operated by Implexa Inc. Use your Tukido password here. Sign in to other services only on their own websites.</p>
 
         {error && (
           <div className="card !p-3 !border-red-500/40 !bg-red-500/5 mb-4 text-secondary text-state-fail leading-relaxed">
@@ -166,9 +183,9 @@ export default function LoginForm({
           </div>
 
           <form onSubmit={handleEmailLogin} className="space-y-3">
-            <input type="email" aria-label="Email address" required placeholder="you@work.com" value={email}
+            <input type="email" autoComplete="username" aria-label="Email address" required placeholder="you@work.com" value={email}
                    onChange={(e) => setEmail(e.target.value)} className="input" />
-            <PasswordInput aria-label="Password" required placeholder="password" value={password}
+            <PasswordInput aria-label="Tukido password" autoComplete="current-password" required placeholder="Tukido password" value={password}
                    onChange={(e) => setPassword(e.target.value)} className="input" />
             <button type="submit" disabled={!!loading} className="btn-primary w-full">
               {loading === 'password' ? 'Signing in…' : 'Sign in with password'}

@@ -22,7 +22,7 @@ import GetAppClient from './get-app-client';
 
 export const dynamic = 'force-dynamic';
 
-export default async function GetAppPage({ searchParams }: { searchParams?: { agent?: string; fromApp?: string } }) {
+export default async function GetAppPage({ searchParams }: { searchParams?: { agent?: string; fromApp?: string } } = {}) {
   const agentId = isAgentShareId(searchParams?.agent) ? searchParams.agent : null;
   const agentDestination = agentId ? `${agentSharePath(agentId)}?open=1` : undefined;
   const nativeHandoff = !!agentId && searchParams?.fromApp === '1';

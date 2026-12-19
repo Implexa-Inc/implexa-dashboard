@@ -10,7 +10,7 @@ import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { readUserProfile } from '@/lib/profile-read';
-import { postAuthDestination } from '@/lib/navigation';
+import { postAuthDestination, safeReturnPath } from '@/lib/navigation';
 import { callBackend } from '@/lib/api';
 import OnboardingPicker from './picker';
 import { ATTRIBUTION_COOKIE, parseAttributionCookie } from '@/lib/signup-attribution';
@@ -27,9 +27,8 @@ export default async function OnboardingPage({ searchParams }: { searchParams?: 
   // Where the sign-up came from, set by /signup (lib/signup-attribution.ts).
   // Sent with provision; the backend keeps only the first value per account.
   const attribution = parseAttributionCookie(cookies().get(ATTRIBUTION_COOKIE)?.value);
-  const nextParam = typeof searchParams?.next === 'string'
-    && searchParams.next.startsWith('/') && !searchParams.next.startsWith('//')
-    && !searchParams.next.split('?')[0].startsWith('/onboarding') ? searchParams.next : null;
+  const next = safeReturnPath(searchParams?.next);
+  const nextParam = next && !new URL(next, 'https://app.implexa.ai').pathname.startsWith('/onboarding') ? next : null;
 
   // Read before ANY provisioning/invite side effect. An unavailable lookup
   // must not make a returning user look new, even on a stale onboarding URL.

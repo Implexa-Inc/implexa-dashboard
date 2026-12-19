@@ -6,6 +6,7 @@
  * 0076) via POST /api/v2/me/proficiency.
  */
 
+import { safeReturnPath } from '@/lib/navigation';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { readUserProfile } from '@/lib/profile-read';
@@ -24,9 +25,7 @@ export default async function ProficiencyPage({ searchParams }: { searchParams?:
     .from('users').select('id, organization_id, display_name').eq('id', session.user.id));
   if (!profile?.organization_id) redirect('/onboarding');
 
-  const next = typeof searchParams?.next === 'string' && searchParams.next.startsWith('/')
-    ? searchParams.next
-    : '/onboarding/role';
+  const next = safeReturnPath(searchParams?.next) || '/onboarding/role';
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-12">

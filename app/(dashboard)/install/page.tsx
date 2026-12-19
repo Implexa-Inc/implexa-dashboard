@@ -1,24 +1,8 @@
-/**
- * /install — connect Claude to Tukido.
- *
- * Hero-first design (entire.io-style power-user vibe):
- *   - Primary: universal `curl install.sh | bash` command (one paste).
- *     Installs API key, hooks, plugin, MCP wiring — works on macOS/Linux/WSL.
- *   - After-install commands shown inline (`claude`, `/implexa:setup`,
- *     `/implexa:record-skill`).
- *   - Alt surfaces (Cowork, Desktop UI install, Chat connector) live behind
- *     a single collapsed disclosure for users who don't run Claude Code.
- *
- * Logged-in users get a pre-baked install-token curl (zero browser hop —
- * fastest UX). Fallback to the universal `curl install.sh | bash` when
- * token mint fails. Both ultimately produce a working install.
- */
-
+/** Installation is opt-in. Viewing the guide never issues a credential. */
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { readUserProfile } from '@/lib/profile-read';
-import { callBackend } from '@/lib/api';
 import InstallFlow from './install-flow';
 import HeroInstall from './hero-install';
 import { desktopAppLive, macDownloadUrl } from '@/lib/app-links';
@@ -38,7 +22,7 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
   // Find the most-recently-created active API key (surface only the prefix —
   // never expose the full key in HTML). Last-used timestamp powers the
   // "Connection is active" hero state when the user has an existing install.
-  const { data: keys } = await supabase
+  const { data: keys, error: keyError } = await supabase
     .from('api_keys')
     .select('id, name, key_prefix, created_at, last_used_at')
     .eq('user_id', profile.id)
@@ -46,38 +30,11 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
     .order('last_used_at', { ascending: false, nullsFirst: false })
     .limit(1);
 
+  if (keyError) throw new Error('Could not check connected devices. Please try again.');
   const hasKey         = (keys || []).length > 0;
   const keyPrefix      = keys?.[0]?.key_prefix || null;
   const lastConnected  = keys?.[0]?.last_used_at || keys?.[0]?.created_at || null;
   const installName    = keys?.[0]?.name || null;
-
-  // Mint a fresh install token for the tokenized curl shown on the hero —
-  // this lets logged-in dashboard users skip the browser Approve roundtrip
-  // (the script redeems the token directly for an API key). The HeroInstall
-  // client component refreshes the token on every Copy click so it never
-  // goes stale, even if the tab has been open for hours.
-  //
-  // Failure mode is non-fatal: when mint fails (backend down, etc.), the
-  // hero falls back to the universal `curl install.sh | bash` line — same
-  // outcome, just with the browser Approve hop.
-  // Same install token works for both Claude Code AND Codex — different
-  // script URL, identical token-redemption flow server-side. So we mint
-  // once and construct two curls.
-  let installCurl: string | null = null;
-  let installCurlCodex: string | null = null;
-  try {
-    const tokenResp = await callBackend('/api/v2/install-tokens', {
-      jwt:    session.access_token,
-      method: 'POST',
-    });
-    if (tokenResp?.token) {
-      const apiBase = (process.env.NEXT_PUBLIC_IMPLEXA_API_URL || 'https://core.implexa.ai').replace(/\/$/, '');
-      installCurl      = `curl -fsSL "${apiBase}/install.sh?t=${tokenResp.token}" | bash`;
-      installCurlCodex = `curl -fsSL "${apiBase}/install-for-codex.sh?t=${tokenResp.token}" | bash`;
-    }
-  } catch (_) {
-    // Silent fallback to universal curl.
-  }
 
   // Platform-fix detection: has Anthropic shipped the Cowork hooks fix?
   // Backed by the platform_signals table — populated server-side the
@@ -125,10 +82,10 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
 
         <PageHeader title="Run your agents">
           <p className="text-reading app-page-description">
-            One download. The app connects Tukido to your own Claude or Codex and runs your agents there, as you, free. That&apos;s it.
+            Tukido Desktop connects to Claude or Codex on your computer. Your AI plan and Tukido usage limits apply.
           </p>
           <p className="text-reading app-page-description">
-            Claude Code runs in the background, so you don&apos;t work there. Build, run, and approve every agent right here in Tukido.
+            Install only on a computer you control. Review each request for access before you approve it.
           </p>
         </PageHeader>
 
@@ -143,7 +100,7 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
             >
               ↓ Download Tukido for Mac
             </a>
-            <span className="text-secondary text-ink-500">Universal · macOS 11+ · signed &amp; notarized · free · connects your Claude or Codex for you</span>
+            <span className="text-secondary text-ink-500">macOS 12 or later · Developer signed and notarized by Apple · Hosted on GitHub by Implexa Inc.</span>
           </div>
         )}
 
@@ -153,12 +110,10 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
         <details className="card !p-0 group mt-2" {...(hasKey ? { open: true } : {})}>
           <summary className="cursor-pointer hover:bg-ink-800/40 transition-colors px-4 py-3 select-none flex items-center gap-2 text-ui text-ink-100">
             <span className="text-ink-400 group-open:rotate-90 transition-transform inline-block">▸</span>
-            <span>Prefer the terminal? Connect Claude Code or Codex with one command <span className="text-ink-500">(advanced)</span></span>
+            <span>Review the Claude Code and Codex installers <span className="text-ink-500">(advanced)</span></span>
           </summary>
           <div className="px-4 pb-4 pt-3 border-t border-ink-700/60">
             <HeroInstall
-              initialInstallCurl={installCurl}
-              initialInstallCurlCodex={installCurlCodex}
               hasKey={hasKey}
               keyPrefix={keyPrefix}
               installName={installName}
@@ -185,7 +140,6 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
               hasKey={hasKey}
               keyPrefix={keyPrefix}
               coworkHooksLive={coworkHooksLive}
-              installCurl={installCurl}
             />
           </div>
         </details>
@@ -206,9 +160,9 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
               </summary>
               <div className="px-4 pb-4 pt-1 text-secondary text-ink-200 leading-relaxed space-y-3 border-t border-ink-700/60">
                 <p className="text-reading">
-                  One command. Reverses everything the install script set up: API key file, hooks, MCP wiring, Claude Code plugin, AND the launchctl-set env vars (those survive shell <code className="text-secondary bg-ink-800 px-1 rounded">unset</code> and re-leak into new Terminal tabs on macOS — biggest source of &ldquo;why does my fresh install still pick up the old account?&rdquo;).
+                  Review the removal script before running it. It removes the following items from this computer: API key file, hooks, MCP wiring, Claude Code plugin, AND the launchctl-set env vars (those survive shell <code className="text-secondary bg-ink-800 px-1 rounded">unset</code> and re-leak into new Terminal tabs on macOS — biggest source of &ldquo;why does my fresh install still pick up the old account?&rdquo;).
                 </p>
-                <pre className="bg-ink-950 border border-ink-700 rounded-md p-3 text-micro text-ink-100 font-mono overflow-x-auto">curl -fsSL https://core.implexa.ai/uninstall.sh | bash</pre>
+                <a className="underline" href="https://core.implexa.ai/uninstall.sh">Download the Tukido removal script (.sh)</a>
                 <p className="text-reading text-ink-400">
                   Idempotent — safe to re-run anytime. After it finishes, opening a fresh Terminal and running the install command gives you a true fresh-install experience (browser auth runs, no env vars leak through).
                 </p>
@@ -250,7 +204,7 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
               </summary>
               <div className="px-4 pb-4 pt-1 text-secondary text-ink-200 leading-relaxed space-y-2 border-t border-ink-700/60">
                 <p className="text-reading"><strong className="text-ink-100">Claude Code (CLI)</strong> is the most-tested install. Best capture, full plugin support, and what we run end-to-end QA against.</p>
-                <p><strong className="text-ink-100">Codex (CLI)</strong> is fully supported as of v0.16. Same agents and library, same <code className="text-secondary bg-ink-800 px-1 rounded">/implexa:run</code> wedge. Use the second curl above.</p>
+                <p><strong className="text-ink-100">Codex (CLI)</strong> is fully supported as of v0.16. Same agents and library, same <code className="text-secondary bg-ink-800 px-1 rounded">/implexa:run</code> wedge. See the Codex installer above.</p>
                 <p><strong className="text-ink-100">Claude Code (Desktop)</strong> if you prefer a visual install — same capture as the CLI version, just clicked-through.</p>
                 <p className="text-reading">All three give you the full 7 slash commands and 30+ MCP tools. Your agents and library are cloud-hosted and shared across whichever runtimes you install on.</p>
                 <p className="text-reading text-ink-400">Cursor, Gemini CLI, Cowork, and Claude chat work for read-only browsing but don&apos;t support full capture yet — pick Claude Code or Codex if you want to build and capture agents.</p>

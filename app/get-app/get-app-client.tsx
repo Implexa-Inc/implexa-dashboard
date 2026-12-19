@@ -5,14 +5,13 @@
  * authorized executor connects to this account.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Logo } from '@/components/logo';
 import { createClient } from '@/lib/supabase/client';
 import { DEFAULT_LANDING_ROUTE } from '@/lib/navigation';
 import { computeSetupStatus, hasUsedSetupKey } from '@/lib/setup-status';
 
-const CONNECT_CURL = 'curl -fsSL https://core.implexa.ai/install.sh | bash';
 const POLL_MS = 4000;
 
 type Platform = 'mac' | 'computer' | 'mobile';
@@ -34,10 +33,6 @@ export default function GetAppClient({ accountId, dmgUrl, firstName, destination
   const [downloaded, setDownloaded] = useState(false);
   const [connected, setConnected] = useState(false);
   const [connectionSlow, setConnectionSlow] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [showCommand, setShowCommand] = useState(false);
-  const alternateSetup = useRef<HTMLDetailsElement>(null);
-
   useEffect(() => { setPlatform(detectPlatform()); }, []);
   useEffect(() => {
     if (!nativeHandoff || connected) return;
@@ -80,16 +75,6 @@ export default function GetAppClient({ accountId, dmgUrl, firstName, destination
     return () => { alive = false; clearInterval(timer); clearTimeout(navigation); document.removeEventListener('visibilitychange', check); };
   }, [accountId, destination, hasSelectedAgent, nativeHandoff, platform, router]);
 
-  async function copyCurl() {
-    try {
-      await navigator.clipboard.writeText(CONNECT_CURL);
-      setCopied(true);
-    } catch {
-      setShowCommand(true);
-      if (alternateSetup.current) alternateSetup.current.open = true;
-    }
-  }
-
   if (connected || nativeHandoff) {
     return (
       <main className="min-h-screen flex items-center justify-center px-6 bg-ink-950">
@@ -129,24 +114,14 @@ export default function GetAppClient({ accountId, dmgUrl, firstName, destination
             : downloaded
             ? <p className="text-reading text-ink-400">Open the downloaded disk image in Finder. Drag <strong>Tukido</strong> into Applications, then choose <strong>Open Tukido</strong> to continue with this account.</p>
             : <p className="text-reading text-ink-400">Already installed? <a className="underline" href={openApp}>Open Tukido</a>.</p>}
-          {!downloaded && <p className="text-secondary text-ink-400">macOS 12 or later. Signed and notarized by Apple.</p>}
+          {!downloaded && <p className="text-secondary text-ink-400">macOS 12 or later. This disk image comes from Implexa Inc. on GitHub and is signed by the developer and notarized by Apple.</p>}
           <p className="text-secondary text-ink-400" role="status">{sharedAgent ? 'Open Tukido to continue with the agent you selected.' : 'Tukido will open your workspace when this computer connects.'}</p>
         </div>}
-        {platform==='computer' && <div className="mt-7">
-          <p className="mb-2 text-reading text-ink-400">The desktop app runs on a Mac. You can set up a connection from your terminal.</p>
-          <button type="button" className="btn-primary" onClick={copyCurl}>{copied ? 'Copied' : 'Copy setup command'}</button>
-          <p className="mt-2 text-reading text-ink-400">Paste the command into your terminal. Tukido will continue when your connection is ready.</p>
+        {platform && platform !== 'mobile' && <div className="mt-7 space-y-3">
+          {platform === 'mac' && downloaded && <a href={dmgUrl} className="underline">Download again</a>}
+          {platform === 'computer' && <p className="text-reading text-ink-400">The desktop app runs on a Mac. Review the optional plugin setup for Claude Code or Codex on your computer.</p>}
+          <a href="/install" className={platform === 'computer' ? 'btn-primary inline-flex' : 'underline block'}>See installation options</a>
         </div>}
-        {platform && platform!=='mobile' && <details ref={alternateSetup} className="mt-7">
-          <summary className="cursor-pointer text-ui text-ink-400">Other setup options</summary>
-          <div className="mt-3 flex flex-col items-start gap-3">
-            {platform==='mac' && downloaded && <a href={dmgUrl} className="underline">Download again</a>}
-            {showCommand && <p role="status" className="text-secondary text-ink-400">Select and copy the command below.</p>}
-            <code className="break-all text-secondary">{CONNECT_CURL}</code>
-            {platform==='mac' && <button type="button" className="btn-outline" onClick={copyCurl}>{copied?'Copied':'Copy setup command'}</button>}
-            <a href="/install" className="underline">See installation options</a>
-          </div>
-        </details>}
       </div>
     </main>
   );

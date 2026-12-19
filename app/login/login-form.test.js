@@ -96,3 +96,30 @@ test('Continue with X keeps the creator return destination',async()=>{
     assert.equal(new URL(oauth.options.redirectTo).searchParams.get('next'),'/creator');
   } finally {await page.close();}
 });
+
+test('a proposal explains the account check before showing any credential fields or provider buttons', async () => {
+  const next = '/agent-proposals/return/' + crypto.randomUUID();
+  let oauth;
+  const page = await renderLogin(null, next, { signInWithOAuth: async input => { oauth = input; return { error: null }; } });
+  try {
+    assert.match(document.body.textContent, /Review a Tukido proposal/);
+    assert.equal(document.querySelector('input, form, a'), null);
+    assert.equal(page.button('Continue with Google'), undefined);
+    assert.equal(oauth, undefined);
+    await React.act(async () => page.button('Continue to Tukido sign-in').click());
+    assert.ok(document.querySelector('input[autocomplete="current-password"]'));
+    await React.act(async () => page.button('Continue with Google').click());
+    assert.equal(new URL(oauth.options.redirectTo).searchParams.get('next'), next);
+  } finally { await page.close(); }
+});
+
+test('review, auth and setup documents prevent embedding on other origins and suppress referrers', async () => {
+  const routes = await require('../../next.config.js').headers();
+  for (const source of ['/agent-proposals/:path*', '/login', '/signup', '/cli-auth', '/auth/:path*', '/get-app', '/install']) {
+    const rule = routes.find(r => r.source === source);
+    const headers = Object.fromEntries(rule.headers.map(h => [h.key, h.value]));
+    assert.equal(headers['Referrer-Policy'], 'no-referrer');
+    assert.equal(headers['X-Content-Type-Options'], 'nosniff');
+    assert.match(headers['Content-Security-Policy'], /frame-ancestors 'self'/);
+  }
+});

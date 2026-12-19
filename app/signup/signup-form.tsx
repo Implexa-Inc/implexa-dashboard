@@ -122,8 +122,8 @@ export default function SignupForm({
     <main className="min-h-screen flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="mb-6"><Logo height={18} /></div>
-        <h1 className="text-3xl font-semibold tracking-tight mb-2 text-ink-50">Create your account</h1>
-        <p className="text-ink-300 text-reading mb-8">Free forever, unlimited agents. No credit card required.</p>
+        <h1 className="text-3xl font-semibold tracking-tight mb-2 text-ink-50">Create your Tukido account</h1>
+        <p className="text-ink-300 text-reading mb-8">Tukido is operated by Implexa Inc. If you sign up by email, choose a unique password for Tukido.</p>
 
         <div className="card space-y-4">
           {/* GitHub goes first — Implexa's audience is developers, so GH is
@@ -164,7 +164,7 @@ export default function SignupForm({
                    onChange={(e) => setName(e.target.value)} className="input" />
             <input type="email" aria-label="Email address" required placeholder="you@work.com" value={email}
                    onChange={(e) => setEmail(e.target.value)} className="input" />
-            <PasswordInput aria-label="Password" required minLength={8} placeholder="password (8+ chars)" value={password}
+            <PasswordInput aria-label="New Tukido password" autoComplete="new-password" required minLength={8} placeholder="password (8+ chars)" value={password}
                    onChange={(e) => setPassword(e.target.value)} className="input" />
             {error && <p className="text-reading text-state-fail">{error}</p>}
             <button type="submit" disabled={loading} className="btn-primary w-full">
@@ -183,7 +183,7 @@ export default function SignupForm({
         </div>
 
         <p className="text-reading text-ink-300 text-center mt-6 px-4">
-          By signing up you agree to our terms of service and privacy policy. Work email recommended — Tukido offers team-based features (skill sharing, org-shared library) that require a verified business domain.
+          By signing up you agree to our terms of service and <a className="underline" href="https://implexa.ai/privacy">privacy policy</a>. Work email recommended — Tukido offers team-based features (skill sharing, org-shared library) that require a verified business domain.
         </p>
       </div>
     </main>

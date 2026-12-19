@@ -10,7 +10,7 @@ type OS = 'mac' | 'windows' | 'linux' | 'unknown';
 // in Claude", so we drop the redundant "Claude" prefix on the tabs.
 //
 // Note: Code (CLI) is intentionally NOT listed here as an alt-surface tab.
-// The universal curl in the page-level hero IS the CLI install — duplicating
+// The terminal guide above IS the CLI install — duplicating
 // it inside the alt-surfaces disclosure would just confuse users. The
 // `Surface` type still includes 'code-cli' to keep the rendering branch
 // intact for any deep links or migrated state.
@@ -33,13 +33,10 @@ const SURFACES: Array<{ id: Surface; label: string; subtitle: string; recommende
 const PLUGIN_MARKETPLACE_CMD = '/plugin marketplace add Implexa-Inc/implexa-claude-plugin';
 const PLUGIN_INSTALL_CMD     = '/plugin install implexa@implexa';
 
-const SETUP_HOOKS_CMD = `curl -sL https://raw.githubusercontent.com/Implexa-Inc/implexa-claude-plugin/main/scripts/install-user-hooks.sh | bash`;
-
 export default function InstallFlow({
   hasKey,
   keyPrefix,
   coworkHooksLive = false,
-  installCurl    = null,
 }: {
   hasKey:           boolean;
   keyPrefix:        string | null;
@@ -52,13 +49,6 @@ export default function InstallFlow({
    *   - Verify step drops the "conversation-turn capture not available" caveat
    */
   coworkHooksLive?: boolean;
-  /**
-   * Pre-baked curl command containing a one-time-use install token. The
-   * install script the curl downloads redeems the token for a fresh API
-   * key — zero manual key handling. When null (token mint failed, rare),
-   * the CLI section falls back to the manual API-key prompt flow.
-   */
-  installCurl?:    string | null;
 }) {
   // Default to Claude Code (Desktop): plugin install via Customize is the
   // most accessible path AND it supports full capture (hooks fire there).
@@ -90,7 +80,7 @@ export default function InstallFlow({
   // installer writes to ~/.claude/settings.json which both Desktop and CLI
   // honor.
   //
-  // For code-cli specifically: Step A's pre-baked curl IS the hooks installer
+  // For code-cli specifically: Step A's Tukido installer IS the hooks installer
   // (it ALSO installs hooks + the plugin in one go). So we hide the separate
   // Step 3 for CLI users — it would just re-run the same script redundantly.
   //
@@ -154,7 +144,7 @@ export default function InstallFlow({
       )}
 
       {/* ── Step 1 (API key) — REMOVED as a top-level step ──
-        * The universal curl hero auto-mints keys. The only surface that
+        * The terminal guide uses device approval. The only surface that
         * still needs a visible key is Chat (Custom Connector URL) — for
         * that one, we show a small inline "Get your API key first →" note
         * directly under the URL CodeBlock in the chat surface card. No
@@ -214,48 +204,19 @@ export default function InstallFlow({
         </p>
 
         {/* Surface-specific content */}
-        <SurfaceContent surface={surface} hasKey={hasKey} keyPrefix={keyPrefix} coworkHooksLive={coworkHooksLive} installCurl={installCurl} />
+        <SurfaceContent surface={surface} hasKey={hasKey} keyPrefix={keyPrefix} coworkHooksLive={coworkHooksLive} />
       </Section>
 
       {/* ── Step (CLI / Code-Desktop / Cowork-when-live only): Setup hooks ─ */}
       {showHooksStep && hooksStepNum !== null && (
         <Section
           number={hooksStepNum}
-          title="Enable full capture (one more command)"
-          subtitle="Do this — it's the difference between Tukido capturing tool calls only vs. tool calls + every prompt and assistant response. The latter is what makes the recorded skill actually replayable. You're already in a terminal — paste one command."
+          title="Optional prompt and response capture"
+          subtitle="Hooks let Tukido capture prompts and assistant responses during recording. Skip this step if you only want tool calls recorded."
         >
           <div className="space-y-3">
-            {/* Non-coder reassurance — collapsed by default so the step stays
-             * clean for confident users. Same <details> pattern as the
-             * "What does this script do?" block below for visual consistency. */}
-            <details className="rounded-lg border border-ink-700 bg-ink-800/40 text-secondary text-ink-200 leading-relaxed group">
-              <summary className="cursor-pointer hover:bg-ink-800/60 transition-colors px-3 py-2 select-none flex items-center gap-1.5">
-                <span className="text-ink-400 group-open:rotate-90 transition-transform inline-block">▸</span>
-                <span className="font-medium text-ink-100">Not a developer? You&apos;re fine — read this first.</span>
-              </summary>
-              <div className="px-3 pb-3 pt-1 border-t border-ink-700/60">
-                <p className="text-reading mb-2 mt-2">
-                  This is one safe command. The script handles everything — just answer{' '}
-                  <code className="bg-ink-900 px-1 rounded">y</code> when prompted and paste your API key when it asks. It will:
-                </p>
-                <ol className="pl-4 list-decimal space-y-0.5 marker:text-ink-500">
-                  <li>Install <strong>Homebrew</strong> if missing (Mac&apos;s standard package manager — common dev tool)</li>
-                  <li>Install <strong>Node.js</strong> (common dev tool — needed by Tukido&apos;s MCP server)</li>
-                  <li>Ask you to paste your API key (the one you copied above)</li>
-                  <li>Configure Claude to capture skills</li>
-                </ol>
-                <p className="text-reading mt-2 text-ink-400">
-                  Takes ~3–5 min the first time (mostly downloads), instant on re-runs. You may be asked for your Mac password once — that&apos;s normal for installing system tools.
-                </p>
-              </div>
-            </details>
-            <p className="text-reading text-ink-300 ">
-              <strong className="text-ink-100">Run this in a regular terminal</strong> (not inside Claude Code). If Claude Code is still running from Step 2, type <code className="bg-ink-800 px-1 rounded">/exit</code> to leave it first, OR just open a new Terminal tab (<strong>Cmd + T</strong>).
-              <span className="block text-ink-400 mt-1">
-                Then paste the command below and press Enter.
-              </span>
-            </p>
-            <CodeBlock code={SETUP_HOOKS_CMD} oneLine />
+            <p>Review the script and its changes to Claude settings first. It may install dependencies and save a Tukido API key locally. Run the downloaded script with Bash only if you want these changes.</p>
+            <a className="underline" href="https://github.com/Implexa-Inc/implexa-claude-plugin/blob/main/scripts/install-user-hooks.sh">Review the hooks installer on GitHub</a>
             <details className="text-secondary text-ink-300">
               <summary className="cursor-pointer hover:text-ink-100 select-none">What exactly does this script do? (details)</summary>
               <div className="mt-2 pl-4 space-y-1 leading-relaxed">
@@ -279,7 +240,7 @@ export default function InstallFlow({
         <div className="space-y-3">
           <p className="text-reading text-ink-200 ">
             {surface === 'code-cli'
-              ? <>If you launched <code className="bg-ink-800 px-1.5 py-0.5 rounded text-secondary">claude</code> in Step B, you&apos;re already there — skip ahead. If Claude Code was already running before the curl, type <code className="bg-ink-800 px-1.5 py-0.5 rounded text-secondary">/exit</code> and relaunch <code className="bg-ink-800 px-1.5 py-0.5 rounded text-secondary">claude</code> so it picks up the new plugin.</>
+              ? <>If you launched <code className="bg-ink-800 px-1.5 py-0.5 rounded text-secondary">claude</code> in Step B, you&apos;re already there — skip ahead. If Claude Code was already running before installing, type <code className="bg-ink-800 px-1.5 py-0.5 rounded text-secondary">/exit</code> and relaunch <code className="bg-ink-800 px-1.5 py-0.5 rounded text-secondary">claude</code> so it picks up the new plugin.</>
               : surface === 'code-desktop'
               ? <>Fully quit Claude Code with <strong>Cmd+Q</strong> (not just close the window), then relaunch.</>
               : surface === 'cowork'
@@ -342,7 +303,7 @@ export default function InstallFlow({
   );
 }
 
-function SurfaceContent({ surface, hasKey, keyPrefix, coworkHooksLive, installCurl }: { surface: Surface; hasKey: boolean; keyPrefix: string | null; coworkHooksLive: boolean; installCurl: string | null }) {
+function SurfaceContent({ surface, hasKey, keyPrefix, coworkHooksLive }: { surface: Surface; hasKey: boolean; keyPrefix: string | null; coworkHooksLive: boolean }) {
   const apiKeyHint = hasKey
     ? 'Your API key is in ~/.zshrc — the install script picks it up automatically.'
     : 'Generate an API key in Step 1 first.';
@@ -414,53 +375,7 @@ function SurfaceContent({ surface, hasKey, keyPrefix, coworkHooksLive, installCu
           </p>
         </div>
 
-        {installCurl ? (
-          // ── Pre-baked curl path (passwordless one-paste install) ──────
-          <>
-            <p className="text-reading text-ink-200 mb-2 ">
-              <strong className="text-ink-50">A.</strong> Open <strong>Terminal</strong> on your Mac (<em>Cmd+Space</em>, type <em>terminal</em>, Enter). Then paste this <strong>one command</strong> — it does everything: API key, dependencies, hooks, <em>and</em> the plugin itself.
-            </p>
-            <CodeBlock code={installCurl} oneLine />
-            <p className="text-reading text-ink-400 mt-2 ">
-              The token in the URL is single-use and expires in 10 minutes — refresh this page if you wait too long.
-            </p>
-            <details className="text-secondary text-ink-400 mt-2">
-              <summary className="cursor-pointer hover:text-ink-200 select-none">What does this script do? (details)</summary>
-              <ul className="mt-2 pl-4 list-disc space-y-1 leading-relaxed">
-                <li>Redeems the install token → mints a fresh API key for your account</li>
-                <li>Saves it to <code className="text-secondary bg-ink-800 px-1 rounded">~/.claude/implexa.env</code> (chmod 600)</li>
-                <li>Installs <strong>jq</strong> + <strong>Node.js</strong> via Homebrew if missing</li>
-                <li>Patches <code className="text-secondary bg-ink-800 px-1 rounded">~/.claude/settings.json</code> to register hooks</li>
-                <li>Registers the MCP server in <code className="text-secondary bg-ink-800 px-1 rounded">claude_desktop_config.json</code></li>
-                <li>Installs the <strong>Tukido plugin</strong> into Claude Code (skills + slash commands)</li>
-                <li>Runs a smoke test to verify the chain works</li>
-              </ul>
-            </details>
-            <details className="text-secondary text-ink-400 mt-2">
-              <summary className="cursor-pointer hover:text-ink-200 select-none">Prefer manual setup with your own API key?</summary>
-              <div className="mt-2 pl-4 space-y-2 leading-relaxed">
-                <p>Set your API key in <code className="text-secondary bg-ink-800 px-1 rounded">~/.zshrc</code> and run the install script directly:</p>
-                <CodeBlock
-                  code={`echo 'export IMPLEXA_API_KEY="<paste your imp_live_... key>"' >> ~/.zshrc
-source ~/.zshrc
-curl -fsSL https://raw.githubusercontent.com/Implexa-Inc/implexa-claude-plugin/main/scripts/install-user-hooks.sh | bash`}
-                />
-                <p className="text-ink-500">Generate keys at <Link href="/settings/api-keys" className="text-action-accent hover:underline">Settings → API keys</Link>.</p>
-              </div>
-            </details>
-          </>
-        ) : (
-          // ── Fallback: token mint failed, manual API-key flow ──────────
-          <>
-            <p className="text-reading text-ink-200 mb-2 ">
-              <strong className="text-ink-50">A.</strong> Open <strong>Terminal</strong> on your Mac (<em>Cmd+Space</em>, type <em>terminal</em>, Enter). Then paste this to save your API key:
-            </p>
-            <CodeBlock
-              code={`echo 'export IMPLEXA_API_KEY="<paste your imp_live_... key>"' >> ~/.zshrc
-source ~/.zshrc`}
-            />
-          </>
-        )}
+        <p>Use the Claude Code installer in the terminal guide above. Only approve a sign-in that you started on your own computer.</p>
 
         {/* Step B — launch Claude Code. Plugin is already installed by Step A's
          * script so there's no third step inside Claude Code anymore. */}

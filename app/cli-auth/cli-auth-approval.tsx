@@ -118,16 +118,9 @@ export default function CliAuthApproval({
       <div className="card text-center">
         <h1 className="text-2xl font-semibold text-ink-50 mb-3">This login request expired.</h1>
         <p className="text-ink-200 leading-relaxed mb-6">
-          {isApp ? 'Return to Tukido to start again.' : sessionInfo?.status === 'expired'
-            ? (isApp ? 'Return to Tukido to start again.' : 'Restart the install to get a fresh verification code.')
-            : 'We couldn\'t find this login session. It may have expired or the verification code might be wrong.'}
+          {isApp ? 'Return to Tukido to start again.' : 'Return to your terminal to request a new code only if you started this setup.'}
+          {' '}If someone sent you this link, close this tab.
         </p>
-        {!isApp && <code className="block text-micro bg-ink-900 border border-ink-700 rounded p-3 font-mono text-ink-200 mb-4 overflow-x-auto">
-          curl -fsSL https://core.implexa.ai/install.sh | bash
-        </code>}
-        {!isApp && <p className="text-secondary text-ink-400">
-          Or visit <Link href="/install" className="text-action-accent hover:underline">/install</Link> for the full guide.
-        </p>}
       </div>
     );
   }
@@ -164,7 +157,7 @@ export default function CliAuthApproval({
       <div className="card space-y-4">
         <h1 className="text-xl font-semibold text-ink-50">Continue to Tukido</h1>
         <p className="text-reading text-ink-300">Connect this Mac to <strong className="text-ink-100">{email}</strong>.</p>
-        <p className="text-reading text-ink-400">Confirm the code shown in Tukido matches <strong>{verificationCode}</strong>.</p>
+        <p className="text-reading text-ink-400">Continue only if you started sign-in on your own Mac. Confirm the code shown in Tukido matches <strong>{verificationCode}</strong>.</p>
         <button type="button" className="btn-primary w-full" disabled={state !== 'idle'} onClick={handleApprove}>
           {state === 'approving' ? 'Connecting…' : `Continue as ${accountName}`}
         </button>
@@ -191,7 +184,7 @@ export default function CliAuthApproval({
           {verificationCode}
         </p>
         <p className="text-reading text-ink-400 mt-3 ">
-          Make sure this matches the code shown in your terminal. If they don&apos;t match, click Deny — something&apos;s wrong.
+          Approve only if you started setup on your own computer and this code matches your terminal. If someone sent you this link or code, choose Deny.
         </p>
       </div>
 
