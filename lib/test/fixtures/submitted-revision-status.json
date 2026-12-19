@@ -1,0 +1,54 @@
+{
+  "running": {
+    "ok": true,
+    "requestId": "d41d8cd9-1111-4000-8000-aaaaaaaaaaaa",
+    "requestStatus": "claimed",
+    "outcome": "active",
+    "resultCompleteness": "unconfirmed",
+    "resultRunId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "resultRunState": "running",
+    "failureReason": null,
+    "reviewableResultStatus": "none",
+    "reviewableResult": null,
+    "recoveryAction": null
+  },
+  "failed": {
+    "ok": true,
+    "requestId": "d41d8cd9-1111-4000-8000-aaaaaaaaaaaa",
+    "requestStatus": "done",
+    "outcome": "failed",
+    "resultCompleteness": "unconfirmed",
+    "resultRunId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "resultRunState": "failed",
+    "failureReason": null,
+    "reviewableResultStatus": "none",
+    "reviewableResult": null,
+    "recoveryAction": null
+  },
+  "partial": {
+    "ok": true,
+    "requestId": "d41d8cd9-1111-4000-8000-aaaaaaaaaaaa",
+    "requestStatus": "done",
+    "outcome": "needs_input",
+    "resultCompleteness": "partial",
+    "resultRunId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "resultRunState": "completed",
+    "failureReason": null,
+    "reviewableResultStatus": "none",
+    "reviewableResult": null,
+    "recoveryAction": null
+  },
+  "completed": {
+    "ok": true,
+    "requestId": "d41d8cd9-1111-4000-8000-aaaaaaaaaaaa",
+    "requestStatus": "done",
+    "outcome": "succeeded",
+    "resultCompleteness": "complete",
+    "resultRunId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "resultRunState": "completed",
+    "failureReason": null,
+    "reviewableResultStatus": "none",
+    "reviewableResult": null,
+    "recoveryAction": null
+  }
+}

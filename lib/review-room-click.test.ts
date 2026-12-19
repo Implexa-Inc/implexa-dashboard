@@ -804,26 +804,30 @@ test('A THROWN FETCH leaves Sending, keeps the drafts AND the note', async () =>
 
 // ── a failed submitted revision opens a real successor round ───────────────
 
-test('Open revision attempt resolves the request to its actual child run', async () => {
-  (globalThis as Record<string, unknown>).fetch = async (url: string, init: { body?: string }) => {
-    const body = JSON.parse(String(init?.body ?? '{}'));
-    calls.push({ url: String(url), body });
-    return {
-      status: 200,
-      json: async () => ({
-        ok: true, requestId: submittedSession.submittedRequestId,
-        outcome: 'succeeded', resultRunId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-      }),
-    } as unknown as Response;
-  };
-  await mount({ agentSlug: 'chapter-cutter', session: submittedSession });
-  await click(buttons().find((button) => button.textContent?.includes('Open revision attempt'))!);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].body.action, 'continuation_status');
-  assert.equal(calls[0].body.sessionId, FIXTURE_SESSION_ID);
-  assert.deepEqual(navigation.routerCalls.push, ['/review/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb']);
-  root.unmount();
-});
+// Actual getSubmittedRevisionStatus responses from the backend service at
+// 2f960f2. Each has the same submitted review and current fenced child.
+const revisionStatuses = JSON.parse(readFileSync(
+  new URL('./test/fixtures/submitted-revision-status.json', import.meta.url), 'utf8',
+));
+for (const stage of ['running', 'failed', 'partial', 'completed']) {
+  test(`Open revision attempt opens the correct destination for a ${stage} child`, async () => {
+    const response = revisionStatuses[stage];
+    assert.equal(response.requestId, submittedSession.submittedRequestId);
+    (globalThis as Record<string, unknown>).fetch = async (url: string, init: { body?: string }) => {
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      calls.push({ url: String(url), body });
+      return { status: 200, json: async () => response } as unknown as Response;
+    };
+    await mount({ agentSlug: 'chapter-cutter', session: submittedSession });
+    await click(buttons().find((button) => button.textContent?.includes('Open revision attempt'))!);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].body.action, 'continuation_status');
+    assert.equal(calls[0].body.sessionId, FIXTURE_SESSION_ID);
+    const destination = stage === 'completed' ? '/review/' : '/runs/';
+    assert.deepEqual(navigation.routerCalls.push, [destination + response.resultRunId]);
+    root.unmount();
+  });
+}
 
 test('Add more feedback opens a successor draft without cloning submitted issues', async () => {
   const nextSessionId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';

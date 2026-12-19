@@ -662,8 +662,8 @@ export default function ReviewRoom(props: ReviewRoomProps) {
 
   /**
    * A submitted session carries a REQUEST id, not necessarily a run id. Resolve it
-   * before navigating: a completed continuation opens its child Review Room; a failed
-   * request with no child opens the agent's request-aware runs surface.
+   * before navigating. Open Review only for a complete child. Work has the live
+   * progress, failure details and any outstanding questions for other children.
    */
   const openSubmittedRevision = useCallback(async () => {
     if (!session?.id) return;
@@ -673,8 +673,10 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       const { body } = await reviewAction({ action: 'continuation_status', sessionId: session.id });
       if (!body?.ok) { setError(body?.error || 'Could not locate that revision attempt.'); return; }
       if (body.resultRunId) {
-        const resultRunId=String(body.resultRunId);
-        router.push(recoveredFeedback ? `/runs/${encodeURIComponent(resultRunId)}`
+        const resultRunId = String(body.resultRunId);
+        const delivered = body.outcome === 'succeeded' && body.resultCompleteness === 'complete'
+          && body.resultRunState === 'completed';
+        router.push(recoveredFeedback || !delivered ? `/runs/${encodeURIComponent(resultRunId)}`
           : props.trainingSlug ? trainingReviewHref(props.trainingSlug,resultRunId) : `/review/${encodeURIComponent(resultRunId)}`);
         return;
       }

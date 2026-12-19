@@ -82,7 +82,7 @@ test('a still-running revision says WAIT and offers no retry at all', async () =
   } finally { rendered.cleanup(); }
 });
 
-test('a no-ledger process-start lease says it is confirming and unlocks only after the deadline', async () => {
+test('a pending launch never promises a retry and unlocks only on a fresh server response', async () => {
   let reads = 0;
   const rendered = await render('review-continuation-recovery.tsx', { requestId: REQUEST }, {
     backend: (path: string) => {
@@ -95,8 +95,9 @@ test('a no-ledger process-start lease says it is confirming and unlocks only aft
     },
   });
   try {
-    assert.match(rendered.text(), /confirming whether the previous revision started/i);
-    assert.match(rendered.text(), /Confirming the previous revision/);
+    assert.match(rendered.text(), /refresh attempt details to check the status/i);
+    assert.match(rendered.text(), /Checking revision progress/);
+    assert.doesNotMatch(rendered.text(), /retry will become available|ready to retry/i);
     assert.doesNotMatch(rendered.text(), /This revision is still running/);
     assert.equal(rendered.queryByText(/^Retry revision$/), null);
     await rendered.act(() => new Promise((resolve) => setTimeout(resolve, 400)));
