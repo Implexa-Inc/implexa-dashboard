@@ -343,6 +343,22 @@ export function resolveDefaultLanding(s: LandingSnapshot): string {
  */
 export const DEFAULT_LANDING_ROUTE = '/start';
 
+// Validate a relative path both before and after browser URL normalization.
+// Return the original query unchanged so device codes and review returns survive.
+export function safeReturnPath(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')
+    || /[\\\u0000-\u001f\u007f]/.test(value)) return null;
+  const origin = 'https://app.implexa.ai';
+  try {
+    const target = new URL(value, origin);
+    if (target.origin !== origin || target.pathname.startsWith('//')) return null;
+    const path = decodeURIComponent(target.pathname);
+    if (path.startsWith('//') || /[\\\u0000-\u001f\u007f]/.test(path)
+      || new URL(path, origin).pathname.startsWith('//')) return null;
+    return value;
+  } catch { return null; }
+}
+
 /**
  * The one description of where an authenticated user goes, in precedence order.
  *
@@ -351,9 +367,6 @@ export const DEFAULT_LANDING_ROUTE = '/start';
  *   2. `intent` — a website idea to review in the private Build chat.
  *   3. `next` — an explicit deep link (cli-auth, install, invite chains).
  *   4. the state-aware default landing.
- *
- * `next` is expected to be pre-sanitised by the caller's own open-redirect
- * guard; this function does not widen what those guards allow.
  */
 export function postAuthDestination(o: {
   next?:      string | null;
@@ -362,7 +375,7 @@ export function postAuthDestination(o: {
 } = {}): string {
   if (o.adoptSlug) return `/workflows/${o.adoptSlug}`;
   if (o.intent) return `/create?intent=${encodeURIComponent(o.intent)}`;
-  return o.next || DEFAULT_LANDING_ROUTE;
+  return safeReturnPath(o.next) || DEFAULT_LANDING_ROUTE;
 }
 
 // ── Shell chrome ─────────────────────────────────────────────────────────────

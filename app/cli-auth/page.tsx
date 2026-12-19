@@ -46,11 +46,8 @@ export default async function CliAuthPage({ searchParams }: { searchParams: { co
           <div className="mb-6 flex justify-center"><Logo height={20} /></div>
           <h1 className="text-2xl font-semibold text-ink-50 mb-3">Missing verification code</h1>
           <p className="text-reading text-ink-300 leading-relaxed">
-            This page only works when opened from the install script (the URL needs to look like{' '}
-            <code className="text-secondary bg-ink-800 px-1 rounded">/cli-auth?code=ABCD-1234</code>).
-          </p>
-          <p className="text-ink-400 text-reading mt-6">
-            Run <code className="text-secondary bg-ink-800 px-1 rounded">curl -fsSL https://core.implexa.ai/install.sh | bash</code> in your terminal to start a fresh install.
+            If you started signing in on your own device, return to Tukido or your terminal and request a new code.
+            If someone sent you this link, close this tab.
           </p>
         </div>
       </main>

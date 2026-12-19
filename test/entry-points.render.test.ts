@@ -137,3 +137,23 @@ test('NO ordinary entry point lands on Home any more', async () => {
   const res = await callbackGET(new Request('https://app.implexa.ai/auth/callback'));
   assert.equal(new URL(res.headers.get('location')!).pathname, '/start');
 });
+
+test('login uses fixed recovery copy and never renders instructions supplied through the URL', async () => {
+  supa.__setSession(null);
+  for (const [error, expected] of [
+    ['External instructions', 'Tukido couldn’t sign you in. Please try again.'],
+    ['email_confirmation_failed', 'Email confirmation failed. Request a new link from Tukido.'],
+    ['same_browser_required', 'Open the verification link in the browser where you started, or sign in directly.'],
+  ]) {
+    const form = await loginPage({ searchParams: { error } }) as { props: { initialError: string } };
+    assert.equal(form.props.initialError, expected);
+  }
+});
+
+test('login and signup keep ambiguous return addresses off the sign-in path', async () => {
+  for (const page of [loginPage, signupPage]) {
+    for (const next of ['//example.invalid', '/\\example.invalid', '/a/..//example.invalid', '/%2Fexample.invalid', '/\n/example.invalid', 'https://example.invalid']) {
+      assert.equal(await landingOf(page, { next }), DEFAULT_LANDING_ROUTE);
+    }
+  }
+});

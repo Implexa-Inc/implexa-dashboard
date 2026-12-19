@@ -3,7 +3,15 @@ const nextConfig = {
   reactStrictMode: true,
   async headers() {
     // Protect the initial document, redirects and requests before metadata renders.
-    return [{ source: '/agent-proposals/:path*', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] }];
+    const headers = [
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Content-Security-Policy', value: "base-uri 'self'; frame-ancestors 'self'; object-src 'none'" },
+    ];
+    return [
+      '/agent-proposals/:path*', '/login', '/signup', '/auth/:path*', '/cli-auth', '/get-app',
+      '/forgot-password', '/reset-password', '/install', '/onboarding/:path*',
+    ].map(source => ({ source, headers }));
   },
   experimental: { serverActions: { bodySizeLimit: '2mb' } },
 };

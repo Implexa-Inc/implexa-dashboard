@@ -18,7 +18,7 @@ import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
 import { readUserProfile, ProfileReadUnavailableError } from '@/lib/profile-read';
-import { postAuthDestination } from '@/lib/navigation';
+import { postAuthDestination, safeReturnPath } from '@/lib/navigation';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { desktopSignInBackendRequest } from '@/lib/desktop-signin-server';
 
@@ -33,21 +33,12 @@ async function recordVerifiedEmailSignup(accessToken: string) {
   } catch { /* Ordinary sign-in remains valid when optional desktop provenance is unavailable. */ }
 }
 
-// Safelist `next` redirects to internal paths only — prevents open-redirect
-// abuse via `?next=https://evil.example`.
-function sanitizeNext(next: string | null): string | null {
-  if (!next) return null;
-  if (!next.startsWith('/')) return null;
-  if (next.startsWith('//')) return null;
-  return next;
-}
-
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code       = url.searchParams.get('code');
   const tokenHash  = url.searchParams.get('token_hash');
   const otpType    = url.searchParams.get('type') as EmailOtpType | null;
-  let next         = sanitizeNext(url.searchParams.get('next'));
+  let next         = safeReturnPath(url.searchParams.get('next'));
   const supabase   = createClient();
 
   // ─── Path A — token_hash flow (cross-browser email verification) ──────
@@ -63,7 +54,7 @@ export async function GET(request: Request) {
     });
     if (error) {
       const loginUrl = new URL('/login', url.origin);
-      loginUrl.searchParams.set('error', `Email confirmation failed: ${error.message}`);
+      loginUrl.searchParams.set('error', 'email_confirmation_failed');
       if (next) loginUrl.searchParams.set('next', next);
       return NextResponse.redirect(loginUrl);
     }
@@ -83,14 +74,7 @@ export async function GET(request: Request) {
       // and give the user a useful message instead of the raw error.
       const isPkceMismatch = /PKCE code verifier not found/i.test(error.message);
       const loginUrl = new URL('/login', url.origin);
-      if (isPkceMismatch) {
-        loginUrl.searchParams.set(
-          'error',
-          'This verification link was opened in a different browser than where you signed up. Open the link in the same browser, or sign in with email + password directly.',
-        );
-      } else {
-        loginUrl.searchParams.set('error', error.message);
-      }
+      loginUrl.searchParams.set('error', isPkceMismatch ? 'same_browser_required' : 'sign_in_failed');
       if (next) loginUrl.searchParams.set('next', next);
       return NextResponse.redirect(loginUrl);
     }

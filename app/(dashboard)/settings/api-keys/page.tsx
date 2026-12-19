@@ -16,6 +16,7 @@ import PageHeader from '@/components/page-header';
  * with bookmarks, deep links, and the `?next=/install` flow.
  */
 
+import { safeReturnPath } from '@/lib/navigation';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -23,14 +24,6 @@ import { callBackend } from '@/lib/api';
 import ApiKeysManager from './manager';
 
 export const dynamic = 'force-dynamic';
-
-// Whitelist `next` redirect targets so we don't open-redirect.
-function sanitizeNext(next: string | undefined): string | null {
-  if (!next) return null;
-  if (!next.startsWith('/')) return null;
-  if (next.startsWith('//')) return null;
-  return next;
-}
 
 export default async function ApiKeysPage({
   searchParams,
@@ -47,7 +40,7 @@ export default async function ApiKeysPage({
     keys = r.keys || [];
   } catch (_) {}
 
-  const next = sanitizeNext(searchParams?.next);
+  const next = safeReturnPath(searchParams?.next);
   const cameFromInstall = next === '/install';
 
   return (

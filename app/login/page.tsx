@@ -16,26 +16,22 @@
 
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { postAuthDestination } from '@/lib/navigation';
+import { postAuthDestination, safeReturnPath } from '@/lib/navigation';
 import LoginForm from './login-form';
 
 export const dynamic = 'force-dynamic';
-
-// Whitelist `next` redirect targets so we don't open-redirect.
-function sanitizeNext(next: string | undefined): string | null {
-  if (!next) return null;
-  if (!next.startsWith('/')) return null;
-  if (next.startsWith('//')) return null;
-  return next;
-}
 
 export default async function LoginPage({
   searchParams,
 }: {
   searchParams?: { next?: string; error?: string };
 }) {
-  const next  = sanitizeNext(searchParams?.next);
-  const error = searchParams?.error || null;
+  const next  = safeReturnPath(searchParams?.next);
+  // Never put instructions from a URL or identity provider beside a password field.
+  const code = searchParams?.error;
+  const error = code === 'email_confirmation_failed' ? 'Email confirmation failed. Request a new link from Tukido.'
+    : code === 'same_browser_required' ? 'Open the verification link in the browser where you started, or sign in directly.'
+    : code ? 'Tukido couldn’t sign you in. Please try again.' : null;
 
   const supabase = createClient();
   const { data: { session } } = await supabase.auth.getSession();

@@ -105,3 +105,24 @@ test('a connected browser offers Open Tukido and a cold app waits for its check-
     assert.equal(native.document.querySelector('a[href$=".dmg"]'), null);
   } finally { native.cleanup(); }
 });
+
+test('computer onboarding offers the guide without copying shell instructions', async () => {
+  const view = await render(fixture, { platform: 'Win32', userAgent: 'Windows' });
+  try {
+    assert.equal(view.getByText('See installation options').getAttribute('href'), '/install');
+    assert.doesNotMatch(view.text(), /curl |Copy setup command|paste the command/i);
+    assert.equal(view.document.querySelector('button'), null);
+  } finally { view.cleanup(); }
+});
+
+test('optional installers use public HTTPS scripts without account tokens or clipboard actions', async () => {
+  const view = await render('../install/hero-install.tsx', { hasKey: false, keyPrefix: null, installName: null, lastConnected: null });
+  try {
+    assert.deepEqual(Array.from(view.document.querySelectorAll('a'), a => a.getAttribute('href')), [
+      'https://core.implexa.ai/install.sh', 'https://core.implexa.ai/install-for-codex.sh',
+    ]);
+    assert.match(view.text(), /review it in a text editor/);
+    assert.equal(view.document.querySelector('button'), null);
+    assert.equal(view.calls.backend.length, 0);
+  } finally { view.cleanup(); }
+});
