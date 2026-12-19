@@ -304,3 +304,31 @@ test('an unreadable recovery state renders nothing rather than inventing one', a
       'a failed read is not a state; guessing one here would be the same class of bug as guessing a process ended');
   } finally { rendered.cleanup(); }
 });
+
+test('validated terminal files are reviewable while automatic checks remain inconclusive', async () => {
+  // Producer output from reviewContinuationRecoveryState in the Backend delivery suite.
+  const actual = JSON.parse(readFileSync(new URL('../../../lib/test/fixtures/review-files-state.json', import.meta.url), 'utf8'));
+  let completed = 0;
+  const rendered = await render('review-continuation-recovery.tsx', { requestId: REQUEST, onCompleted: () => { completed++; } },
+    { backend: () => actual });
+  try {
+    assert.match(rendered.text(), /Revised files ready for review/);
+    assert.match(rendered.text(), /couldn’t verify every requested change/);
+    assert.equal(rendered.getByText(/^Review revised files$/).getAttribute('href'), `/review/${actual.fileReviewRunId}`);
+    await rendered.click(rendered.getByText(/^Refresh attempt details$/));
+    assert.equal(completed, 0);
+    assert.doesNotMatch(rendered.text(), /retry revision|revision is complete|feedback was applied/i);
+    assert.ok(rendered.calls.backend.every(call => !call.init?.method || call.init.method === 'GET'));
+  } finally { rendered.cleanup(); }
+});
+
+test('a run pointer or malformed review hint alone never claims revised files', async () => {
+  for (const extra of [{ runId: REQUEST }, { fileReviewRunId: '../outside' }]) {
+    const rendered = await render('review-continuation-recovery.tsx', { requestId: REQUEST },
+      { backend: stateReply('settling', extra) });
+    try {
+      assert.match(rendered.text(), /Revised delivery is not yet verified/);
+      assert.equal(rendered.queryByText(/^Review revised files$/), null);
+    } finally { rendered.cleanup(); }
+  }
+});

@@ -89,3 +89,16 @@ test('rendered one-run unscoped preference is advisory and author-overridable', 
   assert.match(html, /<button[^>]*>Approve anyway<\/button>/);
   assert.doesNotMatch(html, /<button[^>]+disabled=""[^>]*>Approve anyway/);
 });
+
+test('the owner can inspect stage handling even when there was no direct instruction at launch', () => {
+  // Captured from inspect() after actual 0676 PostgreSQL disclosure and handling.
+  const actual = JSON.parse(readFileSync(new URL('../test-fixtures/automatic-work-coaching-history.json', import.meta.url), 'utf8'));
+  const html = renderToStaticMarkup(React.createElement(AgentLearningsCard, {
+    canInspectOwnLearningInfluence: true, slug: actual.active[0].scope.agentSlug,
+    initialPayload: actual, initialSource: 'ready',
+  }));
+  assert.ok(html.includes(`href="/runs/${actual.active[0].lastAppliedRun}"`));
+  assert.match(html, /Agent reported applied/);
+  assert.match(html, /does not prove this rule caused the outcome/);
+  assert.doesNotMatch(html, /supply pending|never|no record/);
+});

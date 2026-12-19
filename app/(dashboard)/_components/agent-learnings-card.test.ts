@@ -338,3 +338,22 @@ test('genuine author request failures remain unavailable rather than hidden', as
     } finally { r.cleanup(); }
   }
 });
+
+test('a Coach link reveals the private rules panel only for the owner and exact anchor', async () => {
+  for (const allowed of [true, false]) {
+    const r = await render('agent-learnings-card.tsx',
+      { slug: 'test-agent', canInspectOwnLearningInfluence: allowed }, { backend: () => ready });
+    try {
+      const panel = r.document.createElement('details');
+      panel.id = 'agent-learnings';
+      r.document.body.appendChild(panel);
+      r.window.history.replaceState(null, '', '#other');
+      r.window.dispatchEvent(new r.window.HashChangeEvent('hashchange'));
+      assert.equal(panel.open, false);
+      r.window.history.replaceState(null, '', '#agent-learnings');
+      r.window.dispatchEvent(new r.window.HashChangeEvent('hashchange'));
+      assert.equal(panel.open, allowed);
+      if (!allowed) assert.equal(r.calls.backend.length, 0);
+    } finally { r.cleanup(); }
+  }
+});
