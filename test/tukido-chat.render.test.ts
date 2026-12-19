@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {render, type Rendered} from '../lib/test/render.ts';
+import {fixtureArtifacts, fixtureIssues, submitFixture} from '../lib/review-multi-file-fixture.ts';
 import {emptyCard} from '../lib/review-recorder.ts';
 
 const element = <T extends HTMLElement>(r: Rendered, selector: string) => {
@@ -431,6 +432,40 @@ test('the Work index suppresses the pane and launcher even after a run chat was 
   assert.equal(activeArea(r),'Work');
 });
 
+test('submitted reviews keep one seekable feedback list and recovery in Work, even without a composer', async t => {
+  const {session} = submitFixture.fresh;
+  const props = (revisionChatPilot: boolean) => ({
+    path: '/review/' + session.runId, owner: recordingOwner, sent: () => {},
+    revisionPilot: {
+      runId: session.runId, agentName: 'Video Studio', agentSlug: 'studio', session,
+      revisionChatPilot, runMarkup: true, production: null, isApprovalHold: false,
+      artifacts: fixtureArtifacts, initialArtifactId: session.selectedArtifactId, reviewArtifacts: [],
+      issues: fixtureIssues.map(issue => ({...issue, status: 'submitted', submittedRequestId: session.submittedRequestId})),
+      sources: { issues: 'ready', artifacts: 'ready', session: 'ready', evidence: 'ready', reviewer_resolutions: 'ready', review_artifacts: 'ready' },
+    },
+  });
+  const r = await render('../../../test/fixtures/tukido-chat.tsx', props(false));
+  t.after(() => r.cleanup());
+  for (const pilot of [false, true]) {
+    await r.rerender(props(pilot));
+    const work = element(r, '#tukido-chat-content-Work');
+    assert.equal(work.querySelector('.tukido-chat-empty'), null);
+    assert.equal(r.document.querySelectorAll('.result-note-list').length, 1);
+    assert.equal(work.querySelectorAll('.result-note-list li').length, fixtureIssues.length);
+    assert.equal(work.querySelector('#revision-chat-message'), null);
+    assert.equal(element(r, '.tukido-chat-page').querySelector('.review-actions-footer'), null);
+    assert.ok(work.contains(r.getByText('Open revision attempt')));
+    assert.ok(work.contains(r.getByText('Add more feedback')));
+    await r.click(ctl(r, 'Close chat'));
+    await r.click(r.getByText('Open feedback'));
+    assert.equal(panel(r).hidden, false);
+    assert.ok(work.contains(r.getByText('Your feedback')));
+    assert.equal(element(r, '.tukido-chat-layout').dataset.narrowPage, 'chat');
+    await r.click(element(r, '.result-note-list li button'));
+    assert.equal(element(r, '.tukido-chat-layout').dataset.narrowPage, 'source');
+  }
+});
+
 test('a future preference in Work offers the owner the exact result in Coach without saving a lesson', async t => {
   const runId = '11111111-1111-4111-8111-111111111111';
   const artifactId = '22222222-2222-4222-8222-222222222222';
@@ -516,6 +551,11 @@ test('revision chat saves an exact timestamp and leaves the only Run revision ac
   const preview=element(r,'[aria-label="Revision preview"]');
   assert.equal(workspace.hasAttribute('data-revision-action'),false);
   assert.ok(work.contains(preview));
+  const list = element(r,'.result-note-list');
+  assert.ok(work.contains(list) && !workspace.contains(list));
+  assert.match(list.textContent ?? '', /Cover the webcam error/);
+  assert.ok(list.compareDocumentPosition(composer) & r.window.Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.ok(preview.compareDocumentPosition(composer) & r.window.Node.DOCUMENT_POSITION_FOLLOWING);
   assert.ok(preview.classList.contains('revision-pilot-action'));
   assert.match(preview.textContent ?? '',/Original.*08:34.*Cover the webcam error.*None requested/);
   const runButton=r.getByText(/^Run revision$/);

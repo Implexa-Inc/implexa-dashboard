@@ -994,8 +994,7 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
 .tukido-revision-feedback { display: flex; min-height: 0; flex-direction: column; }
 .tukido-chat-content[data-work-feedback="true"] { overflow: hidden; }
 .tukido-chat-content[data-work-feedback="true"] .tukido-work-feedback-slot,
-.tukido-revision-feedback,
-.tukido-revision-history { flex: 1; }
+.tukido-revision-feedback { flex: 1; }
 .tukido-chat-content:has(.chat-frame-fill), .tukido-coach-slot:has(.chat-frame-fill) { display: flex; min-height: 0; flex-direction: column; }
 .tukido-coach-slot:has(.chat-frame-fill) { flex: 1; }
 .chat-frame-fill { --chat-inner-inset:clamp(5px, 1.5vw, 12px); }
@@ -1032,8 +1031,24 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
 @container chat-message (max-width:360px) {
   .chat-message-actions > :is(button, a) { width:100%; min-height:44px; white-space:normal; text-align:center; }
 }
-.tukido-revision-feedback { gap: 12px; }
-.tukido-revision-history { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* The grouped notes are the conversation. Reserve space for them even when a
+   recovery card is tall. At high zoom the whole stack can scroll as well. */
+.tukido-revision-feedback {
+  gap: 12px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.tukido-revision-feedback > * { flex-shrink: 0; min-width: 0; }
+.tukido-revision-feedback > aside { flex: 1 0 auto; max-height: none; }
+.tukido-revision-feedback > aside > div:has(> .sr-only:only-child) { padding: 0; border: 0; }
+.tukido-revision-feedback .result-note-list { flex: 1 0 12rem; }
+.tukido-revision-feedback .result-note-list li > div { flex-wrap: wrap; }
+.tukido-revision-feedback .review-actions-footer { position: static; }
+.tukido-revision-feedback .review-actions-footer:empty { display: none; }
+.tukido-revision-feedback .revision-pilot-action { margin: 0; }
+.tukido-revision-feedback .revision-pilot-action p { margin-block: 0; }
+.tukido-revision-feedback .revision-pilot-action .workspace-decision-meta { padding-block: 0; border: 0; }
 .tukido-chat-empty { display: grid; justify-items: start; gap: 14px; padding: 10px 4px; color: var(--text-muted); font-size: var(--fs-reading); }
 .tukido-chat-empty > :has(textarea) { width:100%; }
 .build-plan-document { border:1px solid var(--border-subtle); border-radius:var(--r-md); background:var(--bg-surface); }
@@ -1091,7 +1106,7 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
   .tukido-chat-layout[data-narrow-page="source"] > .tukido-chat-panel { display:none; }
   .tukido-chat-layout[data-chat-open="true"][data-narrow-page="source"]:has([data-chat-note-draft],.chat-anchor-chip,.chat-notes-disclosure) > .tukido-chat-panel { display:flex; position:sticky; bottom:0; height:auto; max-height:44dvh; overflow:auto; border-top:1px solid var(--border-subtle); }
   .tukido-chat-layout[data-narrow-page="source"] .tukido-chat-heading,
-  .tukido-chat-layout[data-narrow-page="source"] .tukido-revision-history,
+  .tukido-chat-layout[data-narrow-page="source"] .tukido-revision-feedback > :is(aside, .revision-pilot-action),
   .tukido-chat-layout[data-narrow-page="source"] .chat-frame-messages { display:none; }
   .tukido-chat-layout[data-narrow-page="source"] .chat-notes-block .result-note-list { max-height:110px; }
   .tukido-chat-layout[data-narrow-page="source"] .chat-notes-group[data-nearby="true"][data-full-notes="false"] .chat-notes-full { display:none; }
@@ -1137,8 +1152,6 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
 .coaching-actions .training-decision-origin span { padding:0; border-radius:0; background:transparent; }
 .coaching-actions .training-decision-card h3 { margin-top:4px; }
 .coaching-actions .training-decision-card > button { grid-column:1; justify-self:start; background:transparent; }
-.revision-pilot-grid > aside { max-height: none; }
-.revision-pilot-grid .review-actions-footer { position: static; }
 .revision-pilot-included { max-height: min(28dvh, 240px); overflow: auto; overscroll-behavior: contain; }
 
 @media (max-width: 479px) {
@@ -1146,7 +1159,7 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
 }
 
 @container workspace (min-width: 840px) {
-  .workspace-columns[data-actions="true"], .revision-pilot-grid[data-revision-action], .finished-run-layout[data-actions="true"] {
+  .workspace-columns[data-actions="true"], .finished-run-layout[data-actions="true"] {
     grid-template-columns: minmax(0, 1fr) clamp(260px, 24cqi, 314px);
     column-gap: 22px;
   }
@@ -1155,10 +1168,8 @@ a.agent-state:hover {text-decoration:underline;text-underline-offset:2px;}
   .finished-decision { grid-column:2; grid-row:1 / span 2; }
   .finished-after-result { grid-column:1; }
   .workspace-columns > .coaching-actions { grid-column: 2; grid-row: 1; }
-  .revision-pilot-grid[data-revision-action] > .revision-pilot-action { grid-column: 2; grid-row: 1 / span 2; }
-  .revision-pilot-grid[data-revision-action] > aside { grid-column: 1; grid-row: 2; }
   @media (min-height: 600px) {
-    .workspace-actions, .run-detail-rail, .revision-pilot-grid[data-revision-action] > .revision-pilot-action {
+    .workspace-actions, .run-detail-rail {
       position: sticky;
       top: calc(var(--app-topbar-height, 0px) + 16px);
       max-height: calc(100dvh - var(--app-topbar-height, 0px) - 32px);

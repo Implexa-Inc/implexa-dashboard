@@ -498,6 +498,7 @@ export function reviewSubmissionView(input: {
     // a draft written between this room's last read and the server's snapshot — and
     // where they do, the server is right.
     const n = state.submittedCount ?? frozenCount ?? draftCount;
+    const sent = `${n} ${changeWord(n)} ${n === 1 ? 'was' : 'were'} sent as one revision`;
     const drifted = state.submittedCount !== null && frozenCount !== null && state.submittedCount !== frozenCount;
     return {
       mode: 'queued',
@@ -513,8 +514,8 @@ export function reviewSubmissionView(input: {
       // screen's claim from a hopeful one. A drift is stated rather than hidden: the
       // room showed one number and the server committed another.
       statusLine: drifted
-        ? `${n} ${changeWord(n)} were sent as one revision — this room had shown ${frozenCount}.`
-        : `${n} ${changeWord(n)} were sent as one revision.`,
+        ? `${sent} — this room had shown ${frozenCount}.`
+        : `${sent}.`,
       errorLine: null,
       continuationId: state.continuationId,
       submissionId: state.submissionId,

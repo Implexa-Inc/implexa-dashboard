@@ -618,7 +618,7 @@ test('missing Desktop bridge fails visibly and sends nothing', async () => {
   Object.defineProperty(dom.window, 'implexaDesktop', { configurable: true, value: undefined });
   await mount();
   await click(buttons().find((button) => button.textContent?.includes('Open other file'))!);
-  assert.match(text(), /Open Review Room in the Implexa desktop app/);
+  assert.match(text(), /Open Review Room in the Tukido desktop app/);
   assert.equal(calls.length, 0);
   root.unmount();
 });

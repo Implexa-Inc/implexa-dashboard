@@ -31,7 +31,7 @@ test('real ReviewRoom renders active actions, collapsed history, Add more, and e
   try {
     assert.equal(buttons(room, 'Mark as resolved').length, 1, 'an unsent draft is not reviewer-resolvable');
     assert.equal(room.queryByText('Mark all as resolved'), null);
-    const details = room.document.querySelector('details');
+    const details = room.document.querySelector<HTMLDetailsElement>('.result-note-list > details');
     assert.ok(details); assert.equal(details.open, false);
     assert.match(details.textContent || '', /Resolved \(1\).*Reviewer-resolved history/);
     assert.ok(room.queryByText('Add more feedback'));
@@ -58,7 +58,7 @@ test('individual resolve consumes the exact backend-produced response including 
     assert.equal(buttons(room, 'Mark as resolved').length, 0);
     assert.equal(room.queryByText('Mark all as resolved'), null);
     assert.ok(room.queryByText('Send 0 unresolved + 1 new change'));
-    assert.match(room.document.querySelector('details')?.textContent || '', /Resolved \(2\)/);
+    assert.match(room.document.querySelector<HTMLDetailsElement>('.result-note-list > details')?.textContent || '', /Resolved \(2\)/);
   } finally { room.cleanup(); }
 });
 
@@ -159,6 +159,6 @@ test('double click is single-flight; rerender adopts durable resolution and a ne
     incoming.session = { ...incoming.session, id: 'b8178000-0000-4000-8000-000000000077', state: 'draft' };
     await room.rerender(incoming);
     assert.ok(room.queryByText('Send 0 unresolved + 1 new change'));
-    assert.match(room.document.querySelector('details')?.textContent || '', /Resolved \(2\)/);
+    assert.match(room.document.querySelector<HTMLDetailsElement>('.result-note-list > details')?.textContent || '', /Resolved \(2\)/);
   } finally { room.cleanup(); }
 });

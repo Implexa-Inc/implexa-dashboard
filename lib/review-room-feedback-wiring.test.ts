@@ -77,7 +77,10 @@ test('the saved anchor is built from the frozen draft, never from the player', (
     'reading mediaRef.current.currentTime at save time is the same bug one layer down');
   const builder = source.slice(source.indexOf('const buildAnchor'), source.indexOf('const dismissIssue'));
   assert.ok(builder.length > 200, 'anchor/save region not found — this guard would be vacuous');
-  assert.equal(/mediaRef\.current/.test(builder), false,
+  // Coach can read frame dimensions for a full-frame mark. Neither the
+  // media element nor its local alias may supply a time during a save.
+  const withoutDimensionRead = builder.replace('const video = mediaRef.current;', '');
+  assert.doesNotMatch(withoutDimensionRead, /mediaRef\.current|currentTime|playheadMs|\bvideo\.(?!videoWidth\b|videoHeight\b)/,
     'the draft holds the position the reviewer aimed at; the player has moved on');
 });
 

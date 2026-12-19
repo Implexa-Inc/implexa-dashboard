@@ -9,6 +9,7 @@
 // service-role key exists anywhere on this path.
 
 import { test } from 'node:test';
+import { resolveReviewAction } from './review-actions.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -65,14 +66,20 @@ test('the proxy is an allowlist, not a passthrough', () => {
   assert.doesNotMatch(proxy, /body\.path|body\.url|target\.headers/);
 });
 
-test('the submit action forwards ONLY the session id and the note', () => {
-  const submit = actions.slice(actions.indexOf("case 'submit'"), actions.indexOf("case 'accept'"));
-  const forwarded = /body: \{([^}]*)\}/.exec(submit);
-  assert.ok(forwarded, 'the submit body could not be located');
-  // Nothing but the note rides along: no issue ids, no digests, no identity the
-  // server did not ask for and would not verify.
-  assert.match(forwarded![1], /revisionNote/);
-  assert.doesNotMatch(forwarded![1], /issue|digest|token|user/i);
+test('neither submit path forwards caller identity, credentials or an unverified issue list', () => {
+  const sessionId = 'aaaaaaaa-1111-4111-8111-111111111111';
+  const input = {
+    sessionId, revisionNote: 'Tighten the intro', revisionMode: 'selected_files',
+    issueIds: [sessionId], userId: sessionId, token: 'ignored', digest: 'a'.repeat(64),
+    headers: {Authorization: 'ignored'}, path: '/ignored',
+  };
+  const path = `/api/v2/review/sessions/${sessionId}/submit`;
+  assert.deepEqual(resolveReviewAction('submit', input), {
+    method: 'POST', path, body: {revisionNote: input.revisionNote, revisionMode: 'selected_files'},
+  });
+  assert.deepEqual(resolveReviewAction('submit', {...input, recoveredExport: true}), {
+    method: 'POST', path, body: {recoveredExport: true},
+  });
 });
 
 test('the revision note never reaches the browser console or a URL', () => {
