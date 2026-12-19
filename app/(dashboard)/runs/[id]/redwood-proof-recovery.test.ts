@@ -4,10 +4,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const page = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'runs', '[id]', 'page.tsx'), 'utf8');
-const review = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'review', '[runId]', 'page.tsx'), 'utf8');
+const route = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'review', '[runId]', 'page.tsx'), 'utf8');
+const review = readFileSync(join(process.cwd(), 'app', '(dashboard)', '_components', 'review-room-page.tsx'), 'utf8');
 const room = readFileSync(join(process.cwd(), 'app', '(dashboard)', '_components', 'review-room.tsx'), 'utf8');
 
 test('run and Review Room render stage competence separately from learnings', () => {
+  assert.match(route, /return ReviewRoomPage\(props\)/);
   assert.match(page, /<StageCompetenceProof/);
   assert.match(page, /getReviewPacket\(r\.id\)/);
   assert.match(page, /aria-label="Learnings used"/);
