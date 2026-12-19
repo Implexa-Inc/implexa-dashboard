@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "contractVersion": "customer-contribution-draft.v2",
+  "id": "3ac0d81e-5ff5-43d5-9273-f440f2c4881f",
+  "shareDigest": "60492d245e2287e7f1aa385242931edddc924b6c2ac4f2dea3a0b21d20d39629",
+  "status": "suggested",
+  "guidance": {
+    "judgment": "Let the audience see the reaction that gives a line its meaning.",
+    "appliesWhen": "When a facial expression carries the meaning of a line.",
+    "instruction": "Keep the speaker visible until the key line lands before cutting away."
+  },
+  "scopeSuggestion": {
+    "property": "presenter_graphic_integration",
+    "relation": "accepted"
+  }
+}

@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {webcrypto} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {render} from '../../../../lib/test/render.ts';
 const U=(n:number)=>`80000000-0000-4000-8000-${String(n).padStart(12,'0')}`,H='a'.repeat(64);
 const c={id:U(1),shareDigest:H,createdAt:'2026-11-21T18:00:00Z',canSuggest:true,teaching:null};
@@ -52,4 +53,38 @@ test('a pending cached suggestion explains its status and retry only opens that 
  const actions:any[]=[];
  const r=await render('../training/[slug]/customer-training-inbox.tsx',props,{fetch:(async(_url:any,init:any={})=>{if(!init.method)return list();const body=JSON.parse(init.body);actions.push(body);return actions.length===1?{ok:false,json:async()=>({ok:false,reason:'contribution_suggestion_preparing'})}:response(proposal);}) as typeof fetch});
  try{await r.click(r.getByText('Review suggestion →'));assert.match(r.text(),/same saved result/);assert.equal(r.document.querySelector('textarea'),null);const retry=[...r.document.querySelectorAll('button')].find(button=>button.textContent==='Try again')!;assert.ok(retry);await r.click(retry);assert.equal(r.document.querySelector('img'),null);assert.equal((r.document.querySelector('textarea') as HTMLTextAreaElement).value,Object.values(guidance).join(' '));assert.deepEqual(actions,[{action:'draft',id:c.id,shareDigest:H},{action:'draft',id:c.id,shareDigest:H}]);}finally{r.cleanup();}
+});
+
+// Actual synthetic PostgreSQL → customerContributions textOnly response.
+const sharedText=JSON.parse(readFileSync(new URL('../../../../lib/test/fixtures/customer-text-preview.json',import.meta.url),'utf8'));
+const browser={...props,versionId:null,sessionId:null,selectedId:sharedText.id,selectedDigest:sharedText.shareDigest};
+test('a browser can inspect the selected general lesson without a local source, editing or teaching',async()=>{
+ const requests:any[]=[];
+ const r=await render('../training/[slug]/customer-training-inbox.tsx',browser,{fetch:(async(_url:any,init:any)=>{
+  requests.push(JSON.parse(init.body));return response(sharedText);
+ }) as typeof fetch});
+ try{
+  assert.deepEqual(requests,[{action:'draft',id:sharedText.id,shareDigest:sharedText.shareDigest,textOnly:true}]);
+  assert.ok(r.text().includes(sharedText.guidance.appliesWhen));
+  assert.ok(r.text().includes(sharedText.guidance.instruction));
+  assert.equal(r.document.querySelector('textarea,button,img,video'),null);
+  assert.doesNotMatch(r.text(),/Review as training|Continue to training/);
+ }finally{r.cleanup();}
+});
+test('web review refuses stale or source-bearing text and offers retry without requesting media',async()=>{
+ for(const invalid of [{...sharedText,shareDigest:H},{...sharedText,excerpt:'PRIVATE-CANARY'}]){
+  const requests:any[]=[];
+  const r=await render('../training/[slug]/customer-training-inbox.tsx',browser,{fetch:(async(_url:any,init:any)=>{
+   requests.push(JSON.parse(init.body));return response(requests.length===1?invalid:sharedText);
+  }) as typeof fetch});
+  try{
+   assert.match(r.text(),/could not be verified/);
+   assert.doesNotMatch(r.text(),/PRIVATE-CANARY/);
+   assert.ok(!r.text().includes(sharedText.guidance.instruction));
+   await r.click(r.getByText('Check again'));
+   assert.ok(r.text().includes(sharedText.guidance.instruction));
+   assert.equal(requests.length,2);
+   assert.ok(requests.every(body=>body.textOnly&&body.action==='draft'&&body.id===sharedText.id));
+  }finally{r.cleanup();}
+ }
 });
