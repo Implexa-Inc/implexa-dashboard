@@ -4,7 +4,7 @@ import { readMyWorkflows } from '@/lib/workflow-catalog';
 import { trainingReviewSlug } from '@/lib/training-review-routing';
 import { createClient } from '@/lib/supabase/server';
 import { getMyAgents } from '@/lib/agents-home';
-import { getReviewPacket, unavailableSources,reviewResultProvenance } from '@/lib/review';
+import { learningSourceNote, type LearningRuleSource, getReviewPacket, unavailableSources,reviewResultProvenance } from '@/lib/review';
 import { isValidatedVideoOutput } from '@/lib/generation-entry-eligibility';
 import { latestValidatedFinalOutput } from '@/lib/review-version-identity';
 import ReviewRoom from './review-room';
@@ -99,7 +99,7 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
   const versions = packet.lineage?.versions || [];
   const currentLabel = versions.find((v) => v.runId === packet.run!.id)?.label ?? null;
   type ReviewLearningProof = { id: string; launch_attempt_id: string; fencing_epoch: number; context_digest: string;
-    context: { rules?: Array<{ id: string; version: number; versionDigest: string; instruction: string }> } };
+    context: LearningRuleSource & { rules?: Array<{ id: string; version: number; versionDigest: string; instruction: string }> } };
   let reviewLearningProof: ReviewLearningProof | null = null;
   let reviewLearningHandling: Array<{ rule_version_id: string; handling: string; reason: string }> = [];
   let reviewLearningAvailable = true;
@@ -109,10 +109,15 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
     if (proof.error) reviewLearningAvailable = false;
     else if (proof.data) {
       reviewLearningProof = proof.data as ReviewLearningProof;
-      const handling = await supabase.from('run_learning_handling_receipts')
-        .select('rule_version_id,handling,reason').eq('attempt_context_id', proof.data.id).order('created_at', { ascending: true });
-      if (handling.error) reviewLearningAvailable = false;
-      else reviewLearningHandling = handling.data || [];
+      if (!Array.isArray(reviewLearningProof.context?.rules)
+        || (reviewLearningProof.context.managerPolicy === 'stage_selected_private' && reviewLearningProof.context.rules.length > 0)) {
+        reviewLearningAvailable = false;
+      } else if (reviewLearningProof.context.rules.length) {
+        const handling = await supabase.from('run_learning_handling_receipts')
+          .select('rule_version_id,handling,reason').eq('attempt_context_id', proof.data.id).order('created_at', { ascending: true });
+        if (handling.error || !Array.isArray(handling.data)) reviewLearningAvailable = false;
+        else reviewLearningHandling = handling.data || [];
+      }
     }
   } catch { reviewLearningAvailable = false; }
 
@@ -195,13 +200,13 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
 
       <section className="mb-5 rounded-lg border border-ink-800 bg-ink-950/40 p-4" aria-label="Learnings used">
         <h2 className="text-ui font-semibold text-ink-100">Learnings used</h2>
-        <p className="mt-1 text-secondary text-ink-500">Owner-approved rules frozen for this attempt. This is separate from stage skills above.</p>
         {!reviewLearningAvailable ? (
           <p className="mt-2 text-secondary text-state-needs">Attempt-bound learning proof is unavailable. No handling state is inferred.</p>
         ) : !reviewLearningProof ? (
           <p className="mt-2 text-secondary text-ink-500">No learning context was frozen for this run.</p>
         ) : (
           <div className="mt-2">
+            <p className="mt-1 text-secondary text-ink-400">{learningSourceNote(reviewLearningProof.context, packet.managerProof)}</p>
             <p className="text-reading text-ink-500">Attempt {reviewLearningProof.launch_attempt_id.slice(0, 12)} · fence {reviewLearningProof.fencing_epoch} · context {reviewLearningProof.context_digest.slice(0, 12)}</p>
             <ul className="mt-2 space-y-2">
               {(reviewLearningProof.context.rules || []).map((rule) => {
