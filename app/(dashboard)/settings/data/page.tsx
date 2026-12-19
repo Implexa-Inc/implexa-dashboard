@@ -13,6 +13,7 @@ import PageHeader from '@/components/page-header';
  * pattern as /settings/account (server fetch, client form).
  */
 
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { callBackend } from '@/lib/api';
@@ -55,8 +56,8 @@ export default async function DataSettingsPage() {
 
         <PageHeader title="Data & privacy">
           <p className="text-reading app-page-description">
-            Tukido learns from how you work to recommend better skills over time.
-            This is the data + consent control surface. You can change anything here at any time.
+            Choose what Tukido can learn from how you work. To manage expert recommendations in Claude and Codex, go to{' '}
+            <Link href="/settings/engines#expert-recommendations" className="underline">AI engines</Link>.
           </p>
         </PageHeader>
 

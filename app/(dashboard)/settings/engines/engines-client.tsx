@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { macDownloadUrl } from '@/lib/app-links';
 
 export type EngineReport = {
   engine: 'claude' | 'codex'; machine_id: string; app_installed: boolean; cli_installed: boolean;
-  authenticated: boolean; plugin_connected: boolean; healthy: boolean; plugin_version?: string | null;
+  authenticated: boolean; plugin_connected: boolean; healthy: boolean | null; plugin_version?: string | null;
   latest_plugin_version?: string | null; plan_type?: string | null; capabilities?: Record<string, boolean>;
   usage_snapshot?: { primary?: { usedPercent?: number; windowMinutes?: number; resetsAt?: string }; secondary?: { usedPercent?: number; windowMinutes?: number; resetsAt?: string }; recentRunCount?: number; estimatedRuntimeMinutes?: number };
   usage_confidence?: 'authoritative' | 'estimated' | 'unknown'; last_connection_at?: string | null;
@@ -16,6 +17,7 @@ type DesktopBridge = {
   runUpdate?: (engine: string) => unknown; openEngine?: (engine: string) => unknown;
   openEnginePermissions?: (engine: string, capability?: string) => unknown;
   openEngineAutomations?: (engine: string) => unknown;
+  openRecommendationSettings?: () => Promise<{ ok: boolean }>;
   handoffAgent?: (prompt: string, engine: string, target: string) => unknown;
   engineStatus?: () => Promise<Array<Record<string, unknown>>>;
 };
@@ -36,14 +38,56 @@ function Badge({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   return <span className={`text-secondary rounded-full border px-2 py-0.5 ${ok ? 'border-emerald-500/30 bg-emerald-500/10 text-state-ok' : 'border-ink-700 text-ink-400'}`}>{ok ? '✓ ' : ''}{children}</span>;
 }
 
-export default function EnginesClient({ reports }: { reports: EngineReport[] }) {
-  const [localReports, setLocalReports] = useState<EngineReport[] | null>(null);
+function ExpertRecommendations({ native }: { native: DesktopBridge | null | undefined }) {
+  const [state, setState] = useState<'idle' | 'opening' | 'error'>('idle');
+
+  async function manage() {
+    if (state === 'opening' || !native?.openRecommendationSettings) return;
+    setState('opening');
+    try {
+      // Only the trusted Desktop window can display or change consent.
+      const opened = await native.openRecommendationSettings();
+      setState(opened?.ok === true ? 'idle' : 'error');
+    } catch {
+      setState('error');
+    }
+  }
+
+  return (
+    <section id="expert-recommendations" aria-labelledby="recommendations-title" className="card mb-5 scroll-mt-20">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex-1 basis-80">
+          <h2 id="recommendations-title" className="text-lg font-semibold text-ink-50">Expert recommendations</h2>
+          <p className="mt-1 text-reading text-ink-300">
+            Let Claude and Codex suggest a trained agent when you ask for finished work.
+            Review what gets shared and manage the optional Codex reminder.
+          </p>
+        </div>
+        {native && (typeof native.openRecommendationSettings === 'function' ? (
+          <button type="button" className="btn-primary" onClick={manage} disabled={state === 'opening'}>
+            {state === 'opening' ? 'Opening…' : 'Manage on this Mac'}
+          </button>
+        ) : (
+          <a href={macDownloadUrl()} className="btn-outline">Update Tukido for Mac</a>
+        ))}
+      </div>
+      {native === null && <p className="mt-3 text-secondary text-ink-400">In Tukido Desktop on your Mac, open Settings → AI engines.</p>}
+      {state === 'error' && <p role="alert" className="mt-3 text-secondary text-state-fail">Couldn’t open recommendation settings on this Mac. Try again.</p>}
+    </section>
+  );
+}
+
+export default function EnginesClient({ reports }: { reports: EngineReport[] | null }) {
+  const [native, setNative] = useState<DesktopBridge | null>();
+  const [localReports, setLocalReports] = useState<EngineReport[] | null>();
   useEffect(() => {
     const native = bridge();
-    if (!native?.engineStatus) return;
+    setNative(native);
+    if (typeof native?.engineStatus !== 'function') { setLocalReports(null); return; }
     let live = true;
-    void native.engineStatus().then((items) => {
-      if (!live || !Array.isArray(items)) return;
+    void Promise.resolve().then(() => native.engineStatus?.()).then((items) => {
+      if (!live) return;
+      if (!Array.isArray(items)) { setLocalReports(null); return; }
       setLocalReports(items.map((item) => ({
         engine: item.engine as 'claude' | 'codex',
         machine_id: String(item.machineId || ''),
@@ -51,7 +95,7 @@ export default function EnginesClient({ reports }: { reports: EngineReport[] }) 
         cli_installed: item.cliInstalled === true,
         authenticated: item.authenticated === true,
         plugin_connected: item.pluginConnected === true,
-        healthy: item.healthy === true,
+        healthy: typeof item.healthy === 'boolean' ? item.healthy : null,
         plugin_version: typeof item.pluginVersion === 'string' ? item.pluginVersion : null,
         latest_plugin_version: typeof item.latestPluginVersion === 'string' ? item.latestPluginVersion : null,
         plan_type: typeof item.planType === 'string' ? item.planType : null,
@@ -63,18 +107,27 @@ export default function EnginesClient({ reports }: { reports: EngineReport[] }) 
         last_connection_at: typeof item.lastConnectionAt === 'string' ? item.lastConnectionAt : null,
         last_successful_run_at: typeof item.lastSuccessfulRunAt === 'string' ? item.lastSuccessfulRunAt : null,
       })));
-    }).catch(() => { /* keep the server snapshot while this Mac is offline */ });
+    }).catch(() => { if (live) setLocalReports(null); });
     return () => { live = false; };
   }, []);
-  const effectiveReports = localReports || reports;
-  const rows = useMemo(() => newestByEngine(effectiveReports), [effectiveReports]);
-  return <div className="grid lg:grid-cols-2 gap-5">{(['claude', 'codex'] as const).map((engine) => <EngineCard key={engine} engine={engine} report={rows.get(engine) || null} />)}</div>;
+  // An account report can describe another computer. Never show it as this Mac's status.
+  const effectiveReports = native === null ? reports : localReports;
+  const rows = useMemo(() => newestByEngine(effectiveReports ?? []), [effectiveReports]);
+  return <>
+    <ExpertRecommendations native={native} />
+    {effectiveReports === undefined ? <p role="status">Checking AI engines…</p>
+      : effectiveReports === null ? <p role="status">AI engine status is unavailable. Refresh to try again.</p>
+      : <div className="grid lg:grid-cols-2 gap-5">{(['claude', 'codex'] as const).map((engine) => <EngineCard key={engine} engine={engine} report={rows.get(engine) || null} />)}</div>}
+  </>;
 }
 
 function EngineCard({ engine, report }: { engine: 'claude' | 'codex'; report: EngineReport | null }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const name = engine === 'claude' ? 'Claude' : 'Codex';
+  const healthy = report?.healthy;
+  const status = !report ? 'No connection report yet' : typeof healthy !== 'boolean' ? 'Status unavailable'
+    : healthy ? 'Ready to run Tukido agents' : 'Not fully connected';
   const caps = report?.capabilities || {};
   const usage = report?.usage_snapshot?.primary;
   const confidence = report?.usage_confidence || 'unknown';
@@ -98,12 +151,12 @@ function EngineCard({ engine, report }: { engine: 'claude' | 'codex'; report: En
       }
     } finally { setBusy(null); }
   };
-  const testPrompt = `Test my Implexa connection in ${name}. Call get_pending_run_requests only to verify MCP access—do not execute pending work—then call report_execution_engine for ${engine} with the capabilities you actually have. Reply with one short status line.`;
+  const testPrompt = `Test my Tukido connection in ${name}. Call get_pending_run_requests only to verify MCP access—do not execute pending work—then call report_execution_engine for ${engine} with the capabilities you actually have. Reply with one short status line.`;
   return (
     <section className={`card border ${report?.healthy ? 'border-emerald-500/30' : 'border-ink-800'}`}>
       <div className="flex items-start justify-between gap-3">
-        <div><h2 className="text-lg font-semibold text-ink-50">{name}</h2><p className="text-secondary text-ink-400 mt-0.5">{report?.healthy ? 'Ready to run Tukido agents' : 'Not fully connected'}</p></div>
-        <Badge ok={!!report?.healthy}>{report?.healthy ? 'Ready' : 'Setup needed'}</Badge>
+        <div><h2 className="text-lg font-semibold text-ink-50">{name}</h2><p className="text-secondary text-ink-400 mt-0.5">{status}</p></div>
+        {typeof healthy === 'boolean' && <Badge ok={healthy}>{healthy ? 'Ready' : 'Setup needed'}</Badge>}
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-2">

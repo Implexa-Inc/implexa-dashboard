@@ -155,11 +155,10 @@ function TryItCard({
   triggerPhrase: string | null;
 }) {
   // Build a natural-language prompt that maps to apply_org_skill via Claude's
-  // routing. Prefix with "Implexa," so Claude knows to call the MCP tool
-  // rather than answer freeform.
+  // routing. Prefix it with the product name to identify the connector.
   const prompt = triggerPhrase
-    ? `Implexa, ${triggerPhrase}`
-    : `Implexa, run ${skillSlug}`;
+    ? `Tukido, ${triggerPhrase}`
+    : `Tukido, run ${skillSlug}`;
   const [copied, setCopied] = useState(false);
 
   function copy() {

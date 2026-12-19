@@ -124,7 +124,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   managedRuntimeTarget?: InstalledRuntimeTarget | null;
   onManagedRuntimeNotReady?: (result: InstalledRuntimeSetupResult) => void;
   slug: string;
-  /** Display name; the prefilled run command quotes it ("Run my Implexa agent ..."). */
+  /** Display name quoted in the prefilled run command. */
   name?: string;
   isActive: boolean;
   requiresLocal?: boolean;
@@ -1448,7 +1448,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         if (pairs.length) settings = ` Use these saved answers, do not ask again: ${pairs.join('; ')}.`;
       } catch { /* run without inline settings */ }
       const noteClause = note ? ` For THIS run specifically: ${note}` : '';
-      const runCommand = `Run my Implexa agent "${name || slug}".${settings}${noteClause}`;
+      const runCommand = `Run my Tukido agent "${name || slug}".${settings}${noteClause}`;
       try { await navigator.clipboard.writeText(runCommand); } catch { /* best-effort */ }
       const bridge = typeof window !== 'undefined'
         ? (window as Window & { implexaDesktop?: {

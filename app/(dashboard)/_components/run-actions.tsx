@@ -310,7 +310,7 @@ export default function RunActions({
 
   function continueInClaude() {
     const prompt =
-      `Continue my Implexa agent "${agentName}". Its latest run (${runId}) produced a deliverable I've approved. ` +
+      `Continue my Tukido agent "${agentName}". Its latest run (${runId}) produced a deliverable I've approved. ` +
       `Pick up where it paused at the human-approval gate: execute only the steps held behind my approval (e.g. publish/ship the approved option), don't redo the whole job.`;
     window.location.href = `claude://code/new?q=${encodeURIComponent(prompt.slice(0, CLAUDE_CODE_MAX))}`;
   }

@@ -42,6 +42,7 @@ registerHooks({resolve(specifier,context,next){
 }});
 const {default:workflowsPage}=await import('@/app/(dashboard)/workflows/page.tsx');
 const {default:settingsPage}=await import('@/app/(dashboard)/settings/page.tsx');
+const {default:enginesPage}=await import('@/app/(dashboard)/settings/engines/page.tsx');
 const {default:workPage}=await import('@/app/(dashboard)/work/page.tsx');
 const account=await import('./support/stubs/supabase-server.ts');
 
@@ -107,11 +108,27 @@ test('Settings keeps every account, connection, computer, and privacy destinatio
  account.__setRow('users',{id:'test-owner',organization_id:'test-org',email:'fixture@example.test'});
  account.__setRow('organizations',{name:'Test workspace',plan:'free'});
  try {
-  const links=anchors(renderToStaticMarkup(await settingsPage())).map(link=>link.href);
+  const html=renderToStaticMarkup(await settingsPage());
+  assert.match(html,/manage expert recommendations on your Mac/);
+  const links=anchors(html).map(link=>link.href);
   assert.deepEqual(links,[
    '/settings/account','/settings/billing','/settings/team','/settings/engines','/settings/local-vault',
    '/settings/connections','/settings/api-keys','/settings/run-environment','/settings/updates','/settings/data',
   ]);
+ }finally{account.__reset();}
+});
+test('AI engines keeps the recommendations panel when the account report cannot be read',async()=>{
+ account.__setSession({id:'test-owner'});
+ account.__setError('user_execution_engines',new Error('read failed'));
+ try {
+  const page=await enginesPage();
+  const client=React.Children.toArray(page.props.children.props.children).find(child=>
+    React.isValidElement(child)&&Object.hasOwn(child.props,'reports'));
+  assert.ok(React.isValidElement<{reports:unknown}>(client));
+  assert.equal(client.props.reports,null);
+  const html=renderToStaticMarkup(page);
+  assert.match(html,/Expert recommendations/);
+  assert.doesNotMatch(html,/Not fully connected|Setup needed|Manage on this Mac/);
  }finally{account.__reset();}
 });
 test('the real Work entry preserves overview, full-list and exact old result addresses',async()=>{

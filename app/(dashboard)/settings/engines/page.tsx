@@ -11,19 +11,19 @@ export default async function EnginesPage() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user) redirect('/login');
 
-  let reports: EngineReport[] = [];
+  let reports: EngineReport[] | null = null;
   try {
-    const { data } = await supabase.from('user_execution_engines').select('*')
+    const { data, error } = await supabase.from('user_execution_engines').select('*')
       .eq('user_id', session.user.id).order('last_seen_at', { ascending: false });
-    reports = (data || []) as EngineReport[];
-  } catch { /* migration may not be applied yet; cards still render as disconnected */ }
+    if (!error && Array.isArray(data)) reports = data as EngineReport[];
+  } catch { /* Desktop can still read this Mac's status independently. */ }
 
   return (
     <section className="settings-page">
       <div className="settings-page-content">
         <PageHeader title="AI engines">
           <p className="text-reading app-page-description">
-            Claude and Codex are independent execution engines. Tukido can use either automatically, while each agent can be pinned to one in its Setup tab.
+            Connect Claude or Codex. Pick an engine in each agent’s Setup tab or let Tukido choose.
           </p>
         </PageHeader>
         <EnginesClient reports={reports} />

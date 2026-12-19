@@ -306,7 +306,7 @@ export default function InstallFlow({
                   <div className="mt-2 bg-ink-950 border border-ink-700 rounded px-3 py-2 text-micro font-mono text-ink-100">
                     Tukido, start recording. I want to capture how I research a company before a sales call.
                   </div>
-                  <p className="text-reading text-ink-400 mt-1.5">Claude calls <code className="text-secondary">start_demonstration</code>, then runs your workflow alongside you, and finally synthesizes a SKILL.md when you say &ldquo;Implexa, stop recording.&rdquo;</p>
+                  <p className="text-reading text-ink-400 mt-1.5">Claude starts the demonstration and follows along. When you finish, say &ldquo;Tukido, stop recording.&rdquo;</p>
                 </div>
               </div>
               <p className="text-reading text-ink-400">
@@ -505,7 +505,7 @@ source ~/.zshrc`}
   // Actual flow (confirmed via launch testing):
   //   1. Chat tab → Customize (sidebar)
   //   2. Customize panel → Connectors (left rail) → + → Add custom connector
-  //   3. Modal: Name = "Implexa", Remote MCP server URL = our endpoint
+  //   3. Modal: Name = "Tukido", Remote MCP server URL = our endpoint
   // The previous copy referenced "+ in chat input → Connectors → Add connector"
   // which is wrong — that flyout only shows already-installed connectors.
   if (surface === 'chat-desktop') {
@@ -515,7 +515,7 @@ source ~/.zshrc`}
         <div className="rounded-lg border border-success-400/40 bg-success-400/5 p-3 mb-3 text-secondary text-ink-200 leading-relaxed">
           <p className="font-medium text-ink-100 mb-1">⚡ Fastest install — under a minute.</p>
           <p className="text-reading">
-            Claude chat (Desktop) doesn&apos;t use plugins (those are Cowork + Claude Code only). Instead, you add Implexa as a <strong>Custom Connector</strong> — a remote MCP server. Just paste one URL with your API key in it.
+            Add Tukido to Claude Desktop chat as a <strong>Custom Connector</strong> using your MCP server URL.
           </p>
         </div>
 
@@ -560,38 +560,28 @@ source ~/.zshrc`}
         </div>
 
         <div className="text-secondary text-ink-200 mt-4 mb-2 leading-relaxed">
-          <strong className="text-ink-50">C.</strong> In the{' '}
-          <HoverImageHint
-            src="/img/install/chat-custom-connector.png"
-            alt="Add custom connector modal — Name field + Remote MCP server URL field"
-            width="w-[520px]"
-          >
-            <strong>Add custom connector</strong> dialog
-          </HoverImageHint>:
+          <strong className="text-ink-50">C.</strong> Fill in the <strong>Add custom connector</strong> dialog.
         </div>
         <ul className="text-secondary text-ink-200 mb-3 pl-5 space-y-1.5 list-disc marker:text-ink-500">
-          <li><strong>Name:</strong> type <code className="bg-ink-800 px-1 rounded text-secondary">Implexa</code></li>
-          <li><strong>Remote MCP server URL:</strong> paste the URL you edited above</li>
+          <li>Enter <code className="bg-ink-800 px-1 rounded text-secondary">Tukido</code> in <strong>Name</strong>.</li>
+          <li>Paste the URL you edited above into <strong>Remote MCP server URL</strong>.</li>
           <li>Click <strong>Add</strong>.</li>
         </ul>
 
         <p className="text-reading text-ink-400 mt-4 ">
-          Done — Implexa is now available across all your Claude chats. Try it with{' '}
-          <em className="text-ink-200">&ldquo;Implexa, show my plan&rdquo;</em> or{' '}
-          <em className="text-ink-200">&ldquo;Implexa, record this workflow&rdquo;</em>.
+          To check the connection, ask Claude <em className="text-ink-200">&ldquo;Tukido, show my plan.&rdquo;</em>
         </p>
 
         <details className="text-secondary text-ink-300 mt-4">
           <summary className="cursor-pointer hover:text-ink-100 select-none">Already use Cowork? You probably don&apos;t need this.</summary>
           <div className="mt-2 pl-4 leading-relaxed">
-            <p className="text-reading">Installing the Tukido connection via Cowork automatically registers a matching Custom Connector in Claude chat. Check Customize → Connectors first — Implexa may already be there as <em>Implexa</em>.</p>
+            <p className="text-reading">Check Customize → Connectors first. Installing Tukido in Cowork can also add the connector to Claude chat.</p>
           </div>
         </details>
         <details className="text-secondary text-ink-300 mt-2">
           <summary className="cursor-pointer hover:text-ink-100 select-none">What does this connector give me?</summary>
           <div className="mt-2 pl-4 leading-relaxed space-y-1">
-            <p className="text-reading">All Implexa MCP tools — record-skill, list-org-skills, share-this, find-accounts, etc. — available via natural language in Claude chat.</p>
-            <p className="text-reading">Slash commands like <code className="bg-ink-800 px-1 rounded text-secondary">/implexa:run</code> don&apos;t exist here (those require the plugin system). Instead, just ask Claude things like <em>&ldquo;Implexa, run my triage skill&rdquo;</em> or <em>&ldquo;Implexa, record this workflow&rdquo;</em>.</p>
+            <p className="text-reading">Ask Claude to use Tukido tools in plain language. Try <em>&ldquo;Tukido, run my triage agent.&rdquo;</em></p>
           </div>
         </details>
       </>
@@ -636,7 +626,7 @@ source ~/.zshrc`}
       </ol>
       <CodeBlock code="https://github.com/Implexa-Inc/implexa-claude-plugin" oneLine />
       <ol className="text-secondary text-ink-200 mt-3 pl-5 space-y-1.5 list-decimal marker:text-ink-400" start={4}>
-        <li>You&apos;ll land on the <strong>Directory</strong> page. Under the <strong>Personal</strong> tab, find the <strong>Implexa</strong> plugin tile and click it to install.</li>
+        <li>Under <strong>Directory → Personal</strong>, select the plugin from the marketplace you just added and click <strong>Install</strong>.</li>
       </ol>
       <p className="text-secondary text-ink-400 mt-3 leading-relaxed">
         You do <strong>not</strong> need your API key for this step. The plugin pulls it from your account.

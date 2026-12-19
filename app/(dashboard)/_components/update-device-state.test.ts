@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { render } from '../../../lib/test/render.ts';
+// Captured from the Tukido Desktop 0.4.292 preload in Electron 33.4.11 with an isolated linked session.
+import settingsOpened from '../../../test/fixtures/desktop-recommendation-settings-open.json' with { type: 'json' };
 
 const banner = fs.readFileSync(new URL('./update-banner.tsx', import.meta.url), 'utf8');
 const engines = fs.readFileSync(new URL('../settings/engines/engines-client.tsx', import.meta.url), 'utf8');
@@ -17,10 +20,69 @@ test('the Desktop update banner waits for this machine and never paints account-
   assert.doesNotMatch(layout, /plugin_versions|computeBehind|getLatestVersions/);
 });
 
-test('engine settings replaces account-wide rows with the Desktop machine report', () => {
-  assert.match(engines, /engineStatus\?: \(\) => Promise/);
-  assert.match(engines, /native\.engineStatus\(\)/);
-  assert.match(engines, /const effectiveReports = localReports \|\| reports/);
+const settings = '../settings/engines/engines-client.tsx';
+
+test('a failed Mac engine read stays unavailable instead of showing an empty account snapshot', async () => {
+  let checks = 0;
+  const view = await render(settings, { reports: [] }, { bridge: {
+    engineStatus: async () => { checks++; throw new Error('offline'); },
+  } });
+  try {
+    assert.equal(checks, 1);
+    assert.match(view.text(), /AI engine status is unavailable/);
+    assert.doesNotMatch(view.text(), /Ready to run|Not fully connected|Setup needed|No connection report/);
+    assert.equal(view.getByText('Update Tukido for Mac').getAttribute('href'), '/download/macos');
+    assert.equal(view.queryByText('Manage on this Mac'), null);
+  } finally { view.cleanup(); }
+});
+
+test('the browser explains where to manage recommendations and never offers a remote consent control', async () => {
+  const view = await render(settings, { reports: null });
+  try {
+    const panel = view.document.getElementById('expert-recommendations')!;
+    assert.match(panel.textContent!, /Tukido Desktop.*Settings → AI engines/);
+    assert.equal(panel.querySelector('a, button, input, form'), null);
+    assert.match(view.text(), /AI engine status is unavailable/);
+    await view.rerender({ reports: [] });
+    assert.match(view.text(), /No connection report yet/);
+    assert.doesNotMatch(view.text(), /Not fully connected|Setup needed/);
+  } finally { view.cleanup(); }
+});
+
+test('Manage on this Mac passes no payload and never treats a successful retry as consent', async () => {
+  const calls: unknown[][] = [];
+  let rejectOpen!: (error: Error) => void;
+  const opening = new Promise<never>((_, reject) => { rejectOpen = reject; });
+  let fetches = 0;
+  const view = await render(settings, { reports: null }, {
+    bridge: { openRecommendationSettings: async (...args: unknown[]) => {
+      calls.push(args);
+      return calls.length === 1 ? opening : settingsOpened;
+    } },
+    fetch: async () => { fetches++; throw new Error('unexpected request'); },
+  });
+  try {
+    const panel = view.document.getElementById('expert-recommendations')!;
+    const button = view.getByText('Manage on this Mac') as HTMLButtonElement;
+    assert.equal(button.tagName, 'BUTTON');
+    assert.deepEqual(calls, []);
+    await view.click(button);
+    assert.equal(button.disabled, true);
+    await view.click(button);
+    assert.deepEqual(calls, [[]]);
+    await view.act(() => rejectOpen(new Error('private IPC diagnostic')));
+    assert.equal(button.disabled, false);
+    assert.match(panel.querySelector('[role=alert]')!.textContent!, /Couldn’t open recommendation settings/);
+    assert.doesNotMatch(panel.textContent!, /private IPC diagnostic/);
+    await view.click(button);
+    assert.deepEqual(calls, [[], []]);
+    assert.equal(button.disabled, false);
+    assert.equal(panel.querySelector('[role=alert]'), null);
+    assert.equal(panel.querySelector('input, form, [role=switch]'), null);
+    assert.doesNotMatch(panel.textContent!, /✓|enabled|connected|granted/i);
+    assert.deepEqual(view.calls.backend, []);
+    assert.equal(fetches, 0);
+  } finally { view.cleanup(); }
 });
 
 test('Claude permissions has instructions, not the removed deep link', () => {

@@ -1,17 +1,14 @@
 'use client';
 
 /**
- * <CopyRunCommand />: copies a ready-to-paste command that runs a skill or
- * workflow inside Claude Code or Codex. Bridges the dashboard (web) to the
- * agent: the user clicks, pastes "implexa run <slug>" into their session, and
- * Implexa's recommender resolves + applies it.
+ * Copy a natural-language request for the user to paste into Claude Code or Codex.
  */
 
 import { useState } from 'react';
 
 export default function CopyRunCommand({ slug, kind = 'skill' }: { slug: string; kind?: 'skill' | 'workflow' }) {
   const [copied, setCopied] = useState(false);
-  const command = kind === 'workflow' ? `implexa run the ${slug} agent` : `implexa run ${slug}`;
+  const command = kind === 'workflow' ? `Tukido, run the ${slug} agent` : `Tukido, run ${slug}`;
 
   async function copy(e: React.MouseEvent) {
     e.preventDefault();

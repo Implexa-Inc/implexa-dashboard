@@ -26,7 +26,7 @@ type Bridge = {
 // The grant-only prompt. Mirrors the say-hi STEP B/C grant flow, minus the
 // schedule arming — its sole purpose is to surface + verify the browser grants.
 export const GRANT_PERMISSIONS_PROMPT =
-  'Hi Claude — please turn on hands-free BROWSER control for my Implexa agents. This is a one-time setup and you do '
+  'Hi Claude — please turn on hands-free BROWSER control for my Tukido agents. This is a one-time setup and you do '
   + 'NOT need to run any agent — ONLY surface the permission prompts so I can approve them while I am here. Do this: '
   + '(1) SCREEN CONTROL — call the computer-use request_access tool for Google Chrome and System Events. macOS will pop '
   + '"Claude wants to use your computer — Enable". Tell me to click Enable, then turn ON Screen Recording AND '
@@ -36,7 +36,7 @@ export const GRANT_PERMISSIONS_PROMPT =
   + '(3) REPORT — after I respond, re-check via list_granted_applications + list_connected_browsers and call '
   + 'report_runtime_permissions({ computerUse: <true/false>, chrome: <true/false> }) with what you actually found, so my '
   + 'Tukido setup screen verifies it. Then tell me in one line what is now granted and what (if anything) I still need '
-  + 'to toggle. (Implexa never sees my logins or credentials.)';
+  + 'to toggle.';
 
 export default function GrantPermissionsButton({
   label = 'Grant browser access',

@@ -20,7 +20,7 @@ export default function StuckRunButton({
 }) {
   const selected: Engine = engine === 'codex' ? 'codex' : 'claude';
   const name = selected === 'codex' ? 'Codex' : 'Claude';
-  const recoveryPrompt = `Continue the existing Implexa run ${runId || ''}. Load its saved run context and resume from the blocker.`;
+  const recoveryPrompt = `Continue the existing Tukido run ${runId || ''}. Load its saved run context and resume from the blocker.`;
   const href = selected === 'codex'
     ? (threadId ? `codex://threads/${encodeURIComponent(threadId)}` : `codex://threads/new?prompt=${encodeURIComponent(recoveryPrompt)}${workspace ? `&path=${encodeURIComponent(workspace)}` : ''}`)
     : `claude://claude.ai/claude-code-desktop/scheduled/${encodeURIComponent(claudeTaskId || DISPATCHER_TASK_ID)}`;
