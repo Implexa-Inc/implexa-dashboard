@@ -56,9 +56,9 @@ export default function RunClaudeActions({
 
   const verb = pending ? 'APPROVED' : 'reviewed';
   const continuePrompt =
-    `Continue my Implexa agent "${agentName}". Its latest run (${runId}) produced a deliverable I've now ${verb}. ` +
+    `Continue my Tukido agent "${agentName}". Its latest run (${runId}) produced a deliverable I've now ${verb}. ` +
     `Pick up where it paused at the human-approval gate: execute only the steps the agent held behind my approval (e.g. publish/ship the approved option), don't redo the whole job. ` +
-    `If you need the deliverable, load run ${runId} from Implexa or ask me to paste the part to act on. Confirm what you did when done.`;
+    `If you need the deliverable, load run ${runId} from Tukido or ask me to paste the part to act on. Confirm what you did when done.`;
   const continueHref = `claude://code/new?q=${encodeURIComponent(continuePrompt.slice(0, CLAUDE_CODE_MAX))}`;
   const routineHref = claudeTaskId
     ? `claude://claude.ai/claude-code-desktop/scheduled/${encodeURIComponent(claudeTaskId)}`

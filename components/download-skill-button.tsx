@@ -51,7 +51,7 @@ export function DownloadSkillButton({
       const blob = await res.blob();
       const cd   = res.headers.get('Content-Disposition') || '';
       const m    = cd.match(/filename="?([^"]+)"?/i);
-      const name = m?.[1] || `implexa-${slug}.zip`;
+      const name = m?.[1] || `tukido-${slug}.zip`;
 
       const url  = URL.createObjectURL(blob);
       const a    = document.createElement('a');

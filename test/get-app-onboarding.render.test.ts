@@ -5,18 +5,52 @@ import {hasUsedSetupKey} from '../lib/setup-status.ts';
 
 const fixture='../../../test/fixtures/get-app-platform.tsx';
 
+test('the Claude setup tabs name Tukido and preserve the actual plugin and connector addresses', async () => {
+  const view = await render('../install/install-flow.tsx', { hasKey: false, keyPrefix: null });
+  try {
+    for (const tab of ['Code (Desktop)', 'Cowork', 'Chat (Desktop)']) {
+      await view.click(view.getByText(tab));
+      assert.match(view.text(), /Tukido/);
+      assert.doesNotMatch(view.text(), /\bImplexa\b(?!-Inc)/);
+      if (tab === 'Chat (Desktop)') {
+        assert.match(view.text(), /Enter Tukido in Name/);
+        assert.match(view.text(), /Tukido, stop recording/);
+        assert.match(view.text(), /https:\/\/core\.implexa\.ai\/api\/v2\/mcp/);
+      } else {
+        assert.match(view.text(), /github\.com\/Implexa-Inc\/implexa-claude-plugin/);
+      }
+    }
+  } finally { view.cleanup(); }
+});
+
+test('the copied run prompt and its accessible title address Tukido', async () => {
+  const view = await render('copy-run-command.tsx', { slug: 'sample', kind: 'workflow' });
+  try {
+    const copied: string[] = [];
+    Object.defineProperty(view.window.navigator, 'clipboard', {
+      value: { writeText: async (text: string) => { copied.push(text); } },
+    });
+    const button = view.document.querySelector('button')!;
+    assert.match(button.title, /Tukido, run the sample agent/);
+    await view.click(button);
+    assert.deepEqual(copied, ['Tukido, run the sample agent']);
+  } finally { view.cleanup(); }
+});
+
 test('Mac setup has one download button and advances to opening the app after the click',async()=>{
  const view=await render(fixture,{platform:'MacIntel',userAgent:'Macintosh'});
  try{
   const download=view.document.querySelector<HTMLAnchorElement>('a.btn-primary');
   assert.equal(download?.textContent,'Download Tukido for Mac');
   assert.equal(view.document.querySelectorAll('.btn-primary').length,1);
-  assert.match(view.text(),/The installer may appear as Implexa in Finder\./);
+  assert.match(view.text(),/macOS 12 or later/);
+  assert.doesNotMatch(view.text(),/Implexa in Finder/);
   assert.ok(view.document.querySelector('a[href="implexa://start?browser=1"]'));
   download!.addEventListener('click',event=>event.preventDefault());
   await view.click(download!);
   assert.equal(view.document.querySelector('a.btn-primary')?.getAttribute('href'),'implexa://start?browser=1');
-  assert.match(view.text(),/Open the downloaded disk image, which may appear as Implexa in Finder\. Drag Tukido into Applications, then choose Open Tukido/);
+  assert.match(view.text(),/Open the downloaded disk image in Finder\. Drag Tukido into Applications, then choose Open Tukido/);
+  assert.doesNotMatch(view.text(),/Implexa in Finder/);
   assert.match(view.text(),/open your workspace when this computer connects/);
  }finally{view.cleanup();}
 });

@@ -1,5 +1,5 @@
 /**
- * /install — connect Claude to Implexa.
+ * /install — connect Claude to Tukido.
  *
  * Hero-first design (entire.io-style power-user vibe):
  *   - Primary: universal `curl install.sh | bash` command (one paste).
@@ -96,7 +96,7 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
   // Welcome banner — context-aware. The ?welcome= query param tells us
   // which onboarding path brought the user here, and we render an
   // appropriately-framed priming message. All paths share the same core
-  // ask ("connect Claude to actually use Implexa") but the noun is
+  // ask ("connect Claude to actually use Tukido") but the noun is
   // different ("your first skill" vs "your team's library" vs "your role
   // pack"). Variants:
   //
@@ -225,7 +225,7 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
               </summary>
               <div className="px-4 pb-4 pt-1 text-secondary text-ink-200 leading-relaxed space-y-3 border-t border-ink-700/60">
                 <p className="text-reading">
-                  Claude Code keeps a local clone of the Implexa marketplace at <code className="text-secondary bg-ink-800 px-1 rounded">~/.claude/plugins/marketplaces/implexa/</code>. It doesn&apos;t auto-pull on reinstall — so you get whatever version that local clone was last synced to.
+                  Claude Code keeps a local copy of the Tukido marketplace at <code className="text-secondary bg-ink-800 px-1 rounded">~/.claude/plugins/marketplaces/implexa/</code>. Reinstalling uses the last version saved there.
                 </p>
                 <p>
                   <strong className="text-ink-100">Quick fix</strong>, in your terminal:
@@ -267,7 +267,7 @@ export default async function InstallPage({ searchParams }: { searchParams: { we
                   No. Pick whichever surface you actually use day-to-day. Your agents and library live in our cloud — they&apos;re shared across all surfaces you install on, and surfaces you don&apos;t install on simply don&apos;t have local plugin commands.
                 </p>
                 <p className="text-reading text-ink-400">
-                  Tip: Cowork install also auto-registers Implexa as a Connector in Claude chat (Desktop). One install, two surfaces.
+                  Installing Tukido in Cowork can also add the connector to Claude Desktop chat.
                 </p>
               </div>
             </details>
@@ -347,7 +347,7 @@ function renderWelcomeBanner({
     body = (
       <>
         One more step to actually run it: connect Tukido to your own Claude or Codex below. Takes about 2 minutes. Once done, just say{' '}
-        <em className="text-ink-100">&ldquo;Implexa, run {fromSkillSlug || 'this agent'}&rdquo;</em> inside Claude and you&apos;re off.
+        <em className="text-ink-100">&ldquo;Tukido, run {fromSkillSlug || 'this agent'}&rdquo;</em> inside Claude and you&apos;re off.
       </>
     );
   } else if (welcomeRaw === 'joined') {
