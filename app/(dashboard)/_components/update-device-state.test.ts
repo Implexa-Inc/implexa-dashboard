@@ -95,3 +95,67 @@ test('the Updates page also uses this Mac and never the account-wide users row',
   assert.match(updateStatus, /native\.pluginVersions\(\)/);
   assert.match(updateStatus, /Installed separately for Claude and Codex on each Mac/);
 });
+
+// Selected fields from Desktop 0.4.292 probeExecutionEngines and surfaceInstallationOutcome
+// with isolated engine dependencies and the shipped Codex 0.29.8 and 0.29.9 manifests.
+import pluginUpdate from '../../../test/fixtures/desktop-plugin-update.json' with { type: 'json' };
+
+test('Update keeps the action busy, then reads this Mac again without leaving AI engines', async () => {
+  let reads = 0;
+  const updates: string[] = [];
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const view = await render(settings, { reports: null }, { bridge: {
+    engineStatus: async () => ++reads === 1 ? pluginUpdate.before : pluginUpdate.after,
+    runUpdate: async (engine: string) => { updates.push(engine); await gate; return pluginUpdate.updated; },
+  } });
+  try {
+    const button = view.getByText(/^Update$/) as HTMLButtonElement;
+    await view.click(button);
+    assert.equal(button.disabled, true);
+    await view.click(button);
+    assert.equal(reads, 1);
+    assert.deepEqual(updates, ['codex']);
+    await view.act(finish);
+    assert.equal(reads, 2);
+    assert.match(view.text(), /v0\.29\.9 · latest v0\.29\.9/);
+    assert.equal(Boolean(view.queryByText(/^Update$/)), false);
+    assert.deepEqual(view.calls.backend, []);
+  } finally { view.cleanup(); }
+});
+
+test('a failed update stays actionable and never exposes private diagnostics', async () => {
+  let attempt = 0;
+  const view = await render(settings, { reports: null }, { bridge: {
+    engineStatus: async () => pluginUpdate.before,
+    runUpdate: async () => {
+      if (++attempt === 1) return pluginUpdate.behind;
+      throw new Error('private installer diagnostic');
+    },
+  } });
+  try {
+    for (let i = 0; i < 2; i++) {
+      await view.click(view.getByText(/^Update$/));
+      assert.match(view.text(), /Couldn’t verify the Codex plugin update/);
+      assert.match(view.text(), /v0\.29\.8 · latest v0\.29\.9/);
+      assert.doesNotMatch(view.text(), /private installer diagnostic/);
+    }
+    assert.equal(attempt, 2);
+  } finally { view.cleanup(); }
+});
+
+test('an unreadable follow-up check cannot pass on a successful installer receipt alone', async () => {
+  let reads = 0;
+  const view = await render(settings, { reports: [] }, { bridge: {
+    engineStatus: async () => {
+      if (++reads === 1) return pluginUpdate.before;
+      throw new Error('unavailable');
+    },
+    runUpdate: async () => pluginUpdate.updated,
+  } });
+  try {
+    await view.click(view.getByText(/^Update$/));
+    assert.match(view.text(), /AI engine status is unavailable/);
+    assert.doesNotMatch(view.text(), /No connection report|v0\.29\./);
+  } finally { view.cleanup(); }
+});

@@ -1,0 +1,40 @@
+{
+  "before": [
+    {
+      "engine": "codex",
+      "machineId": "synthetic",
+      "appInstalled": true,
+      "cliInstalled": true,
+      "authenticated": true,
+      "pluginConnected": true,
+      "healthy": true,
+      "pluginVersion": "0.29.8",
+      "latestPluginVersion": "0.29.9"
+    }
+  ],
+  "after": [
+    {
+      "engine": "codex",
+      "machineId": "synthetic",
+      "appInstalled": true,
+      "cliInstalled": true,
+      "authenticated": true,
+      "pluginConnected": true,
+      "healthy": true,
+      "pluginVersion": "0.29.9",
+      "latestPluginVersion": "0.29.9"
+    }
+  ],
+  "updated": {
+    "ok": true,
+    "reason": "installed",
+    "code": 0,
+    "observedVersion": "0.29.9"
+  },
+  "behind": {
+    "ok": false,
+    "reason": "installed_version_still_behind",
+    "code": 0,
+    "observedVersion": "0.29.8"
+  }
+}
