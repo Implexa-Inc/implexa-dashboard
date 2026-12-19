@@ -50,3 +50,16 @@ test('proposal links expose no opaque path, query or fragment to analytics or re
   assert.ok(rules.some((rule:any) => rule.source === '/agent-proposals/:path*'
     && rule.headers.some((header:any) => header.key === 'Referrer-Policy' && header.value === 'no-referrer')));
 });
+
+test('the deployed referrer policy cannot overwrite private routes with a global default', async () => {
+  const load = createRequire(import.meta.url);
+  const edge = load('../vercel.json');
+  const rules = await load('../next.config.js').headers();
+  type Rule = { source: string; headers: { key: string; value: string }[] };
+  const referrers = (rule: Rule) => rule.headers.filter(header => header.key.toLowerCase() === 'referrer-policy');
+  assert.deepEqual(edge.headers.flatMap(referrers), []);
+  for (const path of ['/agent-proposals/:path*', '/login', '/cli-auth', '/auth/:path*', '/signup', '/get-app']) {
+    const applied = rules.filter((rule: Rule) => rule.source === '/:path*' || rule.source === path).flatMap(referrers);
+    assert.deepEqual(applied.map((header: { value: string }) => header.value), ['strict-origin-when-cross-origin', 'no-referrer']);
+  }
+});
