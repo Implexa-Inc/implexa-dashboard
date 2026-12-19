@@ -26,6 +26,7 @@ import Link from 'next/link';
 
 import {ChatPageAction, ChatPageBlock, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
 import {ChatAttachmentMenu, ChatComposer, ChatMessage, ChatNotesBlock} from './agent-chat';
+import {readVideoEdit, videoEditRequest, type VideoEdit, type VideoEditLink} from '@/lib/review-video-edit';
 import {trainingReviewHref} from '@/lib/training-review-routing';
 import {trainingAnnotationHref} from '@/lib/training-annotation-routing';
 import {createReviewRecorderClient,formatRecordingDuration,recorderErrorMessage,recordingMomentText,recordingPlayerHref,type RecordingDetail} from '@/lib/review-recorder';
@@ -102,6 +103,7 @@ export type ReviewRoomProps = {
   /** Work's revision surface can use the shared video timeline without teaching. */
   runMarkup?: boolean;
   revisionChatPilot?: boolean;
+  videoEdit?: VideoEditLink;
   recoveredFeedback?: boolean;
   canReviseRecoveredExport?: boolean;
   trainingOwnerId?: string;
@@ -508,6 +510,9 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     }
   }, [patternCandidate, patternCandidateEvidenceKey, patternEvidenceKey]);
 
+  // Packet refreshes can recreate an identical artifact object. Only an
+  // actual target change should discard a reviewer's in-progress note.
+  const previewIdentity = useRef<string>();
   // ── preview lifecycle ─────────────────────────────────────────────────────
   useEffect(() => {
     let cancelled = false;
@@ -524,14 +529,13 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     // it was never about. The playhead goes back to "no position", not to zero — the
     // new file has not told us anything yet.
     setPlayheadMs(null);
-    setDraft(null);
-    // An unfinished range dies with the file it was started in. Carrying a start time
-    // into the next video would mark a span nobody selected.
-    setPendingRange(null);
-    setRangeAttempt(null);
-    // The opened spatial issue is NOT cleared here: opening an issue on another file
-    // switches first, and the highlight must survive that switch. Retargeting is
-    // impossible anyway — the render below only draws it on the issue's OWN artifact.
+    const identity = JSON.stringify([runId, artifact?.id, artifact?.sha256, artifact?.status, artifact?.role, artifact?.relativePath]);
+    if (previewIdentity.current !== identity) {
+      setDraft(null);
+      setPendingRange(null);
+      setRangeAttempt(null);
+      previewIdentity.current = identity;
+    }
 
     const base = decidePreview({
       artifact,
@@ -1461,6 +1465,70 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const timelineEnabled=props.trainingMode||props.runMarkup;
   const canMarkNow=!props.finishedView&&!frozen&&!accepted&&artifact?.status==='validated'
     && (!recoveredFeedback || (preview?.artifactId===selectedId && playheadMs!==null));
+  // The link identifies an in-memory Desktop suggestion, never a saved issue.
+  // Keep the existing editor and submission path as the only writers.
+  const edit = props.videoEdit;
+  const editKey = edit && JSON.stringify([edit.ownerId, edit.runId, edit.artifactId, edit.reference]);
+  const editRead = useRef<{key: string; files: string; promise: Promise<VideoEdit | null>}>();
+  const editGeneration = useRef<number>();
+  const editRequest = useMemo(() => edit && videoEditRequest(edit, artifacts), [edit, artifacts]);
+  const editBlocked = !!(!editRequest || edit?.runId !== runId || edit?.artifactId !== selectedId
+    || (chat && chat.ownerId !== edit?.ownerId) || !props.runMarkup || props.trainingMode || recoveredFeedback
+    || !canMarkNow || isApprovalHold || historicalCandidate || !canAttachReviewFiles
+    // A newly received packet can precede reconciliation of local session state.
+    || [props.session, session].some(s => s && (s.runId !== runId || s.state !== 'draft'
+      || (s.selectedArtifactId && s.selectedArtifactId !== selectedId)))
+    || sources.artifacts !== 'ready' || sources.session !== 'ready' || sources.issues !== 'ready'
+    || resolutionsUnavailable || (pilot && (!pilotChatAvailable || !pilotVideoSelected)));
+  const editConflict = !!(draft || pendingRange || voiceDirty || chatFeedback || revisionNote
+    || busy || artifactPicker || sendingChatFeedback.current || submitFlightRef.current);
+  const [editState, setEditState] = useState<{
+    key: string; value: VideoEdit | 'conflict' | 'unavailable' | 'opened';
+  }>();
+  const editValue = editState?.key === editKey ? editState?.value : undefined;
+  const editMediaReady = preview?.artifactId === selectedId && playheadMs !== null;
+  useEffect(() => {
+    if (!edit || !editKey || typeof editValue === 'string') {
+      editRead.current = undefined;
+      return;
+    }
+    if (editBlocked || editConflict || !editRequest) {
+      setEditState({key: editKey, value: editConflict ? 'conflict' : 'unavailable'});
+      return;
+    }
+    const unavailable = () => setEditState({key: editKey, value: 'unavailable'});
+    // Reuse one IPC read across Strict Mode, preview loads and packet refreshes.
+    // A replacement companion (even with the same video) invalidates the read.
+    const files = JSON.stringify(editRequest.artifacts);
+    if (editRead.current?.key === editKey && editRead.current.files !== files) return unavailable();
+    // A timestamp must belong to the loaded clip. Never clamp it or silently
+    // downgrade it to a general note when metadata cannot be verified.
+    if (editValue && (editValue.atMs === null || editMediaReady)) {
+      const ms = editValue.atMs;
+      if (ms !== null) {
+        const duration = mediaRef.current?.duration;
+        if (!duration || !Number.isFinite(duration) || ms >= duration * 1000) return unavailable();
+        try { seekTo(ms); } catch { return unavailable(); }
+      }
+      editGeneration.current = draftGeneration.current + 1;
+      setDraft({...openDraft({target: targetIdentity, playheadMs: ms}), body: editValue.correction});
+      setNoteFocusTick(tick => tick + 1);
+      setEditState({key: editKey, value: 'opened'});
+      return;
+    }
+    let current = true;
+    const timer = window.setTimeout(() => { current = false; unavailable(); }, 10000);
+    if (!editValue) {
+      if (editRead.current?.key !== editKey) {
+        editRead.current = {key: editKey, files, promise: readVideoEdit(editRequest, edit.artifactId)};
+      }
+      void editRead.current.promise.then(value => {
+        if (current) setEditState({key: editKey, value: value ?? 'unavailable'});
+      });
+    }
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [edit, editKey, editRequest, editBlocked, editConflict, editValue, editMediaReady, targetIdentity, seekTo]);
+
   // M adds a note at the current frame — the keyboard twin of "+ Point comment".
   useEffect(()=>{
     if(!timelineEnabled||!canMarkNow)return;
@@ -1886,6 +1954,14 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       </ChatAttachmentMenu>}
       attachmentPreview={supportingReviewFiles.length > 0 ? <ul aria-label="Attached files" className="text-secondary text-ink-400">{supportingReviewFiles.map(entry=><li key={entry.artifactId}>{entry.displayName}</li>)}</ul> : undefined}/>
   </>;
+  const isChatDraft = editValue === 'opened' && draft && editGeneration.current === draftGeneration.current;
+  const draftHint = isChatDraft && (
+    <p className="mb-2 text-secondary text-ink-400">
+      Review this note from chat. Save it, then request the revision. {props.customerOwnerId
+        ? 'For future runs, open What next in Work and choose “Remember preferences just for me”.'
+        : workCoachingHint}
+    </p>
+  );
   const Workspace=props.trainingMode?AnnotationWorkspace:'div';
   const coachNotesInChat=coachMarkup&&chat?.pageSection==='Coach';
   const workRevisionInChat=pilot&&chat?.pageSection==='Work';
@@ -1903,6 +1979,11 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       data-revision-action={pilotReview&&!workRevisionInChat ? '' : undefined} data-chat-notes={coachNotesInChat?'':undefined}>
       {/* ── artifact surface ─────────────────────────────────────────────── */}
       <section className="min-h-0 overflow-y-auto rounded-lg border border-ink-800 bg-ink-900/40 p-4">
+        {edit && editValue !== 'opened' && <p role="status" className="mb-3 text-reading text-ink-300">
+          {editValue === 'conflict' ? 'Your existing feedback is still here. Finish it before reopening the edit from chat.'
+            : editValue === 'unavailable' ? 'Couldn’t verify this edit for the selected video. Reopen it from Tukido Desktop or add a note here.'
+            : 'Checking the edit against this video…'}
+        </p>}
         <HistoricalReviewCandidateNotice candidate={historicalCandidate} unavailable={historicalProvenanceUnavailable}
           carriedIssueCount={session?.carriedIssueIds?.length ?? 0} />
         {production && (
@@ -2049,10 +2130,12 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           </div>
         )}
 
+        {!pilot && draftHint}
         {!props.trainingMode&&!pilot&&composer}
         {pilotChatAvailable && <div className="mt-4">
           <ChatPageAction section="Work" label={props.agentName} action="Give feedback in chat" activate={noteFocusTick || undefined}>
             <div className="tukido-revision-feedback" aria-label="Revision feedback in Work chat">
+              {draftHint}
               <div className="tukido-revision-history space-y-4">
               <p className="text-reading text-ink-400">Describe what should change. Send saves feedback for this version.</p>
               {!pilotVideoSelected && <p role="status" className="text-secondary">Select the delivered video to give feedback.</p>}
@@ -2659,7 +2742,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
               {!pilotReview && <button
                 type="button"
                 disabled={
-                  historicalProvenanceUnavailable || !submitView.primaryEnabled
+                  !!isChatDraft || historicalProvenanceUnavailable || !submitView.primaryEnabled
                   || (submitView.mode === 'accept_result' ? !acts.canAccept : !acts.canSubmit)
                   || (submitView.mode !== 'accept_result' && gate.blocked)
                   // The exact revision manifest includes every session-bound

@@ -152,7 +152,7 @@ test('completed video review defaults to the revision workspace and preserves ex
  routePacket.artifacts.push({...routePacket.artifacts[0],id:clipId,role:'other',relativePath:'out/clip.mp4'});
  routePacket.lineage.versions.push({...routePacket.lineage.versions[0],runId:versionId,label:'Earlier version'});
  fallbackReason=null;fallbackError=null;
- const review=(searchParams?:{artifact?:string;revisionChat?:string})=>workReviewRoute({params:{runId},searchParams});
+ const review=(searchParams?:{artifact?:string;revisionChat?:string;editDraft?:string})=>workReviewRoute({params:{runId},searchParams});
  const enabled=await review();
  assert.equal(enabled.props['data-revision-workspace'],'');
  assert.equal(findType(enabled,reviewRoom)?.props.revisionChatPilot,true);
@@ -160,6 +160,13 @@ test('completed video review defaults to the revision workspace and preserves ex
  assert.equal(findType(enabled,nextLink,link=>link.props.href===`/review/${runId}?revisionChat=0`)?.props.children,'Use standard review');
  assert.equal(findType(await review({revisionChat:'1'}),reviewRoom)?.props.revisionChatPilot,true);
 
+ const editDraft='td_ABCDEFGHJKLM';
+ const linked=await review({artifact:finalId,editDraft});
+ assert.deepEqual(findType(linked,reviewRoom)?.props.videoEdit,
+  {reference:editDraft,artifactId:finalId,runId,ownerId:'synthetic-owner'});
+ assert.equal(findType(await review({artifact:finalId,editDraft:'bad'}),reviewRoom)?.props.videoEdit,undefined);
+ assert.equal(findType(await review({editDraft}),reviewRoom)?.props.videoEdit,undefined);
+ assert.equal(findType(linked,nextLink,link=>link.props.href?.includes('editDraft')),null);
  const explicitVideo=await review({artifact:finalId});
  assert.ok(findType(explicitVideo,nextLink,link=>link.props.href===`/review/${runId}?artifact=${finalId}&revisionChat=0`));
  const standard=await review({artifact:finalId,revisionChat:'0'});
@@ -174,7 +181,8 @@ test('completed video review defaults to the revision workspace and preserves ex
  assert.equal(findType(directClip,reviewRoom)?.props.initialArtifactId,clipId);
 
  routePacket.run.holdKind='approval_before_action';
- const approval=await review();
+ const approval=await review({artifact:finalId,editDraft});
+ assert.equal(findType(approval,reviewRoom)?.props.videoEdit,undefined);
  assert.equal(findType(approval,reviewRoom)?.props.revisionChatPilot,false);
  assert.equal(findType(approval,reviewRoom)?.props.isApprovalHold,true);
 });

@@ -58,8 +58,13 @@ test('the deployed referrer policy cannot overwrite private routes with a global
   type Rule = { source: string; headers: { key: string; value: string }[] };
   const referrers = (rule: Rule) => rule.headers.filter(header => header.key.toLowerCase() === 'referrer-policy');
   assert.deepEqual(edge.headers.flatMap(referrers), []);
-  for (const path of ['/agent-proposals/:path*', '/login', '/cli-auth', '/auth/:path*', '/signup', '/get-app']) {
+  for (const path of ['/review/:path*', '/agent-proposals/:path*', '/login', '/cli-auth', '/auth/:path*', '/signup', '/get-app']) {
     const applied = rules.filter((rule: Rule) => rule.source === '/:path*' || rule.source === path).flatMap(referrers);
     assert.deepEqual(applied.map((header: { value: string }) => header.value), ['strict-origin-when-cross-origin', 'no-referrer']);
   }
+});
+
+test('Desktop edit references and file ids stay out of analytics', () => {
+  assert.equal(scrubAnalyticsUrl('https://app.implexa.ai/review/run?artifact=file&editDraft=td_ABCDEFGHJKLM'),
+    'https://app.implexa.ai/review/run');
 });

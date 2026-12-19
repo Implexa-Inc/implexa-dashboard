@@ -28,7 +28,7 @@ import TasteFitReviewCard from './taste-fit-review';
  */
 export default async function ReviewRoomPage({ params, searchParams,trainingSlug }: {
   params: { runId: string };
-  searchParams?: { artifact?: string; revisionChat?: string };
+  searchParams?: { artifact?: string; editDraft?: string; revisionChat?: string };
   trainingSlug?:string;
 }) {
   const supabase = createClient();
@@ -85,6 +85,13 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
   const revisionWorkspaceEligible = packet.run.runState === 'completed'
     && !!ownerSlug && !isApprovalHold && !!finalVideo && finalVideo.runId === packet.run.id && isValidatedVideoOutput(finalVideo)
     && (!searchParams?.artifact || searchParams.artifact === finalVideo.id);
+  const wantsEdit = searchParams?.editDraft !== undefined;
+  const videoEdit = wantsEdit && typeof searchParams.editDraft === 'string'
+    && /^td_[A-HJ-NP-Z2-9]{12}$/.test(searchParams.editDraft) && typeof searchParams.artifact === 'string'
+    && packet.run.id === params.runId && packet.run.runState === 'completed' && !isApprovalHold
+    && !packet.run.recoveredFeedbackArtifactId && provenance === 'native'
+    ? { reference: searchParams.editDraft, ownerId: session.user.id, runId: packet.run.id, artifactId: searchParams.artifact }
+    : undefined;
   const useStandardReview = searchParams?.revisionChat === '0';
   const revisionChatPilot = revisionWorkspaceEligible && !useStandardReview;
   const standardReviewHref = `${reviewHref}${searchParams?.artifact ? '&' : '?'}revisionChat=0`;
@@ -150,7 +157,12 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
         {packet.sources.lineage==='unavailable'?<span className="text-state-needs">Version history unavailable</span>:versions.length?versions.map(v=>v.runId===packet.run!.id?<span key={v.runId} aria-current="page" className="rounded bg-ink-800 px-2 py-1 text-ink-100">{v.label}</span>:<Link key={v.runId} href={`/review/${encodeURIComponent(v.runId)}${useStandardReview ? '?revisionChat=0' : ''}`} className="hover:underline">{v.label}</Link>):<span>No revisions yet</span>}
       </nav>
 
+      {wantsEdit && !videoEdit && <p role="alert" className="mb-3 text-reading text-state-needs">
+        This edit couldn’t be opened. Return to the original video in Work to review it.
+      </p>}
       <ReviewRoom
+        key={session.user.id + '/' + packet.run.id}
+        videoEdit={videoEdit}
         runMarkup={!isApprovalHold}
         revisionChatPilot={revisionChatPilot}
         customerOwnerId={!ownerSlug?session.user.id:undefined}

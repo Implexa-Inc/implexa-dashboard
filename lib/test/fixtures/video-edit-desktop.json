@@ -1,0 +1,48 @@
+[
+  {
+    "input": {
+      "reference": "td_E5V4N3FNE2PM",
+      "ownerId": "ec120000-0000-4000-8000-000000006000",
+      "runId": "bc71dbdc-b01c-4fe0-b242-2743162335e4",
+      "artifacts": [
+        {
+          "id": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+          "sha256": "780ebbe2f94971c397f2072d40d479809bf8d63808e20174bcbb79f632d032bb"
+        },
+        {
+          "id": "3f3609ce-ab34-4a4e-85e0-8c59041605bc",
+          "sha256": "6658f8648aef90f4314eec01e7760d5b62b400f45a85d655cae46a003cfabb16"
+        }
+      ]
+    },
+    "output": {
+      "ok": true,
+      "artifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+      "correction": "Just this time, thicken the orbit ring from 4 to 6 pixels.",
+      "atMs": 800
+    }
+  },
+  {
+    "input": {
+      "reference": "td_7DKJFDGGS2UG",
+      "ownerId": "ec120000-0000-4000-8000-000000006000",
+      "runId": "bc71dbdc-b01c-4fe0-b242-2743162335e4",
+      "artifacts": [
+        {
+          "id": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+          "sha256": "780ebbe2f94971c397f2072d40d479809bf8d63808e20174bcbb79f632d032bb"
+        },
+        {
+          "id": "3f3609ce-ab34-4a4e-85e0-8c59041605bc",
+          "sha256": "6658f8648aef90f4314eec01e7760d5b62b400f45a85d655cae46a003cfabb16"
+        }
+      ]
+    },
+    "output": {
+      "ok": true,
+      "artifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+      "correction": "Use an 18-pixel marker radius so the dot is easy to see on phones.",
+      "atMs": null
+    }
+  }
+]
