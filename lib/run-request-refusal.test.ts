@@ -14,6 +14,7 @@ test('Review Room retry refusals retain their distinct recovery meaning', () => 
     ['review_continuation_launch_window_open', 'still confirming'],
     ['review_continuation_still_running', 'still running'],
     ['review_continuation_live_state_unknown', 'can’t yet verify|cannot yet verify'],
+    ['review_continuation_delivery_verification_required', 'verify the revised result'],
     ['review_continuation_not_terminal', 'has not finished yet'],
     ['review_continuation_cancelled', 'cancelled'],
     ['review_submission_already_reported', 'already finished'],

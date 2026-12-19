@@ -208,6 +208,33 @@ test('a refused draft action retains cancellation and permits another deliberate
   } finally { rendered.cleanup(); }
 });
 
+test('a saved review waiting for verification retires a stale retry button even if refresh fails', async () => {
+  // Captured from recoverReviewContinuationRequest in chat-video-review.postgres.test.js.
+  const refusal = {
+    ok: false, reason: 'review_continuation_delivery_verification_required',
+    error: 'review_continuation_delivery_verification_required', requestId: 'a2f70abc-eb58-4172-9c13-f777aa71d28c',
+  };
+  let reads = 0, posts = 0;
+  const rendered = await render('review-continuation-recovery.tsx', { requestId: refusal.requestId }, {
+    backend: (path: string) => {
+      if (path.includes('/recovery-state')) {
+        if (++reads === 1) return stateReply('retryable')(path);
+        throw new Error('read unavailable');
+      }
+      posts++;
+      throw Object.assign(new Error(refusal.error), { status: 409, body: refusal });
+    },
+  });
+  try {
+    await rendered.click(rendered.getByText(/^Retry revision$/));
+    assert.ok(!rendered.queryByText(/^Retry revision$/), 'a verification refusal must retire the retry button');
+    assert.match(rendered.text(), /verify the revised result/i);
+    await rendered.click(rendered.getByText(/^Check again$/));
+    assert.ok(!rendered.queryByText(/^Retry revision$/), 'a verification refusal must retire the retry button');
+    assert.equal(posts, 1);
+  } finally { rendered.cleanup(); }
+});
+
 test('NO FALSE QUEUED: a refused retry leaves the panel on its refusal, not on Queued', async () => {
   // The exact regression this whole lane exists to prevent, at the UI layer: a
   // click that the backend refused must not paint success.
