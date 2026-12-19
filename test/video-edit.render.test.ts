@@ -75,6 +75,7 @@ for(const pair of [whole,timed])test('Desktop prefill is editable and private un
       video.dispatchEvent(new r.window.Event('loadedmetadata'));
     });
     assert.equal(video.currentTime,0.8);
+    assert.ok(r.getByText(/^Point comment · 00:00\.800$/), 'the note names the actual frame');
     await r.act(()=>{video.currentTime=1.7;video.dispatchEvent(new r.window.Event('timeupdate'));});
   }
   assert.equal(field(r)?.value,pair.output.correction);
@@ -83,6 +84,7 @@ for(const pair of [whole,timed])test('Desktop prefill is editable and private un
   await type(r,changed);
   await r.rerender(props(pair,{...options,artifacts:artifacts.map(a=>({...a}))}));
   assert.equal(field(r)?.value,changed);
+  if(pair===timed)assert.ok(r.getByText(/^Point comment · 00:00\.800$/), 'the label stays on the saved frame after playback moves');
   assert.equal(requests.length,1);
   assert.deepEqual(writes,[]);
   for(const store of [r.window.localStorage,r.window.sessionStorage])assert.ok(!JSON.stringify(Object.entries(store)).includes(pair.output.correction));

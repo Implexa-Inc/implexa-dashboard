@@ -1511,7 +1511,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         try { seekTo(ms); } catch { return unavailable(); }
       }
       editGeneration.current = draftGeneration.current + 1;
-      setDraft({...openDraft({target: targetIdentity, playheadMs: ms}), body: editValue.correction});
+      setDraft({...openDraft({target: targetIdentity, playheadMs: ms}), showExactPointTime: ms !== null, body: editValue.correction});
       setNoteFocusTick(tick => tick + 1);
       setEditState({key: editKey, value: 'opened'});
       return;
