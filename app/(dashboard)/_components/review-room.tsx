@@ -25,7 +25,7 @@ import Link from 'next/link';
  */
 
 import {ChatPageAction, ChatPageBlock, useTukidoChat, useTukidoChatDraft} from './tukido-chat-context';
-import {ChatAttachmentMenu, ChatComposer, ChatMessage, ChatNotesBlock} from './agent-chat';
+import {ChatAttachmentMenu, ChatComposer, ChatNotesBlock} from './agent-chat';
 import {readVideoEdit, videoEditRequest, type VideoEdit, type VideoEditLink} from '@/lib/review-video-edit';
 import {trainingReviewHref} from '@/lib/training-review-routing';
 import {trainingAnnotationHref} from '@/lib/training-annotation-routing';
@@ -176,8 +176,13 @@ function formatSignedMs(ms: number): string {
 
 export default function ReviewRoom(props: ReviewRoomProps) {
   const chat = useTukidoChat();
-  const inChatShell = !!chat;
-  const pilot = props.revisionChatPilot === true && inChatShell;
+  // Keep the review in Work even when its composer locks after submission.
+  // The player, feedback, and recovery controls share this exact run's state.
+  const workFeedback = chat?.pageSection === 'Work' && !!(props.runMarkup || props.revisionChatPilot)
+    && !props.trainingMode && !props.onApplyCoaching && !props.recoveredFeedback && !props.isApprovalHold;
+  const pilot = props.revisionChatPilot === true && workFeedback;
+  const artifactSurface = useRef<HTMLElement>(null);
+  const focusWorkspace = chat?.focusWorkspace;
   const router = useRouter();
   const { runId, artifacts, production, sources, isApprovalHold, recoveredFeedback } = props;
   const coachMarkup = !!props.onApplyCoaching;
@@ -423,10 +428,13 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const [chatFeedback, setChatFeedback] = useTukidoChatDraft(`review-feedback:${runId}:${latestFinalOutput?.id ?? ''}`);
   const sendingChatFeedback = useRef(false);
   const pilotComposerRef = useRef<HTMLTextAreaElement>(null);
+  const noteFieldRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (!pilot || !noteFocusTick || !draft || chat?.visibleSection !== 'Work') return;
-    pilotComposerRef.current?.focus({preventScroll:true});
-  }, [pilot, noteFocusTick, !!draft, chat?.visibleSection]);
+    if (!workFeedback || !noteFocusTick || !draft || chat?.visibleSection !== 'Work') return;
+    const field = pilot ? pilotComposerRef.current : noteFieldRef.current;
+    field?.focus({preventScroll: true});
+    field?.scrollIntoView?.({block: 'nearest'});
+  }, [workFeedback, pilot, noteFocusTick, !!draft, chat?.visibleSection]);
   // Review is file-first by default. The exact reviewed/attached artifact set is a
   // complete immutable handoff even when the originating run predates input-context
   // capture. `inherit` remains an explicit advanced choice for a reviewer who knows
@@ -1168,6 +1176,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
    * the new player exists — seeking now would move the wrong file to that timestamp.
    */
   const goToIssue = useCallback((issue: ReviewIssue) => {
+    if (workFeedback && artifactSurface.current) focusWorkspace?.(artifactSurface.current);
     const target = issueClickTarget(issue, selectedId);
     // Opening a SPATIAL issue also renders its geometry on the surface — after the
     // switch and the seek land, the pin must be visible at its frozen place.
@@ -1182,7 +1191,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     }
     if (target.seekMs !== null) seekTo(target.seekMs);
     setOpenedIssueId(spatial ? issue.id : null);
-  }, [selectedId, seekTo]);
+  }, [selectedId, seekTo, workFeedback, focusWorkspace]);
 
   const initialTrainingJump=useRef<string|null>(null);
   useEffect(()=>{
@@ -1446,7 +1455,6 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   // picture off screen, which cancelled the beside-the-mark placement and left the
   // note under the player. When it cannot float it sits at the top of the notes
   // column, so only bring that into view if it is actually off screen.
-  const noteFieldRef=useRef<HTMLTextAreaElement>(null);
   const [noteMoreOpen,setNoteMoreOpen]=useState(false);
   // The tick moves when a note is (re)opened by an explicit act, so replacing an
   // empty note with a new mark focuses the new one too. Resizing and nudging never move it.
@@ -1837,7 +1845,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
             )}
   </>) : null;
   const composer = draft && !frozen && !accepted ? (
-          <div ref={teachingNoteRef} className={props.trainingMode?'recording-note result-note':'mt-3 rounded-md border border-ink-700 bg-ink-950 p-3'} data-chat-note-draft={coachMarkup&&chat?.pageSection==='Coach'?'':undefined} data-floating={props.trainingMode&&chat?.pageSection!=='Coach'&&!!teachingNotePosition} style={props.trainingMode&&chat?.pageSection!=='Coach'&&teachingNotePosition?teachingNotePosition:undefined}>
+          <div ref={teachingNoteRef} className={props.trainingMode?'recording-note result-note':'mt-3 rounded-md border border-ink-700 bg-ink-950 p-3'} data-chat-note-draft={workFeedback || (coachMarkup && chat?.pageSection === 'Coach') ? '' : undefined} data-floating={props.trainingMode&&chat?.pageSection!=='Coach'&&!!teachingNotePosition} style={props.trainingMode&&chat?.pageSection!=='Coach'&&teachingNotePosition?teachingNotePosition:undefined}>
             <div className="mb-2 flex items-center gap-2 text-secondary text-ink-400">
               {/* The FROZEN position. It does not move while the clip keeps playing. */}
               <span title={draft.anchorMs === null ? undefined : `Exact position ${formatMs(draft.anchorMs)}`}>
@@ -1877,7 +1885,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
 
             <div className={props.trainingMode?'recording-comment-box':undefined}><textarea
               ref={noteFieldRef}
-              autoFocus={!props.trainingMode}
+              autoFocus={!props.trainingMode && !workFeedback}
               value={draft.body}
               onChange={(e) => setDraft({ ...draft, body: e.target.value })}
               rows={3}
@@ -1964,21 +1972,8 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   );
   const Workspace=props.trainingMode?AnnotationWorkspace:'div';
   const coachNotesInChat=coachMarkup&&chat?.pageSection==='Coach';
-  const workRevisionInChat=pilot&&chat?.pageSection==='Work';
-  return (
-    /* THE WORKSPACE IS VIEWPORT-BOUNDED, so feedback volume cannot push the actions
-       off screen. Every new issue used to grow the rail, which grew the page: at 100
-       issues the submission footer was several screens down.
-
-       `min-h` keeps it usable on short laptops and at high browser zoom — below that
-       the workspace stops shrinking and the PAGE scrolls instead, which is why the
-       footer is also sticky. `minmax(0,1fr)` on both axes is what actually permits the
-       children to be smaller than their content; without it a grid/flex item's
-       automatic minimum size is its content and nothing scrolls internally. */
-    <Workspace className={props.trainingMode ? 'training-result-annotation' : pilot ? 'revision-pilot-grid' : 'grid gap-4 lg:h-[calc(100vh-13rem)] lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)]'}
-      data-revision-action={pilotReview&&!workRevisionInChat ? '' : undefined} data-chat-notes={coachNotesInChat?'':undefined}>
-      {/* ── artifact surface ─────────────────────────────────────────────── */}
-      <section className="min-h-0 overflow-y-auto rounded-lg border border-ink-800 bg-ink-900/40 p-4">
+  const player = (
+      <section ref={artifactSurface} tabIndex={workFeedback ? -1 : undefined} className="min-h-0 overflow-y-auto rounded-lg border border-ink-800 bg-ink-900/40 p-4">
         {edit && editValue !== 'opened' && <p role="status" className="mb-3 text-reading text-ink-300">
           {editValue === 'conflict' ? 'Your existing feedback is still here. Finish it before reopening the edit from chat.'
             : editValue === 'unavailable' ? 'Couldn’t verify this edit for the selected video. Reopen it from Tukido Desktop or add a note here.'
@@ -2130,41 +2125,24 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           </div>
         )}
 
-        {!pilot && draftHint}
-        {!props.trainingMode&&!pilot&&composer}
-        {pilotChatAvailable && <div className="mt-4">
-          <ChatPageAction section="Work" label={props.agentName} action="Give feedback in chat" activate={noteFocusTick || undefined}>
-            <div className="tukido-revision-feedback" aria-label="Revision feedback in Work chat">
-              {draftHint}
-              <div className="tukido-revision-history space-y-4">
-              <p className="text-reading text-ink-400">Describe what should change. Send saves feedback for this version.</p>
-              {!pilotVideoSelected && <p role="status" className="text-secondary">Select the delivered video to give feedback.</p>}
-              {activeIssues.length > 0 && <ol aria-label="Saved feedback" className="space-y-2">
-                {activeIssues.map(issue=><li key={issue.id}><ChatMessage role="user"><p className="text-secondary text-ink-500">{anchorLabel(issue.anchor as Record<string, unknown>)}</p>
-                  <p className="whitespace-pre-wrap break-words">{issue.body}</p></ChatMessage></li>)}
-              </ol>}
-              </div>
-              {error && <p role="alert" className="text-secondary text-state-fail">{error}</p>}
-              {showRecordingTools&&chat&&recordingVersion?<NewReview presentation="training" chatPurpose="Work" ownerId={chat.ownerId}
-                onRecordingReady={id=>chat.chooseRecording(recordingScope,{id,version:recordingVersion})}
-                onRecordingStarted={id=>chat.watchRecording(recordingScope,{id,version:recordingVersion})}
-                renderTools={revisionComposer}/>:revisionComposer()}
-            </div>
-          </ChatPageAction>
-        </div>}
+        {!workFeedback && draftHint}
+        {!workFeedback && !props.trainingMode && composer}
       </section>
+  );
 
-      {recordingSent&&props.agentSlug&&<ChatPageBlock section="Work"><Link className="workspace-decision-link" href={trainingAnnotationHref(props.agentSlug,{kind:'recording',recordingId:recordingSent})}>Also teach {props.agentName} this?</Link></ChatPageBlock>}
-
-      {pilotReview && <ChatPageBlock section="Work"><section aria-label="Revision preview" className="revision-pilot-action chat-action-block">
-        <h2 className="workspace-decision-heading">Revision preview</h2>
-        <p className="workspace-decision-copy">From {currentVersion?.label || props.currentVersionLabel || 'this delivered version'}</p>
-        <ul aria-label="Included feedback" className="revision-pilot-included workspace-decision-list text-reading">
-          {activeIssues.map(issue=><li key={issue.id}>
-            <span className="block text-secondary text-ink-500">{anchorLabel(issue.anchor as Record<string, unknown>)}</span>
-            <p className="break-words">{issue.body}</p>
-          </li>)}
-        </ul>
+  const revisionPreview = pilotReview && (
+      <section aria-label="Revision preview" className="revision-pilot-action chat-action-block">
+        <details className="text-secondary">
+          <summary className="cursor-pointer font-medium">
+            {currentVersion?.label || props.currentVersionLabel || 'This version'} · {activeIssues.length} {activeIssues.length === 1 ? 'change' : 'changes'} to send
+          </summary>
+          <ul aria-label="Included feedback" className="revision-pilot-included workspace-decision-list text-reading">
+            {activeIssues.map(issue=><li key={issue.id}>
+              <span className="block text-secondary text-ink-500">{anchorLabel(issue.anchor as Record<string, unknown>)}</span>
+              <p className="break-words">{issue.body}</p>
+            </li>)}
+          </ul>
+        </details>
         {offerCoaching && props.agentSlug && latestFinalOutput && (
           <p className="mt-3 text-secondary text-ink-400">
             Want to keep this for future work?{' '}
@@ -2187,17 +2165,12 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           onClick={()=>{if(!pilotRunDisabled&&!sendingChatFeedback.current)void onPrimary();}}>
           {submitView.mode==='in_flight' ? submitView.primaryLabel : 'Run revision'}
         </button>
-      </section></ChatPageBlock>}
+      </section>
+  );
 
-      {/* ── issue rail ───────────────────────────────────────────────────────
-          A THREE-PART FLEX COLUMN: a header that never scrolls away, ONE internally
-          scrolling list, and a footer pinned to the bottom. `min-h-0` on the column
-          and on the list is the whole trick — a flex item defaults to a minimum size
-          of its content, so without it the list refuses to shrink and the overflow
-          lands on the page instead of inside the rail.
-
-          On narrow/stacked layouts the rail is capped in viewport units rather than by
-          the grid row, so issue scrolling stays bounded there too. */}
+  // One grouped list retains seeking, editing and resolution. Bound its height
+  // independently of the controls so long reviews never push actions offscreen.
+  const feedback = (
       <ChatPageBlock section={coachNotesInChat?'Coach':undefined}>
       {((panel)=>coachNotesInChat?<ChatNotesBlock label="not applied yet" emptyLabel="Coaching notes" count={visible.length} editing={!!draft} playhead={playheadMs}
         locations={visible.flatMap(issue=>{
@@ -2208,7 +2181,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         })}>{panel}</ChatNotesBlock>:panel)(
       <aside className={coachNotesInChat?'chat-notes-block chat-action-block':'flex max-h-[70vh] min-h-0 flex-col rounded-lg border border-ink-800 bg-ink-900/40 lg:max-h-none'}>
         <div className="shrink-0 border-b border-ink-800 px-4 py-3">
-          <div className="flex items-baseline justify-between gap-2">
+          <div className={workFeedback && groups.length === 1 ? 'sr-only' : 'flex items-baseline justify-between gap-2'}>
             <h2 className="text-ui font-medium text-ink-200">{coachMarkup ? 'Your coaching notes' : recoveredFeedback || props.runMarkup ? 'Your feedback' : props.trainingMode?'Your teaching notes':'Review issues'}</h2>
             {!issuesUnavailable && !resolutionsUnavailable && visible.length > 0 && (
               <span className="shrink-0 text-micro tabular-nums text-ink-500">{props.trainingMode ? noteCountLabel(visible.length) : groupCountLabel(visible.length)}</span>
@@ -2248,7 +2221,9 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           <p className="text-secondary text-ink-500">
             {/* Not "pause and add feedback" any more — pausing was never the requirement,
                 and saying so is what made a stale pause position look authoritative. */}
-            {proxyPreview ? 'No parent-run issues are attached to this proxy.' : props.trainingMode || props.runMarkup ? 'No notes yet. Move to a moment and add feedback.' : 'No issues yet. Move to a moment and add feedback.'}
+            {proxyPreview ? 'No parent-run issues are attached to this proxy.' : pilotChatAvailable
+              ? 'Describe a change below or mark a moment in the video. Sending a note saves it for review.'
+              : props.trainingMode || props.runMarkup ? 'No notes yet. Move to a moment and add feedback.' : 'No issues yet. Move to a moment and add feedback.'}
           </p>
         ) : (
           groups.map((group) => (
@@ -2736,7 +2711,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                   draft holds VALIDATED evidence — the backend refuses anyway; this is
                   the honest button over that rule, with a retry for failed captures. */}
               {!pilot && submitView.mode !== 'accept_result' && screenshotStatus}
-              {props.runMarkup && !props.customerOwnerId && submitView.mode === 'send_changes' &&
+              {props.runMarkup && !props.customerOwnerId && !offerCoaching && submitView.mode === 'send_changes' &&
                 <p className="text-secondary text-ink-500">{workCoachingHint}</p>}
 
               {!pilotReview && <button
@@ -2821,8 +2796,32 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         </div>}
       </aside>)}
       </ChatPageBlock>
+  );
 
+  return (
+    <Workspace className={props.trainingMode ? 'training-result-annotation' : workFeedback ? 'revision-pilot-grid' : 'grid gap-4 lg:h-[calc(100vh-13rem)] lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)]'}
+      data-chat-notes={coachNotesInChat?'':undefined}>
+      {/* ── artifact surface ─────────────────────────────────────────────── */}
+      {player}
+      {recordingSent&&props.agentSlug&&<ChatPageBlock section="Work"><Link className="workspace-decision-link" href={trainingAnnotationHref(props.agentSlug,{kind:'recording',recordingId:recordingSent})}>Also teach {props.agentName} this?</Link></ChatPageBlock>}
 
+      {workFeedback ? (
+        <ChatPageAction section="Work" label={props.agentName} action="Open feedback" activate={noteFocusTick || undefined}>
+          <div className="tukido-revision-feedback" aria-label="Revision feedback in Work chat">
+            {feedback}
+            {revisionPreview}
+            {draftHint}
+            {pilotChatAvailable && <>
+              {!pilotVideoSelected && <p role="status" className="text-secondary">Select the delivered video to give feedback.</p>}
+              {showRecordingTools&&chat&&recordingVersion?<NewReview presentation="training" chatPurpose="Work" ownerId={chat.ownerId}
+                onRecordingReady={id=>chat.chooseRecording(recordingScope,{id,version:recordingVersion})}
+                onRecordingStarted={id=>chat.watchRecording(recordingScope,{id,version:recordingVersion})}
+                renderTools={revisionComposer}/>:revisionComposer()}
+            </>}
+            {!pilot && composer}
+          </div>
+        </ChatPageAction>
+      ) : feedback}
       {cleanupDialog}
     </Workspace>
   );

@@ -134,6 +134,12 @@ test('a response with no continuation id is a failure, not a success', () => {
   assert.equal(settled.continuationId, null);
 });
 
+test('a single submitted change uses a singular verb', () => {
+  const queued = settleQueued(beginSubmitting(beginPreparing(INITIAL_SUBMISSION_STATE, draftIds.slice(0, 1))),
+    {continuationId: 'req-1', issueCount: 1});
+  assert.equal(view(queued, {draftCount: 0}).statusLine, '1 change was sent as one revision.');
+});
+
 test('queued names the exact count and the continuation, and closes resubmission', () => {
   const queued = settleQueued(
     beginSubmitting(beginPreparing(INITIAL_SUBMISSION_STATE, draftIds)),

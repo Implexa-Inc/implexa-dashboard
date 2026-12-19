@@ -172,7 +172,8 @@ export default function TukidoChat({ownerId, connected, children}: {
   }, [path,section]);
 
   const subject=section ? subjects[section] : undefined;
-  const assistantLabel = section ? CHAT_ASSISTANT_LABELS[section] : 'Chat';
+  const reviewing = section === 'Work' && !!subject && path.startsWith('/review/');
+  const assistantLabel = reviewing ? 'Review feedback' : section ? CHAT_ASSISTANT_LABELS[section] : 'Chat';
   const threadLabel = section === 'Work' && subject ? `Run ${subject.label}`
     : section === 'Coach' && subject ? `Coaching ${subject.label}`
     : section === 'Build' ? subject?.label ?? (path === '/create' ? 'Building an agent' : null) : null;
@@ -219,7 +220,7 @@ export default function TukidoChat({ownerId, connected, children}: {
       }}>
       {opened&&<div className="tukido-narrow-switch" role="group" aria-label="Workspace view">
         <button type="button" aria-pressed={narrowPage==='source'} onClick={()=>setNarrowPage('source')}>{section==='Build'?'Plan':'Workspace'}</button>
-        <button type="button" aria-label={assistantLabel} aria-pressed={narrowPage==='chat'} onClick={()=>setNarrowPage('chat')}>Assistant</button>
+        <button type="button" aria-label={assistantLabel} aria-pressed={narrowPage==='chat'} onClick={()=>setNarrowPage('chat')}>{reviewing ? 'Feedback' : 'Assistant'}</button>
       </div>}
       <div className="tukido-chat-page" onKeyDownCapture={event=>{
         if((event.key==='m'||event.key==='M')&&!(event.target as Element).closest('input,textarea,select,[contenteditable]'))markSource();
@@ -267,7 +268,7 @@ export default function TukidoChat({ownerId, connected, children}: {
           <div>
             <div className="tukido-chat-heading-copy">
               <h2 id="tukido-chat-title" className="tukido-chat-title" tabIndex={-1}>{assistantLabel}</h2>
-              {threadLabel && <p className="tukido-chat-subject" title={threadLabel}>{threadLabel}</p>}
+              {threadLabel && <p className="tukido-chat-subject" title={threadLabel}>{reviewing ? subject.label : threadLabel}</p>}
             </div>
             {otherThreads.length>0&&<details className="tukido-chat-history" key={path}>
               <summary aria-label="Recent threads" className="chat-header-control"><svg aria-hidden="true" width="20" height="20"><use href="/brand/tukido-icons.svg#chev"/></svg></summary>
