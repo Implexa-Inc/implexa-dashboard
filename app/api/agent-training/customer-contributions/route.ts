@@ -7,7 +7,7 @@ export async function POST(request:Request){
  if(!session?.access_token)return NextResponse.json({ok:false,reason:'unauthorized'},{status:401});
  try{
   const body=await request.json();
-  if(new URL(request.url).search||!body||!['context','share','list','read','draft','prepare','withdraw','dismiss'].includes(body.action))return NextResponse.json({ok:false,reason:'invalid_request'},{status:400});
+  if(new URL(request.url).search||!body||!['context','share','list','read','draft','prepare','withdraw','dismiss','lessons','shareLesson','withdrawLesson'].includes(body.action))return NextResponse.json({ok:false,reason:'invalid_request'},{status:400});
   const key=request.headers.get('Idempotency-Key');
   const response=await fetch(`${BACKEND}/api/v2/agent-training/customer-contributions`,{method:'POST',cache:'no-store',
    headers:{authorization:`Bearer ${session.access_token}`,'content-type':'application/json',...(key?{'Idempotency-Key':key}:{})},body:JSON.stringify(body),signal:AbortSignal.any([request.signal,AbortSignal.timeout(35000)])});

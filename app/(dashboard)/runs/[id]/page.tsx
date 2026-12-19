@@ -66,6 +66,7 @@ import { deriveRecoveredWork } from '@/lib/run-recovery';
 import { RUN_ARTIFACT_COLUMNS, projectRunArtifacts, withOwnerExportProvenance, resultSurface, type RecoveryArtifactView } from '@/lib/run-artifact-projection';
 import {WorkPageAction} from '../../_components/tukido-chat-context';
 import { RunJudgmentCard, type JudgeRepairRequest, type RunJudgment } from '../../_components/run-judgment-card';
+import { ReviewLessons } from '../../_components/customer-feedback-sharing';
 import { RunJudgmentPending } from '../../_components/run-judgment-pending';
 import { readJudgeReviewAge } from '@/lib/judge-repair-state';
 import VerifiedArtifacts, { OwnerRecoveredExport, type VerifiedArtifact } from '../../_components/verified-artifacts';
@@ -1510,6 +1511,9 @@ export default async function RunDetailPage({
         {engineRouting?.failure_reason && ['launch_attempt_open_failed', 'checkpoint_resume_executor_mismatch'].includes(engineRouting.failure_reason)
           && <CheckpointSavedEdit runId={r.id} />}
         {finishedView}
+        {showFinishedReview && !held && r.run_state === 'completed' && r.continued_from_run_id
+          && verifiedArtifacts.some(file => file.role === 'final_output')
+          && <ReviewLessons key={session.user.id + ':' + r.id} runId={r.id} />}
         {!showRecoveredResult&&<>
         <FinishedRunDetails collapsed={showFinishedReview && searchParams?.action!=='1'}>
         <div className={showProgressLayout&&hasRunDecision&&!replyInChat?'run-detail-layout':undefined} data-priority={held||showRunProblem||info.state==='stalled'?'true':undefined}>
