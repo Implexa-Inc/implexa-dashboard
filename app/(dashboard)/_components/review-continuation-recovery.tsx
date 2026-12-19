@@ -63,6 +63,8 @@ interface RecoveryPayload {
   /** Set on `completed`: the CHILD run that carries the revised deliverable. */
   runId?: string | null;
   completedAt?: string | null;
+  /** The terminal child has validated files, with automatic verification still inconclusive. */
+  fileReviewRunId?: string;
   deliveryVerified?: boolean;
   artifactId?: string | null;
   failureReason?: string | null;
@@ -248,7 +250,12 @@ export default function ReviewContinuationRecovery({
   if (!resolved || resolved === 'not_review_retry') return null;
   const launchWindowOpen = resolved === 'running'
     && detail?.reason === 'review_continuation_launch_window_open';
-  const headline = launchWindowOpen ? 'Checking revision progress' : HEADLINE[resolved];
+  const fileReviewRunId = resolved === 'settling' && detail?.state === 'settling'
+    && typeof detail.fileReviewRunId === 'string'
+    && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(detail.fileReviewRunId)
+    ? detail.fileReviewRunId : null;
+  const headline = fileReviewRunId ? 'Revised files ready for review'
+    : launchWindowOpen ? 'Checking revision progress' : HEADLINE[resolved];
 
   const executorLabel = EXECUTOR_LABEL[detail?.attempt?.executor || ''] || 'ChatGPT / Codex';
   const tone = resolved === 'queued' || resolved === 'completed'
@@ -260,7 +267,7 @@ export default function ReviewContinuationRecovery({
   return (
     <div className={`mt-3 rounded-lg border p-4 ${tone}`} data-recovery-state={resolved}>
       <div className="text-secondary font-semibold text-ink-100">{headline}</div>
-      {['running', 'queued', 'retryable', 'settling'].includes(resolved) && (
+      {(['running', 'queued', 'retryable'].includes(resolved) || !!fileReviewRunId) && (
         <button type="button" onClick={() => void load()} disabled={busy}
           className="btn-outline mt-2 text-ui px-3 py-1.5">Refresh attempt details</button>
       )}
@@ -351,7 +358,19 @@ export default function ReviewContinuationRecovery({
         </>
       )}
 
-      {resolved === 'settling' && (
+      {fileReviewRunId && (
+        <>
+          <p className="mt-1 text-reading text-ink-400">
+            Your revised files are in Work. Tukido couldn’t verify every requested change.
+            Review the files before deciding what to do next.
+          </p>
+          <a href={`/review/${encodeURIComponent(fileReviewRunId)}`} className="btn-outline mt-3 inline-block text-ui px-3 py-1.5">
+            Review revised files
+          </a>
+        </>
+      )}
+
+      {resolved === 'settling' && !fileReviewRunId && (
         <>
           <p className="mt-1 text-reading text-ink-400">
             Tukido has not confirmed a validated revised result.

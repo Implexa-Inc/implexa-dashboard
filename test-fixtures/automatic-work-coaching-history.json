@@ -1,0 +1,80 @@
+{
+  "ok": true,
+  "source": "ready",
+  "organizationId": "ec120000-0000-4000-8000-000000006001",
+  "selectedVersion": {
+    "id": "ec120000-0000-4000-8000-000000006004",
+    "version": 1,
+    "taskSignatureDigest": "d7427b3b3968b3c7c0009d7f1e2225c34adaff355cbbc13fd0825836a9a3b0de"
+  },
+  "suggested": [],
+  "active": [
+    {
+      "id": "1f2d58d5-b077-4326-bab3-ac84cbf75cae",
+      "ruleId": "98672c63-d17a-4143-80bf-81676e32bb7d",
+      "version": 1,
+      "versionDigest": "5491892113dd470364907cbdd88949dbd8a6fdb60f340f121255d6e40c4935d3",
+      "ruleClass": "preference",
+      "polarity": "positive",
+      "instruction": "Use readable labels for locations on animated maps.",
+      "instructionDigest": "579e9575b640ba6a8bf03478beac2e38a6a959e34b19d9f06297794c60f1a680",
+      "stepIndex": null,
+      "capabilityIdentity": null,
+      "toolIdentity": null,
+      "evidenceIds": [
+        "e18beacf-8974-40cc-9774-34c62181ea2a"
+      ],
+      "originatingAgentVersionId": "ec120000-0000-4000-8000-000000006004",
+      "state": "active",
+      "candidateId": "c9eb91e8-007b-4106-93fa-38a66ddb9837",
+      "scope": {
+        "kind": "private_agent",
+        "agentSlug": "lifecycle-source-fixture",
+        "agentFamilyId": "ec120000-0000-4000-8000-000000006003",
+        "taskSignatureDigest": "d7427b3b3968b3c7c0009d7f1e2225c34adaff355cbbc13fd0825836a9a3b0de",
+        "stepIndex": null,
+        "capabilityIdentity": null,
+        "toolIdentity": null
+      },
+      "contradictionCount": 0,
+      "influenceState": "active",
+      "eligibleForVersion": true,
+      "eligibilityReason": "exact_task_signature",
+      "compatibilityReceiptId": "e49eca17-6d30-4519-beea-4f038a1683f7",
+      "targetWorkflowVersionId": "ec120000-0000-4000-8000-000000006004",
+      "lastSuppliedRun": "ec120000-0000-4000-8000-000000005101",
+      "lastAppliedRun": "ec120000-0000-4000-8000-000000005101",
+      "lastHandling": "applied"
+    }
+  ],
+  "history": [
+    {
+      "ruleVersionId": "1f2d58d5-b077-4326-bab3-ac84cbf75cae",
+      "ruleId": "98672c63-d17a-4143-80bf-81676e32bb7d",
+      "version": 1,
+      "state": "active",
+      "action": "approve",
+      "versionDigest": "5491892113dd470364907cbdd88949dbd8a6fdb60f340f121255d6e40c4935d3",
+      "latest": true,
+      "suggestedAt": "2026-12-19T02:13:44.733093-08:00",
+      "approvedAt": "2026-12-19T10:13:44.733Z",
+      "runs": [
+        {
+          "requestId": "ec120000-0000-4000-8000-000000005100",
+          "executionAttemptId": "ec120000-0000-4000-8000-000000005102",
+          "runId": "ec120000-0000-4000-8000-000000005101",
+          "fencingEpoch": 1,
+          "contextDigest": "40b9310d7ca94e60123edfe0509c9dd55eac35717e2918378517b86a28b0b90b",
+          "suppliedAt": null,
+          "stageReportedAt": "2026-12-19T10:13:44.928Z",
+          "handling": "applied",
+          "handlingReason": null,
+          "evidenceBinding": null,
+          "outcome": "pending",
+          "outcomeEvidenceId": null,
+          "causationClaim": "not_claimed"
+        }
+      ]
+    }
+  ]
+}

@@ -20,7 +20,7 @@ type ActiveRule = {
   id: string; ruleId: string; version: number; versionDigest: string;
   ruleClass: 'preference' | 'reliability'; instruction: string; scope: Scope;
   evidenceIds: string[]; lastSuppliedRun?: string | null; lastAppliedRun: string | null;
-  lastHandling?: 'applied' | 'unsupported_scope' | 'skipped_inapplicable' | 'refused' | null;
+  lastHandling?: 'applied' | 'unsupported_scope' | 'skipped_inapplicable' | 'refused' | 'deferred' | 'inapplicable' | null;
   contradictionCount: number;
   influenceState: 'active' | 'suspended_contradiction' | 'suspended_scope';
   eligibleForVersion: boolean; eligibilityReason: string;
@@ -28,8 +28,8 @@ type ActiveRule = {
 };
 type ProofRun = {
   requestId: string; executionAttemptId: string; runId: string; fencingEpoch: number;
-  contextDigest: string; suppliedAt: string | null;
-  handling: 'applied' | 'unsupported_scope' | 'skipped_inapplicable' | 'refused' | null;
+  contextDigest: string; suppliedAt: string | null; stageReportedAt?: string | null;
+  handling: 'applied' | 'unsupported_scope' | 'skipped_inapplicable' | 'refused' | 'deferred' | 'inapplicable' | null;
   handlingReason: string | null; outcome: 'accepted' | 'rejected' | 'pending';
   outcomeEvidenceId: string | null; causationClaim: 'not_claimed';
 };
@@ -137,6 +137,19 @@ function AuthorAgentLearningsCard({ slug, initialPayload = null, initialSource =
   }, [slug, token]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    function revealRules() {
+      if (window.location.hash !== '#agent-learnings') return;
+      const panel = document.querySelector<HTMLDetailsElement>('details#agent-learnings');
+      if (!panel) return;
+      panel.open = true;
+      panel.scrollIntoView?.({ block: 'start' });
+    }
+    revealRules();
+    window.addEventListener('hashchange', revealRules);
+    return () => window.removeEventListener('hashchange', revealRules);
+  }, []);
 
   async function act(path: string, body: Record<string, string | boolean>, key: string) {
     if (source !== 'ready') return;
@@ -431,7 +444,7 @@ function AuthorAgentLearningsCard({ slug, initialPayload = null, initialSource =
                   </p>
                 )}
                 <p className="mt-2 text-reading text-ink-500">
-                  {rule.evidenceIds.length} supporting evidence records · {rule.contradictionCount} contradictions · task {short(rule.scope.taskSignatureDigest)} · step {rule.scope.stepIndex == null ? 'agent task-wide' : rule.scope.stepIndex} · capability {rule.scope.capabilityIdentity || 'all'} · tool {rule.scope.toolIdentity || 'all'} · last supplied {rule.lastSuppliedRun ? short(rule.lastSuppliedRun) : 'never'} · last applied {rule.lastAppliedRun ? short(rule.lastAppliedRun) : 'never'}
+                  {rule.evidenceIds.length} supporting evidence records · {rule.contradictionCount} contradictions · task {short(rule.scope.taskSignatureDigest)} · step {rule.scope.stepIndex == null ? 'agent task-wide' : rule.scope.stepIndex} · capability {rule.scope.capabilityIdentity || 'all'} · tool {rule.scope.toolIdentity || 'all'} · last supplied {rule.lastSuppliedRun ? short(rule.lastSuppliedRun) : 'no record'} · last applied {rule.lastAppliedRun ? short(rule.lastAppliedRun) : 'no record'}
                 </p>
                 {rule.compatibilityReceiptId && (
                   <p className="mt-1 font-mono text-reading text-ink-500">compatibility {short(rule.compatibilityReceiptId)}</p>
@@ -487,10 +500,17 @@ function AuthorAgentLearningsCard({ slug, initialPayload = null, initialSource =
                   </button>
                 )}
                 {item.runs.length === 0 ? (
-                  <p className="mt-2 text-reading text-ink-500">Suggested → approved → not yet supplied</p>
+                  <p className="mt-2 text-reading text-ink-500">No supply or handling recorded in the available history.</p>
                 ) : item.runs.map((run) => (
                   <div key={`${run.executionAttemptId}:${item.ruleVersionId}`} className="mt-2 text-secondary leading-relaxed text-ink-400">
-                    <p>Suggested → approved → {run.suppliedAt ? `supplied to run ${short(run.runId)}` : 'supply pending'} → {run.handling ? run.handling.replaceAll('_', ' ') : 'handling pending'} → outcome {run.outcome}</p>
+                    {run.stageReportedAt && run.handling ? (
+                      <p>
+                        <a className="underline" href={`/runs/${encodeURIComponent(run.runId)}`}>Run {short(run.runId)}</a>
+                        {' · '}Agent reported {run.handling.replaceAll('_', ' ')} · outcome {run.outcome}
+                      </p>
+                    ) : (
+                      <p>Suggested → approved → {run.suppliedAt ? `supplied to run ${short(run.runId)}` : 'supply pending'} → {run.handling ? run.handling.replaceAll('_', ' ') : 'handling pending'} → outcome {run.outcome}</p>
+                    )}
                     {run.handlingReason && <p className="text-ink-500">Executor reason: {run.handlingReason}</p>}
                     <p className="font-mono text-reading text-ink-500">attempt {short(run.executionAttemptId)} · fence {run.fencingEpoch} · context {short(run.contextDigest)}</p>
                     <p className="text-ink-500">Applied is the executor&apos;s handling report. It does not prove this rule caused the outcome.</p>
