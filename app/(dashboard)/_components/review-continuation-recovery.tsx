@@ -248,7 +248,7 @@ export default function ReviewContinuationRecovery({
   if (!resolved || resolved === 'not_review_retry') return null;
   const launchWindowOpen = resolved === 'running'
     && detail?.reason === 'review_continuation_launch_window_open';
-  const headline = launchWindowOpen ? 'Confirming the previous revision' : HEADLINE[resolved];
+  const headline = launchWindowOpen ? 'Checking revision progress' : HEADLINE[resolved];
 
   const executorLabel = EXECUTOR_LABEL[detail?.attempt?.executor || ''] || 'ChatGPT / Codex';
   const tone = resolved === 'queued' || resolved === 'completed'
@@ -290,7 +290,7 @@ export default function ReviewContinuationRecovery({
       {resolved === 'running' && (
         <p className="mt-1 text-secondary leading-relaxed text-ink-400">
           {launchWindowOpen
-            ? 'Tukido is confirming whether the previous revision started. Nothing new was queued. Retry will become available automatically when this safety window closes.'
+            ? 'Your feedback is saved. Refresh attempt details to check the status of this revision.'
             : 'A revision process is working on this feedback right now. Nothing new was queued. Refresh attempt details to check for its result or latest message.'}
         </p>
       )}
