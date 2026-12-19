@@ -72,8 +72,8 @@ export default async function SettingsHubPage() {
         <SettingsGroup title="Connections">
           <SettingsCard
             href="/settings/engines"
-            title="Claude & Codex"
-            description="Connect, test, and compare Claude and Codex independently."
+            title="AI engines"
+            description="Connect Claude or Codex and manage expert recommendations on your Mac."
           />
           <SettingsCard
             href="/settings/local-vault"
@@ -109,7 +109,7 @@ export default async function SettingsHubPage() {
           <SettingsCard
             href="/settings/data"
             title="Data & privacy"
-            description="What Tukido stores about you, recommendation opt-ins, and the delete-all-my-data button. Your agents run on your machine; this is the little we keep."
+            description="Review what Tukido stores, change data sharing preferences, or delete your saved work signatures."
           />
         </SettingsGroup>
 
