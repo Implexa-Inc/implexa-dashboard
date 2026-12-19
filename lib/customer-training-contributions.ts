@@ -27,3 +27,40 @@ export function isCustomerGuidance(v:any,c:TrainerContribution):v is CustomerGui
  if(v.status==='insufficient')return v.guidance===null&&v.scopeSuggestion===null;
  return v.status==='suggested'&&exactKeys(v.guidance,['judgment','appliesWhen','instruction'])&&Object.values(v.guidance).every(text=>typeof text==='string'&&text.trim().length>0&&text.length<=400)&&exactKeys(v.scopeSuggestion,['property','relation'])&&(TRAINING_PROPERTY_CODES as readonly string[]).includes(v.scopeSuggestion.property)&&(TRAINING_RELATIONS as readonly string[]).includes(v.scopeSuggestion.relation);
 }
+
+export type LessonState = 'private'|'available'|'shared'|'reviewed'|'withdrawn'|'expired'|'dismissed';
+export type ReviewLesson = {
+  state:LessonState; digest:string; instruction:string; judgment?:string; appliesWhen?:string;
+};
+export type LessonBuild = {kind:'specialist'|'agent'; brief:string; count:number};
+export type ReviewLessonsReply = {lessons:ReviewLesson[];build:LessonBuild|null};
+
+export function verifiedReviewLessons(value:any,runId:string):ReviewLessonsReply {
+  const text=(v:unknown,limit=400)=>typeof v==='string'&&v.trim().length>0&&v.length<=limit;
+  const invalid=()=>{throw Error('We couldn’t verify the lessons for this result.');};
+  if(!exactKeys(value,['ok','contractVersion','runId','lessons','build']) || value.ok!==true
+     || value.contractVersion!=='review-lessons.v1' || value.runId!==runId || !UUID.test(runId)
+     || !Array.isArray(value.lessons) || value.lessons.length>1000)return invalid();
+  const seen=new Set<string>();
+  for(const l of value.lessons){
+    const preview=['available','private'].includes(l?.state);
+    if(!exactKeys(l,preview?['state','digest','instruction','judgment','appliesWhen']:['state','digest','instruction'])
+       || typeof l.digest!=='string' || !DIGEST.test(l.digest) || seen.has(l.digest) || !text(l.instruction)
+       || (preview ? !text(l.judgment)||!text(l.appliesWhen) : !['shared','reviewed','withdrawn','expired','dismissed'].includes(l.state)))return invalid();
+    seen.add(l.digest);
+  }
+  const build=value.build;
+  if(build!==null && (!exactKeys(build,['kind','brief','count']) || !['specialist','agent'].includes(build.kind)
+      || !text(build.brief,500) || !Number.isInteger(build.count)
+      || build.count<(build.kind==='agent'?3:2) || build.count>seen.size))return invalid();
+  return {lessons:value.lessons,build};
+}
+
+export async function updateLessonConsent(runId:string,lesson:ReviewLesson,share:boolean){
+  const action=share?'shareLesson':'withdrawLesson';
+  const state=share?'shared':'withdrawn';
+  const result=await contributionRequest({action,runId,digest:lesson.digest,...(share?{consent:true}:{})});
+  if(!exactKeys(result,['ok','contractVersion','state','digest']) || result.ok!==true || result.contractVersion!=='review-lesson-receipt.v1'
+    || result.digest!==lesson.digest || result.state!==state)throw Error('Unconfirmed lesson change');
+  return state;
+}

@@ -1,0 +1,88 @@
+{
+  "agent": {
+    "ok": true,
+    "contractVersion": "review-lessons.v1",
+    "runId": "80000000-0000-4000-8000-000000000501",
+    "lessons": [
+      {
+        "state": "available",
+        "digest": "911e066292b8dcb1378b0b657ad4bcd7203491f68500cb9393aea1d8e7c5f2ce",
+        "judgment": "Let the audience see the reaction that gives a line its meaning.",
+        "appliesWhen": "When a facial expression carries the meaning of a line.",
+        "instruction": "Keep the speaker visible until the key line lands before cutting away."
+      },
+      {
+        "state": "available",
+        "digest": "09b9337fe986751a0292f0d943143ab297345c9024c21591e43596a9d31a42c6",
+        "judgment": "Keep text readable and free from overlaps or clipping.",
+        "appliesWhen": "When placing text over footage.",
+        "instruction": "Keep on-screen text readable, non-overlapping, and within safe margins."
+      },
+      {
+        "state": "available",
+        "digest": "207a35dcf50e54a3fabfe71ce37ec3a4bec811aa2205433fe332624aa0686764",
+        "judgment": "Verify on-screen numbers and factual labels before rendering.",
+        "appliesWhen": "When a scene displays numbers or factual labels.",
+        "instruction": "Verify every on-screen number and factual label against the source before rendering."
+      }
+    ],
+    "build": {
+      "kind": "agent",
+      "brief": "Plan a private video editing agent. Take a source video through story, graphics and final checks. Deliver a finished MP4.\nUse these guidelines.\nKeep the speaker visible until the key line lands before cutting away.\nKeep on-screen text readable, non-overlapping, and within safe margins.\nVerify every on-screen number and factual label against the source before rendering.",
+      "count": 3
+    }
+  },
+  "specialist": {
+    "ok": true,
+    "contractVersion": "review-lessons.v1",
+    "runId": "80000000-0000-4000-8000-000000000501",
+    "lessons": [
+      {
+        "state": "private",
+        "digest": "5850e24877586182e774db74e6326f058034b84d66e8e63ae68fb3ec9108a8ee",
+        "judgment": "Let the audience see the reaction that gives a line its meaning.",
+        "appliesWhen": "When a facial expression carries the meaning of a line.",
+        "instruction": "Keep the speaker visible until the key line lands before cutting away."
+      },
+      {
+        "state": "private",
+        "digest": "9318b976b63d3bc4e6cd2abf1bdce47e1ba27541dbd893ab74cb488f7cabaeed",
+        "judgment": "Keep text readable and free from overlaps or clipping.",
+        "appliesWhen": "When placing text over footage.",
+        "instruction": "Keep on-screen text readable, non-overlapping, and within safe margins."
+      }
+    ],
+    "build": {
+      "kind": "specialist",
+      "brief": "Plan a private editing specialist. Take one presenter_video and deliver a single terminal MP4 output named specialist_edit_clip (specialist_edit_clip.mp4).\nUse these guidelines.\nKeep the speaker visible until the key line lands before cutting away.\nKeep on-screen text readable, non-overlapping, and within safe margins.",
+      "count": 2
+    }
+  },
+  "single": {
+    "ok": true,
+    "contractVersion": "review-lessons.v1",
+    "runId": "80000000-0000-4000-8000-000000000501",
+    "lessons": [
+      {
+        "state": "private",
+        "digest": "5850e24877586182e774db74e6326f058034b84d66e8e63ae68fb3ec9108a8ee",
+        "judgment": "Let the audience see the reaction that gives a line its meaning.",
+        "appliesWhen": "When a facial expression carries the meaning of a line.",
+        "instruction": "Keep the speaker visible until the key line lands before cutting away."
+      }
+    ],
+    "build": null
+  },
+  "shared": {
+    "ok": true,
+    "contractVersion": "review-lesson-receipt.v1",
+    "state": "shared",
+    "digest": "911e066292b8dcb1378b0b657ad4bcd7203491f68500cb9393aea1d8e7c5f2ce"
+  },
+  "withdrawn": {
+    "ok": true,
+    "contractVersion": "review-lesson-receipt.v1",
+    "state": "withdrawn",
+    "digest": "911e066292b8dcb1378b0b657ad4bcd7203491f68500cb9393aea1d8e7c5f2ce"
+  }
+}

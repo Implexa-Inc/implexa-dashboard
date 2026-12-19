@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,webcrypto} from 'node:crypto';
@@ -23,7 +24,7 @@ test('customer reviews exact note and frame before explicit sharing; retries pre
 });
 test('missing Desktop route leaves feedback private and makes zero share requests',async()=>{
  let calls=0;const r=await render('customer-feedback-sharing.tsx',{issue,ownerId:U(1)},{fetch:(async()=>{calls++;throw Error('must not share');}) as typeof fetch});
- try{await r.click(r.getByText('Suggest an improvement to the trainer'));await r.click(r.getByText('Review what will be shared'));assert.match(r.text(),/Update Implexa Desktop/);assert.equal(calls,0);assert.equal(r.queryByText('Suggest general improvements'),null);}finally{r.cleanup();}
+ try{await r.click(r.getByText('Suggest an improvement to the trainer'));await r.click(r.getByText('Review what will be shared'));assert.match(r.text(),/Update Tukido Desktop/);assert.equal(calls,0);assert.equal(r.queryByText('Suggest general improvements'),null);}finally{r.cleanup();}
 });
 
 test('switching annotations while native preview is pending does not leave the new note busy',async()=>{
@@ -36,5 +37,101 @@ test('switching annotations while native preview is pending does not leave the n
   await r.act(()=>resolveOld({ok:false,reason:'customer_feedback_frame_unavailable'}));
   await r.click(r.getByText('Suggest an improvement to the trainer'));assert.equal((r.getByText('Review what will be shared') as HTMLButtonElement).disabled,false);
   assert.equal((r.document.querySelector('textarea') as HTMLTextAreaElement).value,'A different saved note.');assert.equal(r.document.querySelector('img'),null);
+ }finally{r.cleanup();}
+});
+
+// Exact service replies captured from the real PostgreSQL customer review
+// integration test. They contain only fixed template copy and synthetic ids.
+const fixture=JSON.parse(readFileSync(new URL('../../../lib/test/fixtures/review-lessons.json',import.meta.url),'utf8'));
+const {runId}=fixture.agent;
+const reply=(value:unknown)=>({ok:true,json:async()=>value} as Response);
+test('Work previews a verified edit privately, sends one explicit consent, then withdraws it',async()=>{
+ const requests:Record<string,unknown>[]=[];
+ const r=await render('customer-feedback-sharing.tsx',{runId},{exportName:'ReviewLessons',fetch:async(_,init)=>{
+   const body=JSON.parse(String(init?.body));requests.push(body);
+   return reply(body.action==='lessons'?fixture.agent:body.action==='shareLesson'?fixture.shared:fixture.withdrawn);
+ }});
+ try {
+   assert.match(r.text(),/Keep the speaker visible/);
+   assert.equal(requests.length,1);
+   await r.click(r.getByText('Make it public…'));
+   assert.match(r.text(),/no payout for sharing/);
+   assert.equal(requests.length,1);
+   await r.click(r.getByText('Keep private'));
+   assert.equal(requests.length,1);
+   await r.click(r.getByText('Make it public…'));
+   await r.click(r.getByText('Send for trainer review'));
+   assert.deepEqual(requests[1],{action:'shareLesson',runId,digest:fixture.shared.digest,consent:true});
+   assert.match(r.text(),/Shared for trainer review/);
+   await r.click(r.getByText('Withdraw lesson'));
+   await r.click(r.getByText('Confirm withdrawal'));
+   assert.deepEqual(requests[2],{action:'withdrawLesson',runId,digest:fixture.shared.digest});
+   assert.match(r.text(),/Withdrawn from future use/);
+   assert.doesNotMatch(r.text(),/13:10|Private XYZ|[a-f0-9]{64}/);
+   assert.equal(r.queryByText('Make it public…'),null);
+ }finally{r.cleanup();}
+});
+test('a single private lesson invites neither publishing nor building',async()=>{
+ const r=await render('customer-feedback-sharing.tsx',{runId},{exportName:'ReviewLessons',fetch:async()=>reply(fixture.single)});
+ try{
+   assert.match(r.text(),/Private to this result/);
+   assert.doesNotMatch(r.text(),/Make it public|Review (agent|specialist) idea/);
+   await r.click(r.getByText('Learn more'));
+   assert.match(r.text(),/Individual lessons don’t earn payouts/);
+ }finally{r.cleanup();}
+});
+for(const kind of ['specialist','agent']){
+ test('Review the '+kind+' idea, then hand only the approved brief to Build',async()=>{
+   const calls:string[]=[];
+   const r=await render('../../../lib/test/fixtures/review-lesson-build.tsx',{runId},{fetch:async(url,init)=>{
+     if(String(url).includes('customer-contributions')){
+       calls.push(JSON.parse(String(init?.body)).action);
+       return reply(fixture[kind]);
+     }
+     if(init?.method==='POST')calls.push('unexpected post');
+     return new Response(null,{status:503});
+   }});
+   try{
+     assert.match(r.text(),/earn from paid rentals/);
+     await r.click(r.getByText('How sharing works'));
+     assert.match(r.text(),/sharing a lesson earns no payment on its own/);
+     assert.deepEqual(calls,['lessons']);
+     const proceed=r.document.querySelector<HTMLElement>('[role="dialog"] button.btn-primary');
+     assert.ok(proceed);
+     await r.click(proceed);
+     const brief=fixture[kind].build.brief;
+     assert.ok(r.document.body.textContent?.includes(brief));
+     assert.deepEqual(r.calls.push,[]);
+     await r.click(r.getByText('Approve draft and open Build'));
+     assert.deepEqual(r.calls.push,['/create']);
+     assert.deepEqual(calls,['lessons']);
+     (r.window as any).__implexaTestPath='/create';
+     await r.rerender({runId});
+     assert.ok(r.document.body.textContent?.includes(brief),'Build should display the exact approved idea');
+     assert.deepEqual(calls,['lessons']);
+   }finally{r.cleanup();}
+ });
+}
+test('a mismatched read or failed acknowledgment cannot claim an empty result or successful sharing',async()=>{
+ let calls=0;
+ const r=await render('customer-feedback-sharing.tsx',{runId},{exportName:'ReviewLessons',fetch:async()=>{
+   calls++;
+   if(calls===1)return reply({...fixture.agent,runId:U(98)});
+   if(calls===2){
+     const invalid=structuredClone(fixture.agent);
+     invalid.lessons[0].digest=[invalid.lessons[0].digest];
+     return reply(invalid);
+   }
+   return reply(calls===3?fixture.agent:fixture.withdrawn);
+ }});
+ try{
+   assert.match(r.text(),/couldn’t check/);
+   await r.click(r.getByText('Check again'));
+   assert.match(r.text(),/couldn’t check/);
+   await r.click(r.getByText('Check again'));
+   await r.click(r.getByText('Make it public…'));
+   await r.click(r.getByText('Send for trainer review'));
+   assert.match(r.text(),/couldn’t confirm/);
+   assert.doesNotMatch(r.text(),/Shared for trainer review/);
  }finally{r.cleanup();}
 });
