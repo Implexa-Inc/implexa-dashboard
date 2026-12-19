@@ -3884,3 +3884,23 @@ test('confirmed discard of a real result composer retires its unmounted dirty fl
   await r.click(r.getByText('← Train'));assert.equal(r.document.querySelector('[role="dialog"][aria-label="Leave without saving?"]'),null);await r.click(r.document.querySelector('button[aria-label="Teach from latest result"]')!);await flush();assert.ok(r.document.querySelector('#training-run-player'));assert.equal(r.calls.push.at(-1),`/training/owned/review/${QUESTION}`);assert.equal(writes,0);
  }finally{r.cleanup();}
 });
+
+test('web Learnings settles from the Coach count and distinguishes a failed read from zero',async()=>{
+ const response=JSON.parse(readFileSync(new URL('../../../../lib/test/fixtures/training-owner-context/coach-family.json',import.meta.url),'utf8'));
+ const agent=response.body.agents[0];
+ for(const unavailable of [false,true]){
+  const r=await render('../training/[slug]/training-source.tsx',{slug:agent.slug,familyId:agent.id,ownerId:SOURCE_ID},{
+   bridge:null,fetch:(async(url:string)=>{
+    if(!url.includes('/agent-training/coach?')||unavailable)throw Error('Unavailable');
+    return {ok:true,json:async()=>response.body};
+   }) as typeof fetch,
+  });
+  try{
+   const learnings=r.document.querySelector('.training-learned')!;
+   assert.ok(learnings);
+   assert.doesNotMatch(learnings.textContent||'',/Checking applied learnings|See saved training/);
+   assert.match(learnings.textContent||'',unavailable?/Applied learnings couldn’t load/:/No learnings have been applied/);
+   if(unavailable)assert.doesNotMatch(learnings.textContent||'',/No learnings/);
+  }finally{r.cleanup();}
+ }
+});
