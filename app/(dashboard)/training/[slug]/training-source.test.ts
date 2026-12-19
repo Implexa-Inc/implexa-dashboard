@@ -3885,12 +3885,13 @@ test('confirmed discard of a real result composer retires its unmounted dirty fl
  }finally{r.cleanup();}
 });
 
-test('web Learnings settles from the Coach count and distinguishes a failed read from zero',async()=>{
+test('Coach lessons settle with or without a Desktop training session and keep private Work rules separate',async()=>{
  const response=JSON.parse(readFileSync(new URL('../../../../lib/test/fixtures/training-owner-context/coach-family.json',import.meta.url),'utf8'));
  const agent=response.body.agents[0];
- for(const unavailable of [false,true]){
+ for(const desktop of [false,true]) for(const unavailable of [false,true]){
+  const bridge=desktop?harness({currentVersion:agent.versionId}).bridge:null;
   const r=await render('../training/[slug]/training-source.tsx',{slug:agent.slug,familyId:agent.id,ownerId:SOURCE_ID},{
-   bridge:null,fetch:(async(url:string)=>{
+   bridge,fetch:(async(url:string)=>{
     if(!url.includes('/agent-training/coach?')||unavailable)throw Error('Unavailable');
     return {ok:true,json:async()=>response.body};
    }) as typeof fetch,
@@ -3898,9 +3899,13 @@ test('web Learnings settles from the Coach count and distinguishes a failed read
   try{
    const learnings=r.document.querySelector('.training-learned')!;
    assert.ok(learnings);
-   assert.doesNotMatch(learnings.textContent||'',/Checking applied learnings|See saved training/);
-   assert.match(learnings.textContent||'',unavailable?/Applied learnings couldn’t load/:/No learnings have been applied/);
-   if(unavailable)assert.doesNotMatch(learnings.textContent||'',/No learnings/);
+   assert.doesNotMatch(learnings.textContent||'',/Checking applied learnings|Checking Coach lessons/);
+   assert.match(learnings.textContent||'',unavailable?/Coach lessons couldn’t load/:/No Coach lessons are active/);
+   assert.doesNotMatch(learnings.textContent||'',/No learnings have been applied|Not taught yet/);
+   if(unavailable)assert.doesNotMatch(learnings.textContent||'',/No Coach lessons/);
+   const rules=learnings.querySelector('a[href*="#agent-learnings"]');
+   assert.equal(rules?.getAttribute('href'),`/workflows/${agent.slug}?source=generated&tab=setup#agent-learnings`);
+   assert.match(rules?.textContent||'',/private rules from Work/i);
   }finally{r.cleanup();}
  }
 });

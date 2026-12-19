@@ -28,7 +28,10 @@ test('closing the recording target dialog keeps the recording untouched and norm
 
 test('Coach tiles and rows use actual pending decisions and distinguish unversioned training from zero',async()=>{
  const r=await render('training-agent-picker.tsx',{owned,loadSummary:true},{fetch:(async(url:any)=>String(url).includes('/coach?')?http(roster):{ok:false}) as typeof fetch});
- try{await flush(r);const tiles=r.document.querySelector('[aria-label="Coaching summary"]')!;assert.deepEqual([...tiles.querySelectorAll('b')].map(n=>n.textContent),['1+','2','0']);const row=r.document.querySelector('.coach-agent-row')!;assert.equal(row.querySelector('.coach-row-decisions b')?.textContent,'1');assert.equal(row.querySelector('.coach-row-learnings b')?.textContent,'0');assert.ok(r.queryByText('Review decisions'));assert.equal(r.document.querySelectorAll('#all-coach-agents .coach-agent-row').length,2,'Waiting shortcuts never remove rows from the full list');assert.match(r.text(),/No active version/);assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
+ try{await flush(r);const tiles=r.document.querySelector('[aria-label="Coaching summary"]')!;assert.deepEqual([...tiles.querySelectorAll('b')].map(n=>n.textContent),['1+','2','0']);const row=r.document.querySelector('.coach-agent-row')!;assert.equal(row.querySelector('.coach-row-decisions b')?.textContent,'1');assert.equal(row.querySelector('.coach-row-learnings b')?.textContent,'0');
+ assert.match(row.querySelector('.coach-row-learnings')?.textContent||'',/Coach lessons/);
+ assert.doesNotMatch(row.textContent||'',/Not taught yet/);
+ assert.ok(r.queryByText('Review decisions'));assert.equal(r.document.querySelectorAll('#all-coach-agents .coach-agent-row').length,2,'Waiting shortcuts never remove rows from the full list');assert.match(r.text(),/No active version/);assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
 });
 
 // Complete actual Coach HTTP producer output over disposable full-schema SQL;
