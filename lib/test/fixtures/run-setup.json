@@ -1,0 +1,265 @@
+{
+  "preflight": {
+    "ok": true,
+    "contractVersion": "installed-agent-training-preflight.v1",
+    "agentFamilyId": "10000000-0000-4000-8000-000000000002",
+    "workflowVersionId": "10000000-0000-4000-8000-000000000003",
+    "managerTrainingRequirements": {
+      "contractVersion": "manager-reference-training-readiness.v1",
+      "scope": "workflow_version_quality_references",
+      "workflowVersionId": "10000000-0000-4000-8000-000000000003",
+      "classified": false,
+      "requiredPairs": [],
+      "fulfilledPairs": [],
+      "missingPairs": [],
+      "readiness": "not_applicable",
+      "reason": null
+    }
+  },
+  "inputContract": {
+    "version": 1,
+    "fields": [
+      {
+        "key": "raw_presenter_video",
+        "kind": "file",
+        "order": 1,
+        "required": true,
+        "cardinality": "one",
+        "label": "Which raw presenter video should be planned? (upload the file or give its local path)",
+        "description": "Which raw presenter video should be planned? (upload the file or give its local path)",
+        "accept": {
+          "extensions": [],
+          "mediaTypes": []
+        }
+      },
+      {
+        "key": "creative_brief",
+        "kind": "text",
+        "order": 2,
+        "required": false,
+        "cardinality": "one",
+        "label": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance",
+        "description": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance."
+      },
+      {
+        "key": "inspiration_reference",
+        "kind": "text",
+        "order": 3,
+        "required": false,
+        "cardinality": "one",
+        "label": "Optional inspiration reference — a URL or local video path used only to infer visual language",
+        "description": "Optional inspiration reference — a URL or local video path used only to infer visual language."
+      }
+    ]
+  },
+  "empty": {
+    "ok": true,
+    "slug": "synthetic-video-setup",
+    "source": "generated",
+    "schema": [],
+    "answers": {},
+    "effectiveAnswers": {},
+    "note": "",
+    "missing": [],
+    "missingRequired": [],
+    "missingOptional": [],
+    "complete": true,
+    "needs_setup": false,
+    "readyToRun": true,
+    "retiredKeys": [],
+    "runInputDefaults": {}
+  },
+  "questions": {
+    "ok": true,
+    "slug": "synthetic-video-setup",
+    "source": "generated",
+    "schema": [
+      {
+        "key": "raw_presenter_video",
+        "question": "Which raw presenter video should be planned? (upload the file or give its local path)",
+        "kind": "file",
+        "freshEachRun": true
+      },
+      {
+        "key": "creative_brief",
+        "question": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance.",
+        "kind": "text",
+        "freshEachRun": true,
+        "optional": true
+      },
+      {
+        "key": "inspiration_reference",
+        "question": "Optional inspiration reference — a URL or local video path used only to infer visual language.",
+        "kind": "text",
+        "freshEachRun": true,
+        "optional": true
+      }
+    ],
+    "answers": {},
+    "effectiveAnswers": {},
+    "note": "",
+    "missing": [
+      {
+        "key": "raw_presenter_video",
+        "question": "Which raw presenter video should be planned? (upload the file or give its local path)",
+        "kind": "file",
+        "freshEachRun": true
+      },
+      {
+        "key": "creative_brief",
+        "question": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance.",
+        "kind": "text",
+        "freshEachRun": true,
+        "optional": true
+      },
+      {
+        "key": "inspiration_reference",
+        "question": "Optional inspiration reference — a URL or local video path used only to infer visual language.",
+        "kind": "text",
+        "freshEachRun": true,
+        "optional": true
+      }
+    ],
+    "missingRequired": [
+      {
+        "key": "raw_presenter_video",
+        "question": "Which raw presenter video should be planned? (upload the file or give its local path)",
+        "kind": "file",
+        "freshEachRun": true
+      }
+    ],
+    "missingOptional": [
+      {
+        "key": "creative_brief",
+        "question": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance.",
+        "kind": "text",
+        "freshEachRun": true,
+        "optional": true
+      },
+      {
+        "key": "inspiration_reference",
+        "question": "Optional inspiration reference — a URL or local video path used only to infer visual language.",
+        "kind": "text",
+        "freshEachRun": true,
+        "optional": true
+      }
+    ],
+    "complete": false,
+    "needs_setup": true,
+    "readyToRun": false,
+    "retiredKeys": [],
+    "runInputDefaults": {}
+  },
+  "saved": {
+    "ok": true,
+    "slug": "synthetic-video-setup",
+    "source": "generated",
+    "schema": [],
+    "answers": {
+      "raw_presenter_video": "/synthetic/clip.mp4",
+      "creative_brief": "Synthetic sample"
+    },
+    "effectiveAnswers": {
+      "raw_presenter_video": "/synthetic/clip.mp4",
+      "creative_brief": "Synthetic sample"
+    },
+    "note": "",
+    "missing": [],
+    "missingRequired": [],
+    "missingOptional": [],
+    "complete": true,
+    "needs_setup": false,
+    "readyToRun": true,
+    "retiredKeys": [],
+    "runInputDefaults": {
+      "raw_presenter_video": "/synthetic/clip.mp4",
+      "creative_brief": "Synthetic sample"
+    }
+  },
+  "watch": {
+    "read": {
+      "ok": true,
+      "slug": "synthetic-video-setup",
+      "source": "generated",
+      "schema": [
+        {
+          "key": "creative_brief",
+          "question": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance.",
+          "kind": "text",
+          "freshEachRun": true,
+          "optional": true
+        }
+      ],
+      "answers": {},
+      "effectiveAnswers": {},
+      "note": "",
+      "missing": [
+        {
+          "key": "creative_brief",
+          "question": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance.",
+          "kind": "text",
+          "freshEachRun": true,
+          "optional": true
+        }
+      ],
+      "missingRequired": [],
+      "missingOptional": [
+        {
+          "key": "creative_brief",
+          "question": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance.",
+          "kind": "text",
+          "freshEachRun": true,
+          "optional": true
+        }
+      ],
+      "complete": false,
+      "needs_setup": false,
+      "readyToRun": true,
+      "retiredKeys": [],
+      "runInputDefaults": {}
+    },
+    "request": {
+      "source": "generated",
+      "answers": {
+        "creative_brief": "Use the reviewed brief",
+        "__agent_note": ""
+      }
+    },
+    "saved": {
+      "ok": true,
+      "slug": "synthetic-video-setup",
+      "source": "generated",
+      "schema": [
+        {
+          "key": "creative_brief",
+          "question": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance.",
+          "kind": "text",
+          "freshEachRun": true,
+          "optional": true
+        }
+      ],
+      "answers": {
+        "creative_brief": "Use the reviewed brief",
+        "__agent_note": ""
+      },
+      "effectiveAnswers": {
+        "creative_brief": "Use the reviewed brief",
+        "__agent_note": ""
+      },
+      "note": "",
+      "missing": [],
+      "missingRequired": [],
+      "missingOptional": [],
+      "complete": true,
+      "needs_setup": false,
+      "readyToRun": true,
+      "retiredKeys": [],
+      "runInputDefaults": {}
+    },
+    "admission": {
+      "ok": true,
+      "admitted": true,
+      "unclassified": true
+    }
+  }
+}

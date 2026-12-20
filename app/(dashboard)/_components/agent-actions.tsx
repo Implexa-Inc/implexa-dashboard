@@ -21,7 +21,7 @@ import {useTukidoChat} from './tukido-chat-context';
 import AgentExecutorPreference from './agent-executor-preference';
 import { isProposalPreparation, proposalPost, proposalRefusal, type ProposalPin } from '@/lib/agent-proposal';
 import {WORK_RUNNING_HREF, workViewHref} from '@/lib/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -192,7 +192,6 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const [bundleRefusal, setBundleRefusal] = useState<ProjectBundleRefusal | null>(null);
   const [bundleRechecking, setBundleRechecking] = useState(false);
   const bundleRecheckRef = useRef(false);
-  const [runInstalledVersionConfirmed, setRunInstalledVersionConfirmed] = useState(false);
   const [betaTrial, setBetaTrial] = useState(false);
   const [betaTrialExpiry, setBetaTrialExpiry] = useState('');
   const [rentalReview, setRentalReview] = useState(false);
@@ -203,6 +202,16 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const trialEpoch = useRef(0);
   const trialTargetKey = JSON.stringify([slug, workflowVersionId, inputContractDigest]);
   const trialTarget = useRef(trialTargetKey); trialTarget.current = trialTargetKey;
+  // Consent belongs to one installed version and the update the user saw.
+  // A new object also invalidates an earlier choice if an update disappears
+  // and later returns while the form or a request check is still open.
+  const installedKey = JSON.stringify([trialTargetKey, source, activeVersionNumber]);
+  const runVersion = useMemo(() => ({ installedKey, update: pendingUpdate?.version }), [installedKey, pendingUpdate?.version]);
+  const currentRunVersion = useRef(runVersion);
+  currentRunVersion.current = runVersion;
+  const openedVersion = useRef(runVersion);
+  const [confirmedVersion, setConfirmedVersion] = useState<typeof runVersion | null>(null);
+  const runInstalledVersionConfirmed = !!pendingUpdate && confirmedVersion === runVersion;
   // One-time permissions heads-up inside the run-triggered modal, shown on the
   // user's first queued run (shared SEEN flag with the Home note so it never
   // double-shows across surfaces).
@@ -237,6 +246,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // What the pre-run pop-up does on submit: queue it hands-off, or open a session
   // to watch (so the note is pushed into the live session you're watching).
   const [preRunMode, setPreRunMode] = useState<'queue' | 'watch'>('queue');
+  const staleRunForm = openedVersion.current.installedKey !== installedKey
+    || (preRunMode === 'watch' && (openedVersion.current !== runVersion || !!pendingUpdate));
   const specialistRunVersion = !proposal && !rentalCents && presentation !== 'training' && preRunMode === 'queue'
     && !trainingTest && acceptsSpecialist(inputContract) ? workflowVersionId : null;
   useEffect(() => {
@@ -270,7 +281,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const [versionRefusal, setVersionRefusal] = useState<VersionContractRefusal | null>(null);
   // Checked before the Run form opens. A large local input must never be walked,
   // hashed or registered before this immutable version's training is eligible.
-  const [trainingGate, setTrainingGate] = useState<Exclude<ManagerTrainingRunPreflight, { state: 'ready' }> | null>(null);
+  const [trainingGate, setTrainingGate] = useState<Exclude<ManagerTrainingRunPreflight, { state: 'ready' }>
+    | { state: 'setup_unavailable'; skipOptionalCarry: boolean } | null>(null);
   const [trainingChecking, setTrainingChecking] = useState(false);
   const trainingCheckingRef = useRef(false);
   const [adoptionError, setAdoptionError] = useState('');
@@ -397,6 +409,15 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const managedRuntimeTargetKey = JSON.stringify(managedRuntimeTarget);
   const currentManagedRuntimeTarget = useRef(managedRuntimeTargetKey);
   currentManagedRuntimeTarget.current = managedRuntimeTargetKey;
+  // A delayed preflight must not open the form or verify a saved path on a
+  // different agent, version or pin, even if the user navigates back again.
+  const preflightEpoch = useRef(0);
+  useEffect(() => {
+    setTrainingGate(null);
+    return () => { preflightEpoch.current++; };
+  }, [trialTargetKey, source, managedRuntimeTargetKey, proposal?.handle, presentation,
+    initialTrainingTest?.testPreparationId, initialTrainingTest?.preparationDigest,
+    statusUnavailable, isActive, revisePending, blocking, runVersion, rentalCents]);
   useEffect(()=>{
     if(!openOnArrival||arrivalHandled.current||presentation==='training')return;
     arrivalHandled.current=true;
@@ -728,23 +749,26 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const blankRequired = setupFields.filter((f) => !isOptionalField(f) && (setupValues[f.key] ?? '').toString().trim() === '');
 
   async function openPreRun(mode: 'queue' | 'watch', skipOptionalCarry = false,requestedTest:PreparedTrainingTest|null=trainingTest) {
-    setBetaTrial(false); setBetaTrialExpiry('');
+    if (trainingCheckingRef.current || runActionBusy || statusUnavailable || !isActive || revisePending || blocking > 0
+      || (mode === 'watch' && (observingOpenRun || pendingUpdate || needsWorkCapture || rentalCents))) return;
     if(requestedTest&&mode==='watch'){setMsg('This prepared Training test must use Run now so its snapshot and result are recorded.');return;}
-    if (runActionBusy || (mode === 'watch' && observingOpenRun) || trainingCheckingRef.current) return;
+    lastFingerprint.current = null;
+    setBetaTrial(false); setBetaTrialExpiry('');
     // Preserve which Run path the user chose even when readiness is temporarily
     // unavailable and they use Check again from the refusal dialog.
     setPreRunMode(mode);
     setSelectedSpecialists([]);
     setSpecialistOptions([]);
-    // A fresh attempt starts before any preflight. A training refusal must not
-    // leave the previous run's fingerprint waiting behind the recovery action.
-    lastFingerprint.current = null;
+    const epoch = preflightEpoch.current;
+    const current = () => !!runSurface.current && preflightEpoch.current === epoch && !runStatusUnavailable.current
+      && trialTarget.current === trialTargetKey && currentManagedRuntimeTarget.current === managedRuntimeTargetKey;
+    let setup: Awaited<ReturnType<typeof loadSetup>>;
     trainingCheckingRef.current = true;
     setTrainingChecking(true);
     try {
       if (managedRuntimeTarget) {
         const readiness = await prepareInstalledRuntime(managedRuntimeTarget, 'check');
-        if (currentManagedRuntimeTarget.current !== managedRuntimeTargetKey) return;
+        if (!current()) return;
         if (!readiness.ok) {
           if (onManagedRuntimeNotReady) {
             onManagedRuntimeNotReady(readiness);
@@ -759,11 +783,13 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         }
       }
       const { data: { session } } = await supabase.auth.getSession();
+      if (!current()) return;
       const runScope = workflowVersionId ? `?scope=run&versionId=${encodeURIComponent(workflowVersionId)}${requestedTest?`&testPreparationId=${encodeURIComponent(requestedTest.testPreparationId)}&preparationDigest=${encodeURIComponent(requestedTest.preparationDigest)}`:''}` : '';
       const endpoint=`/api/v2/agent-training/agents/${encodeURIComponent(slug)}`;
       const {preflight,carryError}=await prepareTrainingRun({slug,workflowVersionId,trainingTest:requestedTest,skipOptionalCarry,
         read:()=>callBackend(`${endpoint}${runScope}`,{jwt:session?.access_token,...(presentation==='training'?{signal:AbortSignal.timeout(45000)}:{})}),
         adopt:(body,key)=>callBackend(`${endpoint}/adopt-successor`,{jwt:session?.access_token,method:'POST',body,idempotencyKey:key})});
+      if (!current()) return;
       setAdoptionError(carryError||'');
       if (preflight.state !== 'ready'
         && !(preflight.state === 'training_required' && preflight.optional && skipOptionalCarry)) {
@@ -771,7 +797,21 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         return;
       }
       setTrainingGate(null);
+      // Hold the same click lock through setup. A failed read must never be
+      // interpreted as consent to run without the user's saved settings.
+      try {
+        if (!session?.access_token) throw new Error('Missing session');
+        setup = await loadSetup(session.access_token);
+        const { data: { session: active } } = await supabase.auth.getSession();
+        if (!active || (active.user?.id ?? active.access_token) !== (session.user?.id ?? session.access_token))
+          throw new Error('Session changed');
+      } catch {
+        if (current()) setTrainingGate({ state: 'setup_unavailable', skipOptionalCarry });
+        return;
+      }
+      if (!current()) return;
     } catch (error) {
+      if (!current()) return;
       // Unavailable is not equivalent to eligible. Request creation still owns
       // the authoritative database gate, but input custody starts only after a
       // successful early read so late refusal cannot waste a large local hash.
@@ -783,12 +823,13 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       trainingCheckingRef.current = false;
       setTrainingChecking(false);
     }
-    setRunInstalledVersionConfirmed(false);
+    openedVersion.current = runVersion;
+    setConfirmedVersion(null);
     setDontShowAgain(false);
     // ALWAYS load and keep the settings — before launching work the user must be
     // able to see and adjust what the agent will use. The preference only decides
     // whether the section starts collapsed.
-    const { schema, answers, note, runInputDefaults } = await loadSetup();
+    const { schema, answers, note, runInputDefaults } = setup;
     // Preferences only. A question this contract has superseded — by sharing its
     // key or by naming it in `replaces` — belongs to the Run Inputs section
     // below, and rendering it here too is how the form came to ask for the raw
@@ -837,27 +878,34 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     void verifySavedFileInputs(savedInputs.filesToVerify, modalInputSessionId);
   }
 
-  async function loadSetup(): Promise<{
-    schema: SetupField[]; answers: Record<string, string>; note: string;
+  async function loadSetup(jwt: string): Promise<{
+    schema: SetupField[]; answers: Record<string, string | number | boolean | null>; note: string;
     runInputDefaults: Record<string, string>;
   }> {
-    const empty = { schema: [], answers: {}, note: '', runInputDefaults: {} };
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const setup = await callBackend(`/api/v2/agents/${encodeURIComponent(slug)}/setup?source=${encodeURIComponent(source)}`,
-        {jwt:session?.access_token,...(presentation==='training'?{signal:AbortSignal.timeout(30000)}:{})});
-      const schema: SetupField[] = Array.isArray(setup?.schema) ? setup.schema : [];
-      const answers: Record<string, string> = (setup?.answers && typeof setup.answers === 'object') ? setup.answers : {};
-      const note: string = typeof setup?.note === 'string' ? setup.note : '';
-      // The server resolves this against the contract version THIS user is
-      // pinned to, and it already excludes every retired key — so a superseded
-      // answer cannot arrive here and stand in for the input that replaced it.
-      // An older backend that does not send it leaves the form asking, which is
-      // the behaviour that existed before this field did.
-      const runInputDefaults: Record<string, string> = (setup?.runInputDefaults && typeof setup.runInputDefaults === 'object')
-        ? setup.runInputDefaults : {};
-      return { schema, answers, note, runInputDefaults };
-    } catch { return empty; }
+    const setup = await callBackend(`/api/v2/agents/${encodeURIComponent(slug)}/setup?source=${encodeURIComponent(source)}`,
+      { jwt, signal: AbortSignal.timeout(30000) });
+    const record = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
+    const validField = (field: SetupField) =>
+      typeof field?.key === 'string' && field.key.trim() && typeof field.question === 'string' && field.question.trim()
+      && ['text', 'file', 'choice'].includes(field.kind)
+      && (field.optional === undefined || typeof field.optional === 'boolean')
+      && (field.default == null || typeof field.default === 'string')
+      && (field.options === undefined || (Array.isArray(field.options) && field.options.every(option => typeof option === 'string')));
+    // Preserve a bare settings response. A tagged GET reply must identify
+    // the exact requested agent. Either can carry unanswered questions.
+    const tagged = setup?.ok !== undefined || setup?.slug !== undefined || setup?.source !== undefined;
+    if (!record(setup) || setup.error || setup.reason
+      || (tagged && (setup.ok !== true || setup.slug !== slug || setup.source !== source || setup.runInputDefaults === undefined))
+      || !Array.isArray(setup.schema) || !setup.schema.every(validField)
+      || !record(setup.answers) || Object.values(setup.answers).some(value => value !== null && typeof value === 'object')
+      || typeof setup.note !== 'string'
+      || (setup.runInputDefaults !== undefined && (!record(setup.runInputDefaults)
+        || Object.values(setup.runInputDefaults).some(value => typeof value !== 'string'))))
+      throw new Error('Setup unavailable');
+    // A bare legacy response can omit defaults. Never derive them from raw
+    // answers because the server excludes retired keys for this particular pin.
+    const { schema, answers, note, runInputDefaults = {} } = setup;
+    return { schema, answers, note, runInputDefaults };
   }
 
   function pauseIfManagedSetupChanged() {
@@ -871,6 +919,16 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     return true;
   }
 
+  // A version can change after a click, during setup, admission or a retry.
+  // Watch has no versioned request envelope, so it cannot accept an update.
+  function pauseIfVersionChanged() {
+    if (runSurface.current && currentRunVersion.current === runVersion && !staleRunForm
+      && (!pendingUpdate || runInstalledVersionConfirmed)) return false;
+    setState('idle');
+    setMsg('The agent version changed. Review the current version before starting a run.');
+    return true;
+  }
+
   // Submit the pop-up: save any reviewed setup (+ remember the dismissal), then
   // either queue it hands-off or open a session to watch — carrying the note.
   async function submitPreRun() {
@@ -878,7 +936,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // — correctly skippable during activation — required again at the first Run
     // click, which silently undid the whole tier split one surface later.
     if (runStatusUnavailable.current || !workCaptureRuntimeReady || (needsWorkCapture && preRunMode !== 'queue')
-        || (pendingUpdate && !runInstalledVersionConfirmed)
+        || staleRunForm || (pendingUpdate && !runInstalledVersionConfirmed)
         || blankRequired.length || missingRequiredForRun().length
         || awaitingBrollBudget
         || revisionIssue
@@ -913,6 +971,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     setMsg('');
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      if (pauseIfVersionChanged()) return;
       // The PER-RUN note: the user's one-off prose for THIS run + any attached file
       // PATHS, combined. It is one-off — it rides the run-request `note` (queue path)
       // or the prefilled prompt (watch path), and is NEVER written to the saved
@@ -926,15 +985,19 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       // in this pop-up) from being lost when the user clicks Run before Save.
       const noteDirty = standingNote.trim() !== loadedStandingNote.trim();
       if (!proposal && (setupFields.length || noteDirty)) {
-        await callBackend(`/api/v2/agents/${encodeURIComponent(slug)}/setup`, {
+        const saved = await callBackend(`/api/v2/agents/${encodeURIComponent(slug)}/setup`, {
           jwt: session?.access_token,
           method: 'POST',
           body: { answers: { ...setupValues, __agent_note: standingNote.trim() }, source },
         });
+        if (preRunMode === 'watch' && saved?.ok !== true) {
+          setMsg('Tukido couldn’t confirm your settings were saved. Try again before opening Claude.');
+          return;
+        }
         clearAgentNoteDraft(slug); // persisted — drop the cross-component draft
         if (dontShowAgain) markSetupCollapsed(slug);
       }
-      if (pauseIfManagedSetupChanged() || runStatusUnavailable.current) return;
+      if (pauseIfVersionChanged() || pauseIfManagedSetupChanged() || runStatusUnavailable.current) return;
       if (usingSpecialists && specialistRunVersion && presenterFile && inputSessionId) {
         const versions = [...selectedSpecialists].sort();
         const identity = JSON.stringify([specialistRunVersion, versions, presenterFile.artifactId, presenterFile.sha256, inputSessionId, perRunNote]);
@@ -963,7 +1026,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
             }
           }
         }
-        if (pauseIfManagedSetupChanged()) return;
+        if (pauseIfVersionChanged() || pauseIfManagedSetupChanged()) return;
         const id = await runWithSpecialists({
           primaryVersionId: specialistRunVersion, versions, name: name || slug, input: presenterFile, inputSessionId,
           note: perRunNote || undefined, idempotencyKey: attempt.key, prepared: attempt.plan,
@@ -990,7 +1053,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       // session you're about to supervise.
       if (preRunMode === 'watch' && !typedFields.length) {
         await doWatch(perRunNote || undefined);
-        setRunInstalledVersionConfirmed(false);
+        setConfirmedVersion(null);
       } else await doQueue(perRunNote || undefined);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Could not save your input. Try again.');
@@ -1026,7 +1089,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   }
 
   async function doQueue(note?: string, opts?: { force?: boolean; fingerprint?: string | null; admitted?: boolean; executionMachineId?: string | null; inputBindingsOverride?: RunInputBindings }) {
-    if (queueInFlightRef.current || runActionBusy || runStatusUnavailable.current) return;
+    if (queueInFlightRef.current || runActionBusy || runStatusUnavailable.current || pauseIfVersionChanged()) return;
     queueInFlightRef.current = true;
     try {
       await doQueueLocked(note, opts);
@@ -1046,6 +1109,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     let fingerprint = opts?.fingerprint ?? lastFingerprint.current ?? null;
     if (!opts?.force) {
       const pre = await precheckDuplicate(note, runFiles, opts?.inputBindingsOverride ?? inputBindings);
+      if (pauseIfVersionChanged()) return;
       fingerprint = pre.fingerprint;
       lastFingerprint.current = pre.fingerprint;
       if (pre.duplicate) {
@@ -1068,6 +1132,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       // against its own reports, never a readiness claim. Absent on plain web.
       // After a Recheck admission, THE machine the admission was proven on wins.
       const executionMachineId = opts?.executionMachineId ?? (await desktopBridge()?.executionMachineId?.().catch(() => null) ?? null);
+      if (pauseIfVersionChanged()) return;
       // Readiness and a missing packaged dependency can be discovered on
       // successive reads of a fresh Mac. Give each task one attempt per click.
       let freshnessRefreshAvailable = true;
@@ -1141,6 +1206,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           throw new Error(admission?.reason ? `Tukido could not verify this computer’s readiness (${admission.reason}). Nothing was queued.` : 'Tukido could not verify this computer’s readiness. Nothing was queued.');
         }
       }
+      if (pauseIfVersionChanged()) return;
       // Freeze the complete request before its first birth attempt. If that
       // authoritative boundary races a transient Desktop probe, the one allowed
       // replay below sends this exact object — never live/mutated form state.
@@ -1160,6 +1226,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         setRentalReview(false);
         if (!approved) { setState('idle'); return; }
         const current = (await supabase.auth.getUser()).data.user;
+        if (pauseIfVersionChanged()) return;
         if (!current || current.id !== session?.user.id) throw Error('Sign in again to confirm this rental.');
         const {data, error} = await supabase.rpc('confirm_marketplace_rental', {
           p_version: workflowVersionId, p_cents: rentalCents, p_confirmation: crypto.randomUUID(),
@@ -1214,7 +1281,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         trialReply.current = null; setTrialReview(null);
         if (!approved || !trialContext.current()) { setState('idle'); return; }
       }
-      if (pauseIfManagedSetupChanged()) return;
+      if (pauseIfVersionChanged() || pauseIfManagedSetupChanged()) return;
       try {
         proposalPosted = !!proposal;
         res = preparedTrial && trialContext ? await submitOwnerTrial(trialContext, preparedTrial) : await callBackend('/api/v2/me/run-requests', {
@@ -1238,7 +1305,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         setMsg('');
         // Exactly one replay. A second refusal, network ambiguity, or any other
         // result is handled normally and is never retried again here.
-        if (pauseIfManagedSetupChanged()) return;
+        if (pauseIfVersionChanged() || pauseIfManagedSetupChanged()) return;
         try {
           res = await callBackend('/api/v2/me/run-requests', {
             jwt: session?.access_token, method: 'POST', body: requestBody,
@@ -1280,7 +1347,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         setMsg('Preparing your file in the background. You can leave this page; the agent will start automatically when verification finishes.');
         setShowRunModal(false);
         setShowSetupModal(false);
-        setRunInstalledVersionConfirmed(false);
+        setConfirmedVersion(null);
         if(presentation==='training')onQueuedRef.current?.();else viewRunProgress();
         return;
       }
@@ -1304,7 +1371,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       setInputOverrides({});
       inputSessionRef.current = null;
       setInputSessionId(null);
-      setRunInstalledVersionConfirmed(false);
+      setConfirmedVersion(null);
       setState('queued');
       // Other mounted surfaces (the second <AgentActions/>, Home) should see
       // this run promptly — snap the shared live-feed cadence back to base.
@@ -1429,27 +1496,20 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
 
   async function doWatch(note?: string) {
     if(trainingTest){setMsg('Use Run now for the prepared Training test.');return;}
+    if (pauseIfVersionChanged() || runStatusUnavailable.current) return;
     setMsg('');
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      // Thread saved answers into the prompt so it doesn't stop to ask; the user
-      // can still edit them in the session before hitting enter.
-      let settings = '';
-      try {
-        const setup = await callBackend(`/api/v2/agents/${encodeURIComponent(slug)}/setup?source=${encodeURIComponent(source)}`, { jwt: session?.access_token });
-        const schema: Array<{ key: string; question: string }> = Array.isArray(setup?.schema) ? setup.schema : [];
-        const answers: Record<string, string> = (setup?.answers && typeof setup.answers === 'object') ? setup.answers : {};
-        // Same filter as the pop-up: this string becomes the prompt of the
-        // session the user is about to watch, so a superseded answer here is a
-        // stale value put in front of the agent by another route.
-        const pairs = reusablePreferences(schema, inputContract)
-          .filter((f) => (answers[f.key] ?? '').toString().trim() !== '')
-          .map((f) => `${f.question} ${answers[f.key]}`);
-        if (pairs.length) settings = ` Use these saved answers, do not ask again: ${pairs.join('; ')}.`;
-      } catch { /* run without inline settings */ }
+      // Apply the current contract to the reviewed fields at handoff. A new
+      // setup read could lose or replace the answers the user just saved.
+      const schema = setupFields;
+      const pairs = reusablePreferences(schema, inputContract)
+        .filter(f => setupValues[f.key]?.trim())
+        .map(f => `${f.question} ${setupValues[f.key]}`);
+      const settings = pairs.length ? ` Use these saved answers, do not ask again: ${pairs.join('; ')}.` : '';
       const noteClause = note ? ` For THIS run specifically: ${note}` : '';
       const runCommand = `Run my Tukido agent "${name || slug}".${settings}${noteClause}`;
       try { await navigator.clipboard.writeText(runCommand); } catch { /* best-effort */ }
+      if (pauseIfVersionChanged() || runStatusUnavailable.current) return;
       const bridge = typeof window !== 'undefined'
         ? (window as Window & { implexaDesktop?: {
             openAgent?: () => Promise<{ ok: boolean }>;
@@ -1532,7 +1592,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           disabled={trainingChecking || runActionBusy}
           className={`${runButtonAppearance==='secondary'?'btn-secondary':'btn-success'} text-ui px-4 py-2 disabled:opacity-60`}
         >
-          {trainingChecking ? 'Checking training…'
+          {trainingChecking ? 'Checking readiness…'
             : state === 'queuing' ? 'Queuing…'
             : observingOpenRun ? 'Run another…'
             : state === 'running' ? 'Running…'
@@ -1547,6 +1607,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         <button
           type="button"
           onClick={openWatch}
+          disabled={trainingChecking}
           className={`text-ui text-ink-400 hover:text-ink-200 underline-offset-2 hover:underline ${align === 'end' ? 'text-right' : 'text-left'}`}
         >
           Open in a session to watch ↗
@@ -1648,7 +1709,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       <Modal
         open={trainingGate !== null}
         onClose={() => setTrainingGate(null)}
-        title={trainingGate?.state === 'training_required'
+        title={trainingGate?.state === 'setup_unavailable' ? 'Setup unavailable'
+          : trainingGate?.state === 'training_required'
           ? (trainingGate.optional ? 'Carry your accepted training forward?' : 'Reference training needed before this run')
           : trainingGate?.state==='unavailable'&&trainingGate.reason==='training_served_snapshot_version_mismatch'?'Test your working update':'Training readiness unavailable'}
       >
@@ -1716,7 +1778,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           </div>
         ) : (
           <div className="space-y-4 text-secondary text-ink-300">
-            {trainingGate?.state==='unavailable'&&trainingGate.reason==='training_served_snapshot_version_mismatch'?<>
+            {trainingGate?.state === 'setup_unavailable'
+              ? <p role="alert" className="text-reading">Tukido couldn’t load this agent’s saved settings. No run was started.</p>
+              : trainingGate?.state==='unavailable'&&trainingGate.reason==='training_served_snapshot_version_mismatch'?<>
               <p className="text-reading">This working definition differs from the version with your served training. Test the current private update in Training, then activate it when it delivers.</p>
               <Link href={`/training/${encodeURIComponent(slug)}`} className="btn-primary" onClick={()=>setTrainingGate(null)}>Test this working update in Training</Link>
             </>:<><p className="text-reading">Tukido could not verify Manager reference-training readiness for this exact active version. No run inputs were selected, verified, or prepared.</p>
@@ -1724,7 +1788,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
             {trainingTest&&<Link href={`/training/${encodeURIComponent(slug)}`} className="btn-primary" onClick={()=>setTrainingGate(null)}>Return to Training to prepare the current test</Link>}</>}
             <div className="flex justify-end gap-3">
               <button type="button" className="btn-outline" onClick={() => setTrainingGate(null)}>Close</button>
-              <button type="button" className="btn-primary" onClick={() => { setTrainingGate(null); void openPreRun(preRunMode); }}>Check again</button>
+              <button type="button" className="btn-primary" disabled={trainingChecking}
+                onClick={() => { setTrainingGate(null); void openPreRun(preRunMode, trainingGate?.state === 'setup_unavailable' && trainingGate.skipOptionalCarry); }}>Check again</button>
             </div>
           </div>
         )}
@@ -1824,7 +1889,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         you can confirm/change answers before a hands-off run. Dismissable. */}
     <Modal
       open={showSetupModal && !capCard && !setupCard && !versionRefusal}
-      onClose={() => { if (!setupSaving && !deferredStartBusy) { setShowSetupModal(false); setRunInstalledVersionConfirmed(false); } }}
+      onClose={() => { if (!setupSaving && !deferredStartBusy) { setShowSetupModal(false); setConfirmedVersion(null); } }}
       title={proposal ? 'Review this run' : preRunMode === 'watch' ? 'Before it opens in Claude' : setupFields.length ? 'Before it runs' : 'Add a note for this run'}
       maxWidth="max-w-2xl"
     >
@@ -1848,7 +1913,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         deferredStartBusy
           ? <p role="status" className="text-reading text-ink-300 mb-3">{msg || 'Checking this Mac before starting the run…'}</p>
           : msg && <p role="alert" className="text-reading text-state-needs mb-3">{msg}</p>
-      ) : selectedSpecialists.length > 0 && msg && <p role="alert" className="text-state-fail mb-3">{msg}</p>}
+      ) : (selectedSpecialists.length > 0 || preRunMode === 'watch') && msg && <p role="alert" className="text-state-fail mb-3">{msg}</p>}
       {proposal && proposalUncertain && <button type="button" className="btn-outline mb-3" onClick={() => window.location.reload()}>Check proposal</button>}
       {proposal && reviewFix?.action === 'engines' && <Link href="/settings/engines"
         className="btn-outline inline-flex mb-3">Open AI engine settings</Link>}
@@ -1859,7 +1924,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       </details>}
       {proposal && reviewFix?.action === 'setup' && <button type="button" className="btn-outline mb-3"
         onClick={() => { setShowSetupModal(false); router.refresh(); }}>Open Setup</button>}
-      <fieldset disabled={deferredStartBusy || reviewLocked} className="min-w-0 border-0 p-0">
+      <fieldset disabled={deferredStartBusy || reviewLocked || staleRunForm} className="min-w-0 border-0 p-0">
       {specialistRunVersion && !betaTrial && !pendingUpdate && <RunSpecialists
         primaryVersionId={specialistRunVersion} options={specialistOptions} selected={selectedSpecialists} onSelect={setSelectedSpecialists}
         onChangeConnection={changeSpecialistConnection} disabled={setupSaving}/>}
@@ -2247,7 +2312,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         </details>
       )}
 
-      {pendingUpdate && (
+      {staleRunForm ? (
+        <p role="alert" className="mt-4 text-reading text-state-needs">The agent version changed. Cancel and open Run again to review the current version.</p>
+      ) : pendingUpdate && (
         <div className="mt-4 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2">
           <p className="text-secondary font-medium text-state-needs">
             An update needs your review
@@ -2257,7 +2324,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           </p>
           <label className="mt-2 flex items-start gap-2 text-ui text-ink-300">
             <input type="checkbox" checked={runInstalledVersionConfirmed}
-              onChange={(event) => setRunInstalledVersionConfirmed(event.target.checked)} />
+              onChange={(event) => setConfirmedVersion(event.target.checked ? runVersion : null)} />
             Use my current agent for this run.
           </label>
         </div>
@@ -2281,7 +2348,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       <div className="mt-4 flex items-center justify-end gap-3">
         <button
           type="button"
-          onClick={() => { setShowSetupModal(false); setRunInstalledVersionConfirmed(false); }}
+          onClick={() => { setShowSetupModal(false); setConfirmedVersion(null); }}
           disabled={setupSaving || deferredStartBusy}
           className="btn-outline text-ui px-4 py-2 disabled:opacity-50"
         >
@@ -2290,7 +2357,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         <button
           type="button"
           onClick={submitPreRun}
-          disabled={statusUnavailable || !workCaptureRuntimeReady || setupSaving || reviewLocked || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0)) || deferredStartBusy}
+          disabled={staleRunForm || statusUnavailable || !workCaptureRuntimeReady || setupSaving || reviewLocked || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0)) || deferredStartBusy}
           className="btn-success text-ui px-5 py-2 disabled:opacity-50"
         >
           {deferredStartBusy ? 'Starting…' : setupSaving ? 'Saving…' : proposal ? 'Confirm and run' : betaTrial ? 'Review beta trial' : preRunMode === 'watch' ? 'Open in Claude →' : pendingUpdate ? 'Run installed version' : setupFields.length ? 'Save & run' : '▶ Run now'}
