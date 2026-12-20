@@ -11,38 +11,55 @@
 //   · no connection banner, i.e. "all your accounts are fine";
 //   · "No runs yet", a factual claim about history we never read.
 //
-// The behavioural half of this lives in lib/agent-detail.test.ts (the reader)
-// and the render harness below (the button). This file pins the wiring the
-// server component performs, which a .tsx server component cannot be imported
-// to exercise — the codebase's established pattern for that.
+// Run the real page against captured responses, then mount its action props
+// in the DOM so a hidden button cannot mask a live auto-open effect.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from '../../../lib/test/render.ts';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { isValidElement, type ReactNode } from 'react';
+import '../../../test/support/tsx-register.mjs';
+import missing from '../../../lib/test/fixtures/training-owner-context/agent-detail-not-found.json' with { type: 'json' };
+import failed from '../../../lib/test/fixtures/training-owner-context/agent-detail-unavailable.json' with { type: 'json' };
+import fixture from '../../../lib/test/fixtures/coaching-run-inputs.json' with { type: 'json' };
 
 const dir = import.meta.dirname;
 const page = readFileSync(join(dir, '..', 'workflows', '[slug]', 'page.tsx'), 'utf8');
+const supa = await import('../../../test/support/stubs/supabase-server.ts');
+const agentPage = (await import('../workflows/[slug]/page.tsx')).default;
+const AgentActions = (await import('./agent-actions.tsx')).default;
+const { ActivationCard } = await import('./activation-card.tsx');
+const accountId = '90000000-0000-4000-8000-000000000001';
 
-test('a backend read failure is NOT rendered as a missing agent', () => {
-  // 'unavailable' used to fall through to the schedule-only branch, which
-  // calls notFound() for an agent with no schedule row — so a blip told the
-  // owner their agent had been deleted. The explicit branch must come BEFORE
-  // the `if (!workflow)` fallback, or it can never run.
-  // Ordering is asserted over CODE, not prose: the comments here explain the
-  // notFound() path they replaced, and matching those would compare an
-  // explanation's position against real control flow.
-  const code = page.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-  const unavailableAt = code.indexOf("detailResult.status === 'unavailable'");
-  const fallbackAt = code.indexOf('if (!workflow) {');
-  const notFoundAt = code.indexOf('notFound()');
-  assert.ok(unavailableAt > -1, 'the page must handle the unavailable status explicitly');
-  assert.ok(unavailableAt < fallbackAt, 'it must be handled BEFORE the schedule-only fallback');
-  assert.ok(unavailableAt < notFoundAt, 'and before any notFound() path');
-  assert.match(page, /Agent status unavailable/);
-  assert.match(page, /does not mean the agent[\s\S]{0,40}is gone/,
-    'the copy must say the read failed, not that the agent is missing');
+async function readPage(detail: { status: number; body: unknown }, discovery = missing.status) {
+  const original = globalThis.fetch;
+  supa.__reset();
+  supa.__setSession({ id: accountId }, 'synthetic');
+  supa.__setRow('users', { id: accountId, organization_id: 'fixture-org' });
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path === '/api/v2/me/agents/owned/detail') return Response.json(detail.body, { status: detail.status });
+    if (path === '/api/v2/agents/discovery/owned') return Response.json({}, { status: discovery });
+    throw Error('Unexpected read ' + path);
+  };
+  try {
+    return await agentPage({ params: { slug: 'owned' }, searchParams: { source: 'generated', tab: 'setup', run: '1' } });
+  } finally { globalThis.fetch = original; }
+}
+
+test('a backend read failure is NOT rendered as a missing agent', async () => {
+  for (const [detail, discovery] of [[failed, 404], [failed, 503], [missing, 503]] as const) {
+    const html = renderToStaticMarkup(await readPage(detail, discovery));
+    assert.match(html, /Agent status unavailable/);
+    assert.match(html, /does not mean the agent\s+is gone/);
+    assert.doesNotMatch(html, /No runs yet|>Activate<|>Run</);
+    assert.ok(!supa.__queries().some(q => q.table === 'scheduled_skills'));
+  }
+  await assert.rejects(readPage(missing), /NEXT_NOT_FOUND/);
+  assert.ok(supa.__queries().some(q => q.table === 'scheduled_skills'), 'a genuine absence still checks schedules');
 });
 
 test('an unreadable schedule list withholds the editor instead of showing "no schedule"', () => {
@@ -64,10 +81,54 @@ test('the page branches on isUnavailable, never on a section value being empty',
     'the run action depends on readiness AND reachability; either being unread must withhold it');
 });
 
-test('both direct AgentActions and the ActivationCard nested action are blocked', () => {
-  const wired = page.match(/statusUnavailable=\{actionsBlocked\}/g) || [];
-  assert.equal(wired.length, 3,
-    'header, setup action, and ActivationCard nested Run must share the same action block');
+function actionProps(node: ReactNode, type: unknown): Record<string, unknown>[] {
+  if (Array.isArray(node)) return node.flatMap(child => actionProps(child, type));
+  if (!isValidElement<{ children?: ReactNode; panel?: ReactNode }>(node)) return [];
+  if (node.type === type) return [node.props];
+  return [...actionProps(node.props.children, type), ...actionProps(node.props.panel, type)];
+}
+
+test('both direct AgentActions and the ActivationCard nested action are blocked', async () => {
+  for (const section of ['activation', 'connections', 'lifecycle', 'discovery', null]) {
+    // Even a stale active checklist and an explicit ?run=1 must not make a
+    // failed dependency actionable. Keep all other gates ready independently.
+    const body = structuredClone(fixture.detail);
+    Object.assign(body.checklist, { readyToRun: true, setupReadAvailable: true });
+    if (section && section !== 'discovery') body.unavailable = [section];
+    const load = () => readPage({ status: 200, body }, section === 'discovery' ? 503 : 404);
+    const dock = await load();
+    const [action] = actionProps(dock, AgentActions);
+    assert.equal(action.statusUnavailable, !!section);
+    assert.equal(action.openOnArrival, true);
+    if (section) {
+      assert.match(renderToStaticMarkup(dock), /Running is paused/);
+      const direct = await render('agent-actions.tsx', action);
+      try {
+        assert.ok(direct.getByText('Status unavailable').matches(':disabled'));
+        assert.equal(direct.document.querySelector('[role=dialog]'), null);
+        assert.deepEqual(direct.calls.backend, []);
+      } finally { direct.cleanup(); }
+    } else assert.match(renderToStaticMarkup(dock), />Run</);
+
+    // Managed Setup moves the sole Run button from the dock into ActivationCard.
+    Object.assign(body.checklist, { managedRuntimeSetup: true, setupContext: {
+      accountId, versionId: body.workflow.workflow_version_id, requiredRouteClass: 'headless',
+      needsBrowser: false, needsComputerUse: false, requiredGroups: [], missingRequiredGroups: [],
+    } });
+    const setup = await load();
+    assert.equal(actionProps(setup, AgentActions).length, 0);
+    const [card] = actionProps(setup, ActivationCard);
+    assert.equal(card.statusUnavailable, !!section);
+    let starts = 0;
+    const nested = await render('activation-card.tsx', card, { exportName: 'ActivationCard',
+      bridge: { prepareInstalledAgentRuntime: async () => { starts++; return { ok: true }; } } });
+    try {
+      assert.equal(starts, section ? 0 : 1);
+      assert.equal(!!nested.queryByText('Run'), !section);
+      assert.equal(!!nested.queryByText('Setup status unavailable'), !!section);
+      assert.deepEqual(nested.calls.backend, []);
+    } finally { nested.cleanup(); }
+  }
 });
 
 test('the unavailable notice names each section and says running is paused', () => {

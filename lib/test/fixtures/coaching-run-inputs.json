@@ -1,0 +1,210 @@
+{
+  "detail": {
+    "ok": true,
+    "slug": "owned",
+    "workflow": {
+      "id": "90000000-0000-4000-8000-000000000002",
+      "source": "generated",
+      "slug": "owned",
+      "name": "Synthetic teaching fixture",
+      "description": "Summarize synthetic notes.",
+      "private_invitation_version_id": "90000000-0000-4000-8000-000000000003",
+      "publisher_text_guidance_required": false,
+      "job": "Summarize synthetic notes.",
+      "persona": "productivity",
+      "vertical": "productivity",
+      "cadence": null,
+      "primary_outcome": "Short summary",
+      "signals": [],
+      "workflow_version_id": "90000000-0000-4000-8000-000000000003",
+      "input_contract": {
+        "version": 1,
+        "fields": [
+          {
+            "key": "source_notes",
+            "label": "Research material for this summary",
+            "description": "Choose a ZIP archive or a folder of notes. Include the audience, the main question, the source documents and a list of any limitations. Keep examples in their original folders so the summary can cite them accurately.",
+            "kind": "file",
+            "required": true,
+            "accept": {
+              "mediaTypes": [
+                "application/zip"
+              ],
+              "extensions": [
+                ".zip"
+              ],
+              "directorySnapshot": true
+            },
+            "cardinality": "one",
+            "order": 1
+          }
+        ]
+      },
+      "input_contract_digest": "bc662af1aa72ad2761f7256d5d4a24cfca44c93170371703cfc53128af5c9c6c",
+      "task_capability": null,
+      "task_capability_digest": null,
+      "revision_contract": {
+        "workflow_id": "90000000-0000-4000-8000-000000000002",
+        "workflow_version_id": "90000000-0000-4000-8000-000000000003",
+        "steps": [
+          {
+            "order": 1,
+            "kind": "instruction",
+            "label": "Summarize synthetic input",
+            "detail": "Return a short summary of the provided synthetic notes."
+          }
+        ],
+        "input_contract": {
+          "version": 1,
+          "fields": [
+            {
+              "key": "source_notes",
+              "label": "Research material for this summary",
+              "description": "Choose a ZIP archive or a folder of notes. Include the audience, the main question, the source documents and a list of any limitations. Keep examples in their original folders so the summary can cite them accurately.",
+              "kind": "file",
+              "required": true,
+              "accept": {
+                "mediaTypes": [
+                  "application/zip"
+                ],
+                "extensions": [
+                  ".zip"
+                ],
+                "directorySnapshot": true
+              },
+              "cardinality": "one",
+              "order": 1
+            }
+          ]
+        },
+        "input_contract_digest": "bc662af1aa72ad2761f7256d5d4a24cfca44c93170371703cfc53128af5c9c6c",
+        "task_capability": null,
+        "task_capability_digest": null,
+        "project_bundle_contract": null,
+        "project_bundle_timing_contract": null
+      },
+      "run_input_version_source": "live",
+      "update_available": null,
+      "execution_requirements": null,
+      "capabilities": [],
+      "steps": [
+        {
+          "order": 1,
+          "kind": "instruction",
+          "label": "Summarize synthetic input",
+          "ref": null,
+          "ref_summary": null,
+          "build_evidence": null,
+          "same_as_step": null,
+          "detail": "Return a short summary of the provided synthetic notes.",
+          "gap": false,
+          "fallbacks": []
+        }
+      ],
+      "caveat": null,
+      "sources": [],
+      "content": "# Synthetic teaching fixture\n\n> productivity workflow. Summarize synthetic notes.\n\n**delivers:** Short summary\n\n## steps\n\n1. Summarize synthetic input\n\n> generated on demand by implexa, bound to the best available skills with real-run proof attached where it exists. unproven until run, improves with use.\n",
+      "last_seen_at": "2026-11-01T00:00:00Z",
+      "generated": false,
+      "unproven": false,
+      "publication_state": null,
+      "query": null,
+      "editorial_summary": null,
+      "limitations": null,
+      "audience": null,
+      "prerequisites": null,
+      "required_inputs": null,
+      "last_reviewed_at": null,
+      "editorial_complete": false,
+      "example_result": null,
+      "build_evidence": {
+        "version": 1,
+        "bindableSteps": 0,
+        "boundSteps": 0,
+        "provenSteps": 0,
+        "verifiedSteps": 0,
+        "patternSteps": 0,
+        "unprovenBoundSteps": 0,
+        "summary": "New agent — no proven run history yet."
+      },
+      "created_at": "2026-11-01T00:00:00Z",
+      "updated_at": "2026-11-01T00:00:00Z",
+      "activity": {
+        "run_count": 0,
+        "apply_count": 0,
+        "scheduled_count": 0,
+        "last_run_at": null
+      },
+      "version": 1,
+      "versions": [
+        {
+          "version": 1,
+          "summary": "Initial synthetic fixture",
+          "source": "synthetic_fixture",
+          "at": "2026-11-01T00:00:00Z"
+        }
+      ],
+      "proposed_count": 0
+    },
+    "checklist": {
+      "ok": true,
+      "slug": "owned",
+      "state": "active",
+      "pendingQuestions": 0
+    },
+    "canInspectOwnLearningInfluence": true,
+    "connections": {
+      "agent": {
+        "slug": "owned",
+        "name": "Synthetic teaching fixture"
+      },
+      "needs": [],
+      "warnings": [],
+      "requiresBrowser": false,
+      "ok": true
+    },
+    "grade": null,
+    "gradeVisibility": "private",
+    "judgePolicy": "observe",
+    "schedules": [],
+    "runs": {
+      "items": [],
+      "recommendations": {},
+      "judgments": {}
+    },
+    "lifecycle": {
+      "requests": [],
+      "runningRun": false
+    },
+    "unavailable": [],
+    "timings": {
+      "auth": 1.067334,
+      "workflow": 2.23675,
+      "activation": 1.41325,
+      "connections": 1.287292,
+      "dismissed": 0.91275,
+      "judge_policy": 0.867416,
+      "schedules": 1.328125,
+      "runs": 1.292417,
+      "latest_run": 1.271041,
+      "own_generated": 1.240334,
+      "lifecycle": 0.959959,
+      "grade": 0.1135,
+      "total": 4.043042
+    }
+  },
+  "selection": {
+    "ok": true,
+    "selectionId": "83f62daf-d348-413a-85ac-6c0ad93a4f2f",
+    "inputSessionId": "11111111-1111-4111-8111-111111111111",
+    "inputKey": "source_notes",
+    "displayName": "orbit-claude.zip",
+    "sizeBytes": 26036,
+    "mediaType": "application/zip",
+    "fileExtension": ".zip"
+  },
+  "producers": {
+    "detail": "Backend 3390f0560819bfc2c009428f65e292e01287b653 GET /agents/:slug/detail via training-owner-context/generate.cjs with normalizeInputContract and digestInputContract on the synthetic source_notes field",
+    "selection": "Desktop e894eef6adcc5a5aac47c9b214a9efc703e395ee pickDeferredRunInput over a synthetic ZIP, private filePath removed"
+  }
+}

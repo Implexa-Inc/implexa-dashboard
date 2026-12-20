@@ -12,8 +12,8 @@
 //
 // So the defect was never in a rule — it was one JSX site being a strict subset
 // of another. A unit test of the contract helpers (lib/workflow-input-contract.test.ts)
-// cannot see that, and this repo has no DOM renderer, so the parity itself is
-// pinned as source. Two rules the tests below follow, both learned the hard way:
+// cannot see that. Scan every mount and evaluate the coaching slot that spreads
+// the resolved action context. Two rules the tests below follow:
 //
 //   1. A prop NAME being present proves nothing — `runInputs={null}` satisfies
 //      any name-only check while reproducing the bug exactly. Every hop asserts
@@ -27,6 +27,9 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { transformSync } from 'esbuild';
+import { agentActionContext, getAgentDetail } from './agent-detail.ts';
+import fixture from './test/fixtures/coaching-run-inputs.json' with { type: 'json' };
 import { openingElements, propValue } from './jsx-source.ts';
 import { getWorkflowRunInputs, workflowRunInputs } from './workflow-catalog.ts';
 import type { WorkflowDetail } from './workflow-catalog.ts';
@@ -97,14 +100,58 @@ function renderSites(tag: string, requiredProp: string): Array<{ file: string; e
 
 // ── the parity guard ────────────────────────────────────────────────────────
 
-test('REPRO: every surface that renders Run now hands it the full versioned-input envelope', () => {
+// Evaluate the actual JSX branch so spread order and explicit overrides count.
+// Only this one reviewed site can prove its props through the shared producer.
+const training = 'app/(dashboard)/training/[slug]/training-source.tsx';
+function coachingProps(expression: string, runContext: Record<string, unknown>, version: string) {
+  const { code } = transformSync('return ' + expression, { loader: 'tsx', jsxFactory: 'element' });
+  const resolve = new Function('element', 'AgentActions', 'runContext', 'slug', 'agentName',
+    'currentVersion', 'runDirty', 'versionChanged', 'changes', code);
+  const result = resolve((type: string, props: unknown) => ({ type, props }), 'AgentActions',
+    runContext, runContext.slug, runContext.name, version, false, false,
+    { activation: { serving: { activeRecordIds: ['active'] } } });
+  assert.equal(result.type, 'AgentActions');
+  return result.props;
+}
+
+test('REPRO: every surface that renders Run now hands it the full versioned-input envelope', async () => {
   const sites = renderSites('AgentActions', 'slug');
   // Not a vacuous pass: the extractor must actually be finding sites. Three today
   // (agent detail header, agent detail setup panel, activation card); a new one is
   // welcome — it just has to carry the props.
   assert.ok(sites.length >= 3, `expected to find the known <AgentActions/> render sites, found ${sites.length}`);
 
-  const broken = sites.flatMap((s) => ENVELOPE_PROPS.flatMap((p) => {
+  const player = openingElements(readFileSync(join(ROOT, training), 'utf8'), 'TrainingRunPlayer');
+  assert.equal(player.length, 1);
+  const slot = propValue(player[0], 'coachingTest');
+  assert.ok(slot);
+  const [action] = openingElements(slot, 'AgentActions');
+  const coaching = sites.filter(s => s.file === training && s.element === action);
+  assert.equal(coaching.length, 1, 'only the coaching slot receives this context');
+  const { workflow } = fixture.detail;
+  const context = agentActionContext(await getAgentDetail(workflow.slug, 'synthetic', {
+    fetchImpl: async () => Response.json(fixture.detail),
+  }));
+  const version = workflow.workflow_version_id;
+  const expected = { workflowVersionId: version, inputContract: workflow.input_contract,
+    inputContractDigest: workflow.input_contract_digest };
+  const bind = (expression: string) => coachingProps(expression, context, version);
+  const bound = bind(slot);
+  assert.equal(bound.statusUnavailable, false);
+  assert.equal(coachingProps(slot, context, 'other-version').statusUnavailable, true);
+  assert.equal(coachingProps(slot, { ...context, statusUnavailable: true }, version).statusUnavailable, true);
+  for (const key of ENVELOPE_PROPS) {
+    assert.deepEqual(bound[key], expected[key], key);
+    const without = { ...context };
+    delete (without as Record<string, unknown>)[key];
+    assert.notDeepEqual(coachingProps(slot, without, version)[key], expected[key], 'missing ' + key);
+    for (const empty of EMPTY_BINDINGS) {
+      const overwritten = slot.replace(action, action.replace('/>', ' ' + key + '={' + empty + '} />'));
+      assert.notDeepEqual(bind(overwritten)[key], expected[key], 'overridden ' + key);
+    }
+  }
+
+  const broken = sites.filter(s => s !== coaching[0]).flatMap((s) => ENVELOPE_PROPS.flatMap((p) => {
     const value = propValue(s.element, p);
     if (value === null) return [`${s.file}: missing ${p}`];
     // A hardcoded null type-checks and satisfies any name-only check, while
