@@ -17,7 +17,7 @@
  * never which steps are shown or what they are called.
  */
 
-import { currentRunStep, type RunReviewActivity } from '@/lib/run-state';
+import { currentRunStep, projectCheckMessage, type RunProjectCheck, type RunReviewActivity } from '@/lib/run-state';
 import { workCaptureBlocker } from '@/lib/run-recovery-presentation';
 import LocalTime from './local-time';
 
@@ -49,6 +49,7 @@ export type ProgressPresentation = {
   stoppedByUser?: boolean;
   note?: string | null;
   reviewActivity?: RunReviewActivity | null;
+  projectCheck?: RunProjectCheck | null;
   reviewUpdatedAgoMs?: number | null;
   elapsedMs?: number | null;
   expectedMs?: number | null;
@@ -82,14 +83,17 @@ export default function RunStepsList({steps,live=false,compact=false,heading='St
   const ownerStopped=failed&&progress?.stoppedByUser===true;
   const review = state==='running' ? progress?.reviewActivity : null;
   const quiet = state==='running'&&!review ? progress?.quiet : undefined;
-  const moving=state==='running'&&!quiet;
-  const tone=ownerStopped?'stopped':quiet?'quiet':state;
+  const project = !review && (interrupted || state === 'running') ? progress?.projectCheck : null;
+  const refused = project === 'dependency_changed' || project === 'unverified';
+  const projectNote = refused || interrupted || quiet ? projectCheckMessage(project) : null;
+  const moving=state==='running'&&!quiet&&!refused;
+  const tone=ownerStopped?'stopped':(quiet||refused)&&!interrupted?'quiet':state;
   const stepPosition=`step ${currentPosition+1} of ${total}`;
   const failedAt=current?.status==='pending'?'before':'at';
   const label=current?(ownerStopped?`Stopped ${failedAt} ${stepPosition}`:failed?`Failed ${failedAt} ${stepPosition}`
     :interrupted?`Interrupted · ${stepPosition}`:paused?`Needs you · ${stepPosition}`
-    :quiet?`Last reported · ${stepPosition}`:`Step ${currentPosition+1} of ${total}`):null;
-  const title=current?(current.label||`Step ${current.index}`):state==='completed'?'Run complete'
+    :quiet||refused?`Last reported · ${stepPosition}`:`Step ${currentPosition+1} of ${total}`):null;
+  const title=current?(current.label||`Step ${current.index}`):refused?'Project check failed':state==='completed'?'Run complete'
     :state==='queued'?'Waiting to start':ownerStopped?'Run stopped':failed?'Run failed':interrupted?'Progress interrupted'
     :paused?'Waiting for you':quiet==='unborn'?'Waiting for first progress update'
     :quiet?'No recent progress reported':'Working on your result';
@@ -115,7 +119,8 @@ export default function RunStepsList({steps,live=false,compact=false,heading='St
         {moving&&current&&<g className="run-progress-orbit"><circle cx="50" cy="10" r="3.2"/></g>}
       </svg><div className="run-progress-middle" aria-hidden="true"><b>{done}</b><span>of {total} done</span></div></div>}
       <div className="run-progress-copy">{label&&<p className="run-progress-label">{label}</p>}<h2>{title}</h2>
-        {review ? <p className="run-progress-note" role="status"><i aria-hidden="true"/>
+        {projectNote ? <p className="run-progress-note" role="status">{projectNote}</p>
+          : review ? <p className="run-progress-note" role="status"><i aria-hidden="true"/>
           {review.phase === 'checking' ? 'Checking the result before delivery' : 'Independent review is in progress'}
         </p> : quiet ? <p className="run-progress-note" role="status">{current&&(quiet==='unborn'?'Waiting for the first progress update. ':'No recent progress reported. ')}Tukido is still checking this run.</p>
           : state!=='completed'&&note&&<p className="run-progress-note">{note}</p>}
@@ -131,8 +136,8 @@ export default function RunStepsList({steps,live=false,compact=false,heading='St
     </div>
     {!!total&&<ol className="run-progress-steps">{steps.map(s=>{
       const active=s===current;
-      const status=active?(ownerStopped?'Stopped':failed?'Failed':interrupted?'Interrupted':paused?'Needs you':quiet?'Last reported':'In progress'):null;
-      const rowTone=active?(ownerStopped?'stopped':failed?'failed':interrupted?'stalled':paused?'waiting':quiet?'quiet':'running'):s.status;
+      const status=active?(ownerStopped?'Stopped':failed?'Failed':interrupted?'Interrupted':paused?'Needs you':quiet||refused?'Last reported':'In progress'):null;
+      const rowTone=active?(ownerStopped?'stopped':failed?'failed':interrupted?'stalled':paused?'waiting':quiet||refused?'quiet':'running'):s.status;
       return <li key={s.index} className={`is-${rowTone}`} aria-current={active&&moving?'step':undefined}>
         <span className="run-progress-marker" aria-hidden="true">{s.status==='done'?'✓':rowTone==='failed'?'×':rowTone==='stalled'?'!':rowTone==='waiting'?'Ⅱ':rowTone==='stopped'?'■':active&&moving?<i/>:s.index}</span>
         <b>{s.label||`Step ${s.index}`}</b>

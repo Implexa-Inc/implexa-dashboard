@@ -21,7 +21,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
-import { isWatchableRunState, parseRunReviewActivity, runLiveness, type RunReviewActivity, type RunStep } from '@/lib/run-state';
+import { isWatchableRunState, parseRunProjectCheck, type RunProjectCheck, parseRunReviewActivity, runLiveness, type RunReviewActivity, type RunStep } from '@/lib/run-state';
 import RunStepsList, {type ProgressPresentation} from './run-steps-list';
 
 const POLL_MS = 6000;
@@ -36,6 +36,7 @@ export default function RunStepChecklist({
   lastProgressAt,
   stoppedByUser:initiallyStoppedByUser = false,
   initialReviewActivity = null,
+  initialProjectCheck = null,
   startedAt,
   endedAt,
   interruptedAt,
@@ -51,6 +52,7 @@ export default function RunStepChecklist({
   lastProgressAt?: string | null;
   stoppedByUser?: boolean;
   initialReviewActivity?: RunReviewActivity | null;
+  initialProjectCheck?: RunProjectCheck | null;
   startedAt?: string | null;
   endedAt?: string | null;
   interruptedAt?: string | null;
@@ -64,7 +66,7 @@ export default function RunStepChecklist({
   const [note,setNote]=useState(initialNote);
   const [lastProgress,setLastProgress]=useState(lastProgressAt);
   const [stoppedByUser,setStoppedByUser]=useState(initiallyStoppedByUser);
-  const [review, setReview] = useState({ activity: initialReviewActivity, observedAt: initialNow });
+  const [review, setReview] = useState({ activity: initialReviewActivity, project: initialProjectCheck, observedAt: initialNow });
   const [presentationState,setPresentationState]=useState(presentation);
   useEffect(()=>{setPresentationState(presentation);setSteps(initialSteps);setStoppedByUser(initiallyStoppedByUser);},[runId,presentation,initialSteps,initiallyStoppedByUser]);
   const [now,setNow]=useState(initialNow);
@@ -73,21 +75,22 @@ export default function RunStepChecklist({
     setLastProgress(lastProgressAt);
   },[runId,initialNote,lastProgressAt]);
   useEffect(() => {
-    setReview({ activity: initialReviewActivity, observedAt: Date.now() });
-  }, [runId, initialReviewActivity]);
+    setReview({ activity: initialReviewActivity, project: initialProjectCheck, observedAt: Date.now() });
+  }, [runId, initialReviewActivity, initialProjectCheck]);
   useEffect(()=>{
-    if(!startedAt)return;
+    if(!startedAt && !review.project)return;
     setNow(Date.now());
     if(presentationState!=='running')return;
     const clock=setInterval(()=>setNow(Date.now()),1000);
     return()=>clearInterval(clock);
-  },[runId,startedAt,presentationState]);
+  },[runId,startedAt,presentationState,review.project]);
 
   useEffect(() => {
     if (!isWatchableRunState(initialRunState)) return;
     let stopped = false;
     let observedState = initialRunState;
     let observedReview = !!initialReviewActivity;
+    let observedProject = initialProjectCheck;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
@@ -108,7 +111,11 @@ export default function RunStepChecklist({
           const stillWatchable = isWatchableRunState(item.run_state) && !held;
           setRunning(stillRunning);
           const activity = stillRunning ? parseRunReviewActivity(item.reviewActivity) : null;
-          setReview({ activity, observedAt: Date.now() });
+          const project = !held && !item.hold_kind && !activity && item.id === runId && (stillRunning || item.run_state === 'stalled')
+            ? parseRunProjectCheck(item.projectCheck) : null;
+          const projectChanged = project !== observedProject;
+          observedProject = project;
+          setReview({ activity, project, observedAt: Date.now() });
           const reviewChanged = observedReview !== !!activity;
           observedReview = !!activity;
           // The page can be opened while the reserved run is still queued. Keep
@@ -116,7 +123,7 @@ export default function RunStepChecklist({
           // badge once at every observed lifecycle transition. Previously the
           // poller did not mount for queued runs, so the entire page stayed frozen
           // until a manual/browser refresh even while heartbeats were arriving.
-          if (item.run_state !== observedState || reviewChanged) {
+          if (item.run_state !== observedState || reviewChanged || projectChanged) {
             observedState = item.run_state;
             refreshedThisPoll = true;
             router.refresh();
@@ -146,10 +153,12 @@ export default function RunStepChecklist({
   const clock=(presentationState==='completed'||presentationState==='failed')&&Number.isFinite(end)?end:now;
   const elapsedMs=clock>0&&Number.isFinite(start)?Math.max(0,clock-start):null;
   const reviewActivity = running && now - review.observedAt <= REVIEW_READ_MAX_AGE_MS ? review.activity : null;
+  const projectCheck = (presentationState === 'stalled' || (running && now - review.observedAt <= REVIEW_READ_MAX_AGE_MS))
+    ? review.project : null;
   const reviewUpdatedAgoMs = reviewActivity && now ? Math.max(0, now - Date.parse(reviewActivity.activityAt)) : null;
   const liveness=lastProgress!==undefined&&now?runLiveness({started_at:startedAt,last_progress_at:lastProgress},now).state:null;
   return <RunStepsList steps={steps} live={running} progress={presentation ? {
-    state: presentationState || presentation, note, reviewActivity, reviewUpdatedAgoMs, stoppedByUser,
+    state: presentationState || presentation, note, projectCheck, reviewActivity, reviewUpdatedAgoMs, stoppedByUser,
     quiet:!reviewActivity&&(liveness==='quiet'||liveness==='unborn')?liveness:undefined,
     elapsedMs, expectedMs, startedAt, endedAt, interruptedAt, lastProgressAt:lastProgress,
   } : undefined}/>;

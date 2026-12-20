@@ -1,0 +1,152 @@
+{
+  "shapes": {
+    "dependency": {
+      "status": "refused",
+      "reason": "dependency_changed"
+    },
+    "generic": {
+      "status": "refused",
+      "reason": "unverified"
+    },
+    "unavailable": {
+      "status": "unavailable"
+    }
+  },
+  "live": {
+    "running": {
+      "card": {
+        "runId": "ec120000-0000-4000-8000-000000012001",
+        "scheduledSkillId": null,
+        "skillSlug": "lifecycle-source-fixture",
+        "source": "adhoc",
+        "status": "running",
+        "attention": null,
+        "runState": "running",
+        "reviewStatus": "none",
+        "executor": "codex",
+        "executorThreadId": null,
+        "since": "2026-12-20T12:03:39.631Z",
+        "finishedAt": "2026-12-20T12:03:39.631Z",
+        "lastProgressAt": null,
+        "stuck": false,
+        "liveness": "unknown",
+        "headline": "Lifecycle source fixture",
+        "currentStepIndex": null,
+        "totalSteps": null,
+        "currentStepLabel": null,
+        "stepsState": null,
+        "typicalMs": null,
+        "requestId": "ec120000-0000-4000-8000-000000012000",
+        "isTerminal": false,
+        "projectCheck": {
+          "status": "refused",
+          "reason": "dependency_changed"
+        }
+      },
+      "detail": {
+        "id": "ec120000-0000-4000-8000-000000012001",
+        "scheduled_skill_id": null,
+        "orchestration_id": null,
+        "skill_slug": "lifecycle-source-fixture",
+        "source": "adhoc",
+        "status": "partial",
+        "run_state": "running",
+        "review_status": "none",
+        "hold_kind": null,
+        "reviewed_at": null,
+        "started_at": null,
+        "last_progress_at": null,
+        "completed_at": null,
+        "stalled_at": null,
+        "duration_ms": null,
+        "delivery": {},
+        "ran_at": "2026-12-20T12:03:39.631Z",
+        "output_markdown": null,
+        "progress": null,
+        "user_id": "ec120000-0000-4000-8000-000000006000",
+        "organization_id": "ec120000-0000-4000-8000-000000006001",
+        "skill_id": null,
+        "continued_from_run_id": null,
+        "current_step_index": null,
+        "total_steps": null,
+        "current_step_label": null,
+        "steps_state": null,
+        "recommendations": [],
+        "liveness": "unknown",
+        "silentMs": null,
+        "everReported": null,
+        "stuck": false,
+        "reviewActivity": null,
+        "projectCheck": {
+          "status": "refused",
+          "reason": "dependency_changed"
+        }
+      }
+    },
+    "stalled": {
+      "card": {
+        "runId": "ec120000-0000-4000-8000-000000012001",
+        "scheduledSkillId": null,
+        "skillSlug": "lifecycle-source-fixture",
+        "source": "adhoc",
+        "status": "needs_attention",
+        "attention": null,
+        "runState": "stalled",
+        "reviewStatus": "none",
+        "executor": "codex",
+        "executorThreadId": null,
+        "since": "2026-12-20T12:03:39.631Z",
+        "finishedAt": "2026-12-20T12:03:39.631Z",
+        "lastProgressAt": null,
+        "stuck": false,
+        "liveness": null,
+        "headline": "Lifecycle source fixture",
+        "currentStepIndex": null,
+        "totalSteps": null,
+        "currentStepLabel": null,
+        "stepsState": null,
+        "requestId": "ec120000-0000-4000-8000-000000012000",
+        "isTerminal": false,
+        "projectCheck": {
+          "status": "refused",
+          "reason": "dependency_changed"
+        }
+      },
+      "detail": {
+        "id": "ec120000-0000-4000-8000-000000012001",
+        "scheduled_skill_id": null,
+        "orchestration_id": null,
+        "skill_slug": "lifecycle-source-fixture",
+        "source": "adhoc",
+        "status": "partial",
+        "run_state": "stalled",
+        "review_status": "none",
+        "hold_kind": null,
+        "reviewed_at": null,
+        "started_at": null,
+        "last_progress_at": null,
+        "completed_at": null,
+        "stalled_at": "2026-12-20T12:03:39.821Z",
+        "duration_ms": null,
+        "delivery": {},
+        "ran_at": "2026-12-20T12:03:39.631Z",
+        "output_markdown": null,
+        "progress": null,
+        "user_id": "ec120000-0000-4000-8000-000000006000",
+        "organization_id": "ec120000-0000-4000-8000-000000006001",
+        "skill_id": null,
+        "continued_from_run_id": null,
+        "current_step_index": null,
+        "total_steps": null,
+        "current_step_label": null,
+        "steps_state": null,
+        "recommendations": [],
+        "reviewActivity": null,
+        "projectCheck": {
+          "status": "refused",
+          "reason": "dependency_changed"
+        }
+      }
+    }
+  }
+}

@@ -334,3 +334,18 @@ test('setup questions appear in Work and combine with an existing setup action f
  const question=match(r,'needs','a[href="/workflows/question?tab=setup#agent-setup"]');
  assert.equal(question?.textContent,'Answer');
 });
+
+test('Work uses the same recorded project check on active and stalled runs', async () => {
+  const { live } = JSON.parse(readFileSync(new URL('../lib/test/fixtures/run-project-checks.json', import.meta.url), 'utf8'));
+  for (const { card } of [live.running, live.stalled]) {
+    const r = await render(feedFile, base, {
+      exportName: 'WorkList', fetch: fetchRows([]), backend: () => ({ items: [card] }),
+    });
+    try {
+      await flush(r);
+      assert.match(r.text(), /A protected project dependency changed/);
+      assert.doesNotMatch(r.text(), /No progress was confirmed|No recent progress reported/);
+      assert.match(r.document.querySelector('a[href*="' + card.runId + '"]')?.getAttribute('href') ?? '', /^\/runs\//);
+    } finally { r.cleanup(); }
+  }
+});
