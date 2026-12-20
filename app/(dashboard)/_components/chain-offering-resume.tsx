@@ -89,7 +89,10 @@ export default function ChainOfferingResume({ offering }: { offering: ChainOffer
             <p className="mt-2 text-secondary text-ink-500">Built by {offering.builder.name} · offering v{offering.version.number} · composition {offering.version.digest.slice(0, 12)}…</p>
           </div>
           {acquired
-            ? <Link href="/work" className="btn-primary px-4 py-2 text-secondary">Start a production</Link>
+            ? <div className="max-w-sm">
+                <Link href="/work/start" prefetch={false} aria-describedby="chain-planning" className="btn-primary px-4 py-2 text-secondary">Plan multi-agent work</Link>
+                <p id="chain-planning" className="mt-2 text-secondary text-ink-400">In Work options, choose “Use two agents in order” to select both agents. Review the plan, credit budget and spending limits before starting.</p>
+              </div>
             : upgradeRequired
               ? <span className="rounded border border-amber-500/40 px-4 py-2 text-secondary text-state-needs">Upgrade required</span>
               : <button disabled={busy} onClick={() => mutate(`/api/v2/agents/discovery/chains/${encodeURIComponent(offering.slug)}/acquire`, { offeringVersionId: offering.version.id, offeringDigest: offering.version.digest })} className="btn-primary px-4 py-2 text-ui disabled:opacity-50">{busy ? 'Acquiring chain…' : 'Use this chain'}</button>}
