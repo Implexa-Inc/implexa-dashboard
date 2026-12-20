@@ -22,7 +22,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { InlineAddKeyButton, useDesktopBridge } from './api-key-row';
+import { InlineAddKeyButton, useDesktopBridge, useAgentKeyAccess, type AgentKeyAccess, type KeyItem } from './api-key-row';
 import { ProviderBrowserSignIn, usesProviderBrowserSession } from './provider-browser-sign-in';
 import type { AgentRequirementsPayload, AgentMachineTools, AgentSetupTarget, AgentMacAccess } from '@/lib/activation';
 import { apiKeyAccessReady, toolAccessReady, managedToolConnection } from '@/lib/activation-core';
@@ -46,14 +46,26 @@ export function DeclaredMachineTools({ tools, declarations = [] }: { tools?: Age
   );
 }
 
-type Bridge = { keysGrantedFor?: (slug: string) => Promise<Record<string, boolean>> };
-function bridge(): Bridge | null {
-  if (typeof window === 'undefined') return null;
-  const b = (window as unknown as { implexaDesktop?: Bridge }).implexaDesktop;
-  return b && typeof b.keysGrantedFor === 'function' ? b : null;
+type BrowserSession = NonNullable<AgentRequirementsPayload['services'][number]['browserSession']>;
+type Service = AgentRequirementsPayload['services'][number];
+
+function accessMode(s: Service) {
+  return s.accessMode ?? (s.apiKeyRequired === false ? 'browser' : s.apiKeyRequired === true ? 'api' : 'unknown');
 }
 
-type BrowserSession = NonNullable<AgentRequirementsPayload['services'][number]['browserSession']>;
+// Prefer the selected tool route. Older checklists may expose only the key step.
+export function requiredApiKeyProviders(req: AgentRequirementsPayload | undefined, keys: KeyItem[]) {
+  const services = req?.services ?? [];
+  const required = services.flatMap(s => {
+    const mode = accessMode(s);
+    return s.provider && (mode === 'api' || mode === 'api_and_browser') && s.required !== false
+      && s.apiKeyRequired !== false && (s.required || s.apiKeyRequired) ? [s.provider] : [];
+  });
+  for (const item of keys) {
+    if (item.required && !services.some(s => s.provider === item.provider)) required.push(item.provider);
+  }
+  return required;
+}
 
 function reportLink(session: BrowserSession): string | null {
   const href = session.readRoute?.url;
@@ -124,18 +136,22 @@ function BrowserSessionAccess({ session, target, managed = false, onVerified }: 
   );
 }
 
-export function ActivationRequirements({ req, slug, target, onBrowserVerified }: {
+export function ActivationRequirements({ req, slug, target, keyAccess, onBrowserVerified }: {
   req: AgentRequirementsPayload | undefined;
   slug: string;
   target?: AgentSetupTarget | null;
+  keyAccess?: AgentKeyAccess;
   onBrowserVerified?: () => Promise<void>;
 }) {
   const structured = ['machine_capability_contract', 'frozen_step_declarations'].includes(req?.source || '');
   const hasManagedOptionalTools = structured && !!req?.services.some(service => service.required === false && service.browserSession);
-  // null = not yet known / unreadable. Never treated as granted.
-  const [grants, setGrants] = useState<Record<string, boolean> | null>(null);
   const desktop = useDesktopBridge();
   const targetKey = target ? JSON.stringify([target.accountId, target.slug, target.versionId, target.requiredRouteClass]) : '';
+  // Older checklists can declare a provider without an expandable API keys step.
+  const standalone = useAgentKeyAccess(slug, targetKey, !keyAccess && !req?.unavailable &&
+    !!req?.services?.some(s => s.provider && accessMode(s) !== 'browser' && (!structured || accessMode(s) !== 'unknown')));
+  const access = keyAccess ?? standalone;
+  const { grants } = access;
   const [toolReport, setToolReport] = useState<{ key: string; data: AgentMacAccess | null } | null>(null);
   useEffect(() => {
     let alive = true;
@@ -154,19 +170,11 @@ export function ActivationRequirements({ req, slug, target, onBrowserVerified }:
     await onBrowserVerified?.();
   };
 
-  useEffect(() => {
-    let alive = true;
-    const b = bridge();
-    if (!b?.keysGrantedFor) { setGrants(null); return; }
-    b.keysGrantedFor(slug)
-      .then((m) => { if (alive) setGrants(m || {}); })
-      .catch(() => { if (alive) setGrants(null); });
-    return () => { alive = false; };
-  }, [slug]);
-
   if (!req) return null;
   if (req.unavailable) return <p role="status" className="text-reading text-ink-500">Tool setup status is unavailable. Refresh to check again.</p>;
-  const services = (req.services ?? []).map(service => {
+  const services = (req.services ?? []).map(original => {
+    const saved = original.provider ? access.saved(original.provider) : null;
+    const service = original.provider ? { ...original, keyOnMachine: saved === true, keysReadable: saved !== null } : original;
     if (!structured || service.required !== false || !service.browserSession || service.browserSession.readRoute) return service;
     const connection = managedToolConnection(toolReport?.key === targetKey ? toolReport.data : null, target, service.browserSession.domain);
     return { ...service, browserSession: { ...service.browserSession,
@@ -180,8 +188,6 @@ export function ActivationRequirements({ req, slug, target, onBrowserVerified }:
   // still be ready without ever inventing an API-key requirement.
   const apiReady = (s: (typeof services)[number]) =>
     apiKeyAccessReady(s, grants);
-  const accessMode = (s: (typeof services)[number]) =>
-    s.accessMode ?? (s.apiKeyRequired === false ? 'browser' : s.apiKeyRequired === true ? 'api' : 'unknown');
   // New payloads say which route the workflow actually executes. Old payloads
   // retain the historical API-key behavior for a calm rolling upgrade.
   const satisfied = (s: (typeof services)[number]) => toolAccessReady(s, grants, structured);
@@ -211,6 +217,7 @@ export function ActivationRequirements({ req, slug, target, onBrowserVerified }:
             const browserOnly = mode === 'browser';
             const unknownAccess = structured && mode === 'unknown';
             const keyReady = !browserOnly && !unknownAccess && apiReady(s);
+            const unknownGrant = s.provider && needsGrantOnly && typeof grants?.[s.provider] !== 'boolean';
             const isReady = satisfied(s);
             return (
               <li key={s.key} className={`flex items-start justify-between gap-3${s.browserSession?.readRoute ? ' flex-wrap' : ''}`}>
@@ -233,8 +240,13 @@ export function ActivationRequirements({ req, slug, target, onBrowserVerified }:
                     <p className="text-secondary text-ink-500 mt-0.5">
                       This agent declares {s.name}, but its access route needs clarification in Edit Agent.
                     </p>
-                  ) : s.keysReadable === false ? (
-                    <p className="text-secondary text-ink-500 mt-0.5">Key status unavailable — open Tukido on this Mac to check.</p>
+                  ) : s.keysReadable === false || unknownGrant ? (
+                    <p role="status" className="text-secondary text-ink-500 mt-0.5">
+                      {access.checking ? 'Checking key access…' : !access.bridge?.keysGrantedFor
+                        ? 'Key access unverified. Open the updated Tukido app to check.'
+                        : <>{unknownGrant ? 'Key saved. Couldn’t check this agent’s access.' : 'Key status unavailable.'}{' '}
+                          <button type="button" onClick={access.refresh} className="text-action-accent hover:underline">Check again</button></>}
+                    </p>
                   ) : keyReady ? (
                     <p className="text-secondary text-ink-500 mt-0.5">Key saved on this Mac and allowed for this agent.</p>
                   ) : needsGrantOnly ? (
@@ -250,7 +262,9 @@ export function ActivationRequirements({ req, slug, target, onBrowserVerified }:
                 </div>
                 <div className="flex-none flex items-center gap-1.5">
                   {s.browserSession && <BrowserSessionAccess key={`${target?.versionId}:${s.key}`} session={s.browserSession} target={target} managed={structured && s.required === false} onVerified={refreshTools} />}
-                  {s.provider && !browserOnly && !unknownAccess && !keyReady && <InlineAddKeyButton provider={s.provider} slug={slug} />}
+                  {s.provider && !browserOnly && !unknownAccess && !keyReady && (
+                    <InlineAddKeyButton key={JSON.stringify([access.scope, s.provider])} provider={s.provider} access={access} />
+                  )}
                   {keyReady && <span className="text-secondary text-state-ok whitespace-nowrap">✓ key allowed</span>}
                   {/* Suppress "Get it" once a key exists — that was the original
                       complaint: being invited to buy something you already own. */}
