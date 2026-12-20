@@ -1,14 +1,50 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {render} from '../../../lib/test/render.ts';
-const id=(n:number)=>`89000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
-const cover=(n:number)=>({id:id(n),kind:'uploaded',name:'Trainer-provided example',mediaType:'image/jpeg',width:320,height:180,durationMs:0,provenance:'trainer_uploaded'});
-function props(count=1,start=1){const agents=Array.from({length:count},(_,i)=>({id:id(start+i),slug:'agent-'+(start+i),name:'Agent '+(start+i),description:'A synthetic service',versionId:id(999),decisions:[],decisionsComplete:true,liveLessons:0,lastTaughtAt:null,listing:'not_listed'}));return {owned:agents.map(a=>({...a,source:'generated',updated_at:null})),summary:{ok:true,contractVersion:'training-coach-decisions.v1',complete:true,agents}};}
-test('Coach artwork is independent and batched at fifty families, never one request per row',async t=>{
- const calls:any[]=[];const r=await render('training-agent-picker.tsx',props(51),{fetch:(async(url:string,init:any)=>{const families=new URL(url,'https://fixture.invalid').searchParams.get('familyIds')!.split(',');calls.push({url,familyIds:families});return {ok:true,json:async()=>({ok:true,items:families.map((familyId:string)=>({familyId,cover:familyId===id(1)?cover(501):null}))})};}) as typeof fetch});t.after(()=>r.cleanup());
- assert.equal(calls.length,2);assert.deepEqual(calls.map(c=>c.familyIds.length),[50,1]);assert.ok(calls.every(c=>c.url.includes('action=covers&familyIds=')));assert.equal(r.document.querySelectorAll('img[alt="Trainer-provided example"]').length,1);assert.ok(r.queryByText('All agents you train'));assert.ok(r.document.querySelector('a[href="/training/agent-1"]'));
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { render } from '../../../lib/test/render.ts';
+import fixture from '../../../test-fixtures/generated/training-agent-covers.json' with { type: 'json' };
+
+// Backend ddaddfc, listMyWorkflows (only the picker fields) and sampleCovers
+// over 51 generated agent families. Counts arrive independently of artwork.
+const { owned, batches } = fixture;
+const ids = (url: URL) => url.searchParams.get('familyIds')!.split(',');
+const familyIds = owned.map(agent => agent.workflow_id);
+
+test('Coach artwork is independent and batched at fifty families, never one request per row', async t => {
+  const calls: URL[] = [];
+  const r = await render('training-agent-picker.tsx', { owned }, { fetch: async input => {
+    calls.push(new URL(String(input), 'https://fixture.invalid'));
+    return Response.json(batches[calls.length - 1]);
+  } });
+  t.after(() => r.cleanup());
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.map(ids), [familyIds.slice(0, 50), familyIds.slice(50)]);
+  assert.ok(calls.every(url => url.pathname === '/api/agent-training/marketplace-samples'
+    && url.searchParams.get('action') === 'covers'));
+  assert.equal(r.document.querySelectorAll('img[alt="Trainer-provided example"]').length, 1);
+  assert.ok(r.document.querySelector('section[aria-label="Agents you train"]'));
+  assert.ok(r.document.querySelector(`a[href="/training/${owned[0].slug}"]`));
 });
-test('a delayed cover batch cannot overwrite a newer collection identity',async t=>{
- let release!:(value:any)=>void;const first=new Promise(resolve=>release=resolve),calls:any[]=[];
- const r=await render('training-agent-picker.tsx',props(),{fetch:(async(url:string)=>{const families=new URL(url,'https://fixture.invalid').searchParams.get('familyIds')!.split(',');calls.push(families);if(families[0]===id(1))return first;return {ok:true,json:async()=>({ok:true,items:[{familyId:id(2),cover:cover(502)}]})};}) as typeof fetch});t.after(()=>r.cleanup());
- await r.rerender(props(1,2));await r.act(async()=>{release({ok:true,json:async()=>({ok:true,items:[{familyId:id(1),cover:cover(501)}]})});await new Promise(resolve=>setTimeout(resolve,0));});
- assert.equal(calls.length,2);const image=r.document.querySelector('img')!;assert.ok(image);assert.match(image.getAttribute('src')!,new RegExp(id(502)));assert.doesNotMatch(image.getAttribute('src')!,new RegExp(id(501)));
+
+test('a delayed cover batch cannot overwrite a newer collection identity', async t => {
+  let release!: () => void;
+  const first = new Promise<void>(resolve => { release = resolve; });
+  const calls: string[][] = [];
+  const r = await render('training-agent-picker.tsx', { owned: owned.slice(0, 50) }, { fetch: async input => {
+    const batch = ids(new URL(String(input), 'https://fixture.invalid'));
+    calls.push(batch);
+    if (batch[0] === familyIds[0]) {
+      await first;
+      return Response.json(batches[0]);
+    }
+    return Response.json(batches[1]);
+  } });
+  t.after(() => r.cleanup());
+  await r.rerender({ owned: owned.slice(50) });
+  const image = () => r.document.querySelector('img')?.getAttribute('src');
+  const current = batches[1].items[0].cover!.id;
+  assert.ok(image()?.includes(current));
+  await r.act(async () => { release(); await new Promise(resolve => setTimeout(resolve, 0)); });
+  assert.deepEqual(calls, [familyIds.slice(0, 50), familyIds.slice(50)]);
+  assert.ok(image()?.includes(current));
+  assert.ok(!image()?.includes(batches[0].items[0].cover!.id));
 });
