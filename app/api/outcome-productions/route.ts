@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { resolveOutcomeProductionAction } from '@/lib/outcome-production-actions';
+import { CHECK_AGENT_INPUTS, HANDOFF_AGENTS_PATH, resolveOutcomeProductionAction } from '@/lib/outcome-production-actions';
+import { parseHandoffAgents } from '@/lib/outcome-production';
 
 /**
  * POST /api/outcome-productions  { action, ... }
@@ -24,7 +25,23 @@ export async function POST(request: Request) {
   let body: Record<string, unknown> = {};
   try { body = (await request.json()) ?? {}; } catch { /* handled below */ }
 
-  const target = resolveOutcomeProductionAction(String(body.action || ''), body);
+  const action = String(body.action || '');
+  let target = resolveOutcomeProductionAction(action, body);
+  // Only the signed session can supply additional input roles. Never use a
+  // browser-provided catalog or forward it to the production writer.
+  if (target === CHECK_AGENT_INPUTS) {
+    try {
+      const res = await fetch(`${BACKEND}${HANDOFF_AGENTS_PATH}`, {
+        method: 'GET', cache: 'no-store', signal: AbortSignal.timeout(15000),
+        headers: { authorization: `Bearer ${session.access_token}` },
+      });
+      const agents = res.ok ? parseHandoffAgents(await res.json()) : null;
+      if (!agents) throw new Error('input declarations unavailable');
+      target = resolveOutcomeProductionAction(action, body, agents);
+    } catch {
+      return NextResponse.json({ok:false, error:'Agent inputs could not be checked.', unavailable:true}, {status:503});
+    }
+  }
   if (typeof target === 'string') {
     return NextResponse.json({ ok: false, error: target }, { status: 400 });
   }
@@ -32,6 +49,7 @@ export async function POST(request: Request) {
   try {
     const res = await fetch(`${BACKEND}${target.path}`, {
       method: target.method,
+      cache: 'no-store',
       headers: {
         'content-type': 'application/json',
         authorization: `Bearer ${session.access_token}`,

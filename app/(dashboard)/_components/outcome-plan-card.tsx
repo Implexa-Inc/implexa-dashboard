@@ -37,7 +37,7 @@ function nodePurpose(node: OutcomePlan['nodes'][number], final: boolean) {
   return `Creates ${outputs.map(humanize).join(' and ') || 'the working material'} for the next agent.`;
 }
 
-function inputSummary(node: OutcomePlan['nodes'][number], plan: OutcomePlan) {
+function inputSummary(node: OutcomePlan['nodes'][number], plan: OutcomePlan, inputLabels?: ReadonlyMap<string, string>) {
   const required = node.agent?.required_input_types || [];
   if (required.length === 0) return 'No required input';
   const producedEarlier = new Map<string, number>();
@@ -47,13 +47,14 @@ function inputSummary(node: OutcomePlan['nodes'][number], plan: OutcomePlan) {
   const unresolved = new Set(plan.unresolved_missing_assets.map((item) => item.kind));
   return required.map((input) => {
     const sourceStep = producedEarlier.get(input);
-    if (sourceStep) return `${humanize(input)} (from step ${sourceStep})`;
-    if (unresolved.has(input)) return `${humanize(input)} (you provide)`;
-    return `${humanize(input)} (provided)`;
+    const label = inputLabels?.get(input) ?? humanize(input);
+    if (sourceStep) return `${label} (from step ${sourceStep})`;
+    if (unresolved.has(input)) return `${label} (you provide)`;
+    return `${label} (provided)`;
   }).join(', ');
 }
 
-function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingInput, startError, verificationProgress, cancelingVerification, onCancelVerification, runInstructions, onRunInstructionsChange, instructionsDirty, instructionsError, onApplyRunInstructions, savedPlanHref }: {
+function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingInput, startError, verificationProgress, cancelingVerification, onCancelVerification, runInstructions, onRunInstructionsChange, instructionsDirty, instructionsError, onApplyRunInstructions, savedPlanHref, inputLabels }: {
   intent: OutcomeIntent;
   plan: OutcomePlan;
   onStart: () => void;
@@ -70,6 +71,7 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
   instructionsError: string | null;
   onApplyRunInstructions: () => void;
   savedPlanHref?: string;
+  inputLabels?: ReadonlyMap<string, string>;
 }) {
   const startable = canStartPlan(plan) && !instructionsDirty && !instructionsError;
   const ceiling = intent.consequential_action_ceiling;
@@ -103,7 +105,7 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
             </p>
             {node.agent && (
               <div className="mt-3 grid gap-2 sm:grid-cols-2 text-secondary">
-                <p className="text-ink-400"><span className="text-ink-200">Needs:</span> {inputSummary(node, plan)}</p>
+                <p className="text-ink-400"><span className="text-ink-200">Needs:</span> {inputSummary(node, plan, inputLabels)}</p>
                 <p className="text-ink-400"><span className="text-ink-200">Produces:</span> {node.agent.output_types.map(humanize).join(', ')}</p>
               </div>
             )}
@@ -164,14 +166,14 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
           <p className="workspace-decision-copy">Add these files before the plan can start.</p>
           {plan.unresolved_missing_assets.map((item) => (
             <div key={`${item.kind}-${item.description}`} className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-secondary text-ink-300">{item.description}</p>
+              <p className="text-secondary text-ink-300">{inputLabels?.get(item.kind) ?? item.description}</p>
               <button
                 type="button"
                 onClick={() => onProvideInput(item.kind)}
                 disabled={providingInput || !!instructionsError}
                 className="rounded-lg border border-amber-500/50 px-3 py-2 text-ui font-medium text-state-needs hover:border-amber-400 disabled:opacity-50"
               >
-                {providingInput ? 'Verifying…' : `Add ${humanize(item.kind)}`}
+                {providingInput ? 'Verifying…' : `Add ${inputLabels?.get(item.kind) ?? humanize(item.kind)}`}
               </button>
             </div>
           ))}
@@ -192,7 +194,7 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
   );
 }
 
-export default function OutcomePlanCard({ outcome, onStart, onProvideInput, starting, providingInput, startError, verificationProgress, cancelingVerification, onCancelVerification, runInstructions, onRunInstructionsChange, instructionsDirty, instructionsError, onApplyRunInstructions, savedPlanHref }: {
+export default function OutcomePlanCard({ outcome, onStart, onProvideInput, starting, providingInput, startError, verificationProgress, cancelingVerification, onCancelVerification, runInstructions, onRunInstructionsChange, instructionsDirty, instructionsError, onApplyRunInstructions, savedPlanHref, inputLabels }: {
   outcome: PlanOutcome;
   onStart: () => void;
   onProvideInput: (kind: string) => void;
@@ -208,6 +210,7 @@ export default function OutcomePlanCard({ outcome, onStart, onProvideInput, star
   instructionsError: string | null;
   onApplyRunInstructions: () => void;
   savedPlanHref?: string;
+  inputLabels?: ReadonlyMap<string, string>;
 }) {
   if (outcome.kind === 'no_eligible') return <NoEligiblePanel noEligible={outcome.noEligible} />;
   if (outcome.kind === 'no_match') {
@@ -217,5 +220,5 @@ export default function OutcomePlanCard({ outcome, onStart, onProvideInput, star
     return <section role="status" aria-label="Input required" className="card p-5 border-amber-500/40"><h3 className="text-ui font-semibold text-state-needs">One input is still needed</h3><p className="text-reading text-ink-300 mt-1">{outcome.question}</p><p className="text-secondary text-ink-500 mt-3">Add a verified artifact above and label it as {outcome.missingInputTypes.join(' or ')}. Nothing was started.</p></section>;
   }
   if (outcome.kind !== 'plan') return null;
-  return <PlanBody intent={outcome.intent} plan={outcome.plan} onStart={onStart} onProvideInput={onProvideInput} starting={starting} providingInput={providingInput} startError={startError} verificationProgress={verificationProgress} cancelingVerification={cancelingVerification} onCancelVerification={onCancelVerification} runInstructions={runInstructions} onRunInstructionsChange={onRunInstructionsChange} instructionsDirty={instructionsDirty} instructionsError={instructionsError} onApplyRunInstructions={onApplyRunInstructions} savedPlanHref={savedPlanHref} />;
+  return <PlanBody inputLabels={inputLabels} intent={outcome.intent} plan={outcome.plan} onStart={onStart} onProvideInput={onProvideInput} starting={starting} providingInput={providingInput} startError={startError} verificationProgress={verificationProgress} cancelingVerification={cancelingVerification} onCancelVerification={onCancelVerification} runInstructions={runInstructions} onRunInstructionsChange={onRunInstructionsChange} instructionsDirty={instructionsDirty} instructionsError={instructionsError} onApplyRunInstructions={onApplyRunInstructions} savedPlanHref={savedPlanHref} />;
 }

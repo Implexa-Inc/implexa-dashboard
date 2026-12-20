@@ -30,7 +30,10 @@ export function isOutcomeQuality(v: unknown): v is OutcomeQuality {
 export type InputRef = { id: string; kind: string; name: string; digest: string };
 
 export const OUTCOME_INPUT_TYPES = ['project_bundle', 'presenter_video', 'image', 'document'] as const;
-export type OutcomeInputType = typeof OUTCOME_INPUT_TYPES[number];
+export type OutcomeInputType = typeof OUTCOME_INPUT_TYPES[number] | (string & { readonly declaredRole: unique symbol });
+export function isStandardOutcomeInput(key: string): boolean {
+  return OUTCOME_INPUT_TYPES.some(type => type === key);
+}
 export type OutcomeInputReference = {
   kind: 'artifact';
   id: string;
@@ -221,20 +224,49 @@ function readRange(v: unknown): [number, number] | null {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HANDOFF_TYPE = /^[a-z][a-z0-9_]{0,63}$/;
 
+export function isOutcomeInputKey(value: unknown): value is OutcomeInputType {
+  return typeof value === 'string' && HANDOFF_TYPE.test(value) && value !== 'constructor' && value !== 'prototype';
+}
+
 export function parseHandoffAgents(value:unknown):OutcomeHandoffAgent[]|null {
   if(!isObj(value)||value.ok!==true||!Array.isArray(value.agents))return null;
   const agents:OutcomeHandoffAgent[]=[];
+  const versions = new Set<string>();
   for(const agent of value.agents){
     if(!isObj(agent)||!str(agent.versionId)||!UUID.test(agent.versionId)||!str(agent.familyId)||!UUID.test(agent.familyId)
-      ||!str(agent.name)||!Array.isArray(agent.outputs)||!agent.outputs.every(str)||!Array.isArray(agent.inputs))return null;
+      ||!str(agent.name)||!Array.isArray(agent.outputs)||!agent.outputs.every(str)||!Array.isArray(agent.inputs)
+      ||agent.inputs.length>24||versions.has(agent.versionId))return null;
+    versions.add(agent.versionId);
     const inputs:OutcomeHandoffAgent['inputs']=[];
     for(const input of agent.inputs){
-      if(!isObj(input)||!str(input.type)||!HANDOFF_TYPE.test(input.type)||!str(input.label))return null;
+      if(!isObj(input)||!isOutcomeInputKey(input.type)||inputs.some(item=>item.type===input.type)
+        ||!str(input.label)||!input.label.trim()||input.label.length>120||/[\u0000-\u001f\u007f]/.test(input.label))return null;
       inputs.push({type:input.type,label:input.label});
     }
     agents.push({versionId:agent.versionId,familyId:agent.familyId,name:agent.name,outputs:agent.outputs,inputs});
   }
   return agents;
+}
+
+// The authenticated handoff projection exposes required, single-file inputs.
+// In an explicit pair the connecting file comes from the producer, never the picker.
+export function declaredOutcomeInputs(agents: OutcomeHandoffAgent[], pair?: OutcomeAgentHandoff) {
+  const labels = new Map<string, string>();
+  const conflicts = new Set<string>();
+  if (pair) {
+    const first = agents.find(agent => agent.versionId === pair.producer_version_id);
+    const last = agents.find(agent => agent.versionId === pair.consumer_version_id);
+    if (!first || !last || first.familyId === last.familyId || !first.outputs.includes(pair.input_type)
+        || !last.inputs.some(input => input.type === pair.input_type)) return labels;
+    agents = [first, last];
+  }
+  for (const { inputs } of agents) for (const { type, label } of inputs) {
+    if (isStandardOutcomeInput(type) || type === pair?.input_type || !isOutcomeInputKey(type)) continue;
+    if (labels.has(type) && labels.get(type) !== label) conflicts.add(type);
+    labels.set(type, label);
+  }
+  for (const key of conflicts) labels.delete(key);
+  return labels;
 }
 
 function parseAgentHandoff(value:unknown):OutcomeAgentHandoff|null {
@@ -263,29 +295,29 @@ function parseSpecialistHandoffs(value: unknown): OutcomeAgentHandoff[] | null {
 const SHA256 = /^[a-f0-9]{64}$/i;
 const integer = (v: unknown): v is number => Number.isSafeInteger(v);
 
-function readOutcomeInputRefs(v: unknown): OutcomeInputReference[] | null {
+function readOutcomeInputRefs(v: unknown, declared: ReadonlyMap<string,string>): OutcomeInputReference[] | null {
   if (!Array.isArray(v)) return null;
   const out: OutcomeInputReference[] = [];
   for (const raw of v) {
     if (!isObj(raw) || raw.kind !== 'artifact' || !str(raw.id) || !UUID.test(raw.id)) return null;
     if (!str(raw.digest) || !SHA256.test(raw.digest) || !str(raw.description)) return null;
-    if (!OUTCOME_INPUT_TYPES.includes(raw.input_type as OutcomeInputType)) return null;
+    if (!isOutcomeInputKey(raw.input_type) || (!isStandardOutcomeInput(raw.input_type) && !declared.has(raw.input_type))) return null;
     if (!str(raw.input_session_id) || !UUID.test(raw.input_session_id)) return null;
     out.push({ kind: 'artifact', id: raw.id, digest: raw.digest, description: raw.description, input_type: raw.input_type as OutcomeInputType, input_session_id: raw.input_session_id });
   }
   return out;
 }
 
-export function parseIntent(v: unknown): OutcomeIntent | null {
+export function parseIntent(v: unknown, agents: OutcomeHandoffAgent[] = []): OutcomeIntent | null {
   if (!isObj(v) || !str(v.goal) || !isOutcomeQuality(v.quality)) return null;
   if (v.run_instructions !== undefined && !str(v.run_instructions)) return null;
   if (!integer(v.max_budget_credits) || v.max_budget_credits < 0 || !strOrNull(v.deadline_at ?? null)) return null;
-  const inputReferences = readOutcomeInputRefs(v.input_references);
   const ceiling = v.consequential_action_ceiling;
   const agentHandoff=v.agent_handoff===undefined?null:parseAgentHandoff(v.agent_handoff);
   if(v.agent_handoff!==undefined&&!agentHandoff)return null;
   const specialistHandoffs = v.specialist_handoffs === undefined ? null : parseSpecialistHandoffs(v.specialist_handoffs);
   if (v.specialist_handoffs !== undefined && (!specialistHandoffs || agentHandoff)) return null;
+  const inputReferences = readOutcomeInputRefs(v.input_references, declaredOutcomeInputs(agents, agentHandoff ?? undefined));
   if (!inputReferences || !isObj(ceiling)) return null;
   if (!integer(ceiling.max_provider_calls) || ceiling.max_provider_calls < 0) return null;
   if (!integer(ceiling.max_spend_minor) || ceiling.max_spend_minor < 0 || ceiling.currency !== 'USD') return null;
@@ -393,7 +425,7 @@ export function parseNoEligible(v: unknown): NoEligible | null {
  * successful, explicit answer (`kind: 'no_eligible'`), never a fallback for a
  * body we did not understand.
  */
-export function parsePlanResponse(v: unknown): PlanOutcome | null {
+export function parsePlanResponse(v: unknown, agents: OutcomeHandoffAgent[] = []): PlanOutcome | null {
   if (!isObj(v) || v.ok !== true) return null;
   if (v.kind === 'clarification_required') {
     if (!isObj(v.clarification) || !str(v.clarification.question) || !Array.isArray(v.clarification.choices) || v.clarification.choices.length === 0) return null;
@@ -406,9 +438,34 @@ export function parsePlanResponse(v: unknown): PlanOutcome | null {
   }
   if (v.kind === 'plan') {
     if (!str(v.productionId) || !UUID.test(v.productionId)) return null;
-    const intent = parseIntent(v.intent);
+    const intent = parseIntent(v.intent, agents);
     const plan = parsePlan(v.plan);
     if (!intent || !plan) return null;
+    const extra = intent.input_references.filter(ref => !isStandardOutcomeInput(ref.input_type));
+    if (extra.length) {
+      if (intent.specialist_handoffs || intent.agent_handoff?.specialist_version_ids || extra.length > 10
+          || new Set(extra.map(ref => ref.input_type)).size !== extra.length) return null;
+      const raw = v.plan as {nodes: Array<{inputs?: unknown[]}>};
+      const bound = new Set<string>();
+      for (const node of plan.nodes) {
+        const bindings = raw.nodes[node.ordinal].inputs;
+        if (!Array.isArray(bindings)) return null;
+        const installed = agents.find(agent => agent.versionId === node.workflow_version_id && agent.familyId === node.workflow_id);
+        if (!installed) return null;
+        for (const input of bindings) {
+          if (!isObj(input)) return null;
+          if (input.kind !== 'artifact' || typeof input.input_type === 'string' && isStandardOutcomeInput(input.input_type)) continue;
+          const ref = extra.find(item => item.input_type === input.input_type);
+          if (!ref || !node.agent?.required_input_types.includes(ref.input_type)
+              || !installed.inputs.some(item => item.type === ref.input_type)
+              || input.id !== ref.id || input.digest !== ref.digest || input.input_session_id !== ref.input_session_id) return null;
+          bound.add(ref.input_type);
+        }
+      }
+      if (bound.size !== extra.length) return null;
+      if (intent.agent_handoff && !raw.nodes[1]?.inputs?.some(edge => isObj(edge) && edge.kind === 'artifact_of_node'
+          && edge.ordinal === 0 && edge.expected_kind === intent.agent_handoff?.input_type)) return null;
+    }
     if (intent.agent_handoff && (plan.nodes.length!==2
       || plan.nodes[0].workflow_version_id!==intent.agent_handoff.producer_version_id
       || plan.nodes[1].workflow_version_id!==intent.agent_handoff.consumer_version_id)) return null;

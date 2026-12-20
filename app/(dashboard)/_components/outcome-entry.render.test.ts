@@ -581,3 +581,83 @@ test('Work sends the selected installed agent versions and verified handoff type
     assert.ok(rendered.queryByText('Start production'));
   } finally { rendered.cleanup(); }
 });
+
+// Desktop pickAndRegisterRunInput + Backend registration, listAgentHandoffOptions
+// and prepareOutcome. Provenance and server checks in outcome-declared-inputs.test.
+import inputs from '../../../lib/test/fixtures/outcome-declared-inputs.json' with { type: 'json' };
+
+for (const job of [inputs.clean, inputs.report, inputs.deck]) {
+  test(`Work uses the installed input label and the same cleaner for ${job.intent.goal}`, async () => {
+    const picks: string[] = [];
+    const view = await render('outcome-entry.tsx', {}, { bridge: { pickRunInput: async ({ inputKey }: {inputKey: string}) => {
+      picks.push(inputKey);
+      return inputs.picked;
+    } } });
+    try {
+      const calls = stubFetch(view, [{status:200, body:inputs.options}, {status:200, body:job}]);
+      await type(view, view.document.getElementById('outcome-goal')!, job.intent.goal);
+      await view.click(view.getByText('Show agent inputs'));
+      if ('agent_handoff' in job.intent) {
+        const pair = job.intent.agent_handoff;
+        const details = view.getByText('Use two agents in order').closest('details')!;
+        await view.act(() => { details.open = true; });
+        await selectValue(view, details.querySelector('select')!, pair.producer_version_id);
+        await selectValue(view, details.querySelectorAll('select')[1], pair.consumer_version_id + ':' + pair.input_type);
+      }
+      const picker = view.document.querySelector('select[aria-label="Type of verified artifact to add"]') as HTMLSelectElement;
+      const option = Array.from(picker.options).find(item => item.textContent === 'Sales data');
+      assert.equal(option?.value, 'source_csv');
+      await selectValue(view, picker, option!.value);
+      await view.click(view.getByText('Add verified artifact'));
+      await view.click(planButton(view));
+      assert.deepEqual(picks, ['source_csv']);
+      assert.deepEqual(calls.map(c => c.body.action), ['agent_handoffs', 'prepare']);
+      const { producer_machine_id, ...reference } = job.intent.input_references[0];
+      assert.deepEqual(calls[1].body.input_references, [reference]);
+      assert.deepEqual(calls[1].body.agent_handoff, 'agent_handoff' in job.intent ? job.intent.agent_handoff : undefined);
+      assert.ok(view.queryByText('Start production'));
+    } finally { view.cleanup(); }
+  });
+}
+
+test('an unresolved agent input uses its installed label and verifies before replanning', async () => {
+  const view = await render('outcome-entry.tsx', {}, { bridge: { pickRunInput: async () => inputs.picked } });
+  try {
+    const calls = stubFetch(view, [inputs.missing, inputs.options, inputs.clean].map(body => ({ status: 200, body })));
+    await type(view, view.document.getElementById('outcome-goal')!, inputs.clean.intent.goal);
+    await view.click(planButton(view));
+    assert.equal(view.queryByText('Start production'), null);
+    await view.click(view.getByText('Add Sales data'));
+    assert.deepEqual(calls.map(c => c.body.action), ['prepare', 'agent_handoffs', 'prepare']);
+    assert.notEqual(calls[0].body.idempotency_key, calls[2].body.idempotency_key);
+    assert.ok(view.queryByText('Start production'));
+  } finally { view.cleanup(); }
+});
+
+test('a failed lookup can recover without a plan or file operation', async () => {
+  const view = await render('outcome-entry.tsx', {});
+  try {
+    const calls = stubFetch(view, [{status:503,body:null}, {status:200,body:inputs.options}]);
+    await view.click(view.getByText('Show agent inputs'));
+    assert.match(view.text(), /Agent inputs could not be checked/);
+    assert.doesNotMatch(view.text(), /No additional file inputs/);
+    await view.click(view.getByText('Retry agent inputs'));
+    assert.ok(view.queryByText('Sales data'));
+    assert.deepEqual(calls.map(c => c.body.action), ['agent_handoffs','agent_handoffs']);
+  } finally { view.cleanup(); }
+});
+
+test('a plan that drops a verified agent input never offers Start', async () => {
+  const view = await render('outcome-entry.tsx', {}, { bridge: { pickRunInput: async () => inputs.picked } });
+  try {
+    const drift = structuredClone(inputs.clean);
+    drift.intent.input_references = [];
+    drift.plan.nodes[0].inputs = [];
+    stubFetch(view, [inputs.missing, inputs.options, drift].map(body => ({ status: 200, body })));
+    await type(view, view.document.getElementById('outcome-goal')!, inputs.clean.intent.goal);
+    await view.click(planButton(view));
+    await view.click(view.getByText('Add Sales data'));
+    assert.equal(view.queryByText('Start production'), null);
+    assert.match(view.text(), /did not retain your verified inputs/);
+  } finally { view.cleanup(); }
+});
