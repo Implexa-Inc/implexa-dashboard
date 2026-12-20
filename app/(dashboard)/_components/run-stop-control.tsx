@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
+import { notifyWorkQueued } from '@/lib/run-request-receipt';
 
 /** Stop is an owner request, not proof that a process exited or work succeeded. */
 export default function RunStopControl({ runId, runState, cancelRequestedAt, reservedStopAvailable = false, compact = false }: {
@@ -36,12 +37,17 @@ export default function RunStopControl({ runId, runState, cancelRequestedAt, res
       if (!session?.access_token) throw new Error('login required');
       const result = await callBackend(`/api/v2/runs/${encodeURIComponent(runId)}/cancel`, {
         jwt: session.access_token, method: 'POST',
-      }) as { ok?: boolean; requested?: boolean; alreadyTerminal?: boolean };
+      }) as { ok?: boolean; requested?: boolean; alreadyTerminal?: boolean; alreadyRequested?: boolean };
       if (result?.ok !== true || (result.requested !== true && result.alreadyTerminal !== true)) {
         throw new Error('cancellation response unavailable');
       }
       if (result.alreadyTerminal === true) setEnded(true);
-      else setRequested(true);
+      else {
+        setRequested(true);
+        // Desktop checks for Stop requests on the same tick as new work.
+        // Wake an idle owner without treating the request as proof of closure.
+        if (result.alreadyTerminal === false && result.alreadyRequested === false) notifyWorkQueued();
+      }
       setConfirm(false);
       router.refresh();
     } catch {

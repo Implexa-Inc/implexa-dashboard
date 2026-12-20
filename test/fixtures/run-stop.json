@@ -1,0 +1,20 @@
+{
+  "stop": {
+    "ok": true,
+    "requested": true,
+    "alreadyTerminal": false,
+    "alreadyRequested": false
+  },
+  "duplicate": {
+    "ok": true,
+    "requested": true,
+    "alreadyTerminal": false,
+    "alreadyRequested": true
+  },
+  "terminal": {
+    "ok": true,
+    "requested": false,
+    "alreadyTerminal": true,
+    "alreadyRequested": false
+  }
+}
