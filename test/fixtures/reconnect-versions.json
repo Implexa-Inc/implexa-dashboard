@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "plugin": {
+    "latest": "0.36.10",
+    "surfaces": {
+      "claude": "0.36.10",
+      "cursor": "0.36.10",
+      "codex": "0.29.9"
+    },
+    "update_command": "/plugin marketplace update implexa && /plugin update implexa@implexa",
+    "notes": "Per-surface version reporting: the dashboard flags exactly which surface is behind.",
+    "changelog_url": "https://github.com/Implexa-Inc/implexa-claude-plugin/blob/main/CHANGELOG.md"
+  }
+}

@@ -5,19 +5,45 @@ import { render } from '../../../lib/test/render.ts';
 // Captured from the Tukido Desktop 0.4.292 preload in Electron 33.4.11 with an isolated linked session.
 import settingsOpened from '../../../test/fixtures/desktop-recommendation-settings-open.json' with { type: 'json' };
 
+// Exact public versions route output from bb60d65d with both published plugin manifests.
+import versions from '../../../test/fixtures/reconnect-versions.json' with { type: 'json' };
+
 const banner = fs.readFileSync(new URL('./update-banner.tsx', import.meta.url), 'utf8');
 const engines = fs.readFileSync(new URL('../settings/engines/engines-client.tsx', import.meta.url), 'utf8');
 const updatesPage = fs.readFileSync(new URL('../settings/updates/page.tsx', import.meta.url), 'utf8');
 const updateStatus = fs.readFileSync(new URL('../settings/updates/plugin-update-status.tsx', import.meta.url), 'utf8');
 const layout = fs.readFileSync(new URL('../layout.tsx', import.meta.url), 'utf8');
 
-test('the Desktop update banner waits for this machine and never paints account-wide versions', () => {
-  assert.match(banner, /pluginVersions\?: \(\) => Promise/);
-  assert.match(banner, /useState<BehindSurface\[]>\(\[\]\)/);
-  assert.match(banner, /if \(!inDesktop \|\| !machineChecked\) return null/);
-  assert.match(banner, /native\.pluginVersions\(\)/);
-  assert.doesNotMatch(banner, /deriveBehind\(installed,/);
-  assert.doesNotMatch(layout, /plugin_versions|computeBehind|getLatestVersions/);
+test('an offline Mac shows one live notice until access is verified, without replaying work', async () => {
+  let disconnected = false;
+  const reads: string[] = [];
+  const view = await render('./update-banner.tsx', {}, {
+    bridge: { reconnecting: async () => disconnected },
+    fetch: async (url, options) => {
+      assert.equal(options?.method ?? 'GET', 'GET');
+      reads.push(String(url));
+      return reads.length === 1 ? new Response(null, { status: 503 }) : Response.json(versions);
+    },
+  });
+  try {
+    const signal = async (name: string) => view.act(() => { view.window.dispatchEvent(new view.window.Event(name)); });
+    assert.equal(view.text(), '');
+    await signal('offline');
+    assert.match(view.document.querySelector('[role=status]')!.textContent!, /Connection interrupted. Reconnecting…/);
+    disconnected = true;
+    await signal('online');
+    assert.equal(reads.length, 0);
+    disconnected = false;
+    await signal('online');
+    assert.match(view.text(), /Reconnecting/);
+    assert.equal(reads.length, 1);
+    assert.match(reads[0], /\/api\/v2\/versions$/);
+    await signal('online');
+    assert.equal(view.text(), '');
+    assert.equal(reads.length, 2);
+    assert.doesNotMatch(banner, /runUpdate|location.reload|pluginVersions|copy command/);
+    assert.doesNotMatch(layout, /plugin_versions|computeBehind|getLatestVersions/);
+  } finally { view.cleanup(); }
 });
 
 const settings = '../settings/engines/engines-client.tsx';
@@ -157,5 +183,26 @@ test('an unreadable follow-up check cannot pass on a successful installer receip
     await view.click(view.getByText(/^Update$/));
     assert.match(view.text(), /AI engine status is unavailable/);
     assert.doesNotMatch(view.text(), /No connection report|v0\.29\./);
+  } finally { view.cleanup(); }
+});
+
+test('a follow-up check on a broken connection cannot claim an update succeeded', async () => {
+  let reads = 0;
+  const view = await render('../settings/updates/plugin-update-status.tsx', {
+    latest: versions.plugin.latest, surfaces: versions.plugin.surfaces, updateCommand: versions.plugin.update_command,
+  }, { bridge: {
+    pluginVersions: async () => {
+      if (++reads > 1) throw Error('probe unavailable');
+      return { codex: pluginUpdate.before[0].pluginVersion };
+    },
+    pluginMaintenance: async () => ({}),
+    runUpdate: async () => pluginUpdate.updated,
+  } });
+  try {
+    assert.match(view.text(), /updates enabled plugins when this Mac is idle/);
+    await view.click(view.getByText(/^Update$/));
+    assert.match(view.text(), /Couldn’t verify the Codex plugin update/);
+    assert.match(view.text(), /versions are unavailable/);
+    assert.doesNotMatch(view.text(), /Up to date|Not installed/);
   } finally { view.cleanup(); }
 });
