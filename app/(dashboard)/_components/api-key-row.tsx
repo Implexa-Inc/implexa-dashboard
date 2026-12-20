@@ -14,7 +14,7 @@
  * masked boolean (keysConfigured) ever comes back to this page.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentSetupTarget, AgentMacAccess } from '@/lib/activation';
 import type { OwnerBridge } from '@/lib/managed-browser-owner-declaration';
 
@@ -80,8 +80,7 @@ export type DesktopBridge = OwnerBridge & {
   requestRevokeGrant?: (provider: string, agentSlug: string) => Promise<{ ok: boolean; cancelled?: boolean; error?: string }>;
   requestDeleteKey?: (provider: string) => Promise<{ ok: boolean; cancelled?: boolean; error?: string }>;
   // PER-AGENT grant booleans. keysConfigured is per-PROVIDER and therefore
-  // cannot answer "may THIS agent use the saved key" — see the note on
-  // InlineAddKeyButton for the dead end that caused.
+  // cannot answer "may THIS agent use the saved key".
   keysGrantedFor?: (agentSlug: string) => Promise<Record<string, boolean>>;
   onKeysChanged?: (cb: (info: { provider: string }) => void) => () => void;
 };
@@ -103,7 +102,7 @@ export function useDesktopBridge(): DesktopBridge | null {
   return bridge;
 }
 
-export type KeyItem = { provider: string; label: string; scope?: string; envVar?: string | null; createUrl?: string | null; configured?: boolean };
+export type KeyItem = { provider: string; label: string; scope?: string; envVar?: string | null; createUrl?: string | null; required?: boolean };
 
 // THE WAITING STATE MUST NEVER TRAP (2026-07-18 founder report; the same P1 the
 // #56 reviewer raised and I then reproduced here). Clicking "Add key" opens the
@@ -121,98 +120,103 @@ export type KeyItem = { provider: string; label: string; scope?: string; envVar?
 //      its own rather than lying about a save that is never coming.
 const KEY_WAIT_TIMEOUT_MS = 90 * 1000;
 
-export function KeyRow({ item, slug, onChanged }: { item: KeyItem; slug: string; onChanged: () => void }) {
+type KeyFlags = Record<string, boolean>;
+
+async function readFlags(read: () => Promise<KeyFlags> | undefined) {
+  try {
+    const flags = await read();
+    return flags && typeof flags === 'object' && !Array.isArray(flags) ? flags : null;
+  } catch { return null; }
+}
+
+// The checklist is a snapshot from the last reporting Mac. Both the API keys
+// step and Tools must reflect the same current, agent-scoped native read. A
+// keys:changed event only invalidates that read, never proves a grant.
+export function useAgentKeyAccess(slug: string, target: string, enabled: boolean) {
   const bridge = useDesktopBridge();
+  const scope = JSON.stringify([slug, target]);
+  const revision = useRef(0);
+  const [report, setReport] = useState<{
+    scope: string; saved: KeyFlags | null; grants: KeyFlags | null;
+  } | null>(null);
+  const refresh = useCallback(async () => {
+    const request = ++revision.current;
+    setReport(null);
+    if (!bridge || !enabled) return;
+    const [saved, grants] = await Promise.all([
+      readFlags(() => bridge.keysConfigured?.()),
+      readFlags(() => bridge.keysGrantedFor?.(slug)),
+    ]);
+    if (request === revision.current) setReport({ scope, saved, grants });
+  }, [bridge, enabled, scope, slug]);
+
+  useEffect(() => {
+    if (!enabled || !bridge) { setReport(null); return; }
+    const unsubscribe = bridge.onKeysChanged?.(refresh);
+    void refresh();
+    return () => { ++revision.current; unsubscribe?.(); };
+  }, [bridge, enabled, refresh]);
+
+  const current = enabled && report?.scope === scope ? report : null;
+  return {
+    bridge, slug, scope, refresh,
+    checking: enabled && !!bridge && !current,
+    grants: current?.grants ?? null,
+    saved(provider: string) {
+      const value = current?.saved?.[provider];
+      // A grant without a configured key is inconsistent. Do not suggest
+      // buying a replacement based on two reads that disagree.
+      if (value === false && current?.grants?.[provider] === true) return null;
+      return typeof value === 'boolean' ? value : null;
+    },
+    ready(provider: string) {
+      return current?.saved?.[provider] === true && current.grants?.[provider] === true;
+    },
+  };
+}
+
+export type AgentKeyAccess = ReturnType<typeof useAgentKeyAccess>;
+
+// Only the packaged local window can authorize this agent. Keep the action
+// available after a cancelled window, and poll only during the bounded wait.
+function useKeyWindow(access: AgentKeyAccess, provider: string, onChanged?: () => void) {
+  const { bridge, refresh, slug } = access;
+  const ready = access.ready(provider);
   const [awaiting, setAwaiting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  // `item.configured` is PROVIDER-level (it comes from the server-computed
-  // activation checklist, which reads keysConfigured). On its own it recreates
-  // the exact dead end this whole change removes: a Runway key saved for Agent A
-  // makes a brand-new Agent B read "configured on this Mac", hides the button,
-  // and leaves no way to authorize B. So pair it with the PER-AGENT grant.
-  // null = not yet known (or an older desktop with no keysGrantedFor) — treated
-  // as "assume granted" so this never regresses the pre-existing behaviour.
-  const [granted, setGranted] = useState<boolean | null>(null);
-  // ABSENT METHOD ≠ FAILED CALL (2026-07-18 review, P2). Collapsing both into
-  // granted=null made an IPC error render a saved key as ready and HIDE the
-  // grant button — recreating the dead end during a transient failure. No
-  // secret-access bypass (the local vault still denies an ungranted key), but
-  // the UI would strand the user. A missing method is a legitimate legacy
-  // fallback; an error from a method that IS there means we simply don't know,
-  // and "don't know" must never render as "ready".
-  const [verifyFailed, setVerifyFailed] = useState(false);
 
-  const checkGrant = () => {
-    if (!bridge?.keysGrantedFor) { setGranted(null); setVerifyFailed(false); return; }
-    setVerifyFailed(false);
-    bridge.keysGrantedFor(slug)
-      .then((m) => { setGranted(!!m?.[item.provider]); setVerifyFailed(false); })
-      .catch(() => { setGranted(null); setVerifyFailed(true); });
-  };
-
-  useEffect(() => {
-    let alive = true;
-    if (!bridge?.keysGrantedFor) { setGranted(null); setVerifyFailed(false); return; }
-    setVerifyFailed(false);
-    bridge.keysGrantedFor(slug)
-      .then((m) => { if (alive) { setGranted(!!m?.[item.provider]); setVerifyFailed(false); } })
-      .catch(() => { if (alive) { setGranted(null); setVerifyFailed(true); } });
-    return () => { alive = false; };
-  }, [bridge, slug, item.provider]);
-
-  // Saved AND allowed for THIS agent. granted=null means the bridge has no
-  // per-agent read at all (older desktop) → fall back to the provider boolean,
-  // matching the old behaviour exactly. verifyFailed means we HAVE the read and
-  // it errored → never claim ready; keep the control visible and retryable.
-  const ready = !!item.configured && granted !== false && !verifyFailed;
-  const needsGrantOnly = !!item.configured && granted === false;
-  // A saved key we couldn't verify access for: opening the local window is always
-  // the correct action anyway — it reads authoritative state from main, so it
-  // shows the right mode (grant-only vs already-allowed) regardless of what this
-  // remote page failed to learn.
-  const verifyUnknown = !!item.configured && verifyFailed;
-
-  // Open the LOCAL key-entry window (the value is typed there, never here), then
-  // re-check keysConfigured on the keys:changed event and flip the step to done.
-  const addKey = async () => {
-    if (!bridge?.openKeySetup) { setNote('Open the Tukido desktop app to add your key.'); return; }
+  const openLocal = async () => {
+    if (!bridge?.openKeySetup) return;
     setNote(null);
-    const r = await bridge.openKeySetup(item.provider, slug);
-    if (!r.ok) { setNote(r.error === 'vault_unavailable' ? 'This Mac can’t store keys securely (keychain unavailable).' : (r.error || 'Could not open key entry.')); return; }
-    setAwaiting(true);
+    try {
+      const r = await bridge.openKeySetup(provider, slug);
+      if (r?.ok === true) { setAwaiting(true); return; }
+      setNote(r?.error === 'vault_unavailable' ? 'Keychain unavailable on this Mac.' : 'Could not open key entry.');
+    } catch { setNote('Could not open key entry.'); }
   };
 
   useEffect(() => {
-    if (!awaiting || !bridge?.keysConfigured) return;
-    let done = false;
-    const check = async () => {
-      if (done) return;
-      try {
-        // Complete on THIS AGENT being granted, not on a key merely existing. A
-        // grant-only flow never changes keysConfigured (already true), so polling
-        // that alone would spin to the timeout on every grant.
-        if (bridge.keysGrantedFor) {
-          const grants = await bridge.keysGrantedFor(slug);
-          if (grants && grants[item.provider] === true) {
-            done = true; setAwaiting(false); setGranted(true); onChanged(); return;
-          }
-          return;
-        }
-        // Older desktop with no keysGrantedFor: fall back to the provider boolean
-        // so a first-time ADD still resolves instead of hanging.
-        const map = await bridge.keysConfigured!();
-        if (map && map[item.provider] === true) { done = true; setAwaiting(false); onChanged(); }
-      } catch { /* retry on next tick/event */ }
-    };
-    const unsub = bridge.onKeysChanged?.(() => check());
-    const interval = setInterval(check, 3000);
-    // Self-expire: the user may have closed the window without saving, and the
-    // bridge has no cancel event to tell us. Give up waiting rather than claim a
-    // save is still coming.
-    const expiry = setTimeout(() => { done = true; setAwaiting(false); }, KEY_WAIT_TIMEOUT_MS);
-    return () => { done = true; clearInterval(interval); clearTimeout(expiry); if (unsub) unsub(); };
-  }, [awaiting]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!awaiting || !ready) return;
+    setAwaiting(false);
+    onChanged?.();
+  }, [awaiting, ready, onChanged]);
 
+  useEffect(() => {
+    if (!awaiting || ready) return;
+    const interval = setInterval(refresh, 3000);
+    const expiry = setTimeout(() => setAwaiting(false), KEY_WAIT_TIMEOUT_MS);
+    return () => { clearInterval(interval); clearTimeout(expiry); };
+  }, [awaiting, ready, refresh]);
+
+  return { awaiting, note, openLocal };
+}
+
+export function KeyRow({ item, access, onChanged }: { item: KeyItem; access: AgentKeyAccess; onChanged: () => void }) {
+  const { bridge, grants, checking, refresh } = access;
+  const saved = access.saved(item.provider);
+  const ready = access.ready(item.provider);
+  const unknown = saved === null || (saved && typeof grants?.[item.provider] !== 'boolean');
+  const { awaiting, note, openLocal } = useKeyWindow(access, item.provider, onChanged);
   return (
     <li>
       <div className="flex items-start justify-between gap-3">
@@ -221,52 +225,28 @@ export function KeyRow({ item, slug, onChanged }: { item: KeyItem; slug: string;
             <span className="text-secondary text-ink-100">{item.label} API key{item.scope ? ` (${item.scope} only)` : ''}</span>
             {ready
               ? <span className="text-secondary text-state-ok">ready for this agent</span>
-              : verifyUnknown
-                ? <span className="text-secondary text-state-needs">saved — couldn’t check this agent’s access</span>
-                : needsGrantOnly
-                  ? <span className="text-secondary text-state-needs">saved — not allowed for this agent yet</span>
-                  : <span className="text-secondary text-state-needs">not set</span>}
+              : <span className="text-secondary text-state-needs">{checking ? 'Checking access…'
+                : unknown ? (saved ? 'saved — couldn’t check this agent’s access' : 'Key status unavailable')
+                : saved ? 'saved — not allowed for this agent yet' : 'not set'}</span>}
           </div>
-          {note && <p className="text-secondary text-ink-500 mt-0.5 leading-snug">{note}</p>}
-          {/* Never silently resolve an unverified state to "ready" — say we don't
-              know, and make re-checking one click. */}
-          {verifyUnknown && !awaiting && (
-            <p className="text-secondary text-ink-500 mt-0.5 leading-snug">
-              Couldn’t reach the Tukido app to check access.{' '}
-              <button type="button" onClick={checkGrant} className="text-action-accent hover:underline">Check again</button>
-            </p>
+          {note && <p role="status" className="text-secondary text-ink-500 mt-0.5 leading-snug">{note}</p>}
+          {unknown && !checking && !awaiting && bridge?.keysGrantedFor && (
+            <button type="button" onClick={refresh} className="text-action-accent hover:underline">Check again</button>
           )}
           {awaiting && <p className="text-secondary text-ink-500 mt-0.5 leading-snug">Waiting for you to confirm in the Tukido window — closed it? Hit Reopen.</p>}
         </div>
-        {/* Shown until this agent is actually READY (saved AND allowed) — not
-            merely until a key exists somewhere. Gating on item.configured alone
-            hid the control from a saved-but-ungranted agent, which is the dead
-            end this change exists to remove. Also deliberately NOT hidden while
-            awaiting: closing the key window without saving used to leave this row
-            with no control at all. */}
         {!ready && (
           <div className="flex-none flex items-center gap-1.5">
-            {/* "Create one" only makes sense when there is no saved key yet. */}
-            {item.createUrl && !needsGrantOnly && !verifyUnknown && (
+            {item.createUrl && saved === false && (
               <a href={item.createUrl} target="_blank" rel="noopener noreferrer" className="btn-outline text-secondary px-2.5 py-1">Create one</a>
             )}
             {bridge?.openKeySetup
               ? (
-                <button
-                  type="button"
-                  onClick={addKey}
-                  title={(needsGrantOnly || verifyUnknown)
-                    ? 'Your key is already saved — this only allows this agent to use it.'
-                    : undefined}
-                  className="btn-outline text-ui px-2.5 py-1"
-                >
-                  {/* verifyUnknown reads as "Use saved key" too: a key IS saved, and
-                      the local window resolves the real mode from main — so this is
-                      correct whether the agent turns out to be granted or not. */}
-                  {awaiting ? 'Reopen' : ((needsGrantOnly || verifyUnknown) ? 'Use saved key' : 'Add key')}
+                <button type="button" onClick={openLocal} className="btn-outline text-ui px-2.5 py-1">
+                  {awaiting ? 'Reopen' : saved === null ? 'Check key access' : saved ? 'Use saved key' : 'Add key'}
                 </button>
               )
-              : <span className="text-secondary text-ink-500">Add it in the Tukido app</span>}
+              : <span className="text-secondary text-ink-500">Check in the Tukido app</span>}
           </div>
         )}
       </div>
@@ -274,15 +254,14 @@ export function KeyRow({ item, slug, onChanged }: { item: KeyItem; slug: string;
   );
 }
 
-export function KeysList({ items, slug, trustLine, onChanged }: { items: KeyItem[]; slug: string; trustLine?: string; onChanged: () => void }) {
-  const bridge = useDesktopBridge();
+export function KeysList({ items, access, trustLine, onChanged }: { items: KeyItem[]; access: AgentKeyAccess; trustLine?: string; onChanged: () => void }) {
   return (
     <div className="mt-3 rounded-lg border border-ink-800 bg-ink-950/40 p-3">
       {trustLine && <p className="text-secondary text-ink-300 mb-2 leading-snug">🔒 {trustLine}</p>}
       <ul className="space-y-3">
-        {items.map((it) => <KeyRow key={it.provider} item={it} slug={slug} onChanged={onChanged} />)}
+        {items.map((it) => <KeyRow key={JSON.stringify([access.scope, it.provider])} item={it} access={access} onChanged={onChanged} />)}
       </ul>
-      {!bridge?.openKeySetup && (
+      {!access.bridge?.openKeySetup && (
         <p className="text-reading text-ink-500 mt-2 ">
           Keys are stored locally on your Mac by the Tukido desktop app — open the app to add one. The agent still activates now; a key-dependent step will pause until it’s set.
         </p>
@@ -291,107 +270,23 @@ export function KeysList({ items, slug, trustLine, onChanged }: { items: KeyItem
   );
 }
 
-// ── Inline "Add API Key" CTA, next to "Get it" ───────────────────────────────
-// A LIGHTER variant of KeyRow for the requirements panel (activation-requirements
-// .tsx): that panel is a plain informational list, one line per service, not the
-// activation card's expandable step — so this renders as a single small button
-// alongside "Get it ↗" rather than a full row with its own configured/not-set
-// state line. Fetches its OWN state (this surface has no server-computed setup
-// payload to read it from, unlike the activation card).
-//
-// TWO booleans, not one (2026-07-18 review). The vault stores a key ONCE per
-// provider but denies every agent by default, so there are three real states:
-//   saved=false               → "Add API key"      (paste + authorize)
-//   saved=true, granted=false → "Use saved key"    (authorize only — NO re-paste)
-//   saved=true, granted=true  → "key ready"        (nothing to do)
-// Reading only keysConfigured (per-PROVIDER) collapsed the middle state into the
-// last one: a brand-new agent that was NOT allowed rendered as "key configured"
-// with no control at all, and the only way to authorize it was to re-paste the
-// secret — which OVERWRITES the stored key. That is the dead end this fixes.
-export function InlineAddKeyButton({ provider, slug }: { provider: string; slug: string }) {
-  const bridge = useDesktopBridge();
-  const [saved, setSaved] = useState<boolean | null>(null);
-  const [granted, setGranted] = useState<boolean | null>(null);
-  const [awaiting, setAwaiting] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-
-  const check = async () => {
-    if (!bridge?.keysConfigured) return;
-    try {
-      const [cfg, grants] = await Promise.all([
-        bridge.keysConfigured(),
-        bridge.keysGrantedFor ? bridge.keysGrantedFor(slug) : Promise.resolve({} as Record<string, boolean>),
-      ]);
-      setSaved(!!cfg?.[provider]);
-      setGranted(!!grants?.[provider]);
-    } catch { /* leave as unknown — the button still offers to act */ }
-  };
-
-  useEffect(() => { check(); }, [bridge]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!awaiting || !bridge?.keysConfigured) return;
-    let done = false;
-    const poll = async () => {
-      if (done) return;
-      try {
-        // Done when THIS AGENT is granted — not merely when a key exists. A
-        // grant-only flow never changes keysConfigured (it was already true),
-        // so polling that alone would spin until the timeout on every grant.
-        const grants = bridge.keysGrantedFor ? await bridge.keysGrantedFor(slug) : null;
-        if (grants && grants[provider] === true) {
-          done = true; setAwaiting(false); setSaved(true); setGranted(true); return;
-        }
-        // Older desktop build with no keysGrantedFor: fall back to the provider
-        // boolean so an ADD still resolves instead of hanging.
-        if (!bridge.keysGrantedFor) {
-          const map = await bridge.keysConfigured!();
-          if (map && map[provider] === true) { done = true; setAwaiting(false); setSaved(true); }
-        }
-      } catch { /* retry on next tick/event */ }
-    };
-    const unsub = bridge.onKeysChanged?.(() => poll());
-    const interval = setInterval(poll, 3000);
-    // Self-expire — see KEY_WAIT_TIMEOUT_MS. Closing the key window without
-    // saving sends no event, so without this the row waits forever.
-    const expiry = setTimeout(() => { done = true; setAwaiting(false); }, KEY_WAIT_TIMEOUT_MS);
-    return () => { done = true; clearInterval(interval); clearTimeout(expiry); if (unsub) unsub(); };
-  }, [awaiting]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ONE action for both modes: open the local window. The window itself decides
-  // whether to ask for a paste or only for authorization (it reads the same two
-  // booleans from main, which is the authority) — the remote page never does.
-  const openLocal = async () => {
-    if (!bridge?.openKeySetup) { setNote('Open the Tukido desktop app to add your key.'); return; }
-    setNote(null);
-    const r = await bridge.openKeySetup(provider, slug);
-    if (!r.ok) { setNote(r.error === 'vault_unavailable' ? 'Keychain unavailable on this Mac.' : (r.error || 'Could not open key entry.')); return; }
-    setAwaiting(true);
-  };
-
-  if (saved && granted) {
-    return <span className="text-secondary text-state-ok whitespace-nowrap">key ready</span>;
-  }
-  if (!bridge?.openKeySetup) {
-    // Plain web / bridge not detected yet: never show a dead button.
-    return note ? <span className="text-secondary text-state-needs">{note}</span> : null;
-  }
-  // While awaiting, this stays a BUTTON (relabelled "reopen"), never a dead
-  // <span> — closing the key window without saving previously left this row
-  // with no control at all and a page reload as the only escape.
-  const label = awaiting
-    ? 'Waiting… — reopen'
-    : (saved ? 'Allow saved key' : 'Add API key');
+// The requirements panel owns readiness and only renders this action while
+// access is missing or unknown. Never show a second, independent verdict.
+export function InlineAddKeyButton({ provider, access }: { provider: string; access: AgentKeyAccess }) {
+  const { awaiting, note, openLocal } = useKeyWindow(access, provider);
+  if (!access.bridge?.openKeySetup) return null;
+  const saved = access.saved(provider);
+  const label = awaiting ? 'Waiting… — reopen'
+    : saved === null ? 'Check key access' : saved ? 'Allow saved key' : 'Add API key';
   return (
-    <button
-      type="button"
-      onClick={openLocal}
-      title={awaiting
-        ? 'Waiting for you to confirm in the Tukido window. Closed it? Click to reopen.'
-        : (saved ? 'Your key is already saved — this only allows this agent to use it.' : undefined)}
-      className={`btn-outline flex-none text-ui whitespace-nowrap px-2.5 py-1 ${awaiting ? 'text-ink-500' : 'text-action-accent'}`}
-    >
-      {label}
-    </button>
+    <>
+      {note && <span role="status" className="text-secondary text-state-needs">{note}</span>}
+      <button type="button" onClick={openLocal}
+        title={awaiting ? 'Waiting for you to confirm in the Tukido window. Closed it? Click to reopen.' : undefined}
+        className={`btn-outline flex-none text-ui whitespace-nowrap px-2.5 py-1 ${awaiting ? 'text-ink-500' : 'text-action-accent'}`}
+      >
+        {label}
+      </button>
+    </>
   );
 }
