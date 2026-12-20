@@ -1,0 +1,44 @@
+{
+  "installed": {
+    "claude": "0.36.11",
+    "codex": "0.29.10"
+  },
+  "partial": {
+    "ok": true,
+    "plugin": {
+      "latest": null,
+      "surfaces": {
+        "claude": null,
+        "cursor": null,
+        "codex": "0.29.10"
+      },
+      "update_command": "/plugin marketplace update implexa && /plugin update implexa@implexa",
+      "notes": "Per-surface version reporting: the dashboard flags exactly which surface is behind.",
+      "changelog_url": "https://github.com/Implexa-Inc/implexa-claude-plugin/blob/main/CHANGELOG.md"
+    },
+    "desktop": {
+      "latest": null,
+      "download_url": "https://app.implexa.ai/download/macos",
+      "notes": "Clickable run-output paths reveal in Finder / open in the default app."
+    }
+  },
+  "healthy": {
+    "ok": true,
+    "plugin": {
+      "latest": "0.36.11",
+      "surfaces": {
+        "claude": "0.36.11",
+        "cursor": "0.36.11",
+        "codex": "0.29.10"
+      },
+      "update_command": "/plugin marketplace update implexa && /plugin update implexa@implexa",
+      "notes": "Per-surface version reporting: the dashboard flags exactly which surface is behind.",
+      "changelog_url": "https://github.com/Implexa-Inc/implexa-claude-plugin/blob/main/CHANGELOG.md"
+    },
+    "desktop": {
+      "latest": "0.4.303",
+      "download_url": "https://app.implexa.ai/download/macos",
+      "notes": "Clickable run-output paths reveal in Finder / open in the default app."
+    }
+  }
+}
