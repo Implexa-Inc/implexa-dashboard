@@ -12,7 +12,7 @@ const COMPONENT = 'app/(dashboard)/_components/paid-action-approval.tsx';
 const PAGE = 'app/(dashboard)/runs/[id]/page.tsx';
 const INBOX = 'app/(dashboard)/inbox/inbox-list.tsx';
 const FILES = [
-  'tsconfig.json',
+  'tsconfig.json', 'lib/test/fixtures/work-run-page.json', 'lib/navigation.ts', 'lib/live-lifecycle-continuity.ts',
   CONTRACT, 'lib/paid-action-approval.test.ts', COMPONENT,
   'app/(dashboard)/_components/paid-action-approval.test.ts',
   'app/(dashboard)/_components/paid-action-approval-wiring.test.ts',
@@ -66,7 +66,8 @@ const mutations = [
   { name: 'unknown pending hold becomes generic', file: CONTRACT, from: "if (pending && holdKind === null) return 'unavailable';", to: "if (pending && holdKind === null) return 'generic';" },
   { name: 'paid hold renders generic run actions', file: PAGE, from: "{heldApprovalSurface === 'generic' && (", to: '{true && (' },
   { name: 'paid hold does not render exact approval', file: PAGE, from: "{heldApprovalSurface === 'paid_action' && (", to: '{false && (' },
-  { name: 'unreadable hold exposes no unavailable state', file: PAGE, from: "{heldApprovalSurface === 'unavailable' && (", to: '{false && (' },
+  { name: 'unreadable hold exposes no unavailable state', file: PAGE, from: "{(heldApprovalSurface === 'unavailable' ||", to: '{(false ||' },
+  { name: 'unreadable stage preview enables generic approval', file: PAGE, from: "effectiveHoldKind !== 'approval_before_action' || stagePreview.state === 'not_applicable'", to: "effectiveHoldKind !== 'approval_before_action' || stagePreview.state !== 'ready'" },
   { name: 'ordinary approval reaches generic component without verified authority', file: PAGE, from: "nonPaidApprovalVerified={paidActionApproval.state === 'not_applicable'}", to: 'nonPaidApprovalVerified={false}' },
   { name: 'completed cut-plan review loses its concrete approval label', file: 'app/(dashboard)/_components/run-actions.tsx', from: "stepsState?.some((step) => /\\bcut[- ]plan\\b/i.test(step.label || ''))", to: "stepsState?.some((step) => step.status === 'running' && /\\bcut[- ]plan\\b/i.test(step.label || ''))" },
   { name: 'cut-plan authority loses precedence over generic continue copy', file: 'app/(dashboard)/_components/run-actions.tsx', from: ": cutPlanApproval\n      ? 'Approve cut plan'", to: ": false\n      ? 'Approve cut plan'" },

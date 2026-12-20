@@ -35,11 +35,14 @@ test('admission is asked BEFORE the run request is created, and the request carr
 
 test('offline/probe freshness recovery is exact-machine, shared-budget, immutable, and synchronously single-flight', () => {
   const fn = actions.slice(actions.indexOf('async function doQueue('), actions.indexOf('async function doWatch('));
-  assert.match(fn, /if \(queueInFlightRef\.current \|\| runActionBusy\) return;\n\s+queueInFlightRef\.current = true;/,
+  assert.match(fn.slice(0, fn.indexOf('await ')), /if \(queueInFlightRef\.current \|\| runActionBusy \|\| runStatusUnavailable\.current \|\| pauseIfVersionChanged\(\)\) return;\s+queueInFlightRef\.current = true;/,
     'React state is not the duplicate-submission lock');
   assert.match(fn, /finally \{\n\s+queueInFlightRef\.current = false;/, 'the lock releases on every exit');
-  assert.match(fn, /const requestBody = \{[\s\S]*inputBindings: serializeArtifactBindings\(opts\?\.inputBindingsOverride \?\? inputBindings\)[\s\S]*inputSessionId,[\s\S]*deferredInputManifest:[\s\S]*executionMachineId[\s\S]*\};/,
+  const body = fn.slice(fn.indexOf('const requestBody ='), fn.indexOf('let res;'));
+  assert.match(body, /const requestBody = proposal \? proposalPost\(proposal, [\s\S]*?\}\) : \{[\s\S]*?inputBindings: serializeArtifactBindings\(opts\?\.inputBindingsOverride \?\? inputBindings\),\s+inputSessionId,[\s\S]*?deferredInputManifest:[\s\S]*?\.\.\.\(executionMachineId \? \{ executionMachineId \} : \{\}\),\s+\};/,
     'the complete selected-input submission is frozen before request birth');
+  assert.match(fn, /catch \(firstError\) \{\s+if \(preparedTrial \|\| proposal\) throw firstError;/,
+    'a trial or proposal must not enter automatic replay');
   assert.match(fn, /isExactMachineOfflineSetupRefusal\(card\)[\s\S]*isProbeOnlySetupRefusal\(card\)/,
     'offline and probe-only exact-machine freshness refusals share the one automatic-recovery budget');
   assert.match(fn, /!mediaPreparationAvailable[\s\S]*!freshnessRefreshAvailable[\s\S]*card\.machine\.id !== executionMachineId[\s\S]*bridgeMachine !== executionMachineId/,
@@ -158,7 +161,13 @@ test('BLOCKER 15/16/17: the setup page routes every backend action, renders the 
   const runPage = read('../runs/[id]/page.tsx');
   assert.match(runPage, /<FinishRunButton runId=\{r\.id\} slug=\{r\.skill_slug\} workflowVersionId=\{runWorkflowVersionId\} \/>/);
   assert.match(runPage, /<PreservedWorkContinuation runId=\{r\.id\} slug=\{r\.skill_slug\} workflowVersionId=\{runWorkflowVersionId\} \/>/);
-  assert.match(runPage, /<RunContinueBox runId=\{r\.id\}\n\s+agentName=\{name\}\n\s+slug=\{r\.skill_slug\}\n\s+workflowVersionId=\{runWorkflowVersionId\}/);
+  const revisions = runPage.match(/<RunContinueBox\s[\s\S]*?\/>/g)?.filter(box => box.includes('pending={false}')) ?? [];
+  assert.equal(revisions.length, 1, 'check the finished-run composer separately from held checkpoints');
+  for (const binding of ['runId={r.id}', 'agentName={name}', 'slug={r.skill_slug}', 'workflowVersionId={runWorkflowVersionId || followUpVersionId}']) {
+    assert.ok(revisions[0].includes(binding), binding);
+  }
+  assert.match(runPage, /if \(response\?\.run\?\.id === r\.id\) \{[\s\S]*?followUpVersionId = response\.run\.followUpVersionId;/,
+    'the fallback pin comes from the same run’s authenticated follow-up read');
   assert.match(runPage, /skillSlug=\{r\.skill_slug\}\n\s+workflowVersionId=\{runWorkflowVersionId\}/);
 });
 
