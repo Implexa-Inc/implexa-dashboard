@@ -11,14 +11,15 @@ import fixture from '../../test-fixtures/generated/outcome-orchestration.json' w
 
 const { default: RunDetailPage } = await import('@/app/(dashboard)/runs/[id]/page.tsx');
 
-export async function renderRunPage({ mode = 'completed', lineage = fixture.responses.lineageAbsent, source, conflict } = {}) {
-  const { row, review, detail, paid } = snapshot;
+export async function renderRunPage({ mode = 'completed', sample = snapshot, lineage = sample.lineage ?? fixture.responses.lineageAbsent, source, conflict } = {}) {
+  const { row, review, detail, paid } = sample;
   const id = mode === 'stalled' ? fixture.lineages.supersededShell.viewedRunId : row.id;
   const failed = ['failed','stalled','recovered'].includes(mode);
   const held = ['held','paid','unknown'].includes(mode);
   __reset();
   __setSession({ id: row.user_id }, 'synthetic');
   __setRow('users', { id: row.user_id, organization_id: row.organization_id });
+  if (sample.request) __setRow('run_requests', sample.request);
   __setRow('skill_runs', { ...row, id,
     ...(failed && { status: 'failed', run_state: mode === 'stalled' ? mode : 'failed', output_markdown: null, completed_at: null }),
     ...(held && { review_status: 'pending', hold_kind: mode === 'held' ? 'review_delivered_result' : 'approval_before_action' }),
@@ -48,7 +49,8 @@ export async function renderRunPage({ mode = 'completed', lineage = fixture.resp
   };
   try {
     const html = renderToStaticMarkup(await RunDetailPage({ params: { id }, searchParams: { keep: '1' } }));
-    return { text: textOf(html), links: anchors(html), buttons: findElements(html, 'button').map(el => textOf(el.inner)) };
+    return { text: textOf(html), links: anchors(html), buttons: findElements(html, 'button').map(el => textOf(el.inner)),
+      summaries: findElements(html, 'summary').map(el => textOf(el.inner)) };
   } finally {
     globalThis.fetch = previous;
     __reset();

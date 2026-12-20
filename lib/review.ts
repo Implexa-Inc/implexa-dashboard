@@ -220,6 +220,8 @@ export type ReviewPacket = {
   tasteFit?: TasteFitReview;
   production: ReviewProduction;
   session: ReviewSession;
+  /** A draft can survive a refused submission. Only a ready, explicit null rules one out. */
+  submissionAbsent?: true;
   reviewArtifacts: ReviewSessionArtifact[];
   issues: ReviewIssue[];
   sources: Record<string, SourceState>;
@@ -818,6 +820,7 @@ export function parseReviewPacketResponse(body: unknown, expectedRunId?: string)
     ...(tasteFit?{tasteFit}:{}),
     production: body.production as ReviewProduction,
     session: body.session as ReviewSession,
+    ...(sources.submission === 'ready' && body.submission === null && { submissionAbsent: true as const }),
     reviewArtifacts: body.reviewArtifacts as ReviewSessionArtifact[],
     issues: body.issues as ReviewIssue[],
     sources,
