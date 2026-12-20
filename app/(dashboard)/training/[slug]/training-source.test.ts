@@ -364,14 +364,16 @@ test('unavailable private installation never falls back to publisher training or
 // and Desktop with its real MP4 fixture. The harness only chooses which recorded
 // read arrives, or interrupts transport. No authority is inferred from a click.
 const buyer = JSON.parse(readFileSync(new URL('../../../../test/fixtures/installation-preference-producer.v1.json',import.meta.url),'utf8'));
-async function buyerEditor(start='fresh') {
+async function buyerEditor(start='fresh', omitApplication=false) {
   const {installationId,agent,session}=buyer.scope.scope;
   const calls:Call[]=[];
   const state={read:start,scope:start==='fresh'?'fresh':'scope',interrupt:'',stale:''};
   const reply=(key:string)=>{
     if(state.interrupt===key)throw Error('private raw diagnostic');
     assert.ok(buyer[key],key);
-    return structuredClone(buyer[key]);
+    const result=structuredClone(buyer[key]);
+    if(omitApplication&&key==='draft')delete result.sources[0].decisions[0].decision.desiredBehavior;
+    return result;
   };
   const r=await render('../training/[slug]/training-source.tsx',{slug:agent.slug,installationId},{
     webCrypto:globalThis.crypto,
@@ -475,6 +477,33 @@ test('interrupted private feedback link reuses the draft and keeps subsequent st
   const drafts=calls.filter(c=>c.operation==='annotate');
   assert.equal(drafts.length,2);
   for(const draft of drafts)assert.deepEqual(JSON.parse(JSON.stringify(draft.args.content)).applicability.stages,['planning','build']);
+});
+
+test('the buyer reviews all four saved fields separately before confirming, without a clipped summary',async t=>{
+  const {r,calls}=await buyerEditor('draft');
+  t.after(()=>r.cleanup());
+  await r.click(r.getByText('Review before accepting'));
+  const save=r.getByText('Save private preference');
+  const panel=save.closest('section')!;
+  const words=buyer.annotate.savedDecision.decision;
+  const details=Array.from(panel.querySelectorAll('dd'));
+  for(const text of Object.values(words)){
+    const entry=details.find(node=>node.textContent===text);
+    assert.ok(entry,'Give each saved field its own visible row');
+    assert.equal(entry.closest('[hidden], details:not([open]), [class*="line-clamp"], .truncate'),null);
+    assert.ok(entry.classList.contains('whitespace-pre-wrap'));
+  }
+  assert.equal(save.hasAttribute('disabled'),true);
+  assert.equal(calls.some(c=>c.operation==='accept'),false);
+});
+
+test('a complete-looking summary cannot replace a missing private field at confirmation',async t=>{
+  const {r,calls}=await buyerEditor('draft',true);
+  t.after(()=>r.cleanup());
+  await r.click(r.getByText('Review before accepting'));
+  assert.equal(r.queryByText('Save private preference'),null);
+  assert.equal(calls.some(c=>c.operation==='accept'),false);
+  assert.match(r.text(),/couldn’t load the full wording|couldn’t confirm this step/);
 });
 
 test('losing the installation session before acceptance invalidates the confirmation without a write',async t=>{
