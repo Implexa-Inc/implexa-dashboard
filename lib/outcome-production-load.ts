@@ -34,6 +34,16 @@ import {
  */
 export type ReceiptStatus = 'ready' | 'none' | 'unavailable';
 
+const UUID_RE = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+export function isSettledTeamRecipient(runId: string, lineage: ProductionLineage | null | undefined): boolean {
+  return !!lineage?.isAuthoritative && !lineage.superseded && lineage.viewedRunId === runId
+    && lineage.authoritativeRunId === runId && lineage.settled && lineage.productionState === 'succeeded'
+    && lineage.ordinal === 1 && lineage.role === 'produce_outcome' && lineage.nodeState === 'settled'
+    && lineage.nodeOutcomeLabel === 'succeeded' && lineage.authoritativeRunState === 'completed'
+    && lineage.authoritativeRunStatus === 'completed';
+}
+
 /**
  * 0762 proves a single typed file from the successful predecessor when the
  * recipient settles. Match the original owner request and both lineages.
@@ -43,23 +53,25 @@ export function teamFileContinuation(
   runId: string, lineage: ProductionLineage | null | undefined, packet: ReviewPacket,
   bindings: unknown,
 ): boolean {
-  if (!lineage?.isAuthoritative || lineage.superseded || lineage.viewedRunId !== runId
-    || lineage.authoritativeRunId !== runId || !lineage.settled || lineage.productionState !== 'succeeded'
-    || lineage.ordinal !== 1 || lineage.role !== 'produce_outcome' || lineage.nodeState !== 'settled'
-    || lineage.nodeOutcomeLabel !== 'succeeded' || lineage.authoritativeRunState !== 'completed'
-    || lineage.authoritativeRunStatus !== 'completed') return false;
+  if (!isSettledTeamRecipient(runId, lineage)) return false;
   const run = packet.run;
   if (!packet.live || run?.id !== runId || run.runState !== 'completed' || run.status !== 'completed'
     || run.reviewStatus !== 'none' || run.holdKind !== null || run.closeReason !== 'brokered_input_settlement_verified'
     || !packet.submissionAbsent || packet.sources.run !== 'ready' || packet.sources.lineage !== 'ready'
-    || packet.lineage.rootRunId !== runId || packet.lineage.versions.some(v => v.runState !== 'completed')) return false;
+    || packet.lineage.rootRunId !== runId) return false;
+  // Only the original's Review packet can attest to a direct child's Stop
+  // receipt and refused settlement. Keep every other failed or active version blocking.
+  if (!packet.lineage.versions.every(v => v.ownerCancelled === undefined
+    ? v.runState === 'completed'
+    : v.ownerCancelled === true && v.runState === 'failed' && v.status === 'failed'
+      && UUID_RE.test(v.runId) && v.runId.toLowerCase() !== runId.toLowerCase())) return false;
   if (!bindings || typeof bindings !== 'object' || Array.isArray(bindings)) return false;
   const entries = Object.entries(bindings);
   if (entries.length !== 1) return false;
   const [[slot, file]] = entries;
   return !!slot && !['document', 'project_bundle', 'map_clip', 'video', 'video_master'].includes(slot)
     && !slot.startsWith('specialist_') && !!file && typeof file === 'object' && Object.keys(file).length === 2
-    && typeof file.artifactId === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(file.artifactId)
+    && typeof file.artifactId === 'string' && UUID_RE.test(file.artifactId)
     && typeof file.sha256 === 'string' && /^[a-f0-9]{64}$/.test(file.sha256);
 }
 

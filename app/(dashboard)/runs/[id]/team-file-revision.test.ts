@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import { render } from '../../../../lib/test/render.ts';
 import { parseReviewPacketResponse } from '../../../../lib/review.ts';
 import team from '../../../../test/fixtures/team-file-revision.json' with { type: 'json' };
+// The same PostgreSQL producer through 0764. Owner Stop settled via Desktop
+// v2 before this GET. Active is the next GET's lineage after another launch.
+import stopped from '../../../../test/fixtures/team-file-owner-stop.json' with { type: 'json' };
 import queue from '../../../../lib/test/fixtures/confirmed-work-queue.json' with { type: 'json' };
 
 const runId = team.row.id;
@@ -51,6 +54,60 @@ test('a selected-files refusal retains the exact note and names the visible Work
     assert.doesNotMatch(text, /Accept result|Approve & finish/);
     assert.ok(!text.includes(team.request.input_bindings.clean_csv.artifactId));
   }
+});
+
+test('a verified owner Stop preserves the original team draft and exposes one manual request', async () => {
+  const { text, links, buttons, summaries } = await renderRunPage({ sample: stopped });
+  assert.deepEqual(summaries.filter(s => s === 'Request changes'), ['Request changes']);
+  assert.deepEqual(buttons.filter(b => b === submit), [submit]);
+  assert.match(text, /reuse the original inputs and delivered files.*won’t include unsent Review comments/);
+  assert.ok(links.some(l => l.href === '/review/' + stopped.row.id && /Continue editing this result.*1 saved note/.test(l.label)));
+  assert.doesNotMatch(text, /Accept result|Revision queued|Retry revision/);
+});
+
+test('only a confirmed Stop of a distinct failed revision can clear that version for the draft', async () => {
+  const { review } = stopped;
+  const [original, child] = review.lineage.versions;
+  const versions = (...rows: unknown[]) => ({ lineage: { ...review.lineage, versions: rows } });
+  for (const change of [
+    { lineage: stopped.active },
+    { lineage: { ...review.lineage, rootRunId: child.runId } },
+    versions({ ...original, ownerCancelled: true }, child),
+    versions(original, { ...child, runId: original.runId.toUpperCase() }),
+    versions(original, { ...child, runId: 'unknown' }),
+    ...[undefined, null, false, 'true', 1].map(ownerCancelled => versions(original, { ...child, ownerCancelled })),
+    ...[undefined, null, 'running', 'queued', 'completed'].flatMap(state => [
+      versions(original, { ...child, runState: state }), versions(original, { ...child, status: state }),
+    ]),
+    { sources: { ...review.sources, lineage: 'unavailable' } },
+    { issues: [{ ...review.issues[0], status: 'submitted' }] },
+    { issues: [{ ...review.issues[0], runId: child.runId }] },
+    { session: { ...review.session, state: 'submitting' } },
+  ]) {
+    const page = await renderRunPage({ sample: { ...stopped, review: { ...review, ...change } } });
+    assert.ok(!page.summaries.includes('Request changes'), JSON.stringify(change));
+    assert.ok(!page.buttons.includes(submit));
+    assert.ok(!page.buttons.includes('Continue & re-run'));
+    assert.ok(!page.text.includes('reuse the original inputs'));
+  }
+});
+
+test('unreadable team Review offers recovery without falling through to the standalone composer', async () => {
+  const { review, row } = stopped;
+  const [original, child] = review.lineage.versions;
+  for (const packet of [
+    null,
+    { ...review, run: { ...review.run, id: child.runId } },
+    { ...review, lineage: { ...review.lineage, versions: [original, { ...child, runId: undefined }] } },
+    { ...review, lineage: { ...review.lineage, versions: [original, original] } },
+  ]) {
+    const page = await renderRunPage({ sample: { ...stopped, review: packet } });
+    assert.match(page.text, /Review couldn’t be loaded/);
+    assert.ok(page.links.some(l => l.href === '/review/' + row.id && l.label === 'Retry review'));
+    assert.ok(!page.buttons.includes(submit) && !page.buttons.includes('Continue & re-run'));
+  }
+  const standalone = await renderRunPage({ mode: 'files' });
+  assert.deepEqual(standalone.buttons.filter(b => b === 'Continue & re-run'), ['Continue & re-run']);
 });
 
 test('a draft never unlocks a competing request, held run or unverified team input', async () => {

@@ -210,7 +210,10 @@ export type ReviewPacket = {
     recoveredFeedbackArtifactId?: string;
     recoveredRevisionAvailable?: true;
   } | null;
-  lineage: { rootRunId: string | null; versions: Array<{ runId: string; label: string; runState: string | null; startedAt: string | null }> };
+  lineage: { rootRunId: string | null; versions: Array<{
+    runId: string; label: string; runState: string | null; startedAt: string | null;
+    status?: string | null; ownerCancelled?: true;
+  }> };
   artifacts: ReviewArtifact[];
   historicalCandidates: import('./historical-review-candidate').HistoricalReviewCandidate[];
   judgment: { id: string; verdict: string; summary: string; nextAction: string | null; createdAt: string | null } | null;
