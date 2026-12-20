@@ -669,18 +669,27 @@ test('Work sends the selected installed agent versions and verified handoff type
 // and prepareOutcome. Provenance and server checks in outcome-declared-inputs.test.
 import inputs from '../../../lib/test/fixtures/outcome-declared-inputs.json' with { type: 'json' };
 
-for (const job of [inputs.clean, inputs.report, inputs.deck]) {
-  test(`Work uses the installed input label and the same cleaner for ${job.intent.goal}`, async () => {
+for (const [mode, job, response] of [
+  ['alone', inputs.clean, inputs.clean],
+  ['named pair', inputs.report, inputs.report],
+  ['named pair', inputs.deck, inputs.deck],
+  ['reciprocal', inputs.automaticReport, inputs.automaticReport],
+  ['one-sided', inputs.deck, inputs.unmatchedDeck],
+] as const) {
+  test(`Work uses the declared CSV input for ${job.intent.goal} (${mode})`, async () => {
     const picks: string[] = [];
     const view = await render('outcome-entry.tsx', {}, { bridge: { pickRunInput: async ({ inputKey }: {inputKey: string}) => {
       picks.push(inputKey);
       return inputs.picked;
     } } });
     try {
-      const calls = stubFetch(view, [{status:200, body:inputs.options}, {status:200, body:job}]);
+      const calls = stubFetch(view, [
+        { status: 200, body: inputs.options }, { status: 200, body: response },
+        { status: 503, body: null }, // Observe Start without confirming a launch.
+      ]);
       await type(view, view.document.getElementById('outcome-goal')!, job.intent.goal);
       await view.click(view.getByText('Show agent inputs'));
-      if ('agent_handoff' in job.intent) {
+      if (mode === 'named pair') {
         const pair = job.intent.agent_handoff;
         const details = view.getByText('Use two agents in order').closest('details')!;
         await view.act(() => { details.open = true; });
@@ -697,8 +706,18 @@ for (const job of [inputs.clean, inputs.report, inputs.deck]) {
       assert.deepEqual(calls.map(c => c.body.action), ['agent_handoffs', 'prepare']);
       const { producer_machine_id, ...reference } = job.intent.input_references[0];
       assert.deepEqual(calls[1].body.input_references, [reference]);
-      assert.deepEqual(calls[1].body.agent_handoff, 'agent_handoff' in job.intent ? job.intent.agent_handoff : undefined);
-      assert.ok(view.queryByText('Start production'));
+      assert.deepEqual(calls[1].body.agent_handoff, mode === 'named pair' ? job.intent.agent_handoff : undefined);
+      if (mode === 'one-sided') {
+        assert.ok(view.text().includes(inputs.unmatchedDeck.message));
+        assert.equal(view.queryByText('Start production'), null);
+        return;
+      }
+      for (const node of job.plan.nodes) assert.ok(view.text().includes(node.agent.name));
+      await view.click(view.getByText('Start production'));
+      assert.deepEqual(calls.slice(2).map(call => call.body), [
+        { action: 'start', productionId: job.productionId, expected_plan_digest: job.plan.digest },
+      ]);
+      assert.deepEqual(view.calls.push, []);
     } finally { view.cleanup(); }
   });
 }
