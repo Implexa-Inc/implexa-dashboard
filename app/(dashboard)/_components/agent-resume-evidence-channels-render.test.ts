@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { render } from '../../../lib/test/render.ts';
+import { render, type Rendered } from '../../../lib/test/render.ts';
+import fileInput from '../../../lib/test/fixtures/coaching-run-inputs.json' with { type: 'json' };
 import generated from '../../../test-fixtures/generated/agent-marketplace-slice1.json' with { type: 'json' };
 import channels from '../../../test-fixtures/generated/marketplace-evidence-channels.json' with { type: 'json' };
 
@@ -11,12 +12,24 @@ const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 function agent(evidenceChannels: unknown, extra: Record<string, unknown> = {}) {
   return {
     ...generated.available,
-    ownership: 'Available',
-    readiness: { state: 'Available', reason: null },
-    primaryAction: 'Use agent',
     evidenceChannels,
     ...extra,
   };
+}
+
+async function openSetup(rendered: Rendered, resume: { slug: string }) {
+  const href = rendered.getByText('Setup').getAttribute('href');
+  assert.equal(href, `/workflows/${resume.slug}?tab=setup`);
+  Object.assign(rendered.window, { __implexaTestPath: href });
+  await rendered.rerender({ agent: resume });
+  assert.equal(rendered.getByText('Setup').getAttribute('aria-current'), 'page');
+}
+
+function assertOverview(rendered: Rendered) {
+  assert.ok(rendered.getByText('What you give, what you get'));
+  assert.ok(rendered.getByText('Keep in mind'));
+  assert.ok(rendered.text().includes(generated.available.limitations));
+  assert.ok(rendered.getByText('Use agent'));
 }
 
 /** The text of the card whose heading is `label`, so one card's claims can be
@@ -96,12 +109,14 @@ test("a buyer's own private acceptance appears only in their personal fit card",
 
 test('the publisher view keeps owner controls and its own builder evidence', async () => {
   const rendered = await render('agent-resume.tsx', {
-    agent: agent(channels.canonicalProduction.publisherViewer, { ownership: 'Owned', acquisition: null }),
+    agent: generated.owned,
   });
   try {
     assert.match(card(rendered, 'Builder training'), /1 exact-version run(?!s)/);
     assert.match(card(rendered, 'Personal fit'), /0 exact-version runs/, 'a publisher is not their own customer');
-    assert.ok(rendered.queryByText('Configure')); assert.ok(rendered.queryByText('Train'));
+    assert.equal(rendered.getByText('Setup and permissions').getAttribute('href'), `/workflows/${generated.owned.slug}?tab=setup`);
+    assert.equal(rendered.getByText('Training').getAttribute('href'), `/training/${generated.owned.slug}`);
+    assert.equal(rendered.getByText('Train this agent').getAttribute('href'), `/training/${generated.owned.slug}`);
     assert.ok(rendered.getByText('Finish setup'));
   } finally { rendered.cleanup(); }
 });
@@ -124,17 +139,11 @@ test('a reversed channel drops to none yet while its run count is preserved', as
   } finally { rendered.cleanup(); }
 });
 
-test('a version with no evidence at all renders four honest empty cards, not an error', async () => {
-  const empty = clone(channels.canonicalProduction.anonymousViewer);
-  const builderTraining = empty.channels.builderTraining as {
-    status: string; exactVersionRunCount: number; latestEvidenceAt: string | null; evidence: Record<string, { status: string; count: number }>;
-  };
-  builderTraining.status = 'insufficient_evidence';
-  builderTraining.exactVersionRunCount = 0;
-  builderTraining.latestEvidenceAt = null;
-  builderTraining.evidence.deterministicVerification = { status: 'insufficient_evidence', count: 0 };
-  const rendered = await render('agent-resume.tsx', { agent: agent(empty) });
+test('a pre-channel version keeps the four honest evidence cards under Setup', async () => {
+  const resume = generated.unbound;
+  const rendered = await render('agent-resume.tsx', { agent: resume });
   try {
+    await openSetup(rendered, resume);
     assert.doesNotMatch(rendered.text(), /Evidence by source is unavailable/);
     for (const label of CARD_LABELS) assert.ok(rendered.queryByText(label));
     assert.match(card(rendered, 'Builder training'), /0 exact-version runs/);
@@ -156,33 +165,62 @@ test('switching to another exact version replaces the evidence instead of mixing
 
 test('a projection for a different contract version is refused without blanking the resume', async () => {
   const mixed = { ...clone(channels.canonicalProduction.anonymousViewer), contractVersion: 'marketplace-evidence-channels.v2' };
-  const rendered = await render('agent-resume.tsx', { agent: agent(mixed) });
+  const resume = agent(mixed);
+  const rendered = await render('agent-resume.tsx', { agent: resume });
   try {
     assert.match(rendered.text(), /Evidence by source is unavailable for this version/);
     assert.match(rendered.text(), /unsupported contract version/);
     for (const label of CARD_LABELS) assert.equal(rendered.queryByText(label), null);
     // Everything else the resume promises is still there.
-    assert.match(rendered.text(), /What it can and cannot do/);
-    assert.match(rendered.text(), /Tested compatibility/);
+    assertOverview(rendered);
+    await openSetup(rendered, resume);
     assert.match(rendered.text(), /Required inputs/);
     assert.match(rendered.text(), /Integrations and permissions/);
+    assert.ok(rendered.getByText('Supported engines · Claude'));
     assert.ok(rendered.getByText('Use agent'));
   } finally { rendered.cleanup(); }
 });
 
+test('engine evidence is version-specific, independent of readiness and limited to recognized names', async t => {
+  const { ready, available } = generated;
+  const header = { title: ready.name, description: ready.job, byline: ready.version.number };
+  const marketplace = { agent: ready, familyId: ready.id, versionId: ready.version.id };
+  const rendered = await render('agent-page-header.tsx', { ...header, marketplace });
+  t.after(() => rendered.cleanup());
+  assert.ok(rendered.getByText('Supported engines · Claude'));
+  assert.doesNotMatch(rendered.text(), /installed|ready/i);
+  for (const mismatch of [{ familyId: 'another-agent' }, { versionId: 'another-version' }, { versionId: null }]) {
+    await rendered.rerender({ ...header, marketplace: { ...marketplace, ...mismatch } });
+    assert.ok(rendered.getByText('Engine support unavailable'));
+    assert.doesNotMatch(rendered.text(), /Claude|Codex/);
+  }
+  for (const [executionEngines, expected] of [
+    [[], 'No supported engines declared'],
+    [undefined, 'Engine support unavailable'],
+    [['claude', null], 'Engine support unavailable'],
+    [['future-engine'], 'Engine support unknown'],
+    [['claude', 'future-engine'], 'Engine support unknown'],
+    [['constructor'], 'Engine support unknown'],
+  ] as const) {
+    const agent = { ...available, testedCompatibility: { executionEngines } };
+    await rendered.rerender({ ...header, marketplace: { ...marketplace, agent } });
+    assert.ok(rendered.getByText(expected));
+    assert.doesNotMatch(rendered.text(), /future-engine|constructor|Claude|Codex/);
+  }
+  await rendered.rerender(header);
+  assert.doesNotMatch(rendered.text(), /engine support|supported engines/i);
+});
+
 test('an absent projection is unavailable, and required-input safety copy is untouched', async () => {
-  const rendered = await render('agent-resume.tsx', {
-    agent: agent(undefined, {
-      requiredInputs: { version: 1, fields: [{ key: 'source', label: 'Source file', description: 'The file to read', kind: 'file', required: true }] },
-      readiness: { state: 'Needs setup', reason: 'Required integrations have not been verified.' },
-      primaryAction: 'Finish setup',
-    }),
-  });
+  const requiredInputs = fileInput.detail.workflow.input_contract;
+  const resume = { ...generated.needsSetup, evidenceChannels: undefined, requiredInputs };
+  const rendered = await render('agent-resume.tsx', { agent: resume });
   try {
     assert.match(rendered.text(), /Evidence by source is unavailable for this version/);
     assert.match(rendered.text(), /did not publish channel evidence/);
+    await openSetup(rendered, resume);
     assert.match(rendered.text(), /Local paths are never sent to the server/);
-    assert.match(rendered.text(), /Source file · required/);
+    assert.ok(rendered.getByText(`${requiredInputs.fields[0].label} · required`));
   } finally { rendered.cleanup(); }
 });
 
@@ -204,8 +242,7 @@ test('a date that only looks like a day cannot crash the resume', async () => {
   const rendered = await render('agent-resume.tsx', { agent: agent(invalid) });
   try {
     assert.match(rendered.text(), /Evidence by source is unavailable for this version/);
-    assert.match(rendered.text(), /What it can and cannot do/);
-    assert.ok(rendered.getByText('Use agent'));
+    assertOverview(rendered);
   } finally { rendered.cleanup(); }
 });
 
