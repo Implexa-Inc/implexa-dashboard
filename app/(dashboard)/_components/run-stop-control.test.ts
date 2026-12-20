@@ -137,3 +137,32 @@ test('detail page wires actual row identity/state independent of fresh-card or h
   assert.match(page, /const reservedStopAvailable = closeReason === 'launch_identity_reserved' && !!engineRouting\?\.launch_acknowledged_at[\s\S]*engineRouting\.brokered_local_input_manifest\.length === 0/);
   assert.match(page, /stalled_at, cancel_requested_at'/);
 });
+
+// POST /runs/:id/cancel against a running revision, the same pending Stop,
+// and its already completed parent, using the real 0764 PostgreSQL schema.
+const stopReceipts = JSON.parse(readFileSync(new URL('../../../test/fixtures/run-stop.json', import.meta.url), 'utf8'));
+for (const [name, receipt, expected] of [
+  ['new request', stopReceipts.stop, 1],
+  ['duplicate', stopReceipts.duplicate, 0],
+  ['already terminal', stopReceipts.terminal, 0],
+  ['missing replay flag', { ...stopReceipts.stop, alreadyRequested: undefined }, 0],
+  ['missing terminal flag', { ...stopReceipts.stop, alreadyTerminal: undefined }, 0],
+  ['refused', { ...stopReceipts.stop, ok: false }, 0],
+  ['unavailable', null, 0],
+] as const) {
+  test(`Stop wakes Desktop only on a new confirmed request — ${name}`, async () => {
+    const r = await render('run-stop-control.tsx', props, { backend: () => receipt });
+    try {
+      let wakes = 0;
+      r.window.addEventListener('tukido-work-queued', () => { wakes++; });
+      await r.click(button(r, 'Stop run'));
+      assert.equal(wakes, 0);
+      await r.click(button(r, 'Confirm stop'));
+      assert.equal(r.calls.backend.length, 1);
+      assert.equal(wakes, expected);
+      if (expected) assert.match(r.text(), /Stop requested.*Waiting/);
+      await r.rerender({ ...props, runState: 'failed' });
+      assert.equal(wakes, expected);
+    } finally { r.cleanup(); }
+  });
+}
