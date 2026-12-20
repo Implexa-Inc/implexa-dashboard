@@ -57,6 +57,7 @@ function stateBadgeClass(state: string): string {
 export default function OutcomeProductionMonitor({
   production,
   finalDeliverable = null,
+  receiptFileIds,
   lateVideoRunId,
   savedPlan,
   documentChoice,
@@ -70,12 +71,26 @@ export default function OutcomeProductionMonitor({
 }: {
   production: Production;
   finalDeliverable?: FinalDeliverable | null;
+  receiptFileIds?: string[];
   lateVideoRunId?: string;
   savedPlan?: SavedOutcomePlan;
   documentChoice?: ProductionDocumentChoice;
   showChildActivity?: boolean;
 }) {
   const router = useRouter();
+  const finalFiles = finalDeliverable ? [finalDeliverable, ...(finalDeliverable.otherOutputs ?? [])] : [];
+  const openable: VerifiedArtifact[] = finalFiles.flatMap(file => file.relativePath && file.validatedPath ? [{
+    artifactId: file.id,
+    artifactRunId: file.runId,
+    relativePath: file.relativePath,
+    validatedPath: file.validatedPath,
+    role: file.role,
+    sizeBytes: file.sizeBytes,
+    production: {
+      digest: file.digest,
+      outsideReceipt: !!receiptFileIds && (!file.id || !receiptFileIds.includes(file.id)),
+    },
+  }] : []);
   const [confirmStop, setConfirmStop] = useState(false);
   const [stopping, setStopping] = useState(false);
   const startInFlight=useRef(false);
@@ -272,44 +287,21 @@ export default function OutcomeProductionMonitor({
         </div>
       )}
 
-      {/* The finished thing, first — a completed production's whole point. It
-          renders through the same verified-artifact control as a run page, so
-          Open and Reveal act on the desktop-validated path rather than on a
-          path copied out of prose. */}
-      {finalDeliverable && finalDeliverable.relativePath && finalDeliverable.validatedPath && (
+      {finalDeliverable && (
         <div aria-label="Final deliverable" className="mt-5 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] p-4">
-          <p className="text-secondary uppercase tracking-wide text-state-ok font-medium">Final deliverable</p>
-          <p className="text-reading text-ink-100 mt-1">
-            {finalDeliverable.name}
-            <span className="block text-secondary text-ink-500 mt-0.5">
-              produced by {finalDeliverable.agentName} (agent {finalDeliverable.ordinal + 1})
-              {finalDeliverable.digest ? ` · ${finalDeliverable.digest.slice(0, 12)}` : ''}
-            </span>
+          <h2 className="text-reading text-state-ok font-medium">
+            {finalDeliverable.filesTruncated ? 'Showing ' : ''}{finalFiles.length} final {finalFiles.length === 1 ? 'output' : 'outputs'}
+          </h2>
+          <p className="text-secondary text-ink-400 mt-1">
+            Produced by {finalDeliverable.agentName} (agent {finalDeliverable.ordinal + 1})
           </p>
-          <div className="mt-3">
-            <VerifiedArtifacts
-              artifacts={[{
-                artifactId: finalDeliverable.id,
-                artifactRunId: finalDeliverable.runId,
-                relativePath: finalDeliverable.relativePath,
-                validatedPath: finalDeliverable.validatedPath,
-                role: finalDeliverable.role,
-                sizeBytes: finalDeliverable.sizeBytes,
-              } satisfies VerifiedArtifact]}
-            />
-          </div>
-          {/* Review is the existing Review Room, opened on the run that
-              actually produced this file and focused on this artifact — so a
-              human verdict is recorded against the same digest the production
-              validated, not against a look-alike. */}
-          {finalDeliverable.runId && (
-            <Link
-              href={`/review/${finalDeliverable.runId}${finalDeliverable.id ? `?artifact=${encodeURIComponent(finalDeliverable.id)}` : ''}`}
-              className="mt-3 inline-flex items-center gap-1 text-secondary font-medium text-state-ok hover:underline"
-            >
-              Review this deliverable <span aria-hidden="true">→</span>
-            </Link>
-          )}
+          {finalDeliverable.filesTruncated && <p role="status">This file list may be incomplete.</p>}
+          {openable.length > 0 && <VerifiedArtifacts artifacts={openable} />}
+          {finalFiles.filter(file => !file.relativePath || !file.validatedPath).map(file => (
+            <p key={file.id ?? file.digest} className="mt-2 text-secondary text-ink-400">
+              {file.name ?? 'Validated output'} · Local file location unavailable
+            </p>
+          ))}
         </div>
       )}
 

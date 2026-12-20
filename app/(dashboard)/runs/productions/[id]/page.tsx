@@ -82,6 +82,9 @@ export default async function OutcomeProductionPage({ params }: { params: { id: 
             <OutcomeProductionMonitor
               production={load.detail}
               finalDeliverable={load.detail.finalDeliverable}
+              receiptFileIds={load.receipt?.artifacts
+                .filter(file => file.runId === load.detail.finalDeliverable?.runId)
+                .map(file => file.id)}
               lateVideoRunId={load.detail.lateVideoRunId}
               savedPlan={load.detail.savedPlan}
               documentChoice={load.detail.documentChoice}

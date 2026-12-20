@@ -8,12 +8,17 @@
  */
 
 import { type ReactNode, useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { UUID } from '@/lib/trainer-questions';
 import type { VerifiedArtifactView } from '@/lib/run-artifact-projection';
 
 // A production may include files from multiple runs. Keep each file bound to
 // its own run rather than using the currently selected node's latest run.
-export type VerifiedArtifact = VerifiedArtifactView & { artifactRunId?: string };
+export type VerifiedArtifact = VerifiedArtifactView & {
+  artifactRunId?: string;
+  production?: { digest: string | null; outsideReceipt: boolean };
+};
 
 const isPage = (file: VerifiedArtifact) => file.role === 'final_output' && /\.html?$/i.test(file.validatedPath);
 
@@ -178,23 +183,46 @@ export default function VerifiedArtifacts({ artifacts, runId, progress=false, fi
   const finalCount = artifacts.filter((artifact) => artifact.role === 'final_output').length;
   const splitFinishedFiles=finished&&finalCount>0&&artifacts.length>finalCount;
   const renderFile=(artifact:VerifiedArtifact)=>(
-            <li key={artifact.validatedPath} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
-              <div className="min-w-0 flex-1">
+            <li key={artifact.artifactId ?? artifact.validatedPath} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+              <div className={artifact.production ? 'min-w-[10rem] flex-1' : 'min-w-0 flex-1'}>
                 <div className="truncate text-secondary text-ink-100" title={artifact.relativePath}>{artifact.relativePath.split('/').at(-1)}</div>
                 <div className="mt-0.5 truncate text-secondary text-ink-500" title={artifact.relativePath}>
                   {artifact.provenance === 'owner_operator' ? 'Owner-recovered export' : artifact.provenance === 'unavailable' ? 'Saved file' : roleLabel(artifact.role)}{size(artifact.sizeBytes) ? ` · ${size(artifact.sizeBytes)}` : ''}
                 </div>
+                {artifact.production?.digest && <div className="text-secondary text-ink-400">
+                  SHA-256 {artifact.production.digest.slice(0, 12)}…
+                  {artifact.production.outsideReceipt && <span> · Not listed in the settlement receipt</span>}
+                </div>}
                 {isPage(artifact) && !canOpenPage(artifact) && (
                   <p className="mt-1 text-secondary text-ink-400">On the Mac that made this page, press ⌘⇧G in Finder and paste the copied path.</p>
                 )}
-                {progress||finished?<details className="mt-1 text-secondary text-ink-500"><summary>File details</summary><p className="break-all font-mono">{artifact.relativePath}</p></details>:<div className="mt-0.5 truncate font-mono text-micro text-ink-500" title={artifact.relativePath}>{artifact.relativePath}</div>}
+                {artifact.production && !artifact.relativePath.includes('/') ? null : progress||finished?<details className="mt-1 text-secondary text-ink-500"><summary>File details</summary><p className="break-all font-mono">{artifact.relativePath}</p></details>:<div className="mt-0.5 truncate font-mono text-micro text-ink-500" title={artifact.relativePath}>{artifact.relativePath}</div>}
               </div>
               <div className="flex items-center gap-2 text-secondary">
+                {artifact.production?.digest && artifact.artifactId && UUID.test(artifact.artifactId)
+                  && artifact.artifactRunId && UUID.test(artifact.artifactRunId) && (
+                  <Link
+                    href={`/review/${encodeURIComponent(artifact.artifactRunId)}?artifact=${encodeURIComponent(artifact.artifactId)}&sha256=${encodeURIComponent(artifact.production.digest)}`}
+                    prefetch={false}
+                    aria-label={`Review ${artifact.relativePath.split('/').at(-1)}`}
+                    className="text-action-accent hover:underline"
+                  >Review</Link>
+                )}
                 <button type="button" onClick={() => void open(artifact)} className="rounded border border-emerald-500/40 px-2.5 py-1 text-state-ok hover:bg-emerald-500/10 text-state-ok">{isPage(artifact) ? canOpenPage(artifact) ? 'Open page' : 'Copy path' : 'Open'}</button>
                 {(!isPage(artifact) || pageSupported) && <button type="button" onClick={() => void reveal(artifact)} className="rounded border border-ink-700 px-2.5 py-1 text-ink-300 hover:bg-ink-800">Finder</button>}
               </div>
             </li>
 
+  );
+  // The production header already supplies the count and producer. Keep all
+  // delivered files visible with the same verified Open and Finder actions.
+  if (artifacts.length && artifacts.every(file => file.production)) return (
+    <>
+      <ul aria-label="Final files" className="mt-3 divide-y divide-emerald-500/15 rounded-md border border-emerald-500/20 bg-ink-950/30">
+        {artifacts.map(renderFile)}
+      </ul>
+      {message && <p className="mt-2 text-secondary text-ink-300" role="status">{message}</p>}
+    </>
   );
   return (
     <section className={progress||finished?'run-files-progress':'mb-6 rounded-lg border border-emerald-500/35 bg-emerald-500/[0.06] p-4'} aria-label={progress?'Files so far':'Files and artifacts'}>
