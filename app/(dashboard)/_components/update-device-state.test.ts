@@ -203,6 +203,95 @@ test('a follow-up check on a broken connection cannot claim an update succeeded'
     await view.click(view.getByText(/^Update$/));
     assert.match(view.text(), /Couldn’t verify the Codex plugin update/);
     assert.match(view.text(), /versions are unavailable/);
-    assert.doesNotMatch(view.text(), /Up to date|Not installed/);
+    assert.doesNotMatch(view.text(), /Up to date|Not installed|updates enabled plugins when this Mac is idle/);
+    assert.match(view.text(), /Latest release v0\.29\.9/);
+    assert.match(view.text(), /Latest release v0\.36\.10/);
   } finally { view.cleanup(); }
+});
+
+// Real GET /versions responses and Desktop 0.4.303 surface:versions output
+// with Claude 0.36.11, Codex 0.29.10 and the v0.4.303 release tag. In partial,
+// the Claude manifest returned 429 and the desktop release lookup returned 503.
+import releases from '../../../test/fixtures/release-availability.json' with { type: 'json' };
+
+test('a missing target suppresses only its own comparison and the global current badge', async () => {
+  const view = await render('../settings/updates/plugin-update-status.tsx', releases.partial.plugin, {
+    bridge: { pluginVersions: async () => releases.installed },
+  });
+  try {
+    assert.match(view.text(), /Installed v0\.36\.11 · Latest release unavailable/);
+    assert.match(view.text(), /Installed v0\.29\.10 · Latest release v0\.29\.10/);
+    assert.doesNotMatch(view.text(), /Up to date|Update available|Not installed/);
+    await view.rerender(releases.healthy.plugin);
+    assert.match(view.text(), /Up to date/);
+  } finally { view.cleanup(); }
+});
+
+test('Codex can still offer an update with Claude offline and a missing local probe', async () => {
+  const view = await render('../settings/updates/plugin-update-status.tsx', releases.partial.plugin, {
+    bridge: {
+      pluginVersions: async () => ({ claude: null, codex: pluginUpdate.after[0].pluginVersion }),
+      runUpdate: async () => pluginUpdate.behind,
+    },
+  });
+  try {
+    assert.match(view.text(), /Installed version unavailable · Latest release unavailable/);
+    assert.match(view.text(), /Installed v0\.29\.9 · Latest release v0\.29\.10/);
+    assert.doesNotMatch(view.text(), /Up to date|Not installed/);
+    await view.click(view.getByText(/^Update$/));
+    assert.match(view.text(), /Couldn’t verify the Codex plugin update/);
+  } finally { view.cleanup(); }
+});
+
+test('Settings labels the published desktop release and never infers publication from a failed check', async t => {
+  await import('../../../test/support/tsx-register.mjs');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { textOf, anchors } = await import('../../../test/support/dom.mjs');
+  const auth = await import('../../../test/support/stubs/supabase-server.ts');
+  const { default: Page } = await import('../settings/updates/page.tsx');
+  auth.__setSession({ id: 'buyer' }, 'synthetic');
+  t.after(auth.__reset);
+  let response: Response | null;
+  const calls: [string, RequestInit & { next?: unknown }][] = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push([new URL(url).pathname, init]);
+    if (!response) throw Error('connection interrupted');
+    return response;
+  });
+  async function read(next: Response | null) {
+    response = next;
+    const html = renderToStaticMarkup(await Page());
+    assert.equal(calls.length, 1);
+    const [path, init] = calls.pop()!;
+    assert.equal(path, '/api/v2/versions');
+    assert.equal(init.cache, 'no-store');
+    assert.equal(init.next, undefined);
+    assert.ok(anchors(html).some(a => a.href.endsWith('/download/macos')));
+    const text = textOf(html);
+    assert.doesNotMatch(text, /not yet published|Not installed|Up to date|\[object Object\]/i);
+    return text;
+  }
+
+  const full = await read(Response.json(releases.healthy));
+  assert.match(full, /Tukido desktop app.*Latest release v0\.4\.303/);
+  assert.doesNotMatch(full, /Installed v0\.4\.303/);
+  const partial = await read(Response.json(releases.partial));
+  assert.match(partial, /Latest release v0\.29\.10/);
+  assert.equal(partial.match(/Latest release unavailable/g)?.length, 2);
+  const pluginOnly = await read(Response.json(versions));
+  assert.match(pluginOnly, /Latest release v0\.36\.10/);
+  assert.match(pluginOnly, /Latest release v0\.29\.9/);
+  assert.match(pluginOnly, /Tukido desktop app.*Latest release unavailable/);
+
+  const broken = releases.healthy;
+  const invalid = await read(Response.json({
+    ...broken, plugin: { ...broken.plugin, surfaces: { ...broken.plugin.surfaces, claude: null } },
+    desktop: { ...broken.desktop, latest: ['0.4.303'] },
+  }));
+  assert.doesNotMatch(invalid, /v0\.36\.11|v0\.4\.303/);
+  assert.match(invalid, /Latest release v0\.29\.10/);
+  for (const offline of [null, new Response(null, { status: 503 }), Response.json({ ...broken, ok: false })]) {
+    const text = await read(offline);
+    assert.equal(text.match(/Latest release unavailable/g)?.length, 3);
+  }
 });
