@@ -120,7 +120,7 @@ function PermissionList({ items, optIns, onToggle, savingGroup, isActive, versio
               <button
                 type="button"
                 data-permission-action={it.group}
-                disabled={savingGroup === it.group || !!(proposalShell && !allowed && !agentOnlyChoice)}
+                disabled={!!savingGroup || !!(proposalShell && !allowed && !agentOnlyChoice)}
                 onClick={() => onToggle(it.group, !allowed)}
                 className={`flex-none text-ui font-medium rounded-md px-2.5 py-1 transition-colors disabled:opacity-60 ${
                   allowed && !inherited
@@ -585,7 +585,9 @@ export function SchedulePicker({ slug, onSaved, initial }: { slug: string; onSav
   );
 }
 
-function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerified, defaultOpen, savingGroup, workedAround, onToggleWorkAround, permissionNote, isActive = false, versionBound = false, scopedOnly }: {
+type PermissionCheck = { group: string; granted: boolean; deactivated: boolean; message: string };
+
+function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerified, defaultOpen, savingGroup, workedAround, onToggleWorkAround, permissionNote, permissionError, checkPermission, isActive = false, versionBound = false, scopedOnly }: {
   step: ActivationStep;
   slug: string;
   optIns: Record<string, boolean>;
@@ -595,6 +597,8 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
   defaultOpen?: boolean;
   savingGroup?: string | null;
   permissionNote?: string | null;
+  permissionError?: string | null;
+  checkPermission?: () => void;
   isActive?: boolean;
   versionBound?: boolean;
   scopedOnly?: boolean;
@@ -621,6 +625,20 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
     : commandsAreAutomatic ? 'Command permission is automatic.' : step.detail;
   const effectiveStatus = waitingForSessionCheck ? 'todo' : permissionLocallyComplete ? 'done' : step.status;
   const isTodo = effectiveStatus === 'todo';
+
+  if (step.id === 'permissions' && checkPermission) {
+    return (
+      <li className="py-3.5">
+        <span className="text-secondary font-medium text-ink-100">{step.title}</span>
+        <p role="status" className="mt-1 text-secondary text-state-needs">
+          Permission change saved. {savingGroup ? 'Checking access…' : 'Tukido couldn’t verify current access.'}
+        </p>
+        <button type="button" className="btn-outline text-ui mt-2" disabled={!!savingGroup} onClick={checkPermission}>
+          Check again
+        </button>
+      </li>
+    );
+  }
 
   function recordConfirmation(account: string, confirmed: boolean) {
     setConfirmations(current => {
@@ -677,6 +695,9 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
         </div>
         {cta && <div className="flex-none">{cta}</div>}
       </div>
+      {step.id === 'permissions' && permissionError && (
+        <p role="alert" className="mt-2 text-reading text-state-fail">{permissionError}</p>
+      )}
       {step.id === 'permissions' && open && (items.length > 0 || previousCommands || permissionNote) && (
         <>
           {!!items.length && <PermissionList items={items} optIns={optIns} onToggle={onToggleOptIn} savingGroup={savingGroup} isActive={isActive}
@@ -721,18 +742,7 @@ const STATE_BADGE: Record<ActivationChecklist['state'], { label: string; classes
   needs_attention: { label: 'Needs attention', classes: 'bg-amber-500/20 text-state-needs' },
 };
 
-export function ActivationCard({
-  checklist: originalChecklist,
-  proficiency,
-  surface = 'activation',
-  runInputs,
-  statusUnavailable,
-  revisePending,
-  setupBlockedReason,
-  consumerMarketplace, rentalCents, proposal,
-  pendingUpdate,
-  inFlight,
-}: {
+export function ActivationCard(props: {
   checklist: ActivationChecklist;
   proficiency?: 'novice' | 'beginner' | 'pro' | 'advanced' | null;
   /** setup = reusable permissions/access editor inside the agent Setup tab. */
@@ -764,6 +774,29 @@ export function ActivationCard({
   pendingUpdate?: { version: number; state: string } | null;
   inFlight?: 'queued' | 'running' | null;
 }) {
+  // A new target must start with its own permission controls, pending request
+  // and feedback. Keep the existing activation deduplication across remounts.
+  const { checklist, runInputs } = props;
+  const completionAttempts = useRef(new Set<string>());
+  const target = JSON.stringify([checklist.slug, checklist.commandApprovalAccountId,
+    checklist.setupContext?.accountId,
+    checklist.setupContext?.versionId, runInputs?.workflowVersionId]);
+  return <ActivationForm key={target} {...props} completionAttempts={completionAttempts} />;
+}
+
+function ActivationForm({
+  completionAttempts,
+  checklist: originalChecklist,
+  proficiency,
+  surface = 'activation',
+  runInputs,
+  statusUnavailable,
+  revisePending,
+  setupBlockedReason,
+  consumerMarketplace, rentalCents, proposal,
+  pendingUpdate,
+  inFlight,
+}: Parameters<typeof ActivationCard>[0] & { completionAttempts: { current: Set<string> } }) {
   const [checked, setChecked] = useState<{ base: ActivationChecklist; value: ActivationChecklist } | null>(null);
   const checklist = checked?.base === originalChecklist ? checked.value : originalChecklist;
   const setupSurface = surface === 'setup';
@@ -773,7 +806,6 @@ export function ActivationCard({
   const completionKey=JSON.stringify([checklist.setupContext?.accountId || checklist.commandApprovalAccountId,checklist.slug,expectedVersionId]);
   const currentCompletion=useRef(completionKey);currentCompletion.current=completionKey;
   const mounted=useRef(true);useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
-  const completionAttempts=useRef(new Set<string>());
   const [completionRetry,setCompletionRetry]=useState(0);
   // Guided = novice/beginner: friendlier "Turn it on" framing + a reassurance
   // line. Pro/advanced keep the terser "Activate". (audit #7)
@@ -821,20 +853,41 @@ export function ActivationCard({
   currentChecklist.current = originalChecklist;
 
   async function refreshConnectionsInPlace() {
+    await refreshChecklist();
+  }
+
+  async function refreshChecklist(change?: PermissionCheck) {
     const read = ++latestConnectionRead.current;
     const base = originalChecklist;
     const { slug, setupContext } = base;
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token || (setupContext && session.user.id !== setupContext.accountId)) return;
+      const accountId = session.user.id;
+      if (change && base.commandApprovalAccountId && accountId !== base.commandApprovalAccountId) return;
       const payload = await callBackend(`/api/v2/agents/${encodeURIComponent(slug)}/activation`, {
         jwt: session.access_token, signal: AbortSignal.timeout(8000),
       });
+      if (change) {
+        const after = (await supabase.auth.getSession()).data.session;
+        if (!after?.access_token || after.user.id !== accountId) return;
+      }
       const value = mapActivationChecklist(payload, slug);
       if (!mounted.current || currentChecklist.current !== base || read !== latestConnectionRead.current || value?.slug !== slug) return;
       if (setupContext && (value.setupContext?.accountId !== setupContext.accountId
           || value.setupContext?.versionId !== setupContext.versionId)) return;
+      if (change) {
+        const items = value.steps.find(step => step.id === 'permissions')?.data?.items;
+        const matches = items?.filter(item => item.tier === 2 && item.group === change.group);
+        if (payload.slug !== slug || !['created', 'activating', 'active', 'needs_attention'].includes(payload.state)
+          || value.setupContext?.versionId !== setupContext?.versionId
+          || value.commandApprovalAccountId !== base.commandApprovalAccountId
+          || matches?.length !== 1 || matches[0].granted !== change.granted
+          || (change.granted && matches[0].grantScope === 'account_until_revoked')
+          || (change.deactivated && value.state === 'active')) return;
+      }
       setChecked({ base, value });
+      return true;
     } catch { /* Keep the visible provider result even if setup could not refresh. */ }
   }
 
@@ -843,6 +896,9 @@ export function ActivationCard({
   const [savedLocally, setSavedLocally] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [localGrantNote, setLocalGrantNote] = useState<string | null>(null);
+  const [permissionError, setPermissionError] = useState<string | null>(null);
+  const [permissionCheck, setPermissionCheck] = useState<PermissionCheck | null>(null);
+  const permissionBusy = useRef(false);
   const [revokedPreviousFor, setRevokedPreviousFor] = useState<ActivationChecklist | null>(null);
   const [savingGroup, setSavingGroup] = useState<string | null>(null);
   const [commandConfirmation, setCommandConfirmation] = useState<{ accountId: string; target: string; allowAgentOnly: boolean } | null>(null);
@@ -897,6 +953,7 @@ export function ActivationCard({
   // workAround → soft-activate past an unmet connection. onDemand → opt OUT of
   // auto-adopting the build-inferred cadence (the "run on-demand instead" choice).
   async function activate(workAround = false, onDemand = false) {
+    if (permissionBusy.current || permissionCheck) return;
     setError(null);
     setActivating(true);
     const startedFor=completionKey;
@@ -969,7 +1026,7 @@ export function ActivationCard({
   // be delivered. undefined (older backend) never blocks, matching the rest
   // of this file's absent-field-means-verified convention.
   const capabilityReady = checklist.readyToRun !== false;
-  const automaticReady=setupSurface&&managedToolsReady&&boundSetupVersion&&!statusUnavailable&&!setupBlockedReason&&!revisePending&&!isActive&&!activating
+  const automaticReady=setupSurface&&managedToolsReady&&boundSetupVersion&&!statusUnavailable&&!setupBlockedReason&&!revisePending&&!isActive&&!activating&&!savingGroup&&!permissionCheck
     &&checklist.setupReadAvailable===true&&checklist.readyToRun===true
     &&Number(checklist.blockingQuestions??checklist.pendingQuestions??0)===0
     &&allLocalGranted&&computerUseSatisfied&&(!showMacSetup||(computerUseReady&&!macAccessChecking))
@@ -984,7 +1041,7 @@ export function ActivationCard({
   useEffect(()=>{setActivated(checklist.state==='active');setSavedLocally(false);setError(null);setActivating(false);setCommandConfirmation(null);setAgentOnlyConsentTarget(null);setOptIns(Object.fromEntries(tier2.filter(item=>item.granted && item.grantScope!=='account_until_revoked').map(item=>[item.group,true])));},[completionKey]);
   const verifiedHandsFree = isActive && verification.verified && computerUseSatisfied && capabilityReady;
   const needsOutputEdit = checklist.executionOutputReadiness === 'needs_edit';
-  const setupReadUnknown=!!statusUnavailable||checklist.setupReadAvailable!==true||checklist.executionOutputReadiness==='unavailable';
+  const setupReadUnknown=!!permissionCheck||!!statusUnavailable||checklist.setupReadAvailable!==true||checklist.executionOutputReadiness==='unavailable';
   // A native picker shifts focus. Keep the same version's Run form mounted
   // across the access recheck so the picker result can reach its input field.
   const showManagedRun=managedToolsReady&&!setupReadUnknown&&!setupBlockedReason&&!revisePending&&isActive&&allSavedGranted&&computerUseSatisfied&&(!showMacSetup||computerUseReady)&&checklist.readyToRun===true;
@@ -1017,6 +1074,7 @@ export function ActivationCard({
   }
 
   function requestPermissionChange(group: string, on: boolean) {
+    if (permissionBusy.current || permissionCheck) return;
     const permission = tier2.find((item) => item.group === group);
     if (proposal && group === 'shell' && on) {
       if (!permission || permission.granted || !hasAgentOnlyCommandChoice(permission, scopedConsentSupported)
@@ -1035,7 +1093,25 @@ export function ActivationCard({
     void toggleOptIn(group, on);
   }
 
+  // An accepted write is never retried. Only a matching read can replace the
+  // previous grant display and restore the action for this permission.
+  async function verifyPermission(change: PermissionCheck) {
+    if (!await refreshChecklist(change) || !mounted.current) return;
+    setPermissionCheck(null);
+    setLocalGrantNote(change.message);
+    router.refresh();
+  }
+
+  async function checkPermission() {
+    if (!permissionCheck || permissionBusy.current) return;
+    permissionBusy.current = true;
+    setSavingGroup(permissionCheck.group);
+    try { await verifyPermission(permissionCheck); }
+    finally { permissionBusy.current = false; if (mounted.current) setSavingGroup(null); }
+  }
+
   async function toggleOptIn(group: string, on: boolean) {
+    if (permissionBusy.current || permissionCheck) return;
     if(setupSurface&&versionedSetup&&!boundSetupVersion){setError('The agent changed. Reload Setup.');return;}
     const permission = tier2.find((item) => item.group === group);
     const previousOnly = group === 'shell' && !permission && !on && permStep?.data?.previousCommandGrant === true;
@@ -1045,8 +1121,11 @@ export function ActivationCard({
       setAgentOnlyConsentTarget(on ? completionKey : null);
     }
     const next = { ...optIns, [group]: on };
+    setPermissionError(null);
+    setLocalGrantNote(null);
     if (!previousOnly) setOptIns(next);
     if (previousOnly || isActive || permission?.commandApprovalDisabledForAgent || permission?.grantScope === 'account_until_revoked') {
+      permissionBusy.current = true;
       setSavingGroup(group);
       setError(null);
       const startedFor = completionKey;
@@ -1069,22 +1148,32 @@ export function ActivationCard({
           if (res?.ok !== true) throw Error('Permission could not be saved.');
           if (!mounted.current || currentCompletion.current !== startedFor) return;
           if (res.deactivated === true) setActivated(false);
-          if (previousOnly) setRevokedPreviousFor(checklist);
-          setLocalGrantNote(previousOnly ? 'Previous command access revoked.' : on
+          if (previousOnly) {
+            setRevokedPreviousFor(checklist);
+            setLocalGrantNote('Previous command access revoked.');
+            await refreshConnectionsInPlace();
+            if (mounted.current) router.refresh();
+            return;
+          }
+          const message = on
             ? 'Allowed for this agent only, across future runs, until you revoke it.'
             : permission && !permission.optional
               ? 'Revoked for this agent. The agent is now inactive, and any recurring schedule is paused until you grant it and activate again.'
-              : 'Autopilot access is off for this agent. Draft-and-hold work stays active.');
-          if (group === 'shell') await refreshConnectionsInPlace();
-          router.refresh();
+              : 'Autopilot access is off for this agent. Draft-and-hold work stays active.';
+          const change = { group, granted: on, deactivated: res.deactivated === true, message };
+          setPermissionCheck(change);
+          await verifyPermission(change);
         })
         .catch((error) => {
           if (mounted.current && currentCompletion.current === startedFor) {
-            setError(commandApprovalError(error, error instanceof Error ? error.message : 'Could not save that grant. Try again.'));
+            setPermissionError(commandApprovalError(error, 'Permission change could not be confirmed. Check Setup and try again.'));
             if (!previousOnly) setOptIns((s) => ({ ...s, [group]: !on }));
           }
         })
-        .finally(() => { if (mounted.current && currentCompletion.current === startedFor) setSavingGroup(null); });
+        .finally(() => {
+          permissionBusy.current = false;
+          if (mounted.current && currentCompletion.current === startedFor) setSavingGroup(null);
+        });
     }
   }
 
@@ -1183,6 +1272,8 @@ export function ActivationCard({
             savingGroup={savingGroup}
             isActive={isActive}
             permissionNote={localGrantNote}
+            permissionError={permissionError}
+            checkPermission={permissionCheck ? checkPermission : undefined}
             versionBound={scopedConsentSupported} scopedOnly={!!proposal}
             workedAround={workedAround}
             onToggleWorkAround={toggleWorkAround}
@@ -1219,7 +1310,7 @@ export function ActivationCard({
           "ready to run" is withheld. */}
       <CapabilityGapsNotice gaps={checklist.capabilityGaps} />
 
-      <div className="mt-5 flex items-start gap-3">
+      {!permissionCheck && <div className="mt-5 flex items-start gap-3">
         {setupSurface&&versionedSetup&&!isActive?<div role="status" className="text-secondary text-ink-400">{activating?'Completing setup…':error?<><p className="text-state-fail">{error}</p><button type="button" className="btn-outline mt-3" disabled={!automaticReady} onClick={()=>{setError(null);setCompletionRetry(n=>n+1);}}>Try again</button></>:setupBlockedReason?setupBlockedReason:!boundSetupVersion?'The agent changed. Reload Setup.':statusUnavailable||checklist.setupReadAvailable!==true?'Setup status could not be checked. Reload to try again.':revisePending?'Setup will finish after the pending edit is ready.':'Complete the required items above.'}{suggestedCadence&&<p className="mt-2 text-secondary">Suggested schedule: {suggestedCadence}. Setup does not start it; enable it in Schedule below.</p>}</div>:setupSurface && isActive && allSavedGranted ? null : isActive && allSavedGranted ? (
           // The moment of highest motivation must not dead-end at "Active."
           // (founder: "I activated this agent but what to do next, Im clueless").
@@ -1398,7 +1489,7 @@ export function ActivationCard({
             ) : null}
           </>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
