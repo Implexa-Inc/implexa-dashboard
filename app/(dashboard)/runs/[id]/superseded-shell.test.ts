@@ -1,4 +1,4 @@
-// node --test "app/(dashboard)/runs/[id]/superseded-shell.test.ts"
+// node --test "app/(dashboard)/runs/*/superseded-shell.test.ts"
 //
 // The run permalink's behaviour when the run belongs to an outcome production.
 //
@@ -8,11 +8,7 @@
 // "This run stalled" and offered "Run again" — inviting a duplicate of work the
 // production had already finished and already paid for.
 //
-// The page is a server component, so these guards are structural: they pin the
-// wiring that decides what the page concludes. The behaviour of the pieces
-// themselves is graded by render tests (production-lineage-banner) and by the
-// backend, which owns the lineage verdict.
-
+import { renderRunPage } from '../../../../test/support/render-run-page.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -48,13 +44,48 @@ test('a superseded shell demotes the page\'s own "this run stalled" conclusion',
     'the headline itself is what changes, not just the styling');
 });
 
-test('"Run again" is withheld once the parent settled the node as a success', () => {
-  assert.equal(superseded.suppressRunAgain, true);
-  assert.match(PAGE, /\{!supersededByRelated && !productionLineage\?\.suppressRunAgain && !suppressDuplicateRetry\(recoveryPresentation\) && \(\s*\n\s*<Link href=\{agentHref\}/,
-    'the only "Run again" control is gated on lineage and on authoritative recovery evidence');
-  // And restarting a superseded attempt would race the run actually carrying
-  // the node, so the stuck-run control is withheld too.
-  assert.match(PAGE, /\{!supersededByRelated[\s\S]*?!suppressDuplicateRetry\(recoveryPresentation\) && \(\s*\n\s*<StuckRunButton/);
+test('a settled node offers no new run on either the abandoned shell or the completed authority', async () => {
+  for (const [mode, lineage] of [['stalled', RAW.responses.lineageSupersededShell], ['completed', RAW.responses.lineageAuthoritative]]) {
+    const { links, buttons } = await renderRunPage({ mode, lineage });
+    assert.ok(links.some(link => link.href === `/runs/productions/${lineage.lineage.productionId}`));
+    assert.ok(!links.some(link => link.label.startsWith('Run again')), mode);
+    assert.ok(!buttons.some(label => label.startsWith('Open this task in')), mode);
+    if (mode === 'completed') assert.ok(buttons.includes('Run again with these changes'), 'revision stays available');
+  }
+});
+
+test('independent work can start again unless recovery already produced an answer', async () => {
+  const finished = await renderRunPage();
+  assert.ok(finished.links.some(link => link.href === '/workflows/studio?run=1'));
+  const failed = await renderRunPage({ mode: 'failed' });
+  assert.ok(failed.links.some(link => link.label === 'Run again'));
+  assert.ok(failed.buttons.some(label => label.startsWith('Open this task in')));
+  const recovered = await renderRunPage({ mode: 'recovered' });
+  assert.ok(!recovered.links.some(link => link.label === 'Run again'));
+  assert.ok(!recovered.buttons.some(label => label.startsWith('Open this task in')));
+});
+
+test('unavailable lineage keeps the result readable without suggesting a new run', async () => {
+  for (const mode of ['completed', 'failed']) {
+    const { text, links, buttons } = await renderRunPage({ mode, lineage: null });
+    assert.match(text, /couldn’t check whether this run belongs to a production/);
+    assert.ok(!links.some(link => link.label.startsWith('Run again')));
+    assert.ok(!buttons.some(label => label.startsWith('Open this task in')));
+    if (mode === 'completed') assert.match(text, /Finished result/);
+  }
+});
+
+test('disabled production support only permits an independently verified direct request', async () => {
+  for (const source of ['dashboard', 'desktop']) {
+    const direct = await renderRunPage({ lineage: 'disabled', source });
+    assert.ok(direct.links.some(link => link.href === '/workflows/studio?run=1'));
+  }
+  for (const options of [{}, { source: 'outcome_orchestration' }, { source: 'dashboard', lineage: null },
+    ...['owner', 'context', 'malformed', 'grant', 'error'].map(conflict => ({ source: 'dashboard', conflict }))]) {
+    const result = await renderRunPage({ lineage: 'disabled', ...options });
+    assert.ok(!result.links.some(link => link.label.startsWith('Run again')));
+    assert.match(result.text, /couldn’t check whether this run belongs to a production/);
+  }
 });
 
 test('redirecting to the authoritative run is preferred, but only when nothing is lost', () => {
@@ -79,7 +110,7 @@ test('the production lineage supersedes the generic same-agent sibling hint', ()
   // Continuation lineage and production lineage are both exact, but the
   // production parent names the authoritative run for the whole node. Do not
   // offer a second answer when that stronger relationship exists.
-  assert.match(PAGE, /\{relatedRun && !productionLineage && \(/);
+  assert.match(PAGE, /\{relatedRun && productionLineage === null && \(/);
 });
 
 test('the fixture\'s superseded shell is exactly the reference incident', () => {

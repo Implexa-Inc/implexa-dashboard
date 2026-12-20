@@ -233,7 +233,7 @@ test('an incoherent lineage cannot become a self-redirect', () => {
 test('lineage parses, and null lineage is an ANSWER rather than a parse failure', () => {
   assert.ok(parseLineage(RAW.lineages.supersededShell));
   assert.equal(parseLineageResponse({ ok: true, lineage: null }), null);
-  assert.equal(parseLineageResponse({ ok: true }), null);
+  assert.equal(parseLineageResponse({ ok: true }), undefined);
   // Drift and a non-ok envelope are both "unreadable", which is `undefined`.
   assert.equal(parseLineageResponse({ ok: true, lineage: { productionId: 'x' } }), undefined);
   assert.equal(parseLineageResponse({ ok: false }), undefined);
@@ -331,17 +331,18 @@ test('an unreadable receipt does not blank a production that read perfectly', as
   } finally { restore(); }
 });
 
-test('the lineage read can never break the run page it enriches', async () => {
+test('unavailable, malformed and mismatched lineage stay distinct from confirmed independent runs', async () => {
   for (const reply of [
     { status: 404, body: { error: 'no route' } },
     { status: 500, body: { error: 'boom' } },
     { status: 200, body: { ok: true, lineage: { productionId: 'drifted' } } },
+    { status: 200, body: { ok: true } },
+    { status: 200, body: RAW.responses.lineageAuthoritative },
     { status: 200, body: 'not json at all' },
   ]) {
     const restore = stubFetch(() => reply);
     try {
-      assert.equal(await loadProductionLineage('run-1', 'jwt'), null,
-        'every failure mode leaves the run page exactly as it was');
+      assert.equal(await loadProductionLineage(RAW.lineages.supersededShell.viewedRunId, 'jwt'), undefined);
     } finally { restore(); }
   }
 });
@@ -349,11 +350,11 @@ test('the lineage read can never break the run page it enriches', async () => {
 test('a real superseded lineage comes back typed', async () => {
   const restore = stubFetch(() => ({ status: 200, body: RAW.responses.lineageSupersededShell }));
   try {
-    const lineage = await loadProductionLineage('run-1', 'jwt');
-    assert.ok(lineage);
-    assert.equal(lineage!.superseded, true);
-    assert.equal(lineage!.suppressRunAgain, true);
-    assert.equal(lineage!.authoritativeRunId, RAW.lineages.supersededShell.authoritativeRunId);
+    const lineage = await loadProductionLineage(RAW.lineages.supersededShell.viewedRunId, 'jwt');
+    assert.ok(lineage && lineage !== 'disabled');
+    assert.equal(lineage.superseded, true);
+    assert.equal(lineage.suppressRunAgain, true);
+    assert.equal(lineage.authoritativeRunId, RAW.lineages.supersededShell.authoritativeRunId);
   } finally { restore(); }
 });
 

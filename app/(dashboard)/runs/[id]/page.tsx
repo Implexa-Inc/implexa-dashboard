@@ -137,7 +137,7 @@ function rel(iso: string): string {
  * the explicit "superseded" label instead, where the reader chooses.
  */
 function safeToRedirectToAuthority(
-  lineage: { superseded: boolean; authoritativeRunId: string | null; authoritativeRunState: string | null; authoritativeRunStatus: string | null } | null,
+  lineage: { superseded: boolean; authoritativeRunId: string | null; authoritativeRunState: string | null; authoritativeRunStatus: string | null } | null | undefined,
   ownOutput: string | null | undefined,
   viewedRunId: string,
 ): string | null {
@@ -313,10 +313,12 @@ export default async function RunDetailPage({
     }
   } catch { /* pre-0139: fall back to the legacy compatibility classifier */ }
 
-  let executionContext: { executor?: 'claude' | 'codex'; thread_id?: string | null; workspace?: string | null } | null = null;
+  let executionContext: { executor?: 'claude' | 'codex'; thread_id?: string | null; workspace?: string | null; request_id?: string | null } | null = null;
+  let contextReadSucceeded = false;
   try {
-    const { data } = await supabase.from('run_execution_contexts')
-      .select('executor, thread_id, workspace').eq('run_id', r.id).is('superseded_at', null).maybeSingle();
+    const { data, error } = await supabase.from('run_execution_contexts')
+      .select('executor, thread_id, workspace, request_id').eq('run_id', r.id).is('superseded_at', null).maybeSingle();
+    contextReadSucceeded = !error && (data === null || typeof data?.request_id === 'string');
     executionContext = data || null;
   } catch { /* pre-migration run: use the legacy Claude recovery path */ }
 
@@ -397,10 +399,11 @@ export default async function RunDetailPage({
   // banner component itself renders nothing when the fields are absent, so a
   // degraded fetch here is silently safe, never a broken page.
   let engineRouting: { original_preference?: string | null; selected_executor?: string | null; selection_reason?: string | null; failure_reason?: string | null; launch_failure_reason?: string | null; launch_acknowledged_at?: string | null; lifecycle_state?: string | null; brokered_local_input_manifest?: unknown; learning_context?: { rules?: Array<{ id: string; version: number; versionDigest: string; ruleClass: string; instruction: string }> } | null } | null = null;
+  let directRequestId: string | null = null;
   let learningSourceAvailable = true;
   try {
     const { data, error } = await supabase.from('run_requests')
-      .select('original_preference, selected_executor, selection_reason, failure_reason, launch_failure_reason, learning_context, launch_acknowledged_at, lifecycle_state, brokered_local_input_manifest').eq('run_id', r.id).maybeSingle();
+      .select('id, kind, source, user_id, organization_id, run_id, original_preference, selected_executor, selection_reason, failure_reason, launch_failure_reason, learning_context, launch_acknowledged_at, lifecycle_state, brokered_local_input_manifest').eq('run_id', r.id).maybeSingle();
     if (error) {
       learningSourceAvailable = false;
       // Preserve the pre-0190 routing disclosure while making the learning
@@ -411,6 +414,12 @@ export default async function RunDetailPage({
       engineRouting = legacy.data || null;
     } else {
       engineRouting = data || null;
+      if (data?.kind === 'run' && (data.source === 'dashboard' || data.source === 'desktop')
+        && data.run_id === r.id && data.user_id === session.user.id && data.organization_id === profile.organization_id
+        && typeof data.id === 'string' && UUID_RE.test(data.id)
+        && contextReadSucceeded && (!executionContext || executionContext.request_id === data.id)) {
+        directRequestId = data.id;
+      }
       // A manual/legacy run with no request row has no authoritative prepared
       // learning source. Treat that as unavailable, never as a proven empty set.
       if (!data) learningSourceAvailable = false;
@@ -917,12 +926,6 @@ export default async function RunDetailPage({
   // path instead. Best-effort; never blocks the page.
   const workspaceRoot = await getWorkspaceRoot(session.access_token);
 
-  // Is this run part of an outcome production, and is it the run the parent
-  // considers authoritative? Answered by the backend from the production's own
-  // persisted lineage — this page never re-derives it from run state. Returns
-  // null for every failure mode (no such route, network, drift), so a run
-  // outside a production, or a deployment without the route, renders exactly
-  // as it did before.
   // "Retry safely — no work started previously" (backend 0335). A request whose
   // Codex child never attached Implexa's control tools is surfaced as a
   // Needs-You placeholder run that points back at the request. Defensive own
@@ -966,12 +969,23 @@ export default async function RunDetailPage({
       hasRetainedCreditOperation = error ? null : !!data?.length;
     } catch { hasRetainedCreditOperation = null; }
   }
-  const productionLineage = await loadProductionLineage(r.id, session.access_token);
+  const lineageRead = await loadProductionLineage(r.id, session.access_token);
+  let productionLineage = lineageRead === 'disabled' ? undefined : lineageRead;
+  // A disabled server can still hold historical grants. Only a directly bound
+  // request with no owner grant for either identity can stand on its own.
+  if (lineageRead === 'disabled' && directRequestId && UUID_RE.test(r.id)) {
+    try {
+      const { data, error } = await supabase.from('outcome_child_grants').select('id')
+        .eq('user_id', session.user.id).or(`child_run_id.eq.${r.id},reserved_request_id.eq.${directRequestId}`).limit(1);
+      if (!error && Array.isArray(data) && data.length === 0) productionLineage = null;
+    } catch { /* unknown lineage keeps Run again unavailable */ }
+  }
   // A completed related run must never leave the user with a primary "this run
   // stalled" conclusion. When another run is the authority for this production
   // node, the stall below is a fact about an abandoned attempt, so it is
   // demoted from headline to footnote and the banner carries the real answer.
-  const supersededByRelated = supersedesFailureNarrative(productionLineage);
+  const supersededByRelated = supersedesFailureNarrative(productionLineage ?? null);
+  const canRunAgain = productionLineage !== undefined && !supersededByRelated && !productionLineage?.suppressRunAgain;
   // Prefer sending the reader to the run that actually did the work — but only
   // when the shell has nothing of its own to lose. The destination discloses
   // where it came from rather than moving the user silently.
@@ -1118,7 +1132,7 @@ export default async function RunDetailPage({
                 pre-approved set). Open the agent, grant it on the setup card, then run it again.
               </p>
             )}
-            {relatedRun && !productionLineage && (
+            {relatedRun && productionLineage === null && (
               <div className="mt-3 rounded-md border border-emerald-500/40 bg-emerald-500/[0.07] px-3 py-2.5 text-secondary">
                 {/* Honest lead-in: only call it "good news" when the sibling is an
                     actual clean success. A held run (needs_input/pending) or a
@@ -1194,7 +1208,7 @@ export default async function RunDetailPage({
             <div className="mt-4 flex flex-wrap gap-3">
               {/* Restarting a superseded attempt would race the run that is
                   actually carrying this production node. */}
-              {!supersededByRelated
+              {canRunAgain
                 && !planningIncident
                 && executionContext?.executor && (executionContext.thread_id || (executionContext.executor === 'claude' && claudeTaskId))
                 && !(recovered.recoverable && !recovered.looksComplete)
@@ -1212,7 +1226,7 @@ export default async function RunDetailPage({
                   as a success: it would duplicate work the production already
                   finished and already paid for. More work is ordered from the
                   production, not from a diagnostic page for one of its steps. */}
-              {!planningIncident && !supersededByRelated && !productionLineage?.suppressRunAgain && !suppressDuplicateRetry(recoveryPresentation) && (
+              {canRunAgain && !planningIncident && !suppressDuplicateRetry(recoveryPresentation) && (
                 <Link href={agentHref} className="btn-outline text-secondary px-4 py-2">Run again</Link>
               )}
               {productionLineage && (
@@ -1468,7 +1482,9 @@ export default async function RunDetailPage({
         )}
 
         <div className="mt-4">
-          <ProductionLineageBanner lineage={productionLineage} />
+          {productionLineage === undefined
+            ? <p role="status">Tukido couldn’t check whether this run belongs to a production. Refresh before starting again.</p>
+            : <ProductionLineageBanner lineage={productionLineage} />}
         </div>
 
         {/* web→app handoff: the https email link lands here; offer the bounce into
@@ -1510,7 +1526,7 @@ export default async function RunDetailPage({
               </NotInApp>
             )}
           </div>
-        </div>{showFinishedReview&&<details className="finished-more"><summary aria-label="More actions">⋯</summary><div><RunShareButton runId={r.id}/>{reportControl}<Link href={`${agentHref}${agentHref.includes('?')?'&':'?'}run=1`}>Run again from scratch →</Link></div></details>}</header>
+        </div>{showFinishedReview&&<details className="finished-more"><summary aria-label="More actions">⋯</summary><div><RunShareButton runId={r.id}/>{reportControl}{canRunAgain && <Link href={`${agentHref}${agentHref.includes('?')?'&':'?'}run=1`}>Run again from scratch →</Link>}</div></details>}</header>
 
         {replyInChat && heldRunControls}
         {showAskTukido && <AskTukidoRun key={r.id} runId={r.id} actionAnchor={helpAnchor}

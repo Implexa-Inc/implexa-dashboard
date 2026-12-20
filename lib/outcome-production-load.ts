@@ -170,18 +170,18 @@ export async function loadOutcomeProductionDetail(
  * Is this run part of an outcome production, and is it the run the parent
  * considers authoritative?
  *
- * Asked by the run permalink so it can point at the parent rather than present
- * a superseded execution shell as the final result. EVERY failure mode answers
- * `null`: this is an enrichment of an existing page, and a backend without the
- * route, a network blip, or a drifted body must all leave the run page exactly
- * as it was — never break it, and never assert a lineage we could not read.
+ * Only explicit null confirms independent work. Preserve the parser's
+ * undefined for unavailable reads. A disabled deployment can still contain
+ * historical productions, so that response needs separate evidence.
  */
-export async function loadProductionLineage(runId: string, jwt: string): Promise<ProductionLineage | null> {
+export async function loadProductionLineage(runId: string, jwt: string): Promise<ProductionLineage | null | undefined | 'disabled'> {
   try {
     const response = await callBackend(
       `/api/v2/outcome-productions/runs/${encodeURIComponent(runId)}/lineage`, { jwt });
-    return parseLineageResponse(response) ?? null;
-  } catch {
-    return null;
+    const lineage = parseLineageResponse(response);
+    return lineage && lineage.viewedRunId !== runId ? undefined : lineage;
+  } catch (error) {
+    if (error instanceof BackendError && error.status === 503 && error.body?.reason === 'orchestration_unavailable') return 'disabled';
+    return undefined;
   }
 }
