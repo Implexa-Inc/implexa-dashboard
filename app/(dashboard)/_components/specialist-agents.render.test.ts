@@ -103,3 +103,52 @@ test('several different contributions can be selected while duplicate inputs are
   await view.act(() => available.click());
   assert.deepEqual(selections, [[map.versionId, motion.versionId]]);
 });
+
+// Backend's real listSpecialists handler with both versions connected in
+// its chapter and quote-check fixture, using the same primary input contract.
+import connected from '../../../lib/test/fixtures/connected-editorial-options.json' with { type: 'json' };
+
+test('a failed specialist lookup can recover, compare slots and return to the base editor without starting', async t => {
+  const view = await render('agent-actions.tsx', {
+    presentation: 'dock', runLabel: 'Run', slug: 'video', name: 'Raw Video Studio', isActive: true,
+    workflowVersionId: connected.response.primaryVersionId, inputContract: connected.contract,
+  }, { backend: path => path.includes('/agent-training/') ? {
+    ok: true, contractVersion: 'owner-agent-training-preflight.v1', agentFamilyId: connected.response.primaryVersionId,
+    workflowVersionId: connected.response.primaryVersionId, managerTrainingRequirements: {
+      contractVersion: 'manager-reference-training-readiness.v1', scope: 'workflow_version_quality_references',
+      workflowVersionId: connected.response.primaryVersionId, classified: false, requiredPairs: [], fulfilledPairs: [],
+      missingPairs: [], readiness: 'not_applicable', reason: null,
+    },
+  } : { schema: [], answers: {}, note: '', runInputDefaults: {} } });
+  t.after(() => view.cleanup());
+  const calls: unknown[] = [];
+  (view.window as unknown as { fetch: typeof fetch }).fetch = async (url, request) => {
+    assert.equal(url, '/api/outcome-productions');
+    calls.push(JSON.parse(String(request?.body)));
+    return calls.length === 1 ? new Response(null, { status: 503 }) : Response.json(connected.response);
+  };
+  await view.click(view.getByText('Run'));
+  assert.match(view.text(), /couldn’t check your specialists/);
+  await view.click(view.getByText('Check specialists again'));
+  const choices = view.getByText('Specialist agents').parentElement!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  assert.equal(choices.length, 2);
+  assert.ok(Array.from(choices).every(choice => !choice.checked));
+  assert.match(view.text(), /At least 3 Work credits if all three agents start/);
+  assert.match(view.text(), /Chapter cards to mark topic changes/);
+  assert.match(view.text(), /Quote check against the recording/);
+  await view.click(view.getByText('Use both specialists'));
+  assert.ok(Array.from(choices).every(choice => choice.checked));
+  const summary = view.document.querySelector('[aria-label="Your team for this run"]')!;
+  assert.match(summary.textContent!, /Chapters · Chapter cards/);
+  assert.match(summary.textContent!, /Quote check · Quote check against/);
+  assert.match(summary.textContent!, /At least 3 Work credits/);
+  assert.match(summary.textContent!, /100 Work credits and \$0 for paid providers/);
+  assert.match(summary.textContent!, /final charge is unknown/);
+  await view.act(() => choices[0].click());
+  assert.match(summary.textContent!, /At least 2 Work credits/);
+  assert.doesNotMatch(summary.textContent!, /Chapter cards/);
+  await view.click(view.getByText('Use the base editor only'));
+  assert.equal(view.document.querySelector('[aria-label="Your team for this run"]'), null);
+  assert.ok(Array.from(choices).every(choice => !choice.checked && !choice.disabled));
+  assert.deepEqual(calls, Array(2).fill({ action: 'specialists', primaryVersionId: connected.response.primaryVersionId }));
+});

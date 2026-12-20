@@ -1,0 +1,77 @@
+{
+  "options": {
+    "ok": true,
+    "agents": [
+      {
+        "versionId": "ec120000-0000-4000-8000-000000000200",
+        "familyId": "ec120000-0000-4000-8000-000000000100",
+        "name": "Clean the sales CSV",
+        "outputs": [
+          "clean_csv"
+        ],
+        "inputs": [
+          {
+            "type": "source_csv",
+            "label": "Sales data"
+          }
+        ]
+      },
+      {
+        "versionId": "ec120000-0000-4000-8000-000000000201",
+        "familyId": "ec120000-0000-4000-8000-000000000101",
+        "name": "Prepare a board report",
+        "outputs": [
+          "board_report",
+          "workbook"
+        ],
+        "inputs": [
+          {
+            "type": "clean_csv",
+            "label": "Sales data"
+          }
+        ]
+      },
+      {
+        "versionId": "ec120000-0000-4000-8000-000000000202",
+        "familyId": "ec120000-0000-4000-8000-000000000102",
+        "name": "Prepare a slide deck",
+        "outputs": [
+          "slide_deck",
+          "workbook"
+        ],
+        "inputs": [
+          {
+            "type": "clean_csv",
+            "label": "Sales data"
+          }
+        ]
+      }
+    ],
+    "supportsTeamReview": true
+  },
+  "pair": {
+    "ok": true,
+    "teamReview": {
+      "producerVersionId": "ec120000-0000-4000-8000-000000000200",
+      "consumerVersionId": "ec120000-0000-4000-8000-000000000201",
+      "basis": "verified_file_handoff",
+      "checksPending": [
+        "file",
+        "machine",
+        "quote",
+        "confirmation"
+      ],
+      "minWorkCredits": 2,
+      "workCreditMs": 60000,
+      "providerLimitMinor": 0,
+      "currency": "USD",
+      "totalWorkCredits": null,
+      "rentalCents": null,
+      "costVerified": false
+    }
+  },
+  "manual": {
+    "ok": true,
+    "teamReview": null
+  }
+}

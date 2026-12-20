@@ -98,7 +98,7 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
               <div className="text-secondary font-medium text-ink-100">
                 {node.ordinal + 1}. {node.agent?.name || node.slug || `Agent ${node.workflow_id.slice(0, 8)}`}
               </div>
-              <span className="text-secondary text-ink-400">{node.budget_credits.toLocaleString()} credits</span>
+              <span className="text-secondary text-ink-400">Up to {node.budget_credits.toLocaleString()} Work credits</span>
             </div>
             <p className="text-reading text-ink-300 mt-2">
               {nodePurpose(node, node.ordinal === plan.nodes.length - 1)}
@@ -124,6 +124,7 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
           <li>Consequential spend: {formatMinor(ceiling.max_spend_minor, ceiling.currency)} maximum</li>
           <li>Up to {plan.stop_conditions.max_nodes} agents, one at a time</li>
         </ul>
+        <p className="mt-2 text-secondary">These are limits. The final charge is unknown until the work settles.</p>
         <details className="mt-3 text-secondary text-ink-500"><summary>Plan details</summary>
           {plan.scorer_version} · plan {plan.digest.slice(0, 12)}
         </details>

@@ -62,7 +62,7 @@ import {
 } from '@/lib/manager-training-run-preflight';
 import {TrainingInfo} from '../training/[slug]/training-workspace';
 import { trainingStageLabel } from '@/lib/training-local-ingress';
-import { acceptsSpecialist, loadSpecialists, runWithSpecialists, setSpecialist, type SpecialistOption, type SpecialistRunPlan } from '@/lib/agent-specialists';
+import { acceptsSpecialist, loadSpecialists, runWithSpecialists, setSpecialist, type SpecialistOption, type SpecialistRunPlan, type SpecialistWorkTerms } from '@/lib/agent-specialists';
 import { RunSpecialists } from './specialist-agents';
 
 type RunState = 'idle' | 'queuing' | 'preparing' | 'queued' | 'running' | 'done' | 'error';
@@ -221,6 +221,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // reference video) before a hands-off run. Per-agent "don't show again".
   const [showSetupModal, setShowSetupModal] = useState(false);
   const [specialistOptions, setSpecialistOptions] = useState<SpecialistOption[]>([]);
+  const [specialistTerms, setSpecialistTerms] = useState<SpecialistWorkTerms>([]);
+  const [specialistLoad, setSpecialistLoad] = useState<'loading' | 'available' | 'error'>('loading');
+  const [specialistCheck, setSpecialistCheck] = useState(0);
   const [selectedSpecialists, setSelectedSpecialists] = useState<string[]>([]);
   const specialistAttempt = useRef<{ identity: string; key: string; plan?: SpecialistRunPlan } | null>(null);
   const specialistStarting = useRef(false);
@@ -253,11 +256,15 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   useEffect(() => {
     if (!showSetupModal || !specialistRunVersion) return;
     let current = true;
-    loadSpecialists(specialistRunVersion).then(options => {
-      if (current) setSpecialistOptions(options);
-    }).catch(() => { if (current) setSpecialistOptions([]); });
+    setSpecialistLoad('loading');
+    loadSpecialists(specialistRunVersion).then(({ options, terms }) => {
+      if (!current) return;
+      setSpecialistOptions(options);
+      setSpecialistTerms(terms);
+      setSpecialistLoad('available');
+    }).catch(() => { if (current) setSpecialistLoad('error'); });
     return () => { current = false; };
-  }, [showSetupModal, specialistRunVersion]);
+  }, [showSetupModal, specialistRunVersion, specialistCheck]);
 
   async function changeSpecialistConnection(option: SpecialistOption) {
     if (!specialistRunVersion) return;
@@ -759,6 +766,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     setPreRunMode(mode);
     setSelectedSpecialists([]);
     setSpecialistOptions([]);
+    setSpecialistLoad('loading');
     const epoch = preflightEpoch.current;
     const current = () => !!runSurface.current && preflightEpoch.current === epoch && !runStatusUnavailable.current
       && trialTarget.current === trialTargetKey && currentManagedRuntimeTarget.current === managedRuntimeTargetKey;
@@ -1926,9 +1934,16 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       {proposal && reviewFix?.action === 'setup' && <button type="button" className="btn-outline mb-3"
         onClick={() => { setShowSetupModal(false); router.refresh(); }}>Open Setup</button>}
       <fieldset disabled={deferredStartBusy || reviewLocked || staleRunForm} className="min-w-0 border-0 p-0">
-      {specialistRunVersion && !betaTrial && !pendingUpdate && <RunSpecialists
-        primaryVersionId={specialistRunVersion} options={specialistOptions} selected={selectedSpecialists} onSelect={setSelectedSpecialists}
-        onChangeConnection={changeSpecialistConnection} disabled={setupSaving}/>}
+      {specialistRunVersion && !betaTrial && !pendingUpdate && (
+        specialistLoad === 'loading' ? <p role="status" className="my-3 text-secondary">Checking connected specialists…</p>
+          : specialistLoad === 'error' ? <p role="status" className="my-3 text-secondary">
+            Tukido couldn’t check your specialists.{' '}
+            <button type="button" className="underline" disabled={setupSaving} onClick={() => setSpecialistCheck(n => n + 1)}>Check specialists again</button>
+          </p>
+          : <RunSpecialists primaryVersionId={specialistRunVersion} options={specialistOptions} terms={specialistTerms}
+            selected={selectedSpecialists} onSelect={setSelectedSpecialists}
+            onChangeConnection={changeSpecialistConnection} disabled={setupSaving}/>
+      )}
       {selectedSpecialists.length > 0 && (
         <label className="mb-4 block text-ui text-ink-200">
           Creative direction <span className="font-normal text-ink-500">(optional)</span>

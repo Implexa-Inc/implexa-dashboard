@@ -1,4 +1,4 @@
-import { canStartPlan, parsePlanResponse, startOutcomePlan } from './outcome-production.ts';
+import { canStartPlan, parsePlanResponse, parseWorkTerms, startOutcomePlan } from './outcome-production.ts';
 import type { ArtifactBinding, WorkflowInputContract } from './workflow-input-contract.ts';
 
 export type SpecialistOption = { agentId: string; name: string; slot: string; connected: boolean } & (
@@ -25,19 +25,29 @@ export async function specialistAction(body: Record<string, unknown>) {
   return payload;
 }
 
-export async function loadSpecialists(primaryVersionId: string): Promise<SpecialistOption[]> {
+export type SpecialistWorkTerms = Array<ReturnType<typeof parseWorkTerms>>;
+export async function loadSpecialists(primaryVersionId: string): Promise<{options: SpecialistOption[]; terms: SpecialistWorkTerms}> {
   const payload = await specialistAction({ action: 'specialists', primaryVersionId });
-  if (!Array.isArray(payload.options) || payload.options.some((option: SpecialistOption) =>
-    !option || (option.available && (typeof option.slug !== 'string' || typeof option.slotKey !== 'string')))) {
+  if ((payload.primaryVersionId !== undefined && payload.primaryVersionId !== primaryVersionId)
+      || !Array.isArray(payload.options) || payload.options.some((option: SpecialistOption) =>
+        !option || typeof option.agentId !== 'string' || typeof option.name !== 'string' || typeof option.slot !== 'string'
+        || typeof option.connected !== 'boolean' || typeof option.available !== 'boolean'
+        || (option.available && (typeof option.slug !== 'string' || typeof option.slotKey !== 'string'
+          || typeof option.versionId !== 'string' || option.versionId === primaryVersionId))
+        || (!option.available && option.versionId !== null))) {
     throw new Error('Connected agents could not be checked.');
   }
-  return payload.options;
+  const terms = payload.primaryVersionId === primaryVersionId && Array.isArray(payload.workTermsBySpecialist)
+    ? payload.workTermsBySpecialist.slice(0, 10).map((raw: unknown, index: number) => parseWorkTerms(raw, index + 2)) : [];
+  return { options: payload.options, terms };
 }
 
 export async function setSpecialist(primaryVersionId: string, specialistId: string, connected: boolean) {
   await specialistAction({ action: 'connect_specialist', primaryVersionId, specialistId, connected });
 }
 
+// Both the visible limit and the submitted request come from this selection.
+export const SPECIALIST_WORK_LIMIT = 100;
 export type SpecialistRunPlan = { productionId: string; digest: string };
 
 export async function runWithSpecialists({
@@ -54,7 +64,7 @@ export async function runWithSpecialists({
   const payload = await specialistAction({
     action: 'prepare', idempotency_key: idempotencyKey, goal: `Complete the video using ${name}.`,
     ...(direction ? { run_instructions: direction } : {}),
-    quality: 'balanced', max_budget_credits: 100,
+    quality: 'balanced', max_budget_credits: SPECIALIST_WORK_LIMIT,
     consequential_action_ceiling: { max_provider_calls: 0, max_spend_minor: 0, currency: 'USD' },
     input_references: [{
       kind: 'artifact', id: input.artifactId, digest: input.sha256,
@@ -66,11 +76,16 @@ export async function runWithSpecialists({
   if (outcome?.kind === 'plan' && (outcome.intent.run_instructions ?? '') !== direction) {
     throw new Error('Tukido couldn’t confirm your creative direction. Review the note and try again.');
   }
+  if (outcome?.kind === 'plan' && (outcome.intent.max_budget_credits !== SPECIALIST_WORK_LIMIT
+      || outcome.intent.consequential_action_ceiling.max_spend_minor !== 0
+      || outcome.intent.consequential_action_ceiling.max_provider_calls !== 0)) {
+    throw new Error('Tukido could not confirm your team’s spending limits. Nothing started.');
+  }
   const single = outcome?.kind === 'plan' ? outcome.intent.agent_handoff : undefined;
   const handoffs = outcome?.kind === 'plan' ? outcome.intent.specialist_handoffs : undefined;
   const exact = selected.length === 1
     ? single?.consumer_version_id === primaryVersionId && single.producer_version_id === selected[0]
-      && single.specialist_version_ids?.length === 1
+      && single.specialist_version_ids?.length === 1 && single.specialist_version_ids[0] === selected[0]
     : handoffs?.length === selected.length && handoffs.every((handoff, ordinal) =>
       handoff.consumer_version_id === primaryVersionId && handoff.producer_version_id === selected[ordinal]);
   if (outcome?.kind !== 'plan' || !exact || !canStartPlan(outcome.plan)) {

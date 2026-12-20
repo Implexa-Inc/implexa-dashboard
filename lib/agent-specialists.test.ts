@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runWithSpecialists } from './agent-specialists.ts';
+import { loadSpecialists, runWithSpecialists } from './agent-specialists.ts';
 import { resolveOutcomeProductionAction } from './outcome-production-actions.ts';
 
 const PRIMARY = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -34,4 +34,17 @@ test('a lost start response retries the same prepared production and digest', as
   assert.deepEqual(calls, [0, 1].map(() => ({
     action: 'start', productionId: PRODUCTION, expected_plan_digest: DIGEST,
   })));
+});
+
+// Controller capture from Backend's optional editorial roles test.
+import editorial from './test/fixtures/connected-editorial-options.json' with { type: 'json' };
+test('incomplete specialist responses and changes of version are unavailable', async t => {
+  const original = editorial.response;
+  const reply = t.mock.method(globalThis, 'fetch', async () => Response.json(original));
+  const read = () => loadSpecialists(original.primaryVersionId);
+  assert.equal((await read()).terms[1]?.minWorkCredits, 3);
+  reply.mock.mockImplementation(async () => Response.json({ ...original, primaryVersionId: original.options[0].versionId }));
+  await assert.rejects(read(), /could not be checked/);
+  reply.mock.mockImplementation(async () => Response.json({ ...original, options: [{ ...original.options[0], connected: null }] }));
+  await assert.rejects(read(), /could not be checked/);
 });

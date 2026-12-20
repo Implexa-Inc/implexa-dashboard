@@ -45,10 +45,24 @@ function inputReferences(v: unknown): Array<{ kind: 'artifact'; id: string; dige
   return out;
 }
 
+function exactHandoff(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)
+      || Object.keys(raw).sort().join(',') !== 'consumer_version_id,input_type,producer_version_id') return null;
+  const selection = raw as Record<string, unknown>;
+  const producer = id(selection.producer_version_id)?.toLowerCase();
+  const consumer = id(selection.consumer_version_id)?.toLowerCase();
+  if (!producer || !consumer || producer === consumer || !isOutcomeInputKey(selection.input_type)) return null;
+  return { producer_version_id: producer, consumer_version_id: consumer, input_type: selection.input_type };
+}
+
 export function resolveOutcomeProductionAction(action: string, b: Record<string, unknown>, agents?: OutcomeHandoffAgent[]): OutcomeProductionUpstream | string {
   switch (action) {
-    case 'agent_handoffs':
-      return { path: HANDOFF_AGENTS_PATH, method: 'GET', body: null };
+    case 'agent_handoffs': {
+      if (b.agent_handoff === undefined) return { path: HANDOFF_AGENTS_PATH, method: 'GET', body: null };
+      const pair = exactHandoff(b.agent_handoff);
+      if (!pair) return 'Choose two exact agent versions and one file to hand off.';
+      return { path: HANDOFF_AGENTS_PATH + '?' + new URLSearchParams(pair).toString(), method: 'GET', body: null };
+    }
     case 'specialists':
     case 'connect_specialist': {
       const versionId = id(b.primaryVersionId);
@@ -95,19 +109,9 @@ export function resolveOutcomeProductionAction(action: string, b: Record<string,
       }
       let agentHandoff: {producer_version_id:string;consumer_version_id:string;input_type:string}|undefined;
       if (b.agent_handoff !== undefined) {
-        const raw = b.agent_handoff;
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw)
-            || Object.keys(raw).sort().join(',')!=='consumer_version_id,input_type,producer_version_id') {
-          return 'Choose two exact agent versions and one file to hand off.';
-        }
-        const selection=raw as Record<string,unknown>;
-        const producer=id(selection.producer_version_id)?.toLowerCase();
-        const consumer=id(selection.consumer_version_id)?.toLowerCase();
-        if (!producer || !consumer || producer===consumer || typeof selection.input_type!=='string'
-            || !/^[a-z][a-z0-9_]{0,63}$/.test(selection.input_type) || clarificationTaskKey) {
-          return 'Choose two exact agent versions and one file to hand off.';
-        }
-        agentHandoff={producer_version_id:producer,consumer_version_id:consumer,input_type:selection.input_type};
+        const pair = exactHandoff(b.agent_handoff);
+        if (!pair || clarificationTaskKey) return 'Choose two exact agent versions and one file to hand off.';
+        agentHandoff = pair;
       }
       let specialists: {primary_version_id: string; version_ids: string[]} | undefined;
       if (b.specialists !== undefined) {

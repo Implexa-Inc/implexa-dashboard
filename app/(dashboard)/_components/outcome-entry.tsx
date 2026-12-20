@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   OUTCOME_INPUT_TYPES, OUTCOME_QUALITIES, declaredOutcomeInputs, isOutcomeInputKey, isStandardOutcomeInput,
-  parseHandoffAgents, parsePlanResponse, retainsTaskChoice, startOutcomePlan,
+  formatMinor, parseHandoffAgents, parseTeamReview, parsePlanResponse, retainsTaskChoice, startOutcomePlan,
   type OutcomeAgentHandoff, type OutcomeHandoffAgent,
   type OutcomeInputType, type OutcomeQuality, type OutcomeTaskChoice, type PlanOutcome,
 } from '@/lib/outcome-production';
@@ -46,12 +46,47 @@ function pickerField(inputType: OutcomeInputType): WorkflowInputField {
   };
 }
 
+function TeamReview({ pair, first, next, input }: {
+  pair: OutcomeAgentHandoff; first: string; next: string; input: string;
+}) {
+  const [review, setReview] = useState<ReturnType<typeof parseTeamReview> | 'loading'>('loading');
+  const [check, setCheck] = useState(0);
+  const { producer_version_id, consumer_version_id, input_type } = pair;
+  useEffect(() => {
+    let current = true;
+    const selection = { producer_version_id, consumer_version_id, input_type };
+    setReview('loading');
+    void fetch('/api/outcome-productions', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'agent_handoffs', agent_handoff: selection }),
+    }).then(async response => {
+      const checked = parseTeamReview(response.ok ? await response.json() : null, selection);
+      if (current) setReview(checked);
+    }).catch(() => { if (current) setReview('unavailable'); });
+    return () => { current = false; };
+  }, [producer_version_id, consumer_version_id, input_type, check]);
+
+  return <div role="status" aria-label="Team check" className="space-y-1 rounded-lg border border-ink-700 p-3 text-secondary">
+    {review === 'loading' ? <p>Checking both installed versions…</p>
+      : review === 'unavailable' ? <p>Team check unavailable. The final cost is unknown.{' '}
+        <button type="button" className="underline" onClick={() => setCheck(n => n + 1)}>Check again</button></p>
+      : review === 'unconfirmed' ? <p>This pair has no confirmed private recommendation. Planning will check your selection. The final cost is unknown.</p>
+      : <>
+        <p className="font-medium">{first} → {next}</p>
+        <p>The first agent produces a file the second accepts for “{input}”. Your file and this computer still need to be checked.</p>
+        <p>At least {review.minWorkCredits} Work credits if both start. Each agent uses one credit per minute, rounded up.</p>
+        <p>Paid-provider limit {formatMinor(review.providerLimitMinor, review.currency)}. The final cost, including any rental, is unknown.</p>
+      </>}
+  </div>;
+}
+
 export default function OutcomeEntry() {
   const router = useRouter();
   const [goal, setGoal] = useTukidoChatDraft('outcome:new:goal');
   const [runInstructions, setRunInstructions] = useTukidoChatDraft('outcome:new:instructions');
   const [handoffAgents,setHandoffAgents]=useState<OutcomeHandoffAgent[]|null>(null);
   const [handoffLoad,setHandoffLoad]=useState<'idle'|'loading'|'error'>('idle');
+  const [supportsTeamReview, setSupportsTeamReview] = useState(false);
   const [producerVersion,setProducerVersion]=useState('');
   const [consumerInput,setConsumerInput]=useState('');
   const [plannedRunInstructions, setPlannedRunInstructions] = useState('');
@@ -141,8 +176,10 @@ export default function OutcomeEntry() {
     try {
       const response=await fetch('/api/outcome-productions',{method:'POST',headers:{'content-type':'application/json'},
         body:JSON.stringify({action:'agent_handoffs'})});
-      const agents=response.ok?parseHandoffAgents(await response.json()):null;
+      const payload = response.ok ? await response.json() : null;
+      const agents = parseHandoffAgents(payload);
       if(!agents)throw Error('could not load installed agents');
+      setSupportsTeamReview(payload?.supportsTeamReview === true);
       setHandoffAgents(agents);
       setHandoffLoad('idle');
     }catch{setHandoffLoad('error');}
@@ -309,6 +346,11 @@ export default function OutcomeEntry() {
         return;
       }
       if (outcome?.kind === 'plan') {
+        if (outcome.intent.max_budget_credits !== parsedCredits || outcome.intent.consequential_action_ceiling.max_spend_minor !== 0
+            || outcome.intent.consequential_action_ceiling.max_provider_calls !== 0) {
+          setPlan({ phase: 'invalid', message: 'The plan did not retain your spending limits. Plan again before starting.' });
+          return;
+        }
         const selected = artifactOverride.filter(file => !isStandardOutcomeInput(file.inputType));
         const returned = outcome.intent.input_references.filter(ref => !isStandardOutcomeInput(ref.input_type));
         if (selected.length !== returned.length || selected.some(file => !returned.some(ref =>
@@ -405,7 +447,7 @@ export default function OutcomeEntry() {
 
         <div className="grid sm:grid-cols-2 gap-4">
           <div><label htmlFor="outcome-deadline" className="block text-ui font-medium text-ink-200">Deadline <span className="text-ink-500 font-normal">(optional)</span></label><input id="outcome-deadline" type="datetime-local" value={deadline} onChange={(event) => editDeadline(event.target.value)} className="mt-1.5 w-full rounded-lg bg-ink-900 border border-ink-700 px-4 py-2.5 text-ui text-ink-50" /></div>
-          <div><label htmlFor="outcome-budget" className="block text-ui font-medium text-ink-200">Work credit limit</label><input id="outcome-budget" type="number" min={minimumWorkCredits} max={100000} step={1} value={budgetCredits} onChange={(event) => editBudget(event.target.value)} className="mt-1.5 w-full rounded-lg bg-ink-900 border border-ink-700 px-4 py-2.5 text-ui text-ink-50" /><p className="text-secondary text-ink-500 mt-1">Each agent needs at least one Work credit. Paid-provider spending stays at $0.</p></div>
+          <div><label htmlFor="outcome-budget" className="block text-ui font-medium text-ink-200">Work credit limit</label><input id="outcome-budget" type="number" min={minimumWorkCredits} max={100000} step={1} value={budgetCredits} onChange={(event) => editBudget(event.target.value)} className="mt-1.5 w-full rounded-lg bg-ink-900 border border-ink-700 px-4 py-2.5 text-ui text-ink-50" /><p className="text-secondary text-ink-500 mt-1">Each agent needs at least one Work credit. Paid-provider spending is capped at $0. The final cost is unknown.</p></div>
         </div>
   </>;
 
@@ -485,6 +527,11 @@ export default function OutcomeEntry() {
                     {successors.map(({agent,input,value})=><option key={value} value={value}>{agent.name} · {input.label}</option>)}
                   </select>
                 </label>}
+                {supportsTeamReview && producer && successor && agentHandoff && <TeamReview
+                  key={producerVersion + ':' + consumerInput} pair={agentHandoff} first={producer.name}
+                  next={successor.agent.name} input={successor.input.label}/>}
+                {producer && <button type="button" className="text-secondary underline"
+                  onClick={() => { edit(setProducerVersion)(''); setConsumerInput(''); }}>Clear team selection</button>}
               </div>}
             </details>
           </div>
