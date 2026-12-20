@@ -38,11 +38,55 @@ export type OutcomeProductionLoad =
   | { status: 'not_found' }
   | { status: 'unavailable'; reason: string };
 
+// The receipt and the current production are independent reads. Only compare
+// immutable identities and settled amounts. Later files and Judge results can
+// appear on a run without changing the record at settlement.
+function receiptFor(body: unknown, production: Production | ProductionDetail): ProductionReceipt | null {
+  const receipt = parseReceiptResponse(body);
+  if (!receipt || receipt.productionId !== production.id || receipt.workItemId !== production.workItemId
+    || receipt.planId !== production.planId || receipt.planDigest !== production.planDigest
+    || receipt.budget.spentCredits !== production.budget.spentCredits
+    || receipt.budget.reservedCredits !== production.budget.reservedCredits
+    || receipt.budget.maxBudgetCredits !== production.budget.maxBudgetCredits
+    || receipt.childReceipts.length !== production.children.length) return null;
+  const { state } = production;
+  if ((state === 'succeeded' && receipt.outcome.type !== 'success')
+    || (state === 'partial' && receipt.outcome.type !== 'partial')
+    || ((state === 'cancelled' || state === 'failed') && receipt.outcome.type !== 'failure')) return null;
+
+  const detail = 'nodes' in production ? production : null;
+  if (detail && (detail.nodes.length !== production.children.length || detail.trace.some(event =>
+    event.type === 'receipt_recorded' && event.detail.receiptDigest != null
+      && event.detail.receiptDigest !== receipt.receiptDigest))) return null;
+  for (const [index, child] of production.children.entries()) {
+    const step = receipt.selectedPath[index];
+    const record = receipt.childReceipts[index];
+    if (child.order !== index || child.agentVersionId !== step.agentVersionId
+      || child.runId !== record.runId || child.requestId !== record.requestId
+      || child.spentCredits !== record.costCredits) return null;
+    if (!detail) continue;
+    const node = detail.nodes[index];
+    const execution = node.execution;
+    if (node.agentVersionId !== step.agentVersionId || node.versionNumber !== step.versionNumber
+      || execution.requestId !== record.requestId || (record.runId !== null && execution.runId !== record.runId)
+      || (execution.outcomeLabel !== null && execution.outcomeLabel !== record.outcome)
+      || (execution.creditsSpent !== null && execution.creditsSpent !== record.costCredits)) return null;
+    for (const file of receipt.artifacts) {
+      if (file.runId !== record.runId) continue;
+      const match = execution.artifacts.find(artifact => artifact.id === file.id);
+      if (!match && execution.truncated.includes('artifacts')) continue;
+      if (!match || match.runId !== file.runId || match.digest !== file.digest
+        || match.role !== file.kind || match.relativePath !== file.relativePath) return null;
+    }
+  }
+  return receipt;
+}
+
 export async function loadOutcomeProduction(productionId: string, jwt: string): Promise<OutcomeProductionLoad> {
   let production: Production | null;
   try {
     const response = await callBackend(`/api/v2/outcome-productions/${encodeURIComponent(productionId)}`, { jwt });
-    production = parseProductionResponse(response);
+    production = parseProductionResponse(response, productionId);
   } catch (error) {
     if (error instanceof BackendError && error.status === 404) return { status: 'not_found' };
     return { status: 'unavailable', reason: error instanceof Error ? error.message : 'The production is unavailable.' };
@@ -56,7 +100,7 @@ export async function loadOutcomeProduction(productionId: string, jwt: string): 
 
   try {
     const response = await callBackend(`/api/v2/outcome-productions/${encodeURIComponent(productionId)}/receipt`, { jwt });
-    const receipt = parseReceiptResponse(response);
+    const receipt = receiptFor(response, production);
     // The production itself read cleanly, so it RENDERS either way. A missing
     // or drifted receipt is reported as its own gap rather than blanking a page
     // that can already answer "what happened".
@@ -148,7 +192,7 @@ export async function loadOutcomeProductionDetail(
     return { status: 'unavailable', reason: error instanceof Error ? error.message : 'The production is unavailable.' };
   }
 
-  const production = parseProductionResponse(body);
+  const production = parseProductionResponse(body, productionId);
   // Distinct wording from loadOutcomeProduction's: the two reads have two
   // failure modes and a reader who sees this needs to know WHICH route drifted.
   if (!production) return { status: 'unavailable', reason: 'The production detail response did not match the contract.' };
@@ -158,7 +202,7 @@ export async function loadOutcomeProductionDetail(
   if (!detail.settled) return { status: 'ok', detail, receipt: null, receiptStatus: 'none' };
   try {
     const response = await callBackend(`/api/v2/outcome-productions/${encodeURIComponent(productionId)}/receipt`, { jwt });
-    const receipt = parseReceiptResponse(response);
+    const receipt = receiptFor(response, detail);
     if (!receipt) return { status: 'ok', detail, receipt: null, receiptStatus: 'unavailable' };
     return { status: 'ok', detail, receipt, receiptStatus: 'ready' };
   } catch {

@@ -37,6 +37,15 @@ export default async function OutcomeProductionPage({ params }: { params: { id: 
 
   const load = await loadOutcomeProductionDetail(params.id, session.access_token);
   if (load.status === 'not_found') notFound();
+  const receipt = load.status === 'unavailable' ? null : load.receipt
+    ? <OutcomeWorkItem receipt={load.receipt} />
+    : load.receiptStatus === 'unavailable' && (
+      <div role="status" aria-label="Receipt unavailable" className="card p-5 border-amber-500/40">
+        <p className="text-reading text-state-needs">
+          This production has settled. We couldn’t verify its receipt. You can still see the recorded progress and credits above.
+        </p>
+      </div>
+    );
 
   return (
     <main className="min-h-screen px-6 lg:px-12 py-14">
@@ -66,7 +75,7 @@ export default async function OutcomeProductionPage({ params }: { params: { id: 
                 trace are unread — this is not a claim that none exist.
               </p>
             </div>
-            {load.receipt && <OutcomeWorkItem receipt={load.receipt} />}
+            {receipt}
           </div>
         ) : (
           <div className="space-y-6">
@@ -111,23 +120,7 @@ export default async function OutcomeProductionPage({ params }: { params: { id: 
 
             <OutcomeProductionTrace trace={load.detail.trace} truncated={load.detail.traceTruncated} />
 
-            {load.receipt && <OutcomeWorkItem receipt={load.receipt} />}
-
-            {/* A settled production whose receipt we could not show. The
-                production above is real and already says what happened; what
-                is missing is the accounting, and saying so beats both hiding
-                the page and implying there was nothing to account for.
-
-                It deliberately does NOT say the receipt is on its way: a 404
-                here means both "not written yet" and "this backend has no
-                receipt route", and we cannot tell which. */}
-            {load.receiptStatus === 'unavailable' && (
-              <div role="status" aria-label="Receipt unavailable" className="card p-5 border-amber-500/40">
-                <p className="text-reading text-state-needs">
-                  This production has settled, but we couldn’t read its receipt. Its costs and artifacts are unread — this is not a claim that none exist.
-                </p>
-              </div>
-            )}
+            {receipt}
           </div>
         )}
       </div>

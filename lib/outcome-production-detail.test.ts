@@ -286,6 +286,83 @@ test('a settled production reads its receipt exactly once more', async () => {
   } finally { restore(); }
 });
 
+test('production detail refuses a different production before reading its receipt', async () => {
+  const seen: string[] = [];
+  const restore = stubFetch(url => {
+    seen.push(url);
+    return { status: 200, body: RAW.responses.detailSucceeded };
+  });
+  try {
+    assert.equal((await loadOutcomeProductionDetail(RAW.details.failed.id, 'jwt')).status, 'unavailable');
+    assert.equal(seen.length, 1);
+  } finally { restore(); }
+});
+
+async function readPair(production: any, receipt: any) {
+  const restore = stubFetch(url => ({ status: 200, body: url.endsWith('/receipt')
+    ? { ok: true, receipt } : { ok: true, production } }));
+  try { return await loadOutcomeProductionDetail(production.id, 'jwt'); }
+  finally { restore(); }
+}
+
+test('each terminal detail retains the issued receipt, including released children without runs', async () => {
+  for (const state of ['succeeded', 'partial', 'failed', 'cancelled']) {
+    const receipt = RAW.receipts[state === 'succeeded' ? 'success' : state];
+    const load = await readPair(RAW.details[state], receipt);
+    assert.ok(load.status === 'ok' && load.receiptStatus === 'ready', state);
+    assert.deepEqual(load.receipt?.outcome, receipt.outcome);
+    assert.deepEqual(load.receipt?.budget, receipt.budget);
+    assert.deepEqual(load.receipt?.artifacts.map(a => a.runId), receipt.artifacts.map((a: any) => a.runId));
+  }
+});
+
+test('a conflicting receipt cannot replace the proven detail with another cost, result or file', async () => {
+  for (const mutate of [
+    (_d: any, r: any) => Object.assign(r, RAW.receipts.failed),
+    (_d: any, r: any) => { r.receiptDigest = RAW.receipts.failed.receiptDigest; },
+    (_d: any, r: any) => { r.artifacts[0].id = RAW.receipts.partial.artifacts[0].id; },
+    (_d: any, r: any) => { r.artifacts[0].name = r.artifacts[0].relativePath = 'other.zip'; },
+    (_d: any, r: any) => { r.artifacts.reverse(); r.artifacts[0].runId = r.artifacts[1].runId; },
+    (_d: any, r: any) => { r.artifacts[0].digest = r.childReceipts[0].artifactDigests[0] = r.artifacts[1].digest; },
+    (d: any, r: any) => { r.childReceipts[1].requestId = d.children[1].requestId = RAW.receipts.failed.childReceipts[1].requestId; },
+  ]) {
+    const production = structuredClone(RAW.details.succeeded);
+    const receipt = structuredClone(RAW.receipts.success);
+    mutate(production, receipt);
+    const load = await readPair(production, receipt);
+    assert.ok(load.status === 'ok' && load.detail.finalDeliverable);
+    assert.equal(load.receiptStatus, 'unavailable', String(mutate));
+    assert.equal(load.receipt, null);
+  }
+});
+
+test('later detail-only files and truncated history do not erase an earlier valid receipt', async () => {
+  const detail = structuredClone(RAW.details.succeeded);
+  const receipt = structuredClone(RAW.receipts.success);
+  // An output was validated after the immutable receipt. Only detail can show it.
+  receipt.artifacts.pop();
+  receipt.childReceipts[1].artifactDigests = [];
+  detail.trace = detail.trace.filter((entry: any) => entry.type !== 'receipt_recorded');
+  detail.traceTruncated = true;
+  const load = await readPair(detail, receipt);
+  assert.ok(load.status === 'ok' && load.detail.finalDeliverable);
+  assert.equal(load.receiptStatus, 'ready');
+  assert.equal(load.receipt?.artifacts.length, 1);
+});
+
+test('a bounded agent file list can omit a receipt file but cannot contradict its digest', async () => {
+  const detail = structuredClone(RAW.details.succeeded);
+  const output = detail.nodes[1].execution;
+  output.truncated.push('artifacts');
+  detail.finalDeliverable = null;
+  const artifact = output.artifacts.pop();
+  const omitted = await readPair(detail, RAW.receipts.success);
+  assert.ok(omitted.status === 'ok' && omitted.receiptStatus === 'ready');
+  output.artifacts.push({ ...artifact, digest: RAW.receipts.success.artifacts[0].digest });
+  const mismatch = await readPair(detail, RAW.receipts.success);
+  assert.ok(mismatch.status === 'ok' && mismatch.receiptStatus === 'unavailable');
+});
+
 test('a backend without the detail route degrades to the monitor, and says which part is missing', async () => {
   const seen: string[] = [];
   const restore = stubFetch((url) => {
@@ -298,6 +375,7 @@ test('a backend without the detail route degrades to the monitor, and says which
     const load = await loadOutcomeProductionDetail(ID, 'jwt');
     assert.equal(load.status, 'absent', 'the parent still renders; only the breakdown is missing');
     assert.ok(load.status === 'absent' && load.production.children.length === 2);
+    assert.equal(load.receiptStatus, 'ready');
     assert.ok(seen.some((url) => url.endsWith('/detail')));
   } finally { restore(); }
 });

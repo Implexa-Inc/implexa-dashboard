@@ -21,8 +21,8 @@ test('a delivered Work item shows artifacts with digests, provenance, and the pl
     assert.ok(rendered.document.querySelector('[aria-label="Work item"]'));
 
     // Artifacts, each with its digest prefix.
-    assert.ok(rendered.queryByText('final-master.mp4'));
-    assert.ok(rendered.queryByText('shot.mp4'));
+    assert.ok(rendered.queryByText('video_master.mp4'));
+    assert.ok(rendered.queryByText('project-bundle.zip'));
     for (const artifact of fixture.receipts.success.artifacts) {
       assert.match(rendered.text(), new RegExp(artifact.digest.slice(0, 16)));
     }
@@ -49,6 +49,46 @@ test('a partial outcome stays partial, with the typed reason and honest child st
     assert.match(rendered.text(), /One child did not complete/);
     assert.ok(rendered.queryByText(/verification: failed/), 'failure stays visible');
     assert.ok(rendered.queryByText(/judge: fail/));
-    assert.equal(rendered.queryByText('final-master.mp4'), null, 'an unproduced artifact never renders');
+    assert.equal(rendered.queryByText('video_master.mp4'), null, 'an unproduced artifact never renders');
   } finally { rendered.cleanup(); }
+});
+
+test('the absence of receipt-bound files makes no claim about later delivery', async () => {
+  const rendered = await render('outcome-work-item.tsx', { receipt: fixture.receipts.failed });
+  try {
+    assert.ok(rendered.queryByText('No final files are listed in this receipt.'));
+    assert.ok(rendered.queryByText('Not delivered'));
+    assert.match(rendered.text(), /35 credits/);
+  } finally { rendered.cleanup(); }
+});
+
+test('an unrelated receipt stays unavailable on both the detail page and its monitor fallback', async t => {
+  await import('../../../test/support/tsx-register.mjs');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const auth = await import('../../../test/support/stubs/supabase-server.ts');
+  const { default: ProductionPage } = await import('../runs/productions/[id]/page.tsx');
+  auth.__setSession({ id: 'buyer' }, 'synthetic');
+  t.after(auth.__reset);
+  const { id } = fixture.productions.succeeded;
+  let detailAvailable = true;
+  let sameProduction = false;
+  t.mock.method(globalThis, 'fetch', async url => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('/detail')) return detailAvailable
+      ? Response.json(fixture.responses.detailSucceeded) : new Response(null, { status: 404 });
+    if (path.endsWith('/receipt')) return sameProduction
+      ? Response.json(fixture.responses.receiptSuccess) : Response.json({ ok: true, receipt: fixture.receipts.cancelled });
+    assert.equal(path, `/api/v2/outcome-productions/${id}`);
+    return Response.json(fixture.responses.statusCompleted);
+  });
+  for (detailAvailable of [true, false]) {
+    for (sameProduction of [false, true]) {
+      const html = renderToStaticMarkup(await ProductionPage({ params: { id } }));
+      assert.match(html, /35 credits spent/);
+      assert.equal(html.includes('aria-label="Agent detail unavailable"'), !detailAvailable);
+      assert.equal(html.includes('aria-label="Receipt unavailable"'), !sameProduction);
+      assert.equal(html.includes('aria-label="Work item"'), sameProduction);
+      assert.doesNotMatch(html, /Cancelled by owner/);
+    }
+  }
 });
