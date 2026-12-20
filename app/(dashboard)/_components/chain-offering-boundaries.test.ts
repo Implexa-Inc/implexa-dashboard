@@ -2,36 +2,68 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import '../../../test/support/tsx-register.mjs';
+import { textOf } from '../../../test/support/dom.mjs';
+import fixture from '../../../test-fixtures/generated/marketplace-chain-offering.v1.json' with { type: 'json' };
+
+const { renderToStaticMarkup: render } = await import('react-dom/server');
+const auth = await import('../../../test/support/stubs/supabase-server.ts');
+const { default: ChainPage } = await import('../workflows/chains/[slug]/page.tsx');
+const offering = fixture.resumes.grantedBuyer;
+const params = { slug: offering.slug };
 
 const root = join(import.meta.dirname, '..', '..', '..');
 const resume = readFileSync(join(import.meta.dirname, 'chain-offering-resume.tsx'), 'utf8');
-const section = readFileSync(join(import.meta.dirname, 'chain-offerings-section.tsx'), 'utf8');
 const parser = readFileSync(join(root, 'lib', 'agent-chain-offerings.ts'), 'utf8');
-const page = readFileSync(join(root, 'app', '(dashboard)', 'workflows', 'chains', '[slug]', 'page.tsx'), 'utf8');
-const agentsPage = readFileSync(join(root, 'app', '(dashboard)', 'workflows', 'page.tsx'), 'utf8');
 
-test('chains live inside the Agents surface — no separate marketplace page', () => {
+test('a granted private preview opens the exact two-agent composition inside Agents', async t => {
   assert.equal(existsSync(join(root, 'app', '(dashboard)', 'marketplace')), false);
-  assert.match(agentsPage, /ChainOfferingsSection/);
-  assert.match(section, /aria-label="Agent chains"/);
-  assert.match(section, /\/workflows\/chains\//);
+  auth.__setSession({ id: 'buyer' }, 'synthetic');
+  t.after(auth.__reset);
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(new URL(url).pathname, `/api/v2/agents/discovery/chains/${offering.slug}`);
+    assert.equal(new Headers(init.headers).get('authorization'), 'Bearer synthetic');
+    // /chains/:slug envelope captured with the generated granted-buyer resume.
+    return Response.json({ ok: true, offering });
+  });
+  const html = render(await ChainPage({ params }));
+  assert.ok(html.includes(offering.name));
+  for (const node of offering.orderedChain) assert.ok(textOf(html).includes(node.name));
+  assert.ok(html.includes(offering.version.digest.slice(0, 12)));
+  assert.match(html, /Start a production/);
 });
 
-test('an unauthorized viewer gets notFound — indistinguishable from nonexistence', () => {
-  assert.match(page, /if \(result\.status === 'not_available'\) notFound\(\);/);
-  // The comment EXPLAINS why there is no access-denied page; rendered JSX may
-  // not contain one. Strip comments before scanning — the recurring trap.
-  const rendered = page.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  assert.doesNotMatch(rendered, /access denied|not authorized|permission/i,
-    'an authorization-shaped error page would itself be a disclosure');
+test('a private chain is indistinguishable from a nonexistent chain outside its audience', async t => {
+  t.after(auth.__reset);
+  const paths: string[] = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    paths.push(new URL(url).pathname);
+    return new Response(null, { status: 404 });
+  });
+  await assert.rejects(ChainPage({ params }), { digest: 'NEXT_REDIRECT;replace;/login;307;' });
+  assert.deepEqual(paths, []);
+  auth.__setSession({ id: 'other' }, 'synthetic');
+  for (const slug of [offering.slug, 'nonexistent']) {
+    await assert.rejects(ChainPage({ params: { slug } }), { message: 'NEXT_NOT_FOUND' });
+  }
+  assert.deepEqual(paths, [`/api/v2/agents/discovery/chains/${offering.slug}`, '/api/v2/agents/discovery/chains/nonexistent']);
 });
 
-test('an unreadable offering fails closed without an invented catalog', () => {
-  assert.match(agentsPage, /chainOfferings\.status === 'ready' \? chainOfferings\.offerings : \[\]/);
-  assert.match(page, /Nothing about this chain could be verified, so acquiring and running are disabled/);
-  assert.match(parser, /parseEvidenceChannels\(value\.evidenceChannels\)/);
-  assert.match(parser, /if \(evidence\.status !== 'ready'\) return null;/,
-    'a component with unreadable evidence refuses its node, which refuses the offering');
+test('an outage or unreadable component evidence disables the entire chain', async t => {
+  auth.__setSession({ id: 'buyer' }, 'synthetic');
+  t.after(auth.__reset);
+  const broken = structuredClone(offering);
+  Reflect.deleteProperty(broken.orderedChain[1], 'evidenceChannels');
+  const replies = [new Response(null, { status: 503 }), Response.json({ ok: true, offering: broken })];
+  t.mock.method(globalThis, 'fetch', async () => replies.shift());
+  for (let i = 0; i < 2; i++) {
+    const html = render(await ChainPage({ params }));
+    assert.match(html, /role="alert"/);
+    assert.match(html, /Nothing about this chain could be verified, so acquiring and running are disabled/);
+    assert.doesNotMatch(html, /<button|<a |Start a production|Use this chain/);
+    assert.ok(!textOf(html).includes(offering.orderedChain[0].name));
+  }
+  assert.equal(replies.length, 0);
 });
 
 test('the parser refuses fabricated consequences and missing disclosures', () => {

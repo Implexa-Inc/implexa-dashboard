@@ -5,19 +5,20 @@ import cases from '../lib/test/fixtures/outcome-declared-inputs.json' with { typ
 import { parseHandoffAgents, parsePlanResponse } from '../lib/outcome-production.ts';
 import { resolveOutcomeProductionAction } from '../lib/outcome-production-actions.ts';
 
-// Synthetic snapshots from Desktop 141face pickAndRegisterRunInput (real
-// raw.csv, injected native dialog), Backend 30ce94c registration route with
-// an in-memory insert, listAgentHandoffOptions and prepareOutcome using
-// outcomeFlowDb + admitFlowFixtures. Only synthetic IDs, no live requests.
+// Synthetic raw.csv from Desktop 3a828fc pickAndRegisterRunInput (injected
+// native dialog) and matching Desktop registration, Backend bb79fe4. Capture
+// the actual agent-handoffs and prepare routes with the Create + hardening
+// sales fixture, outcomeFlowDb using UUIDs and a stubbed learning readiness
+// read. Only the cleaner and report declare reciprocal compatibility.
 const { POST } = await import('@/app/api/outcome-productions/route.ts');
 const auth = await import('./support/stubs/supabase-server.ts');
 const agents = parseHandoffAgents(cases.options)!;
 const { producer_machine_id, ...file } = cases.clean.intent.input_references[0];
 const body = { ...cases.clean.intent, input_references: [file], idempotency_key: cases.clean.productionId };
 
-test('one immutable cleaner crosses Desktop, the authenticated action and both prepared plans', () => {
+test('one immutable cleaner crosses Desktop, the authenticated action and the named and automatic plans', () => {
   assert.equal(cases.picked.sha256, file.digest);
-  for (const job of [cases.clean, cases.report, cases.deck]) {
+  for (const job of [cases.clean, cases.report, cases.deck, cases.automaticReport]) {
     const submit = { ...body, ...job.intent, input_references: [file] };
     assert.equal(typeof resolveOutcomeProductionAction('prepare', submit), 'string');
     const target = resolveOutcomeProductionAction('prepare', submit, agents);
