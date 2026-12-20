@@ -29,3 +29,10 @@ export function canSubmitAgentRevision(input: {
 }): boolean {
   return !input.statusUnavailable && !input.revisionPending && !input.busy && input.note.trim().length > 0;
 }
+
+/** Hint to Desktop to poll now. A missing listener never changes the queue receipt. */
+export function notifyWorkQueued() {
+  if (typeof window === 'undefined') return;
+  try { window.dispatchEvent(new window.Event('tukido-work-queued')); }
+  catch { /* The ordinary poll will pick up the work. */ }
+}

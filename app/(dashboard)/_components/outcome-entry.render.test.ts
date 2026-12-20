@@ -682,6 +682,8 @@ for (const [mode, job, response] of [
       picks.push(inputKey);
       return inputs.picked;
     } } });
+    let wakes = 0;
+    view.window.addEventListener('tukido-work-queued', () => wakes++);
     try {
       const calls = stubFetch(view, [
         { status: 200, body: inputs.options }, { status: 200, body: response },
@@ -702,6 +704,7 @@ for (const [mode, job, response] of [
       await selectValue(view, picker, option!.value);
       await view.click(view.getByText('Add verified artifact'));
       await view.click(planButton(view));
+      assert.equal(wakes, 0, 'a plan cannot wake Desktop');
       assert.deepEqual(picks, ['source_csv']);
       assert.deepEqual(calls.map(c => c.body.action), ['agent_handoffs', 'prepare']);
       const { producer_machine_id, ...reference } = job.intent.input_references[0];
@@ -714,6 +717,7 @@ for (const [mode, job, response] of [
       }
       for (const node of job.plan.nodes) assert.ok(view.text().includes(node.agent.name));
       await view.click(view.getByText('Start production'));
+      assert.equal(wakes, 0, 'a 503 cannot confirm a start');
       assert.deepEqual(calls.slice(2).map(call => call.body), [
         { action: 'start', productionId: job.productionId, expected_plan_digest: job.plan.digest },
       ]);

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import queue from './test/fixtures/confirmed-work-queue.json' with { type: 'json' };
 import { runWithSpecialists } from './agent-specialists.ts';
 import fixture from '../test-fixtures/generated/outcome-orchestration.json' with { type: 'json' };
 import {
   canStartPlan, parsePlanResponse, parseProductionListResponse, parseProductionResponse,
-  parseReceiptResponse, shouldPollProduction, suggestOutcomeInputType,
+  parseReceiptResponse, shouldPollProduction, startOutcomePlan, suggestOutcomeInputType,
 } from './outcome-production.ts';
 
 const PRODUCTION_ID = '00000040-0000-4000-8000-000000000040';
@@ -159,3 +160,43 @@ for (const count of [5, 10]) {
     assert.deepEqual(saved, [DIGEST, DIGEST]);
   });
 }
+
+// Synthetic Backend #1045 projections. scripts/brokered-outcome-document-choice.postgres.test.js
+// (0762, named handoff) through createRunRequest + startProduction, a same-digest
+// replay and a stale digest. Retry comes from recoverReviewContinuationRequest in
+// review-continuation-recovery.test.js. No file details or grant tokens retained.
+test('only a fresh confirmed Work start wakes Desktop, with no data or extra submission', async t => {
+  const { productionId, expectedPlanDigest } = queue.input;
+  const start = () => startOutcomePlan(productionId, expectedPlanDigest);
+  const target = Object.assign(new EventTarget(), { Event });
+  const events: Event[] = [];
+  target.addEventListener('tukido-work-queued', event => events.push(event));
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: target });
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window'); });
+  let response: Response;
+  const send = t.mock.method(globalThis, 'fetch', async () => response);
+  for (response of [
+    Response.json(queue.refusal, { status: 422 }), Response.json(queue.refusal),
+    Response.json(queue.started, { status: 503 }), Response.json(queue.replay),
+    Response.json({ ...queue.started, production: { ...queue.started.production, id: queue.run.request.id } }),
+    Response.json({ ...queue.started, production: { ...queue.started.production, status: 'failed' } }),
+    new Response(''),
+  ]) {
+    await start();
+    assert.equal(events.length, 0);
+  }
+  send.mock.mockImplementationOnce(async () => { throw new Error('offline'); });
+  await assert.rejects(start(), /offline/);
+  const before = send.mock.callCount();
+  assert.equal(events.length, 0);
+  response = Response.json(queue.started);
+  assert.equal((await start()).confirmed, true);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].constructor, Event);
+  assert.equal('detail' in events[0], false);
+  assert.equal(send.mock.callCount(), before + 1);
+  // A missing or broken optional listener cannot undo the durable receipt.
+  t.mock.method(target, 'dispatchEvent', () => { throw new Error('unavailable'); });
+  response = Response.json(queue.started);
+  assert.equal((await start()).confirmed, true);
+});

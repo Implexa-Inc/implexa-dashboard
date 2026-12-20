@@ -51,6 +51,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
+import { confirmedRunRequestId, notifyWorkQueued } from '@/lib/run-request-receipt';
 import { classifyRunRequestRefusal, type RunRequestRefusal } from '@/lib/run-request-refusal';
 
 export type RecoveryState = 'running' | 'unverifiable' | 'retryable' | 'queued' | 'cancelled' | 'settling' | 'completed' | 'not_review_retry';
@@ -220,6 +221,10 @@ export default function ReviewContinuationRecovery({
         `/api/v2/me/run-requests/${encodeURIComponent(requestId)}/recover-review-continuation`,
         { jwt: session?.access_token, method: 'POST', body: { note: note || undefined } },
       );
+      if (confirmedRunRequestId(result) === requestId && result.request.status === 'pending'
+          && result.reviewRetry?.requeued === true && result.reviewRetry.alreadyQueued === false) {
+        notifyWorkQueued();
+      }
       // Queued is set HERE and nowhere else.
       setQueued(true);
       setState('queued');

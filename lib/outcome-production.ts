@@ -12,6 +12,8 @@
  * the backend's own human-readable reasons.
  */
 
+import { notifyWorkQueued } from './run-request-receipt.ts';
+
 export type OutcomeQuality = 'fast' | 'balanced' | 'best';
 const MAX_OUTCOME_SPECIALISTS = 10;
 export const MAX_OUTCOME_NODES = MAX_OUTCOME_SPECIALISTS + 1;
@@ -713,8 +715,13 @@ export async function startOutcomePlan(productionId: string, expectedPlanDigest:
   });
   const body = await response.json().catch(()=>null);
   const returnedId = typeof body?.productionId==='string' ? body.productionId : body?.production?.id;
+  const confirmed = response.ok && body?.ok === true && returnedId === productionId;
+  // The same start can be replayed for an executing or already settled plan.
+  if (confirmed && !body.replayed && body.production?.id === productionId && body.production.status === 'executing') {
+    notifyWorkQueued();
+  }
   return {
-    confirmed:response.ok && body?.ok===true && returnedId===productionId,
+    confirmed,
     stale:response.status===409 || response.status===422 && body?.reason==='plan_digest_mismatch',
     refusal:response.status===422 && typeof body?.error==='string' ? body.error : null,
   };

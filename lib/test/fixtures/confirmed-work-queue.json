@@ -1,0 +1,55 @@
+{
+  "run": {
+    "ok": true,
+    "request": {
+      "id": "a03d0625-0e89-4e3b-b2aa-abef7d41d9db",
+      "kind": "run",
+      "status": "pending"
+    }
+  },
+  "input": {
+    "productionId": "8a86253e-dfbc-4b77-be81-244c6b0e960c",
+    "expectedPlanDigest": "0ab819fc52ec8269971c6e831b9f587ca33b8a4cb94af87b3cb0fce5b35ee919"
+  },
+  "started": {
+    "ok": true,
+    "production": {
+      "id": "8a86253e-dfbc-4b77-be81-244c6b0e960c",
+      "status": "executing"
+    },
+    "grants": [
+      {
+        "ordinal": 0,
+        "status": "issued"
+      },
+      {
+        "ordinal": 1,
+        "status": "issued"
+      }
+    ]
+  },
+  "replay": {
+    "ok": true,
+    "production": {
+      "id": "8a86253e-dfbc-4b77-be81-244c6b0e960c",
+      "status": "executing"
+    },
+    "replayed": true
+  },
+  "refusal": {
+    "ok": false,
+    "error": "the approved plan digest is missing or no longer current",
+    "reason": "plan_digest_mismatch"
+  },
+  "retry": {
+    "ok": true,
+    "request": {
+      "id": "76669b5c-bb85-4785-820a-6103cbc90316",
+      "status": "pending"
+    },
+    "reviewRetry": {
+      "requeued": true,
+      "alreadyQueued": false
+    }
+  }
+}

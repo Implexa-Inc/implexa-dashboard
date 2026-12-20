@@ -28,7 +28,7 @@ import { createClient } from '@/lib/supabase/client';
 import { subscribeLiveFeed, notifyRunActivity } from '@/lib/live-feed-poll';
 import { callBackend, BackendError } from '@/lib/api';
 import { projectBundleRefusal, type ProjectBundleRefusal } from '@/lib/project-bundle-refusal';
-import { confirmedRunRequestId } from '@/lib/run-request-receipt';
+import { confirmedRunRequestId, notifyWorkQueued } from '@/lib/run-request-receipt';
 import { mapActivationChecklist } from '@/lib/activation-core';
 import { prepareInstalledRuntime, type InstalledRuntimeTarget, type InstalledRuntimeSetupResult } from '@/lib/installed-agent-runtime';
 import { prepareOwnerTrial, submitOwnerTrial, type PreparedOwnerTrial } from '@/lib/managed-browser-owner-trial';
@@ -1376,6 +1376,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       // Other mounted surfaces (the second <AgentActions/>, Home) should see
       // this run promptly — snap the shared live-feed cadence back to base.
       notifyRunActivity();
+      if (res.request.status === 'pending' && !res.idempotent && !res.alreadyQueued) notifyWorkQueued();
       setMsg('Queued. It runs hands-off on your computer (Claude open / Mac awake) — the result lands in your Tukido inbox, usually within a few minutes.');
       // Land the user where the run actually shows itself starting — the Active
       // Agents loader on /workflows (founder ask: "redirect to agent home so I can

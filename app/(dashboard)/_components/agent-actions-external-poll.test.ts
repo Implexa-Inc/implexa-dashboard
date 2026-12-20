@@ -27,6 +27,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from '../../../lib/test/render.ts';
+import queue from '../../../lib/test/fixtures/confirmed-work-queue.json' with { type: 'json' };
 
 const src = readFileSync(join(import.meta.dirname, 'agent-actions.tsx'), 'utf8');
 
@@ -96,13 +97,13 @@ async function renderAnother(inFlight: 'running' | 'queued', duplicate = false, 
       managerTrainingRequirements:value.home.managerTrainingRequirements,trainingTest:selected}:value;}
     if (path.includes('/setup')&&control.loadSetup)return control.loadSetup();
     if (path==='/api/v2/me/run-input-preparations/fresh-request')return {ok:true,preparation:{id:control.preparationId?.()||'fresh-request',state:control.preparationState?.()||'working',runRequestId:control.preparedRequestId?control.preparedRequestId():'fresh-request'}};
-    if (path==='/api/v2/me/run-requests/fresh-request')return {request:{status:control.readStatus?.()||'pending',...(control.requestFailure?{failure_reason:'prelaunch_refused'}:{})}};
+    if (path==='/api/v2/me/run-requests/'+(control.deferred?'fresh-request':queue.run.request.id))return {request:{status:control.readStatus?.()||'pending',...(control.requestFailure?{failure_reason:'prelaunch_refused'}:{})}};
     if (path.includes('/setup')) return { schema: [{ key: 'format', question: 'Format', kind: 'text', optional: true }],
       answers: { format: '16:9' }, note: '', runInputDefaults: { brief: 'same preserved input' } };
     if (path.includes('/run-precheck')) return { ok: true, fingerprint: 'same-fingerprint',
       duplicate: duplicate ? { message: 'The same input has an open run.', runId: 'existing-run' } : null };
     if (path === '/api/v2/me/run-admission') return control.readAdmission ? control.readAdmission() : { ok: true, admitted: true };
-    if (path === '/api/v2/me/run-requests') return control.deferred?{ok:true,preparing:true,preparation:{id:'fresh-request'}}:{ ok: true, request: { id: 'fresh-request' } };
+    if (path === '/api/v2/me/run-requests') return control.deferred?{ok:true,preparing:true,preparation:{id:'fresh-request'}}:queue.run;
     return { ok: true };
   } });
 }
@@ -114,6 +115,8 @@ test('a deferred file stays in the run form through admission and an explicit no
   const r = await renderAnother('running', false, false, null, { inputContract: { version: 1, fields: [
     { key: 'brief', label: 'Presenter video', kind: 'file', cardinality: 'one', required: true, order: 1 },
   ] } }, { deferred: true, readAdmission: () => ++admissions === 1 ? firstAdmission : { ok: true, admitted: true } });
+  let wakes = 0;
+  r.window.addEventListener('tukido-work-queued', () => wakes++);
   const births = () => r.calls.backend.filter((call) => call.path === '/api/v2/me/run-requests');
   try {
     await r.click(r.getByText('Run another…'));
@@ -139,6 +142,7 @@ test('a deferred file stays in the run form through admission and an explicit no
 
     await r.click(r.getByText('Save & run'));
     assert.equal(births().length, 1);
+    assert.equal(wakes, 0, 'background preparation is not a queued request');
     const body = (births()[0].init as { body: { deferredInputManifest: Record<string, { selectionId: string }> } }).body;
     assert.equal(body.deferredInputManifest.brief.selectionId, '44444444-4444-4444-8444-444444444444');
     assert.equal(r.document.querySelector('[role=dialog]'), null);
@@ -189,11 +193,15 @@ test('a prepared Training test keeps the ordinary inputs and admission, and carr
 for (const status of ['running', 'queued'] as const) {
   test(`a separately observed ${status} run permits one new normal, version-bound submission`, async () => {
     const r = await renderAnother(status);
+    let wakes = 0;
+    r.window.addEventListener('tukido-work-queued', () => wakes++);
     try {
       await r.click(r.getByText('Run another…'));
       assert.match(r.text(), /does not stop, retry or change that run/);
       assert.ok(r.getByText('View existing runs'));
+      assert.equal(wakes, 0);
       await r.click(r.getByText('Save & run'));
+      assert.equal(wakes, 1);
       const paths = r.calls.backend.map(c => c.path);
       const pre = paths.findIndex(p => p.includes('/run-precheck'));
       const admission = paths.indexOf('/api/v2/me/run-admission');
