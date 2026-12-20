@@ -96,7 +96,7 @@ import {
 export type ReviewRoomProps = {
   /** Finished-run summaries share the player and layout. Recovered exports have their own revision entry. */
   finishedView?: {afterResult?:ReactNode;checks?:ReactNode;fallbackResult?:ReactNode} & (
-    {kind?:'regular';reviewHref:string;changes:ReactNode}
+    {kind?:'regular';reviewHref:string;changes:ReactNode;teamInput?:boolean}
     | {kind:'recovered';reviewHref:string|null}
   );
   /** Reuses the same annotation writer; revision controls stay in Review Room. */
@@ -1695,6 +1695,16 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     const canAccept=!historicalProvenanceUnavailable&&!issuesUnavailable&&!resolutionsUnavailable&&!proxyPreview
       &&acts.canAccept&&submitView.mode==='accept_result'&&submitView.primaryEnabled;
     const canRequestChanges=!historicalProvenanceUnavailable&&!issuesUnavailable&&!resolutionsUnavailable&&activeIssues.length===0&&!['submitting','submitted'].includes(session?.state||'');
+    // Preserve the draft and Review link. The existing owner form sends only
+    // its own instructions and never submits these notes.
+    const canContinueTeamDraft = view.kind !== 'recovered' && view.teamInput && !frozen && !isApprovalHold
+      && !revisionRequested && !unresolvedPrior.length && drafts.length > 0 && !hasExternalReviewTarget
+      && ['session','issues','artifacts','review_artifacts','reviewer_resolutions','carry_membership'].every(key => sources[key] === 'ready')
+      && session?.state === 'draft' && session.id === props.session?.id && session.runId === runId
+      && session.submittedRequestId === null && session.submittedIssueIds === null && !session.carriedIssueIds?.length
+      && drafts.every(issue => issue.sessionId === session.id && issue.runId === runId
+        && issue.purpose === 'revision' && issue.submittedRequestId === null && !isIssueStale(issue, artifacts)
+        && artifacts.some(file => file.id === issue.artifactId && file.runId === runId && file.role === 'final_output'));
     const showActionCard=!revisionRequested && (view.kind==='recovered' ? !!view.reviewHref : !accepted);
     const reviewControls = view.kind === 'recovered' ? (
       view.reviewHref ? <>
@@ -1714,8 +1724,9 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           {notice&&<p role="status">{notice}</p>}
           {accepted?<p className="text-state-ok">You accepted this result.</p>:revisionRequested?null:canAccept?<button type="button" className="btn-primary" disabled={busy} onClick={()=>void onPrimary()}>{busy?'Accepting…':'Accept result'}</button>:<p role="status">{historicalProvenanceUnavailable||issuesUnavailable||resolutionsUnavailable?'Review details could not be verified. Open the review before accepting.':proxyPreview?'The final result is not ready for acceptance.':'Open the review to check what is needed before accepting.'}</p>}
           {confirmDiscard&&<p role="alert">Your saved notes are unchanged. Open the review to decide what to keep before accepting.</p>}
-          {canRequestChanges && view.changes && <details className="finished-changes">
+          {(canRequestChanges || canContinueTeamDraft) && view.changes && <details className="finished-changes">
             <summary>Request changes</summary>
+            {view.teamInput && <p className="workspace-decision-copy">This request can reuse the original inputs and delivered files. It won’t include unsent Review comments. Enter the changes you want to send below.</p>}
             {view.changes}
           </details>}
           <a className="finished-markup" href={view.reviewHref}><strong>{revisionRequested?'View feedback and revision':canRequestChanges?'Mark up the result':'Continue editing this result'}</strong><span>{revisionRequested?'See the saved notes and revision status →':!canRequestChanges&&activeIssues.length?`${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'} on this result →`:'Mark exact moments and run again with your changes →'}</span></a>

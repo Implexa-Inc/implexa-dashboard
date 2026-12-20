@@ -88,6 +88,11 @@ const COPY: Record<string, { kind: RefusalKind; message: string; action: Refusal
     message: 'That Review Room revision already finished. Start a new continuation for any further changes.',
     action: { type: 'start_new_work' },
   },
+  planned_file_revision_source_unavailable: {
+    kind: 'terminal',
+    message: 'Tukido couldn’t verify the original team delivery. Open the original result in Work to request changes. Nothing was queued.',
+    action: { type: 'none' },
+  },
   review_submission_not_retryable: {
     kind: 'terminal',
     message: 'That Review Room revision is closed and cannot be retried. Start a new continuation for any further changes.',

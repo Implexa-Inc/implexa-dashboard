@@ -12,6 +12,7 @@
  */
 
 import { BackendError, callBackend } from './api.ts';
+import type { ReviewPacket } from './review.ts';
 import {
   parseProductionListResponse, parseProductionResponse, parseReceiptResponse,
   type Production, type ProductionReceipt,
@@ -32,6 +33,35 @@ import {
  * would be a claim about the future with no evidence behind it.
  */
 export type ReceiptStatus = 'ready' | 'none' | 'unavailable';
+
+/**
+ * 0762 proves a single typed file from the successful predecessor when the
+ * recipient settles. Match the original owner request and both lineages.
+ * Only this display decision leaves the server. Continue rechecks authority.
+ */
+export function teamFileContinuation(
+  runId: string, lineage: ProductionLineage | null | undefined, packet: ReviewPacket,
+  bindings: unknown,
+): boolean {
+  if (!lineage?.isAuthoritative || lineage.superseded || lineage.viewedRunId !== runId
+    || lineage.authoritativeRunId !== runId || !lineage.settled || lineage.productionState !== 'succeeded'
+    || lineage.ordinal !== 1 || lineage.role !== 'produce_outcome' || lineage.nodeState !== 'settled'
+    || lineage.nodeOutcomeLabel !== 'succeeded' || lineage.authoritativeRunState !== 'completed'
+    || lineage.authoritativeRunStatus !== 'completed') return false;
+  const run = packet.run;
+  if (!packet.live || run?.id !== runId || run.runState !== 'completed' || run.status !== 'completed'
+    || run.reviewStatus !== 'none' || run.holdKind !== null || run.closeReason !== 'brokered_input_settlement_verified'
+    || !packet.submissionAbsent || packet.sources.run !== 'ready' || packet.sources.lineage !== 'ready'
+    || packet.lineage.rootRunId !== runId || packet.lineage.versions.some(v => v.runState !== 'completed')) return false;
+  if (!bindings || typeof bindings !== 'object' || Array.isArray(bindings)) return false;
+  const entries = Object.entries(bindings);
+  if (entries.length !== 1) return false;
+  const [[slot, file]] = entries;
+  return !!slot && !['document', 'project_bundle', 'map_clip', 'video', 'video_master'].includes(slot)
+    && !slot.startsWith('specialist_') && !!file && typeof file === 'object' && Object.keys(file).length === 2
+    && typeof file.artifactId === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(file.artifactId)
+    && typeof file.sha256 === 'string' && /^[a-f0-9]{64}$/.test(file.sha256);
+}
 
 export type OutcomeProductionLoad =
   | { status: 'ok'; production: Production; receipt: ProductionReceipt | null; receiptStatus: ReceiptStatus }

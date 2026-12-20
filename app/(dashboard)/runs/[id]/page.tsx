@@ -29,7 +29,7 @@ import StepTraceRefresh from '../../_components/step-trace-refresh';
 import RunStepTrace from '../../_components/run-step-trace';
 import ProductionLineageBanner from '../../_components/production-lineage-banner';
 import { supersedesFailureNarrative } from '../../_components/production-lineage-narrative';
-import { loadProductionLineage } from '@/lib/outcome-production-load';
+import { loadProductionLineage, teamFileContinuation } from '@/lib/outcome-production-load';
 import { RunStateBadge } from '../../_components/run-state-badge';
 import ControlPlaneRetry from '../../_components/control-plane-retry';
 import { readCapabilityRetryOrigin } from './capability-retry-origin';
@@ -404,10 +404,14 @@ export default async function RunDetailPage({
   // degraded fetch here is silently safe, never a broken page.
   let engineRouting: { original_preference?: string | null; selected_executor?: string | null; selection_reason?: string | null; failure_reason?: string | null; launch_failure_reason?: string | null; launch_acknowledged_at?: string | null; lifecycle_state?: string | null; brokered_local_input_manifest?: unknown; learning_context?: { rules?: Array<{ id: string; version: number; versionDigest: string; ruleClass: string; instruction: string }> } | null } | null = null;
   let directRequestId: string | null = null;
+  let teamBindings: unknown = null;
   let learningSourceAvailable = true;
   try {
-    const { data, error } = await supabase.from('run_requests')
-      .select('id, kind, source, user_id, organization_id, run_id, original_preference, selected_executor, selection_reason, failure_reason, launch_failure_reason, learning_context, launch_acknowledged_at, lifecycle_state, brokered_local_input_manifest').eq('run_id', r.id).maybeSingle();
+    const routingFields = 'id, kind, source, user_id, organization_id, run_id, original_preference, selected_executor, selection_reason, failure_reason, launch_failure_reason, learning_context, launch_acknowledged_at, lifecycle_state, brokered_local_input_manifest';
+    const brokered = r.run_close_reason === 'brokered_input_settlement_verified';
+    const requests = supabase.from('run_requests');
+    const routing = brokered ? requests.select(`${routingFields}, status, input_bindings`) : requests.select(routingFields);
+    const { data, error } = await routing.eq('run_id', r.id).maybeSingle();
     if (error) {
       learningSourceAvailable = false;
       // Preserve the pre-0190 routing disclosure while making the learning
@@ -418,11 +422,14 @@ export default async function RunDetailPage({
       engineRouting = legacy.data || null;
     } else {
       engineRouting = data || null;
-      if (data?.kind === 'run' && (data.source === 'dashboard' || data.source === 'desktop')
+      if (data?.kind === 'run'
         && data.run_id === r.id && data.user_id === session.user.id && data.organization_id === profile.organization_id
         && typeof data.id === 'string' && UUID_RE.test(data.id)
         && contextReadSucceeded && (!executionContext || executionContext.request_id === data.id)) {
-        directRequestId = data.id;
+        if (data.source === 'dashboard' || data.source === 'desktop') directRequestId = data.id;
+        if (brokered && data.source === 'outcome_orchestration' && 'input_bindings' in data && 'status' in data && data.status === 'done'
+          && data.lifecycle_state === 'succeeded' && Array.isArray(data.brokered_local_input_manifest)
+          && data.brokered_local_input_manifest.length === 0) teamBindings = data.input_bindings;
       }
       // A manual/legacy run with no request row has no authoritative prepared
       // learning source. Treat that as unavailable, never as a proven empty set.
@@ -1012,6 +1019,8 @@ export default async function RunDetailPage({
   const showProgressLayout = info.state !== 'completed' || held || showRunProblem;
   const surface = resultSurface({ runId:r.id, completed:!showProgressLayout, closeReason, provenanceAvailable:artifactProvenanceAvailable, reviewLive:competencePacket.live, reviewRunId:competencePacket.run?.id });
   const showFinishedReview = surface === 'review';
+  const teamInput = showFinishedReview && closeReason === 'brokered_input_settlement_verified'
+    && teamFileContinuation(r.id, productionLineage, competencePacket, teamBindings);
   const showRecoveredResult = surface === 'owner_export';
   const packetRun = competencePacket.run;
   const recoveredArtifact = showRecoveredResult && competencePacket.live
@@ -1419,7 +1428,7 @@ export default async function RunDetailPage({
     historicalCandidates={competencePacket.historicalCandidates} production={competencePacket.production} issues={competencePacket.issues}
     session={competencePacket.session} reviewArtifacts={competencePacket.reviewArtifacts} sources={competencePacket.sources}
     isApprovalHold={false} versions={competencePacket.lineage.versions}
-    finishedView={{reviewHref:`/review/${encodeURIComponent(r.id)}`,changes:continueBox,checks:judgmentPanel,
+    finishedView={{reviewHref:`/review/${encodeURIComponent(r.id)}`,teamInput,changes:continueBox,checks:judgmentPanel,
       fallbackResult:r.output_markdown?<div className="prose prose-sm max-w-none"><RunMarkdown markdown={r.output_markdown} workspaceRoot={workspaceRoot}/></div>:undefined,
       afterResult:<VerifiedArtifacts artifacts={verifiedArtifacts} runId={r.id} finished/>}}/> : null;
   const recoveryWarning = artifactProvenanceAvailable && r.run_state === 'completed'
