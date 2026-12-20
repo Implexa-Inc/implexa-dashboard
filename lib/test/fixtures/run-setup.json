@@ -175,5 +175,91 @@
       "raw_presenter_video": "/synthetic/clip.mp4",
       "creative_brief": "Synthetic sample"
     }
+  },
+  "watch": {
+    "read": {
+      "ok": true,
+      "slug": "synthetic-video-setup",
+      "source": "generated",
+      "schema": [
+        {
+          "key": "creative_brief",
+          "question": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance.",
+          "kind": "text",
+          "freshEachRun": true,
+          "optional": true
+        }
+      ],
+      "answers": {},
+      "effectiveAnswers": {},
+      "note": "",
+      "missing": [
+        {
+          "key": "creative_brief",
+          "question": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance.",
+          "kind": "text",
+          "freshEachRun": true,
+          "optional": true
+        }
+      ],
+      "missingRequired": [],
+      "missingOptional": [
+        {
+          "key": "creative_brief",
+          "question": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance.",
+          "kind": "text",
+          "freshEachRun": true,
+          "optional": true
+        }
+      ],
+      "complete": false,
+      "needs_setup": false,
+      "readyToRun": true,
+      "retiredKeys": [],
+      "runInputDefaults": {}
+    },
+    "request": {
+      "source": "generated",
+      "answers": {
+        "creative_brief": "Use the reviewed brief",
+        "__agent_note": ""
+      }
+    },
+    "saved": {
+      "ok": true,
+      "slug": "synthetic-video-setup",
+      "source": "generated",
+      "schema": [
+        {
+          "key": "creative_brief",
+          "question": "Optional creative brief — audience, brand, tone, evidence, exclusions, or production guidance.",
+          "kind": "text",
+          "freshEachRun": true,
+          "optional": true
+        }
+      ],
+      "answers": {
+        "creative_brief": "Use the reviewed brief",
+        "__agent_note": ""
+      },
+      "effectiveAnswers": {
+        "creative_brief": "Use the reviewed brief",
+        "__agent_note": ""
+      },
+      "note": "",
+      "missing": [],
+      "missingRequired": [],
+      "missingOptional": [],
+      "complete": true,
+      "needs_setup": false,
+      "readyToRun": true,
+      "retiredKeys": [],
+      "runInputDefaults": {}
+    },
+    "admission": {
+      "ok": true,
+      "admitted": true,
+      "unclassified": true
+    }
   }
 }

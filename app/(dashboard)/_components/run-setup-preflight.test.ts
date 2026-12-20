@@ -7,7 +7,7 @@ import { render } from '../../../lib/test/render.ts';
 // in workflow-config-run-input-defaults.test.js. Same pin and CONTRACT, plus
 // trainingRunPreflight from the installed-customer service test's fakeDb.
 const read = (file: string) => JSON.parse(readFileSync(new URL('../../../lib/' + file, import.meta.url), 'utf8'));
-const { preflight, inputContract, empty, questions, saved } = read('test/fixtures/run-setup.json');
+const { preflight, inputContract, empty, questions, saved, watch } = read('test/fixtures/run-setup.json');
 const props = { slug: empty.slug, source: empty.source, isActive: true, runLabel: 'Run',
   workflowVersionId: preflight.workflowVersionId, inputContractDigest: 'c'.repeat(64), inputContract };
 const target = { slug: props.slug, versionId: props.workflowVersionId, accountId: '10000000-0000-4000-8000-000000000001' };
@@ -151,4 +151,124 @@ test('Check again preserves a prepared Training test and repeats both reads befo
     assert.deepEqual(r.calls.backend.map(c => c.path), [trainingPath, setupPath, trainingPath, setupPath]);
     assert.ok(r.getByText('▶ Run now').matches(':disabled'));
   } finally { r.cleanup(); }
+});
+
+// The same real setup handlers, with one preference and no typed inputs,
+// plus /me/run-admission for the unclassified version on that fixture.
+const watched = { ...props, activeVersionNumber: 1, inputContract: null, inputContractDigest: null };
+const update = (version: number) => ({ ...watched, pendingUpdate: { version, state: 'pending' } });
+const requestPath = '/api/v2/me/run-requests';
+const admissionPath = '/api/v2/me/run-admission';
+
+test('an explicit installed choice is valid only for the displayed agent and exact version pair', async () => {
+  const r = await render('agent-actions.tsx', update(2), { backend: path => {
+    if (path === readinessPath) return preflight;
+    if (path === setupPath) return empty;
+    if (path === admissionPath) return watch.admission;
+    unexpected(); // Both the advisory check and actual POST stop here.
+  } });
+  const choice = () => r.getByText('Use my current agent for this run.').querySelector('input')!;
+  const submit = () => r.getByText('Run installed version') as HTMLButtonElement;
+  try {
+    assert.equal(r.queryByText('Open in a session to watch'), null);
+    await r.click(r.getByText(/^Run$/));
+    assert.match(r.text(), /version 1.*Available update: version 2/);
+    assert.ok(submit().disabled && !choice().checked);
+    await r.click(submit());
+    assert.equal(r.calls.backend.length, 2);
+    await r.click(choice());
+    assert.ok(!submit().disabled && choice().checked);
+    await r.rerender(update(3));
+    assert.ok(submit().disabled && !choice().checked);
+    await r.rerender(update(2));
+    assert.ok(submit().disabled && !choice().checked, 'the earlier selection cannot come back');
+    await r.click(choice());
+    await r.rerender({ ...update(2), slug: 'another-agent' });
+    assert.ok(submit().disabled);
+    assert.equal(r.queryByText('Use my current agent for this run.'), null);
+    await r.rerender(update(2));
+    assert.ok(!choice().checked);
+    await r.click(choice());
+    await r.rerender({ ...update(2), workflowVersionId: 'changed' });
+    assert.ok(submit().disabled);
+    await r.rerender(update(2));
+    assert.ok(submit().disabled && !choice().checked);
+    await r.click(choice());
+    await r.click(submit());
+    const posts = r.calls.backend.filter(c => c.path === requestPath);
+    assert.equal(posts.length, 1);
+    assert.equal((posts[0].init as any).body.allowSupersededInstalledVersion, true);
+  } finally { r.cleanup(); }
+});
+
+test('an update during admission stops a previously confirmed request before submission', async () => {
+  const gate = Promise.withResolvers<unknown>();
+  const r = await render('agent-actions.tsx', update(2), { backend: path => {
+    if (path === readinessPath) return preflight;
+    if (path === setupPath) return empty;
+    if (path === admissionPath) return gate.promise;
+    unexpected();
+  } });
+  try {
+    await r.click(r.getByText(/^Run$/));
+    await r.click(r.getByText('Use my current agent for this run.').querySelector('input')!);
+    await r.click(r.getByText('Run installed version'));
+    assert.equal(r.calls.backend.at(-1)?.path, admissionPath);
+    await r.rerender(update(3));
+    await r.act(() => gate.resolve(watch.admission));
+    assert.ok(!r.calls.backend.some(c => c.path === requestPath));
+    assert.match(r.text(), /agent version changed/i);
+  } finally { r.cleanup(); }
+});
+
+test('Watch uses the reviewed preference exactly once and never hands off on a stale version or failed save', async () => {
+  for (const stage of ['unchanged', 'before submit', 'saving', 'copying', 'save refused']) {
+    const gate = Promise.withResolvers<unknown>();
+    const prompts: string[] = [], copies: string[] = [];
+    let reads = 0;
+    const r = await render('agent-actions.tsx', watched, {
+      backend: path => {
+        if (path === readinessPath) return preflight;
+        if (path === setupPath && ++reads === 1) return watch.read;
+        if (path === setupPath.split('?')[0]) return stage === 'saving' ? gate.promise
+          : stage === 'save refused' ? { ok: false } : watch.saved;
+        unexpected();
+      },
+      bridge: { handoffAgent: async (prompt: string) => { prompts.push(prompt); return { ok: true, mode: 'deeplink' }; } },
+    });
+    try {
+      Object.defineProperty(r.window.navigator, 'clipboard', { value: { writeText: async (value: string) => {
+        copies.push(value);
+        if (stage === 'copying') await gate.promise;
+      } } });
+      await r.click(r.getByText('Open in a session to watch'));
+      const input = r.document.querySelector<HTMLInputElement>('input[placeholder="Type your answer"]')!;
+      await r.act(() => {
+        Object.getOwnPropertyDescriptor(r.window.HTMLInputElement.prototype, 'value')!.set!.call(input, watch.request.answers.creative_brief);
+        input.dispatchEvent(new r.window.Event('input', { bubbles: true }));
+      });
+      if (stage === 'before submit') {
+        await r.rerender(update(2));
+        assert.ok(r.getByText('Open in Claude →').matches(':disabled'));
+        assert.match(r.text(), /agent version changed/i);
+        assert.equal(r.queryByText('Use my current agent for this run.'), null);
+      }
+      await r.click(r.getByText('Open in Claude →'));
+      if (stage === 'saving' || stage === 'copying') {
+        await r.rerender(update(2));
+        await r.act(() => gate.resolve(watch.saved));
+      }
+      assert.equal(reads, 1);
+      assert.equal(copies.length, Number(stage === 'unchanged' || stage === 'copying'));
+      assert.equal(prompts.length, Number(stage === 'unchanged'));
+      assert.ok(!r.calls.backend.some(c => c.path === requestPath || c.path === admissionPath));
+      if (stage === 'unchanged') {
+        const save = r.calls.backend.find(c => c.path === setupPath.split('?')[0]);
+        assert.deepEqual(JSON.parse(JSON.stringify((save?.init as any).body)), watch.request);
+        assert.ok(prompts[0].includes(watch.request.answers.creative_brief));
+        assert.equal(prompts[0], copies[0]);
+      }
+      if (stage === 'save refused') assert.match(r.document.querySelector('[role=dialog]')?.textContent ?? '', /couldn’t confirm/);
+    } finally { r.cleanup(); }
+  }
 });
