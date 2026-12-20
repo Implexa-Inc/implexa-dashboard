@@ -46,34 +46,52 @@ function pickerField(inputType: OutcomeInputType): WorkflowInputField {
   };
 }
 
-function TeamReview({ pair, first, next, input }: {
-  pair: OutcomeAgentHandoff; first: string; next: string; input: string;
-}) {
-  const [review, setReview] = useState<ReturnType<typeof parseTeamReview> | 'loading'>('loading');
+type TeamCheck = ReturnType<typeof parseTeamReview> | 'loading';
+
+function useTeamReview(pair?: OutcomeAgentHandoff) {
+  const [result, setResult] = useState<{ key: string; review: TeamCheck }>();
   const [check, setCheck] = useState(0);
-  const { producer_version_id, consumer_version_id, input_type } = pair;
+  const { producer_version_id, consumer_version_id, input_type } = pair ?? {};
+  const key = JSON.stringify([producer_version_id, consumer_version_id, input_type, check]);
   useEffect(() => {
+    if (!producer_version_id || !consumer_version_id || !input_type) {
+      setResult(undefined);
+      return;
+    }
     let current = true;
     const selection = { producer_version_id, consumer_version_id, input_type };
-    setReview('loading');
     void fetch('/api/outcome-productions', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ action: 'agent_handoffs', agent_handoff: selection }),
     }).then(async response => {
-      const checked = parseTeamReview(response.ok ? await response.json() : null, selection);
-      if (current) setReview(checked);
-    }).catch(() => { if (current) setReview('unavailable'); });
+      const review = parseTeamReview(response.ok ? await response.json() : null, selection);
+      if (current) setResult({ key, review });
+    }).catch(() => { if (current) setResult({ key, review: 'unavailable' }); });
     return () => { current = false; };
-  }, [producer_version_id, consumer_version_id, input_type, check]);
+  }, [producer_version_id, consumer_version_id, input_type, key]);
 
+  const review: TeamCheck = result?.key === key ? result.review : 'loading';
+  const blocked = !!pair && (review === 'loading' || review === 'unavailable'
+    || (typeof review === 'object' && review.commandSetupRequired.length > 0));
+  return { review, blocked, recheck: () => setCheck(n => n + 1) } as const;
+}
+
+function TeamReview({ review, recheck, first, next, input }: {
+  review: TeamCheck; recheck: () => void; first: string; next: string; input: string;
+}) {
   return <div role="status" aria-label="Team check" className="space-y-1 rounded-lg border border-ink-700 p-3 text-secondary">
     {review === 'loading' ? <p>Checking both installed versions…</p>
       : review === 'unavailable' ? <p>Team check unavailable. The final cost is unknown.{' '}
-        <button type="button" className="underline" onClick={() => setCheck(n => n + 1)}>Check again</button></p>
+        <button type="button" className="underline" onClick={recheck}>Check again</button></p>
       : review === 'unconfirmed' ? <p>This pair has no confirmed private recommendation. Planning will check your selection. The final cost is unknown.</p>
       : <>
         <p className="font-medium">{first} → {next}</p>
         <p>The first agent produces a file the second accepts for “{input}”. Your file and this computer still need to be checked.</p>
+        {review.commandSetupRequired.length > 0 && <div className="space-y-1">
+          <p className="font-medium">Command access needed before planning</p>
+          {review.commandSetupRequired.map(role => <p key={role}>In Your agents, open Setup for {role === 'producer' ? first : next} and review Run commands.</p>)}
+          <button type="button" className="underline" onClick={recheck}>Check again</button>
+        </div>}
         <p>At least {review.minWorkCredits} Work credits if both start. Each agent uses one credit per minute, rounded up.</p>
         <p>Paid-provider limit {formatMinor(review.providerLimitMinor, review.currency)}. The final cost, including any rental, is unknown.</p>
       </>}
@@ -156,6 +174,7 @@ export default function OutcomeEntry() {
   const agentHandoff:OutcomeAgentHandoff|undefined=producer&&successor?{
     producer_version_id:producer.versionId,consumer_version_id:successor.agent.versionId,input_type:successor.input.type,
   }:undefined;
+  const team = useTeamReview(supportsTeamReview ? agentHandoff : undefined);
   const agentInputs = declaredOutcomeInputs(handoffAgents ?? [], agentHandoff);
   const acceptsRole = (key: string) => isStandardOutcomeInput(key) || agentInputs.has(key);
   const invalidInput = artifacts.some(file => !acceptsRole(file.inputType));
@@ -192,7 +211,7 @@ export default function OutcomeEntry() {
   const needsWorkCredits = Number.isInteger(parsedCredits) && parsedCredits >= 1 && parsedCredits < minimumWorkCredits;
   const requestReady = goal.trim().length >= 8 && Number.isInteger(parsedCredits)
     && parsedCredits >= minimumWorkCredits && parsedCredits <= 100000
-    && !invalidInput && (!producerVersion || !!agentHandoff);
+    && !team.blocked && !invalidInput && (!producerVersion || !!agentHandoff);
   const instructionsDirty = canonicalOutcomeText(runInstructions) !== plannedRunInstructions;
   const runInstructionsError = canonicalOutcomeText(runInstructions).length > MAX_RUN_INSTRUCTIONS
     ? `Run instructions must be at most ${MAX_RUN_INSTRUCTIONS.toLocaleString()} characters.`
@@ -282,7 +301,7 @@ export default function OutcomeEntry() {
   }
 
   async function requestPlan(choice = selectedTask, artifactOverride = artifacts) {
-    if (prepareInFlight.current !== null) return;
+    if (team.blocked || prepareInFlight.current !== null) return;
     const instructionsForRequest = canonicalOutcomeText(runInstructions);
     const goalForRequest = canonicalOutcomeText(goal);
     if (goalForRequest.length > MAX_OUTCOME_GOAL) {
@@ -405,7 +424,7 @@ export default function OutcomeEntry() {
   }
 
   async function startProduction() {
-    if (startInFlight.current || instructionsDirty || runInstructionsError
+    if (team.blocked || startInFlight.current || instructionsDirty || runInstructionsError
       || plan.phase !== 'plan' || plan.outcome.kind !== 'plan') return;
     startInFlight.current = true;
     const selected = plan.outcome;
@@ -528,7 +547,7 @@ export default function OutcomeEntry() {
                   </select>
                 </label>}
                 {supportsTeamReview && producer && successor && agentHandoff && <TeamReview
-                  key={producerVersion + ':' + consumerInput} pair={agentHandoff} first={producer.name}
+                  review={team.review} recheck={team.recheck} first={producer.name}
                   next={successor.agent.name} input={successor.input.label}/>}
                 {producer && <button type="button" className="text-secondary underline"
                   onClick={() => { edit(setProducerVersion)(''); setConsumerInput(''); }}>Clear team selection</button>}
@@ -553,7 +572,7 @@ export default function OutcomeEntry() {
           <p className="workspace-decision-copy">{clarification.question}</p>
           <p className="text-reading text-ink-400">Choose a task. Tukido will recommend an agent for it.</p>
           <div className="flex flex-wrap gap-2">{clarification.choices.map(choice => (
-            <button key={choice.taskKey} type="button" disabled={picking} onClick={() => requestPlan(choice)} className="btn-outline">
+            <button key={choice.taskKey} type="button" disabled={team.blocked || picking} onClick={() => requestPlan(choice)} className="btn-outline">
               <span>{choice.label}</span>
               <span className="block text-secondary">{choice.outputTypes.map(type => type.replaceAll('_', ' ')).join(', ')}</span>
             </button>

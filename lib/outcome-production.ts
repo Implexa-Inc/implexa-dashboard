@@ -251,7 +251,16 @@ export function parseTeamReview(value: unknown, pair: OutcomeAgentHandoff) {
       || !['file', 'machine', 'quote', 'confirmation'].every(item => (review.checksPending as unknown[]).includes(item))) {
     return 'unavailable';
   }
-  return parseWorkTerms(review, 2) ?? 'unavailable';
+  const terms = parseWorkTerms(review, 2);
+  if (!terms) return 'unavailable';
+  const roles = review.commandSetupRequired;
+  const pending = review.checksPending.includes('permissions');
+  if (roles === undefined && !pending) return { ...terms, commandSetupRequired: [] };
+  if (!pending || !Array.isArray(roles) || !roles.length || roles.length > 2
+      || new Set(roles).size !== roles.length || !roles.every(role => role === 'producer' || role === 'consumer')) {
+    return 'unavailable';
+  }
+  return { ...terms, commandSetupRequired: roles };
 }
 
 export function parseHandoffAgents(value:unknown):OutcomeHandoffAgent[]|null {

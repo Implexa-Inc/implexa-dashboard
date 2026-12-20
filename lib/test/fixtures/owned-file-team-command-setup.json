@@ -1,0 +1,170 @@
+{
+  "options": {
+    "ok": true,
+    "agents": [
+      {
+        "versionId": "a8d7e7c1-9e43-4be7-84d3-1fb0539f7f20",
+        "familyId": "0764e2e4-8db4-4807-be22-6c2a5919fa44",
+        "name": "Clean the sales CSV",
+        "outputs": [
+          "clean_csv"
+        ],
+        "inputs": [
+          {
+            "type": "source_csv",
+            "label": "Sales data"
+          }
+        ]
+      },
+      {
+        "versionId": "cfde65f1-c7e1-4dc6-9b00-5c238272f686",
+        "familyId": "788bf181-05fa-4972-b444-783b5866d479",
+        "name": "Prepare a board report",
+        "outputs": [
+          "board_report",
+          "workbook"
+        ],
+        "inputs": [
+          {
+            "type": "clean_csv",
+            "label": "Sales data"
+          }
+        ]
+      },
+      {
+        "versionId": "f1ab8006-70bf-48e7-9948-36e36eeb9ac4",
+        "familyId": "fec80ab0-b233-425c-a9a5-210c2b382f67",
+        "name": "Prepare a slide deck",
+        "outputs": [
+          "slide_deck",
+          "workbook"
+        ],
+        "inputs": [
+          {
+            "type": "clean_csv",
+            "label": "Sales data"
+          }
+        ]
+      }
+    ],
+    "supportsTeamReview": true
+  },
+  "ready": {
+    "ok": true,
+    "teamReview": {
+      "producerVersionId": "a8d7e7c1-9e43-4be7-84d3-1fb0539f7f20",
+      "consumerVersionId": "cfde65f1-c7e1-4dc6-9b00-5c238272f686",
+      "basis": "verified_file_handoff",
+      "checksPending": [
+        "file",
+        "machine",
+        "quote",
+        "confirmation"
+      ],
+      "minWorkCredits": 2,
+      "workCreditMs": 60000,
+      "providerLimitMinor": 0,
+      "currency": "USD",
+      "totalWorkCredits": null,
+      "rentalCents": null,
+      "costVerified": false
+    }
+  },
+  "producer": {
+    "ok": true,
+    "teamReview": {
+      "producerVersionId": "a8d7e7c1-9e43-4be7-84d3-1fb0539f7f20",
+      "consumerVersionId": "cfde65f1-c7e1-4dc6-9b00-5c238272f686",
+      "basis": "verified_file_handoff",
+      "checksPending": [
+        "file",
+        "machine",
+        "quote",
+        "confirmation",
+        "permissions"
+      ],
+      "commandSetupRequired": [
+        "producer"
+      ],
+      "minWorkCredits": 2,
+      "workCreditMs": 60000,
+      "providerLimitMinor": 0,
+      "currency": "USD",
+      "totalWorkCredits": null,
+      "rentalCents": null,
+      "costVerified": false
+    }
+  },
+  "both": {
+    "ok": true,
+    "teamReview": {
+      "producerVersionId": "a8d7e7c1-9e43-4be7-84d3-1fb0539f7f20",
+      "consumerVersionId": "cfde65f1-c7e1-4dc6-9b00-5c238272f686",
+      "basis": "verified_file_handoff",
+      "checksPending": [
+        "file",
+        "machine",
+        "quote",
+        "confirmation",
+        "permissions"
+      ],
+      "commandSetupRequired": [
+        "producer",
+        "consumer"
+      ],
+      "minWorkCredits": 2,
+      "workCreditMs": 60000,
+      "providerLimitMinor": 0,
+      "currency": "USD",
+      "totalWorkCredits": null,
+      "rentalCents": null,
+      "costVerified": false
+    }
+  },
+  "consumer": {
+    "ok": true,
+    "teamReview": {
+      "producerVersionId": "a8d7e7c1-9e43-4be7-84d3-1fb0539f7f20",
+      "consumerVersionId": "cfde65f1-c7e1-4dc6-9b00-5c238272f686",
+      "basis": "verified_file_handoff",
+      "checksPending": [
+        "file",
+        "machine",
+        "quote",
+        "confirmation",
+        "permissions"
+      ],
+      "commandSetupRequired": [
+        "consumer"
+      ],
+      "minWorkCredits": 2,
+      "workCreditMs": 60000,
+      "providerLimitMinor": 0,
+      "currency": "USD",
+      "totalWorkCredits": null,
+      "rentalCents": null,
+      "costVerified": false
+    }
+  },
+  "restored": {
+    "ok": true,
+    "teamReview": {
+      "producerVersionId": "a8d7e7c1-9e43-4be7-84d3-1fb0539f7f20",
+      "consumerVersionId": "cfde65f1-c7e1-4dc6-9b00-5c238272f686",
+      "basis": "verified_file_handoff",
+      "checksPending": [
+        "file",
+        "machine",
+        "quote",
+        "confirmation"
+      ],
+      "minWorkCredits": 2,
+      "workCreditMs": 60000,
+      "providerLimitMinor": 0,
+      "currency": "USD",
+      "totalWorkCredits": null,
+      "rentalCents": null,
+      "costVerified": false
+    }
+  }
+}
