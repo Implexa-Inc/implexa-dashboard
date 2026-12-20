@@ -397,23 +397,106 @@ test('missing-plan input verification renders progress beside the input that ini
   } finally { rendered.cleanup(); }
 });
 
-test('one Backend clarification renders only its choices and resubmits the same request with task key', async () => {
-  const rendered = await render('outcome-entry.tsx', {});
+// prepareOutcome with two validated CSV agents matching the same goal in
+// outcome-orchestration.service.test.js's in-memory DB. No live account.
+import question from '../../../lib/test/fixtures/outcome-clarification.json' with { type: 'json' };
+
+async function chooseCleanTask(view: Rendered) {
+  await type(view, view.document.getElementById('outcome-goal')!, inputs.clean.intent.goal);
+  await view.click(planButton(view));
+  const choices = view.document.querySelector('[aria-label="Outcome clarification"]')!;
+  assert.ok(choices.textContent?.includes(question.clarification.question));
+  assert.equal(view.queryByText('Use recommended'), null);
+  const button = Array.from(choices.querySelectorAll('button')).find(el => el.textContent?.includes('Clean the sales CSV'))!;
+  assert.match(button.textContent!, /clean csv/);
+  await view.click(button);
+}
+
+test('an explicit task survives a required Desktop pick and instruction replan without pinning a single agent', async () => {
+  const rendered = await render('outcome-entry.tsx', {}, { bridge: { pickRunInput: async () => inputs.picked } });
   try {
     const calls = stubFetch(rendered, [
-      { status: 200, body: { ok: true, kind: 'clarification_required', clarification: { question: 'Which final outcome?', choices: [{ taskKey: 'video', label: 'Final video', outputTypes: ['video'] }, { taskKey: 'project', label: 'Editable project', outputTypes: ['project'] }] } } },
-      { status: 200, body: planResponse },
+      ...[question, inputs.missing, inputs.options, inputs.clean].map(body => ({status:200, body})),
+      { status: 503, body: null },
     ]);
-    await fillGoal(rendered);
-    await rendered.click(planButton(rendered));
-    assert.ok(rendered.queryByText('Which final outcome?'));
-    assert.equal(rendered.queryByText('Use recommended'), null);
-    await rendered.click(rendered.getByText('Final video'));
+    await chooseCleanTask(rendered);
     assert.equal(calls[1].body.goal, calls[0].body.goal);
     assert.equal(calls[1].body.quality, calls[0].body.quality);
-    assert.equal(calls[1].body.clarification_task_key, 'video');
     assert.ok(rendered.queryByText('Recommended agent'));
+    await rendered.click(rendered.getByText('Add Sales data'));
+    assert.ok(rendered.queryByText('Start production'));
+    await type(rendered, rendered.document.getElementById('outcome-run-instructions')!, 'Keep my column order');
+    await rendered.click(rendered.getByText('Apply instructions to plan'));
+    const requests = calls.filter(call => call.body.action === 'prepare').map(call => call.body);
+    const key = inputs.clean.intent.task_signature.outcome;
+    assert.deepEqual(requests.map(req => req.clarification_task_key), [undefined, key, key, key]);
+    assert.equal(new Set(requests.slice(1).map(req => req.idempotency_key)).size, 3);
+    assert.ok(requests.every(req => !req.agent_handoff));
+    assert.equal(rendered.queryByText('Start production'), null);
+    assert.doesNotMatch(rendered.text(), /Nothing was selected/);
+    assert.match(rendered.document.querySelector('[aria-label="Selected task"]')!.textContent!, /Clean the sales CSV/);
+    await rendered.click(rendered.getByText('Change task'));
+    await rendered.click(planButton(rendered));
+    assert.equal(calls.at(-1)!.body.clarification_task_key, undefined);
+    assert.deepEqual(calls.at(-1)!.body.input_references, requests[2].input_references);
   } finally { rendered.cleanup(); }
+});
+
+test('a selected task clears when switching to an exact agent pair and cannot replace the pair on a conflicting answer', async () => {
+  const view = await render('outcome-entry.tsx', {});
+  try {
+    const calls = stubFetch(view, [question, inputs.missing, inputs.options, question].map(body => ({status:200, body})));
+    await chooseCleanTask(view);
+    const details = view.getByText('Use two agents in order').closest('details')!;
+    const pair = inputs.report.intent.agent_handoff;
+    await selectValue(view, details.querySelector('select')!, pair.producer_version_id);
+    await selectValue(view, details.querySelectorAll('select')[1], pair.consumer_version_id + ':' + pair.input_type);
+    await view.click(planButton(view));
+    assert.deepEqual(calls[3].body.agent_handoff, pair);
+    assert.equal(calls[3].body.clarification_task_key, undefined);
+    assert.ok(!view.document.querySelector('[aria-label="Selected task"], [aria-label="Outcome clarification"]'));
+    assert.match(view.text(), /couldn’t confirm the selected agent pair/);
+  } finally { view.cleanup(); }
+});
+
+test('a conflicting task or missing promised output cannot become a startable plan', async () => {
+  for (const change of [
+    (job: typeof inputs.clean) => { job.intent.task_signature.outcome = 'finance.summary'; },
+    (job: typeof inputs.clean) => { job.plan.nodes[0].agent.task_key = 'finance.summary'; },
+    (job: typeof inputs.clean) => { job.intent.expected_deliverable.kind = 'report'; },
+    (job: typeof inputs.clean) => { job.plan.nodes[0].agent.output_types = []; },
+  ]) {
+    const view = await render('outcome-entry.tsx', {}, { bridge: { pickRunInput: async () => inputs.picked } });
+    try {
+      const drift = structuredClone(inputs.clean);
+      change(drift);
+      const calls = stubFetch(view, [question, inputs.missing, inputs.options, drift].map(body => ({status:200, body})));
+      await chooseCleanTask(view);
+      await view.click(view.getByText('Add Sales data'));
+      assert.ok(!view.queryByText('Start production'));
+      assert.ok(!view.queryByText('Open saved plan'));
+      assert.match(view.text(), /couldn’t confirm your selected task/i);
+      assert.equal(calls.length, 4);
+    } finally { view.cleanup(); }
+  }
+});
+
+test('a brief edited during a Desktop pick discards the late file and task together', async () => {
+  let resolvePick!: (result: typeof inputs.picked) => void;
+  const view = await render('outcome-entry.tsx', {}, { bridge: {
+    pickRunInput: () => new Promise(resolve => { resolvePick = resolve; }),
+  } });
+  try {
+    const calls = stubFetch(view, [question, inputs.missing, inputs.options, question].map(body => ({status:200, body})));
+    await chooseCleanTask(view);
+    await view.click(view.getByText('Add Sales data'));
+    await type(view, view.document.getElementById('outcome-goal')!, 'Review the quarterly statement');
+    await view.act(() => resolvePick(inputs.picked));
+    assert.equal(calls.length, 3);
+    await view.click(planButton(view));
+    assert.equal(calls[3].body.clarification_task_key, undefined);
+    assert.deepEqual(calls[3].body.input_references, []);
+  } finally { view.cleanup(); }
 });
 
 test('Start uses Backend production identity and expected plan digest only', async () => {

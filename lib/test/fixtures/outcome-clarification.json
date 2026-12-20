@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "kind": "clarification_required",
+  "clarification": {
+    "kind": "clarification_required",
+    "question": "What would you like delivered?",
+    "choices": [
+      {
+        "taskKey": "finance.clean",
+        "label": "Clean the sales CSV",
+        "outputTypes": [
+          "clean_csv"
+        ]
+      },
+      {
+        "taskKey": "finance.summary",
+        "label": "Summarize sales",
+        "outputTypes": [
+          "report"
+        ]
+      }
+    ],
+    "reasons": [
+      "Multiple capabilities materially overlap the requested outcome."
+    ]
+  }
+}

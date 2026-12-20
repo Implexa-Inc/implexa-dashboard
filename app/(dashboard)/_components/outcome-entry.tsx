@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   OUTCOME_INPUT_TYPES, OUTCOME_QUALITIES, declaredOutcomeInputs, isOutcomeInputKey, isStandardOutcomeInput,
-  parseHandoffAgents, parsePlanResponse, startOutcomePlan,
+  parseHandoffAgents, parsePlanResponse, retainsTaskChoice, startOutcomePlan,
   type OutcomeAgentHandoff, type OutcomeHandoffAgent,
-  type OutcomeInputType, type OutcomeQuality, type PlanOutcome,
+  type OutcomeInputType, type OutcomeQuality, type OutcomeTaskChoice, type PlanOutcome,
 } from '@/lib/outcome-production';
 import { desktopBridge, type RunInputProgress } from './run-attachments';
 import { resolvePickerResult, type ArtifactBinding, type WorkflowInputField } from '@/lib/workflow-input-contract';
@@ -26,7 +26,8 @@ type PlanPhase =
   | { phase: 'invalid'; message: string; minimumWorkCredits?: number }
   | { phase: 'unavailable'; message: string };
 
-const UNAVAILABLE_COPY = 'We can’t plan this outcome right now. Nothing was selected and nothing will run — this is not the same as having no eligible agent.';
+const UNAVAILABLE_COPY = 'Tukido couldn’t confirm a plan right now. Nothing started. Try again to check which agents are available.';
+const TASK_CONFLICT = 'Tukido couldn’t confirm your selected task and its outputs. Change the task or edit the brief before starting.';
 const UNCONFIRMED_START_COPY = 'We couldn’t confirm the start. Press Start production again to retry the same Backend production and plan digest.';
 const MAX_ARTIFACTS = 10;
 const MAX_OUTCOME_GOAL = 2000;
@@ -59,6 +60,7 @@ export default function OutcomeEntry() {
   const [budgetCredits, setBudgetCredits] = useState('100');
   const [artifactType, setArtifactType] = useState<OutcomeInputType>('presenter_video');
   const [artifacts, setArtifacts] = useState<VerifiedArtifact[]>([]);
+  const [selectedTask, setSelectedTask] = useState<OutcomeTaskChoice>();
   const [plan, setPlan] = useState<PlanPhase>({ phase: 'idle' });
   const [starting, setStarting] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -95,15 +97,16 @@ export default function OutcomeEntry() {
     return () => { try { unsubscribe?.(); } catch { /* old Desktop listener */ } };
   }, []);
 
+  function resetPlan(keepTask = false) {
+    reqId.current += 1;
+    prepareInFlight.current = null;
+    prepareIdempotencyKey.current = undefined;
+    if (!keepTask) setSelectedTask(undefined);
+    setPlan((current) => current.phase === 'idle' ? current : { phase: 'idle' });
+    setStartError(null);
+  }
   function edit<T>(set: (value: T) => void) {
-    return (value: T) => {
-      reqId.current += 1;
-      prepareInFlight.current = null;
-      prepareIdempotencyKey.current = undefined;
-      set(value);
-      setPlan((current) => current.phase === 'idle' ? current : { phase: 'idle' });
-      setStartError(null);
-    };
+    return (value: T) => { resetPlan(); set(value); };
   }
   const editGoal = edit(setGoal);
   const editQuality = edit(setQuality);
@@ -179,6 +182,7 @@ export default function OutcomeEntry() {
       return;
     }
     const field = pickerField(inputType);
+    const brief = reqId.current;
     pickerInFlight.current = true;
     pendingInputKey.current = field.key;
     activeVerificationOperation.current = null;
@@ -189,6 +193,7 @@ export default function OutcomeEntry() {
     setVerificationSurface(replan ? 'plan' : 'inputs');
     try {
       const raw = await bridge.pickRunInput({ inputKey: field.key, inputSessionId: inputSessionId.current, selection: 'file' }).catch(() => null);
+      if (brief !== reqId.current) return;
       const result = resolvePickerResult(raw, field);
       if (result.kind === 'failed') setPickerError(result.message);
       if (result.kind === 'bound') {
@@ -211,9 +216,10 @@ export default function OutcomeEntry() {
           // from the input-free recommendation is correctly refused by the
           // Backend as an integrity violation.
           prepareIdempotencyKey.current = undefined;
-          await requestPlan(undefined, nextArtifacts);
+          await requestPlan(selectedTask, nextArtifacts);
         } else if (!duplicate) {
-          editArtifacts(nextArtifacts);
+          resetPlan(true);
+          setArtifacts(nextArtifacts);
         }
       }
     } finally {
@@ -238,7 +244,7 @@ export default function OutcomeEntry() {
     }
   }
 
-  async function requestPlan(clarificationTaskKey?: string, artifactOverride = artifacts) {
+  async function requestPlan(choice = selectedTask, artifactOverride = artifacts) {
     if (prepareInFlight.current !== null) return;
     const instructionsForRequest = canonicalOutcomeText(runInstructions);
     const goalForRequest = canonicalOutcomeText(goal);
@@ -253,6 +259,7 @@ export default function OutcomeEntry() {
     const mine = (reqId.current += 1);
     prepareInFlight.current = mine;
     const current = () => mine === reqId.current;
+    setSelectedTask(choice);
     setPlan({ phase: 'planning' });
     setStartError(null);
     prepareIdempotencyKey.current ||= crypto.randomUUID();
@@ -272,13 +279,17 @@ export default function OutcomeEntry() {
             description: artifact.displayName, input_type: artifact.inputType,
             input_session_id: artifact.inputSessionId,
           })),
-          ...(clarificationTaskKey ? { clarification_task_key: clarificationTaskKey } : {}),
+          ...(choice ? { clarification_task_key: choice.taskKey } : {}),
           ...(agentHandoff ? { agent_handoff: agentHandoff } : {}),
         }),
       });
       const body = await res.json().catch(() => null);
       if (!current()) return;
       if (!res.ok && res.status >= 400 && res.status < 500) {
+        if (choice && body?.reason === 'invalid_clarification') {
+          setPlan({ phase: 'invalid', message: TASK_CONFLICT });
+          return;
+        }
         const minimum = body?.minimumWorkCredits;
         const budget = body?.reason === 'budget_too_small_for_sequence'
           && Number.isSafeInteger(minimum) && minimum >= 2 && minimum <= 100000;
@@ -287,6 +298,16 @@ export default function OutcomeEntry() {
         return;
       }
       const outcome = res.ok ? parsePlanResponse(body, handoffAgents ?? []) : null;
+      if (choice && (outcome?.kind === 'clarification_required'
+        || (outcome?.kind === 'needs_input' && outcome.taskKey !== choice.taskKey)
+        || (outcome?.kind === 'plan' && !retainsTaskChoice(choice, body.intent, outcome.plan)))) {
+        setPlan({ phase: 'invalid', message: TASK_CONFLICT });
+        return;
+      }
+      if (agentHandoff && outcome?.kind === 'clarification_required') {
+        setPlan({ phase: 'invalid', message: 'Tukido couldn’t confirm the selected agent pair. Check your team and plan again.' });
+        return;
+      }
       if (outcome?.kind === 'plan') {
         const selected = artifactOverride.filter(file => !isStandardOutcomeInput(file.inputType));
         const returned = outcome.intent.input_references.filter(ref => !isStandardOutcomeInput(ref.input_type));
@@ -333,7 +354,7 @@ export default function OutcomeEntry() {
       return;
     }
     prepareIdempotencyKey.current = undefined;
-    await requestPlan(undefined, artifacts);
+    await requestPlan();
   }
 
   function updateRunInstructions(value: string) {
@@ -475,7 +496,7 @@ export default function OutcomeEntry() {
             Use {minimumWorkCredits} Work credits
           </button>
         </div>}
-        {!resultReady && <button type="button" onClick={() => requestPlan()} disabled={!requestReady || plan.phase === 'planning'} className="btn-primary">{plan.phase === 'planning' ? 'Planning…' : 'Plan this outcome'}</button>}
+        {!resultReady && <button type="button" onClick={() => requestPlan()} disabled={!requestReady || picking || plan.phase === 'planning'} className="btn-primary">{plan.phase === 'planning' ? 'Planning…' : 'Plan this outcome'}</button>}
       </div>
       </section>
       </details>
@@ -483,11 +504,22 @@ export default function OutcomeEntry() {
         <WorkPageAction anchor="outcome-clarification" label="Start work" action="Answer the planning question"><section aria-label="Outcome clarification" className="workspace-decision" data-tone="needs">
           <h3 className="workspace-decision-heading">One question</h3>
           <p className="workspace-decision-copy">{clarification.question}</p>
-          <div className="flex flex-wrap gap-2">{clarification.choices.map((choice) => <button key={choice.taskKey} type="button" onClick={() => requestPlan(choice.taskKey)} className="btn-outline">{choice.label}</button>)}</div>
+          <p className="text-reading text-ink-400">Choose a task. Tukido will recommend an agent for it.</p>
+          <div className="flex flex-wrap gap-2">{clarification.choices.map(choice => (
+            <button key={choice.taskKey} type="button" disabled={picking} onClick={() => requestPlan(choice)} className="btn-outline">
+              <span>{choice.label}</span>
+              <span className="block text-secondary">{choice.outputTypes.map(type => type.replaceAll('_', ' ')).join(', ')}</span>
+            </button>
+          ))}</div>
         </section></WorkPageAction>
       </aside>}
       </div>
 
+      {selectedTask && <div className="mt-4 flex flex-wrap items-center gap-3">
+        <p role="status" aria-label="Selected task" className="text-reading">You chose {selectedTask.label}.</p>
+        <button type="button" className="underline" disabled={picking || starting || plan.phase === 'planning'}
+          onClick={() => resetPlan()}>Change task</button>
+      </div>}
       {plan.phase === 'invalid' && !needsWorkCredits && <p role="status" className="mt-4 text-reading text-state-fail">{plan.message}</p>}
       {plan.phase === 'plan' && plan.outcome.kind === 'plan' && handoffLoad === 'error'
         && plan.outcome.plan.unresolved_missing_assets.some(item => !isStandardOutcomeInput(item.kind)) &&
