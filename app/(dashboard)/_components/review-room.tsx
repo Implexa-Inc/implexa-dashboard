@@ -1771,8 +1771,16 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         )}
 
   </>;
+  // Sibling deliverables can settle together. The file being reviewed is
+  // independent of the latest video used by recording and editing tools.
+  const finalFiles = validated.filter(file => file.role === 'final_output' && file.runId === runId);
+  const filesKnown = sources.artifacts === 'ready' && sources.review_artifacts === 'ready'
+    && new Set(finalFiles.map(file => file.id)).size === finalFiles.length;
+  const multipleFinals = filesKnown && finalFiles.length > 1;
+  const selectedFinal = artifact && finalFiles.includes(artifact) ? artifact : null;
+  const showLatest = filesKnown && finalFiles.length === 1 && finalFiles[0] === latestFinalOutput;
   const resultDetails=<>
-        <details open={!latestFinalOutput||latestFinalOutput.id!==selectedId} className="mb-3">
+        <details open={!showLatest || latestFinalOutput?.id !== selectedId} className="mb-3">
           <summary className="cursor-pointer text-ui text-ink-500">Result details</summary>
         <div className="mb-3 rounded-md border border-ink-800 bg-ink-950/50 px-3 py-2.5" aria-label="Review version identity">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1783,7 +1791,14 @@ export default function ReviewRoom(props: ReviewRoomProps) {
               <p className="mt-1 text-secondary text-ink-500">
                 Started {reviewTimestamp(currentVersion?.startedAt)} · run {runId.slice(0, 12)}…
               </p>
-              {latestFinalOutput ? (
+              {!filesKnown ? (
+                <p className="mt-1 text-reading text-state-needs">Final file details are unavailable. Reload this review to check again.</p>
+              ) : multipleFinals ? (
+                <p className="mt-1 break-words text-secondary text-ink-300">
+                  {finalFiles.length} validated final files available.
+                  {selectedFinal && <> Selected file · {selectedFinal.relativePath.split('/').at(-1)} · verified {reviewTimestamp(selectedFinal.validatedAt)} · sha256 {selectedFinal.sha256?.slice(0, 12)}…</>}
+                </p>
+              ) : showLatest && latestFinalOutput ? (
                 <p className="mt-1 truncate text-secondary text-state-ok" title={latestFinalOutput.relativePath}>
                   Latest validated final output: {latestFinalOutput.relativePath.split('/').at(-1)} · verified {reviewTimestamp(latestFinalOutput.validatedAt)} · sha256 {latestFinalOutput.sha256?.slice(0, 12)}…
                 </p>
@@ -1791,7 +1806,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                 <p className="mt-1 text-reading text-state-needs">A latest validated final output could not be identified for this revision.</p>
               )}
             </div>
-            {latestFinalOutput && latestFinalOutput.id !== selectedId && (
+            {showLatest && latestFinalOutput && latestFinalOutput.id !== selectedId && (
               <button
                 type="button"
                 onClick={() => setSelectedId(latestFinalOutput.id)}
@@ -2071,7 +2086,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           </div>
         )}
 
-        {props.trainingMode&&!recoveredFeedback&&!latestFinalOutput&&<p role="status" className="mb-3 text-reading text-state-needs">The latest result could not be verified. Open Result details to choose a file.</p>}
+        {props.trainingMode&&!recoveredFeedback&&filesKnown&&!multipleFinals&&!latestFinalOutput&&<p role="status" className="mb-3 text-reading text-state-needs">The latest result could not be verified. Open Result details to choose a file.</p>}
 
         {!props.trainingMode&&resultDetails}
         {!recoveredFeedback && sources.review_artifacts !== 'ready' && (

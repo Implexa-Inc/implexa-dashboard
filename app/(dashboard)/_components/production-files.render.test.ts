@@ -84,9 +84,18 @@ for (const kind of ['clean', 'report', 'deck'] as const) {
         assert.equal(room.initialArtifactId, file.id);
         const view = await render('review-room.tsx', room);
         try {
+          const identity = view.document.querySelector('[aria-label="Review version identity"]')!;
           if (rows.length > 1) {
+            const selected = (target: typeof file) => {
+              assert.ok(identity.closest('details')!.open);
+              assert.match(identity.textContent!, /2 validated final files available/);
+              assert.ok(identity.textContent!.includes('Selected file · ' + target.name));
+              assert.ok(identity.textContent!.includes('sha256 ' + target.digest.slice(0, 12)));
+              assert.doesNotMatch(view.text(), /latest validated|Review latest final|could not be identified/i);
+            };
             const picker = view.document.querySelector('select')!;
             assert.equal(picker.value, file.id);
+            selected(file);
             assert.ok(view.text().includes(file.digest.slice(0, 12)));
             const sibling = node.execution.artifacts.find(item => item.id !== file.id)!;
             await view.act(() => {
@@ -95,6 +104,10 @@ for (const kind of ['clean', 'report', 'deck'] as const) {
             });
             await view.rerender(room);
             assert.equal(picker.value, sibling.id, 'an explicit initial target never locks the picker');
+            selected(sibling);
+            assert.ok(!identity.textContent!.includes(file.digest.slice(0, 12)));
+          } else {
+            assert.match(identity.textContent!, /Latest validated final output: clean\.csv/);
           }
         } finally { view.cleanup(); }
       }
@@ -124,6 +137,33 @@ test('an explicit production file must still match its run, artifact and digest 
   }
   sample.review.sources.artifacts = 'unavailable';
   await unavailable({ artifact: workbook.id, sha256: workbook.sha256 });
+});
+
+test('a generic review distinguishes multiple files, withheld evidence and no proven final', async t => {
+  const sample = structuredClone(fixtures.report);
+  connect(t, sample);
+  const params = { runId: sample.review.run.id };
+  const read = async () => propsFor(await ReviewPage({ params }), Room);
+  const [workbook, report] = sample.review.artifacts;
+  // Different verification times do not turn two deliverables into revisions of one file.
+  workbook.validatedAt = '2025-01-01T00:00:00Z';
+  const view = await render('review-room.tsx', await read());
+  const identity = () => view.document.querySelector('[aria-label="Review version identity"]')!.textContent!;
+  try {
+    assert.match(identity(), /2 validated final files available/);
+    assert.doesNotMatch(identity(), /latest/i);
+    sample.review.sources.artifacts = 'unavailable';
+    await view.rerender(await read());
+    assert.match(identity(), /Final file details are unavailable/);
+    assert.doesNotMatch(identity(), /validated|Selected file|sha256|Review latest/);
+
+    sample.review.sources.artifacts = 'ready';
+    workbook.role = 'source';
+    report.status = 'declared';
+    await view.rerender(await read());
+    assert.match(identity(), /could not be identified/);
+    assert.doesNotMatch(identity(), /Selected file|sha256|Review latest/);
+  } finally { view.cleanup(); }
 });
 
 test('a later verified file stays accessible without being credited to the earlier receipt', async t => {
