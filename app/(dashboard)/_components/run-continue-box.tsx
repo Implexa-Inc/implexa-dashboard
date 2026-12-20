@@ -39,7 +39,7 @@ import Modal from './modal';
 import { localInputRecoveryMessage, verifyContinuationSource } from '@/lib/continuation-local-input';
 import {useTukidoChatDraft} from './tukido-chat-context';
 import type { PlaybookGithubIssueTitle } from '@/lib/playbook-github-issue-title';
-import { confirmedRunRequestId } from '@/lib/run-request-receipt';
+import { confirmedRunRequestId, notifyWorkQueued } from '@/lib/run-request-receipt';
 import { WORK_RUNNING_HREF } from '@/lib/navigation';
 
 export default function RunContinueBox({
@@ -192,7 +192,21 @@ export default function RunContinueBox({
       // `done` is set ONLY here, from a successful response. A refusal below
       // leaves the composer exactly as it was — including every character of the
       // user's note, which is the one thing they must never have to retype.
-      if (inChat && !confirmedRunRequestId(result)) throw new Error('The continuation could not be confirmed.');
+      // Checkpoint approval releases a held pending request (0699). Ordinary
+      // Continue creates a row or requeues an existing Review submission.
+      const confirmed = checkpoint?.id
+        ? result?.ok === true && typeof result.requestId === 'string' && result.requestId.trim() && typeof result.replayed === 'boolean'
+        : confirmedRunRequestId(result);
+      if (!confirmed) {
+        setMsg('Tukido couldn’t confirm this request. Check Work before submitting again.');
+        return;
+      }
+      const retry = result.reviewRetry;
+      const newlyPending = checkpoint?.id ? result.replayed === false
+        : result.request.status === 'pending' && (retry === undefined
+          ? result.request.kind === 'continue' && result.request.run_id === runId && result.request.source === 'dashboard'
+          : retry?.requeued === true && retry.alreadyQueued === false && !retry.readbackPending);
+      if (newlyPending && !result.idempotent && !result.alreadyQueued && !result.replayed && !result.recovered) notifyWorkQueued();
       setNote('');
       setDone(true);
       setMsg(inChat ? 'Your input was sent. The continuation is queued.'
