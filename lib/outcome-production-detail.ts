@@ -115,7 +115,12 @@ export type ProductionTraceEntry = {
   detail: Record<string, unknown>;
 };
 
-export type FinalDeliverable = NodeArtifact & { ordinal: number; agentName: string };
+export type FinalDeliverable = NodeArtifact & {
+  ordinal: number;
+  agentName: string;
+  otherOutputs?: NodeArtifact[];
+  filesTruncated?: boolean;
+};
 
 export type SavedOutcomePlan = {agents:string[]; missingInputs:string[]};
 
@@ -200,6 +205,7 @@ function readTraceEntry(v: unknown): NodeTraceEntry | null {
 
 function readArtifact(v: unknown): NodeArtifact | null {
   if (!isObj(v) || !strOrNull(v.id ?? null) || !str(v.runId)) return null;
+  if (v.status !== undefined && v.status !== 'validated') return null;
   if (!strOrNull(v.name ?? null) || !strOrNull(v.relativePath ?? null)) return null;
   if (!strOrNull(v.validatedPath ?? null) || !strOrNull(v.role ?? null) || !strOrNull(v.digest ?? null)) return null;
   if (!intOrNull(v.sizeBytes ?? null) || !strOrNull(v.validatedAt ?? null)) return null;
@@ -247,7 +253,13 @@ function readExecution(v: unknown): NodeExecution | null {
   const trace: NodeTraceEntry[] = [];
   for (const raw of v.trace) { const entry = readTraceEntry(raw); if (!entry) return null; trace.push(entry); }
   const artifacts: NodeArtifact[] = [];
-  for (const raw of v.artifacts) { const artifact = readArtifact(raw); if (!artifact) return null; artifacts.push(artifact); }
+  const ids = new Set<string>();
+  for (const raw of v.artifacts) {
+    const artifact = readArtifact(raw);
+    if (!artifact || artifact.runId !== v.runId || (artifact.id && ids.has(artifact.id))) return null;
+    if (artifact.id) ids.add(artifact.id);
+    artifacts.push(artifact);
+  }
 
   return {
     grantId: v.grantId,
@@ -420,11 +432,24 @@ export function parseProductionDetail(v: unknown, production: Production): Produ
     // confident, checkable-looking lie about who made the finished thing.
     const producer = nodes.find((node) => node.ordinal === raw.ordinal);
     if (!producer || producer.agentName !== raw.agentName) return null;
-    if (artifact.runId !== producer.execution.runId) return null;
-    if (!producer.execution.artifacts.some((candidate) =>
-      candidate.id === artifact.id && candidate.digest === artifact.digest
-      && candidate.relativePath === artifact.relativePath)) return null;
-    finalDeliverable = { ...artifact, ordinal: raw.ordinal, agentName: raw.agentName };
+    const child = production.children.find(item => item.order === producer.ordinal);
+    if (!child || child.agentVersionId !== producer.agentVersionId
+      || (child.runId && child.runId !== artifact.runId)
+      || artifact.runId !== producer.execution.runId || producer.execution.outcomeLabel !== 'succeeded'
+      || handoffs.some(handoff => handoff.producerOrdinal === producer.ordinal)) return null;
+
+    // The backend chooses one preferred output of the terminal agent. Use that
+    // exact node's validated files, never the whole receipt or a previous run.
+    const files = producer.execution.artifacts.filter(file => file.role === 'final_output');
+    const preferred = files.find(file => file.id === artifact.id && file.digest === artifact.digest
+      && file.relativePath === artifact.relativePath && file.validatedPath === artifact.validatedPath);
+    if (!preferred || artifact.role !== preferred.role
+      || files.some(file => !file.digest || !/^[a-f0-9]{64}$/.test(file.digest))) return null;
+    finalDeliverable = {
+      ...preferred, ordinal: raw.ordinal, agentName: raw.agentName,
+      otherOutputs: files.filter(file => file !== preferred),
+      filesTruncated: producer.execution.truncated.includes('artifacts'),
+    };
   }
 
   let lateVideoRunId: string | undefined;

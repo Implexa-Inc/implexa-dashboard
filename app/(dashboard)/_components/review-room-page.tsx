@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getMyAgents } from '@/lib/agents-home';
 import { learningSourceNote, type LearningRuleSource, getReviewPacket, unavailableSources,reviewResultProvenance } from '@/lib/review';
 import { isValidatedVideoOutput } from '@/lib/generation-entry-eligibility';
+import { reviewableArtifacts } from '@/lib/segmented-review';
 import { latestValidatedFinalOutput } from '@/lib/review-version-identity';
 import ReviewRoom from './review-room';
 import StageCompetenceProof from './stage-competence-proof';
@@ -30,7 +31,7 @@ import TasteFitReviewCard from './taste-fit-review';
  */
 export default async function ReviewRoomPage({ params, searchParams,trainingSlug }: {
   params: { runId: string };
-  searchParams?: { artifact?: string; editDraft?: string; revisionChat?: string };
+  searchParams?: { artifact?: string; sha256?: string; editDraft?: string; revisionChat?: string };
   trainingSlug?:string;
 }) {
   const supabase = createClient();
@@ -40,7 +41,8 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
   const [packet, myAgents,owned] = await Promise.all([getReviewPacket(params.runId), getMyAgents(),readMyWorkflows(session.access_token)]);
   const provenance=await reviewResultProvenance(packet,supabase,session.user.id);
   const runHref=`/runs/${encodeURIComponent(params.runId)}`;
-  const reviewHref=`/review/${encodeURIComponent(params.runId)}${searchParams?.artifact?`?artifact=${encodeURIComponent(searchParams.artifact)}`:''}`;
+  const hashQuery = searchParams?.sha256 === undefined ? '' : `&sha256=${encodeURIComponent(searchParams.sha256)}`;
+  const reviewHref=`/review/${encodeURIComponent(params.runId)}${searchParams?.artifact?`?artifact=${encodeURIComponent(searchParams.artifact)}${hashQuery}`:''}`;
   if (trainingSlug && packet.live && packet.run?.slug !== trainingSlug) notFound();
   if (provenance === 'owner_export') {
     redirect(packet.run?.recoveredFeedbackArtifactId ? `${runHref}?feedback=1` : runHref);
@@ -71,6 +73,25 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
         </Link>
       </div>
     );
+  }
+
+  // A production link identifies exact delivered bytes. Never open a sibling
+  // by default if this target is stale or absent from the authorized packet.
+  if (searchParams?.sha256 !== undefined) {
+    const supporting = new Set(packet.reviewArtifacts.filter(item => item.purpose === 'supporting').map(item => item.artifactId));
+    const matches = reviewableArtifacts(packet.artifacts, packet.production, supporting)
+      .filter(file => file.id === searchParams.artifact);
+    const target = matches[0];
+    if (packet.sources.artifacts !== 'ready' || packet.sources.review_artifacts === 'unavailable'
+      || packet.run.id !== params.runId || matches.length !== 1
+      || target.runId !== params.runId || target.role !== 'final_output' || target.status !== 'validated'
+      || !/^[a-f0-9]{64}$/.test(searchParams.sha256) || target.sha256 !== searchParams.sha256) {
+      return <main className="mx-auto max-w-3xl p-10">
+        <h1>Review file unavailable</h1>
+        <p role="status">We couldn’t verify the selected file for this run. Return to Work to check the delivered files.</p>
+        <Link href={runHref}>View run details</Link>
+      </main>;
+    }
   }
 
   const nameBySlug = new Map(
@@ -189,7 +210,7 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
         This edit couldn’t be opened. Return to the original video in Work to review it.
       </p>}
       <ReviewRoom
-        key={session.user.id + '/' + packet.run.id}
+        key={session.user.id + '/' + packet.run.id + (hashQuery ? reviewHref : '')}
         videoEdit={videoEdit}
         runMarkup={!isApprovalHold}
         revisionChatPilot={revisionChatPilot}

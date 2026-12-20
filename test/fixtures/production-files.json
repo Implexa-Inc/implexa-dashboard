@@ -1,0 +1,1723 @@
+{
+  "clean": {
+    "detail": {
+      "ok": true,
+      "production": {
+        "id": "27c7d9b2-c564-4e26-82a5-f37830dece84",
+        "workItemId": "27c7d9b2-c564-4e26-82a5-f37830dece84",
+        "activityAt": "2026-12-20T14:42:12.947Z",
+        "state": "succeeded",
+        "settled": true,
+        "planId": "de0c1232-dbbc-4405-adfc-f9c2e1b3a1f6",
+        "planDigest": "f4ca9edcda88181fe48637883e446ca012ef7f9e9f73e16ac6073e17e20ba6a3",
+        "goal": "Clean the sales CSV",
+        "quality": "balanced",
+        "budget": {
+          "reservedCredits": 0,
+          "spentCredits": 1,
+          "maxBudgetCredits": 1
+        },
+        "progress": {
+          "completedNodes": 1,
+          "totalNodes": 1
+        },
+        "blockers": [],
+        "canCancel": false,
+        "children": [
+          {
+            "runId": "3d253d00-ce75-4c94-9a79-f9ddd3438072",
+            "requestId": "849d045a-ed77-42cb-b847-85d059f1e18a",
+            "order": 0,
+            "agentName": "Clean the sales CSV",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1",
+            "state": "settled",
+            "startedAt": "2026-12-20T14:42:12.756Z",
+            "finishedAt": "2026-12-20T14:42:12.907Z",
+            "budgetAllocationCredits": 1,
+            "reservedCredits": 0,
+            "spentCredits": 1,
+            "blocker": null
+          }
+        ],
+        "nodes": [
+          {
+            "ordinal": 0,
+            "agentName": "Clean the sales CSV",
+            "workflowId": "febb02c5-bae9-4244-a3c1-1731f9a70802",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1",
+            "role": "produce_outcome",
+            "taskLabel": "Clean the sales CSV",
+            "expectedArtifact": {
+              "kind": "clean_csv",
+              "description": "Clean the sales CSV delivered as clean_csv"
+            },
+            "execution": {
+              "grantId": "c5f15572-872c-4f70-a033-c148de03e58e",
+              "requestId": "849d045a-ed77-42cb-b847-85d059f1e18a",
+              "runId": "3d253d00-ce75-4c94-9a79-f9ddd3438072",
+              "state": "succeeded",
+              "grantState": "settled",
+              "outcomeLabel": "succeeded",
+              "startedAt": "2026-12-20T14:42:12.756Z",
+              "completedAt": "2026-12-20T14:42:12.907Z",
+              "runStartedAt": "2026-12-20T14:42:12.864Z",
+              "runCompletedAt": "2026-12-20T14:42:12.907Z",
+              "durationMs": 50,
+              "requestedEngine": null,
+              "selectedExecutor": "codex",
+              "actualEngine": "codex",
+              "failover": false,
+              "failoverReason": null,
+              "avoidedEngine": null,
+              "engineObservedAt": "2026-12-20T14:42:12.792Z",
+              "verificationStatus": "complete_unverified",
+              "completenessStatus": "unmeasured",
+              "creditsSpent": 1,
+              "budgetCredits": 1,
+              "failureReason": null,
+              "stepSummary": null,
+              "steps": [],
+              "trace": [],
+              "artifacts": [
+                {
+                  "id": "f5043a59-d2ad-43fc-8031-bcd1cccbf722",
+                  "runId": "3d253d00-ce75-4c94-9a79-f9ddd3438072",
+                  "name": "clean.csv",
+                  "relativePath": "clean.csv",
+                  "validatedPath": "/private/tmp/tukido-team-desktop-validation/clean-clean/clean.csv",
+                  "role": "final_output",
+                  "digest": "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441",
+                  "sizeBytes": 29,
+                  "validatedAt": "2026-12-20T14:42:12.907Z"
+                }
+              ],
+              "truncated": []
+            }
+          }
+        ],
+        "handoffs": [],
+        "trace": [
+          {
+            "at": "2026-12-20T14:42:12.708Z",
+            "type": "production_created",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:12.719Z",
+            "type": "plan_prepared",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": "f4ca9edcda88181fe48637883e446ca012ef7f9e9f73e16ac6073e17e20ba6a3",
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:12.736Z",
+            "type": "production_started",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": "f4ca9edcda88181fe48637883e446ca012ef7f9e9f73e16ac6073e17e20ba6a3",
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:12.756Z",
+            "type": "child_budget_reserved",
+            "source": "outcome_production_events",
+            "ordinal": 0,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": 1,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:12.756Z",
+            "type": "child_dispatched",
+            "source": "outcome_production_events",
+            "ordinal": 0,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": "849d045a-ed77-42cb-b847-85d059f1e18a",
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:12.792Z",
+            "type": "child_engine_selected",
+            "source": "run_execution_contexts",
+            "ordinal": 0,
+            "detail": {
+              "requestedEngine": null,
+              "selectedExecutor": "codex",
+              "actualEngine": "codex",
+              "failover": false,
+              "failoverReason": null,
+              "runId": "3d253d00-ce75-4c94-9a79-f9ddd3438072"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:12.907Z",
+            "type": "child_settled",
+            "source": "outcome_production_events",
+            "ordinal": 0,
+            "detail": {
+              "outcomeLabel": "succeeded",
+              "reason": null,
+              "actualCredits": 1,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": "3d253d00-ce75-4c94-9a79-f9ddd3438072"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:12.907Z",
+            "type": "child_artifact_validated",
+            "source": "run_artifacts",
+            "ordinal": 0,
+            "detail": {
+              "artifactId": "f5043a59-d2ad-43fc-8031-bcd1cccbf722",
+              "artifactName": "clean.csv",
+              "role": "final_output",
+              "digestPrefix": "79bd5524608e",
+              "runId": "3d253d00-ce75-4c94-9a79-f9ddd3438072"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:12.947Z",
+            "type": "receipt_recorded",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": "95904014ab439e77f7b5282d170c2dcfd7af605b1475ffd1e700a2a975a07a98",
+              "finalStatus": "succeeded",
+              "requestId": null,
+              "runId": null
+            }
+          }
+        ],
+        "traceTruncated": false,
+        "finalDeliverable": {
+          "id": "f5043a59-d2ad-43fc-8031-bcd1cccbf722",
+          "runId": "3d253d00-ce75-4c94-9a79-f9ddd3438072",
+          "name": "clean.csv",
+          "relativePath": "clean.csv",
+          "validatedPath": "/private/tmp/tukido-team-desktop-validation/clean-clean/clean.csv",
+          "role": "final_output",
+          "digest": "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441",
+          "sizeBytes": 29,
+          "validatedAt": "2026-12-20T14:42:12.907Z",
+          "ordinal": 0,
+          "agentName": "Clean the sales CSV"
+        },
+        "savedPlan": null,
+        "documentChoice": null
+      }
+    },
+    "receipt": {
+      "ok": true,
+      "receipt": {
+        "productionId": "27c7d9b2-c564-4e26-82a5-f37830dece84",
+        "workItemId": "27c7d9b2-c564-4e26-82a5-f37830dece84",
+        "receiptDigest": "95904014ab439e77f7b5282d170c2dcfd7af605b1475ffd1e700a2a975a07a98",
+        "scorerVersion": "outcome-scorer.v1",
+        "weightSetDigest": "a033bd1f860359e298ba3e6f91c7c1275472b1ed187157301f964a06bff90764",
+        "planId": "de0c1232-dbbc-4405-adfc-f9c2e1b3a1f6",
+        "planDigest": "f4ca9edcda88181fe48637883e446ca012ef7f9e9f73e16ac6073e17e20ba6a3",
+        "selectedPath": [
+          {
+            "order": 0,
+            "agentName": "Clean the sales CSV",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1"
+          }
+        ],
+        "budget": {
+          "reservedCredits": 0,
+          "spentCredits": 1,
+          "maxBudgetCredits": 1
+        },
+        "durationSeconds": 0.05,
+        "childReceipts": [
+          {
+            "runId": "3d253d00-ce75-4c94-9a79-f9ddd3438072",
+            "requestId": "849d045a-ed77-42cb-b847-85d059f1e18a",
+            "order": 0,
+            "agentName": "Clean the sales CSV",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1",
+            "costCredits": 1,
+            "durationSeconds": 0.05,
+            "artifactDigests": [
+              "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441"
+            ],
+            "verification": "complete_unverified",
+            "judge": "not_recorded",
+            "outcome": "succeeded"
+          }
+        ],
+        "artifacts": [
+          {
+            "id": "f5043a59-d2ad-43fc-8031-bcd1cccbf722",
+            "runId": "3d253d00-ce75-4c94-9a79-f9ddd3438072",
+            "name": "clean.csv",
+            "relativePath": "clean.csv",
+            "kind": "final_output",
+            "digest": "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441",
+            "sizeBytes": 29
+          }
+        ],
+        "review": {
+          "state": "not_recorded"
+        },
+        "outcome": {
+          "type": "success",
+          "reasonCode": "completed",
+          "detail": null
+        }
+      }
+    },
+    "review": {
+      "ok": true,
+      "run": {
+        "id": "3d253d00-ce75-4c94-9a79-f9ddd3438072",
+        "slug": "clean",
+        "runState": "completed",
+        "status": "completed",
+        "reviewStatus": "none",
+        "closeReason": "brokered_input_settlement_verified",
+        "holdKind": null,
+        "startedAt": "2026-12-20T14:42:12.864Z"
+      },
+      "lineage": {
+        "rootRunId": "3d253d00-ce75-4c94-9a79-f9ddd3438072",
+        "versions": [
+          {
+            "runId": "3d253d00-ce75-4c94-9a79-f9ddd3438072",
+            "label": "Original",
+            "runState": "completed",
+            "status": "completed",
+            "startedAt": "2026-12-20T14:42:12.864Z"
+          }
+        ]
+      },
+      "artifacts": [
+        {
+          "id": "f5043a59-d2ad-43fc-8031-bcd1cccbf722",
+          "runId": "3d253d00-ce75-4c94-9a79-f9ddd3438072",
+          "relativePath": "clean.csv",
+          "role": "final_output",
+          "status": "validated",
+          "sha256": "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441",
+          "sizeBytes": 29,
+          "mtime": "2023-11-14T22:13:20.000Z",
+          "validatedAt": "2026-12-20T14:42:12.907Z"
+        }
+      ],
+      "judgment": null,
+      "verification": {
+        "receipts": []
+      },
+      "production": null,
+      "competenceProof": {
+        "contextStatus": "none",
+        "attemptContextId": null,
+        "contextDigest": null,
+        "workflowVersionId": null,
+        "bindings": [],
+        "supplyStatus": "not_required",
+        "handlingStatus": "not_required",
+        "receipts": []
+      },
+      "managerProof": {
+        "status": "none",
+        "stageCount": 0,
+        "stages": [],
+        "verificationStatus": "not_required"
+      },
+      "historicalCandidates": [],
+      "session": null,
+      "reviewArtifacts": [],
+      "submission": null,
+      "issues": [],
+      "sources": {
+        "run": "ready",
+        "lineage": "ready",
+        "artifacts": "ready",
+        "judgment": "ready",
+        "verification": "ready",
+        "production": "ready",
+        "session": "ready",
+        "issues": "ready",
+        "evidence": "ready",
+        "submission": "ready",
+        "reviewer_resolutions": "ready",
+        "review_artifacts": "ready",
+        "competence_context": "ready",
+        "competence_handling": "ready",
+        "manager_context": "ready",
+        "manager_handling": "ready",
+        "historical_candidates": "ready",
+        "carry_membership": "ready"
+      }
+    }
+  },
+  "report": {
+    "detail": {
+      "ok": true,
+      "production": {
+        "id": "11b36633-de5f-4244-aff8-60f08b2ba2f1",
+        "workItemId": "11b36633-de5f-4244-aff8-60f08b2ba2f1",
+        "activityAt": "2026-12-20T14:42:13.402Z",
+        "state": "succeeded",
+        "settled": true,
+        "planId": "7ba9e8ed-0abb-4444-a464-8cf024bb71b9",
+        "planDigest": "697bfcfb12564beb8bd47b92358f9f212287dc942f481f0a2a1de4c64037b7cf",
+        "goal": "Prepare a board report",
+        "quality": "balanced",
+        "budget": {
+          "reservedCredits": 0,
+          "spentCredits": 2,
+          "maxBudgetCredits": 2
+        },
+        "progress": {
+          "completedNodes": 2,
+          "totalNodes": 2
+        },
+        "blockers": [],
+        "canCancel": false,
+        "children": [
+          {
+            "runId": "fcbdbb7e-e7e8-4998-9df7-c04645330c5d",
+            "requestId": "705377b6-5503-4c57-8e7b-69dcd9175cf9",
+            "order": 0,
+            "agentName": "Clean the sales CSV",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1",
+            "state": "settled",
+            "startedAt": "2026-12-20T14:42:13.007Z",
+            "finishedAt": "2026-12-20T14:42:13.105Z",
+            "budgetAllocationCredits": 1,
+            "reservedCredits": 0,
+            "spentCredits": 1,
+            "blocker": null
+          },
+          {
+            "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+            "requestId": "99e65728-ada8-4e34-8af8-278323bf193f",
+            "order": 1,
+            "agentName": "Prepare a board report",
+            "agentVersionId": "bc053b27-ea4b-4554-a552-c7118c1d67e7",
+            "versionNumber": "1",
+            "state": "settled",
+            "startedAt": "2026-12-20T14:42:13.146Z",
+            "finishedAt": "2026-12-20T14:42:13.361Z",
+            "budgetAllocationCredits": 1,
+            "reservedCredits": 0,
+            "spentCredits": 1,
+            "blocker": null
+          }
+        ],
+        "nodes": [
+          {
+            "ordinal": 0,
+            "agentName": "Clean the sales CSV",
+            "workflowId": "febb02c5-bae9-4244-a3c1-1731f9a70802",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1",
+            "role": "generate_asset",
+            "taskLabel": "Clean the sales CSV",
+            "expectedArtifact": {
+              "kind": "clean_csv",
+              "description": "Clean the sales CSV must produce clean_csv for Prepare a board report"
+            },
+            "execution": {
+              "grantId": "b8b7f613-b4a8-4085-8079-56beec1ab348",
+              "requestId": "705377b6-5503-4c57-8e7b-69dcd9175cf9",
+              "runId": "fcbdbb7e-e7e8-4998-9df7-c04645330c5d",
+              "state": "succeeded",
+              "grantState": "settled",
+              "outcomeLabel": "succeeded",
+              "startedAt": "2026-12-20T14:42:13.007Z",
+              "completedAt": "2026-12-20T14:42:13.105Z",
+              "runStartedAt": "2026-12-20T14:42:13.073Z",
+              "runCompletedAt": "2026-12-20T14:42:13.105Z",
+              "durationMs": 38,
+              "requestedEngine": null,
+              "selectedExecutor": "codex",
+              "actualEngine": "codex",
+              "failover": false,
+              "failoverReason": null,
+              "avoidedEngine": null,
+              "engineObservedAt": "2026-12-20T14:42:13.023Z",
+              "verificationStatus": "complete_unverified",
+              "completenessStatus": "unmeasured",
+              "creditsSpent": 1,
+              "budgetCredits": 1,
+              "failureReason": null,
+              "stepSummary": null,
+              "steps": [],
+              "trace": [],
+              "artifacts": [
+                {
+                  "id": "a81bd6bb-d762-46ce-adb0-1f99888d2d9c",
+                  "runId": "fcbdbb7e-e7e8-4998-9df7-c04645330c5d",
+                  "name": "clean.csv",
+                  "relativePath": "clean.csv",
+                  "validatedPath": "/private/tmp/tukido-team-desktop-validation/report-clean/clean.csv",
+                  "role": "final_output",
+                  "digest": "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441",
+                  "sizeBytes": 29,
+                  "validatedAt": "2026-12-20T14:42:13.105Z"
+                }
+              ],
+              "truncated": []
+            }
+          },
+          {
+            "ordinal": 1,
+            "agentName": "Prepare a board report",
+            "workflowId": "82dfe276-a74b-4c3a-8b94-2a2ffaf5dcfb",
+            "agentVersionId": "bc053b27-ea4b-4554-a552-c7118c1d67e7",
+            "versionNumber": "1",
+            "role": "produce_outcome",
+            "taskLabel": "Prepare a board report",
+            "expectedArtifact": {
+              "kind": "board_report",
+              "description": "Prepare a board report delivered as board_report, workbook"
+            },
+            "execution": {
+              "grantId": "c0bd0303-600c-44cb-a3b6-ec1ac27cd2c6",
+              "requestId": "99e65728-ada8-4e34-8af8-278323bf193f",
+              "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+              "state": "succeeded",
+              "grantState": "settled",
+              "outcomeLabel": "succeeded",
+              "startedAt": "2026-12-20T14:42:13.146Z",
+              "completedAt": "2026-12-20T14:42:13.361Z",
+              "runStartedAt": "2026-12-20T14:42:13.202Z",
+              "runCompletedAt": "2026-12-20T14:42:13.361Z",
+              "durationMs": 144,
+              "requestedEngine": null,
+              "selectedExecutor": "codex",
+              "actualEngine": "codex",
+              "failover": false,
+              "failoverReason": null,
+              "avoidedEngine": null,
+              "engineObservedAt": "2026-12-20T14:42:13.161Z",
+              "verificationStatus": "complete_unverified",
+              "completenessStatus": "unmeasured",
+              "creditsSpent": 1,
+              "budgetCredits": 1,
+              "failureReason": null,
+              "stepSummary": null,
+              "steps": [],
+              "trace": [],
+              "artifacts": [
+                {
+                  "id": "f5ab2c4b-d2f6-43a8-a1a0-904e38f3783f",
+                  "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+                  "name": "figures.xlsx",
+                  "relativePath": "figures.xlsx",
+                  "validatedPath": "/private/tmp/tukido-team-desktop-validation/report-report/figures.xlsx",
+                  "role": "final_output",
+                  "digest": "eea462788e6fe24fec62ff5ef39d078c4b44c7b8a5d7b91c1cb638759b1a1602",
+                  "sizeBytes": 7711,
+                  "validatedAt": "2026-12-20T14:42:13.361Z"
+                },
+                {
+                  "id": "2756b84d-1ae5-4829-b412-62953949c5b1",
+                  "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+                  "name": "report.pdf",
+                  "relativePath": "report.pdf",
+                  "validatedPath": "/private/tmp/tukido-team-desktop-validation/report-report/report.pdf",
+                  "role": "final_output",
+                  "digest": "36c21e1082ccd139f46e64b5a130b2b866f19113fbcc560c678565cd51dc5c5a",
+                  "sizeBytes": 1932,
+                  "validatedAt": "2026-12-20T14:42:13.361Z"
+                }
+              ],
+              "truncated": []
+            }
+          }
+        ],
+        "handoffs": [
+          {
+            "producerOrdinal": 0,
+            "consumerOrdinal": 1,
+            "producerAgentName": "Clean the sales CSV",
+            "consumerAgentName": "Prepare a board report",
+            "artifactId": "a81bd6bb-d762-46ce-adb0-1f99888d2d9c",
+            "artifactName": "clean.csv",
+            "artifactKind": "clean_csv",
+            "digest": "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441",
+            "digestPrefix": "79bd5524608e",
+            "validationStatus": "validated",
+            "validatedAt": "2026-12-20T14:42:13.105Z",
+            "dispatchedAt": "2026-12-20T14:42:13.146Z",
+            "state": "accepted",
+            "failureReason": null
+          }
+        ],
+        "trace": [
+          {
+            "at": "2026-12-20T14:42:12.972Z",
+            "type": "production_created",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:12.986Z",
+            "type": "plan_prepared",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": "697bfcfb12564beb8bd47b92358f9f212287dc942f481f0a2a1de4c64037b7cf",
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:12.999Z",
+            "type": "production_started",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": "697bfcfb12564beb8bd47b92358f9f212287dc942f481f0a2a1de4c64037b7cf",
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.007Z",
+            "type": "child_budget_reserved",
+            "source": "outcome_production_events",
+            "ordinal": 0,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": 1,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.007Z",
+            "type": "child_dispatched",
+            "source": "outcome_production_events",
+            "ordinal": 0,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": "705377b6-5503-4c57-8e7b-69dcd9175cf9",
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.023Z",
+            "type": "child_engine_selected",
+            "source": "run_execution_contexts",
+            "ordinal": 0,
+            "detail": {
+              "requestedEngine": null,
+              "selectedExecutor": "codex",
+              "actualEngine": "codex",
+              "failover": false,
+              "failoverReason": null,
+              "runId": "fcbdbb7e-e7e8-4998-9df7-c04645330c5d"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.105Z",
+            "type": "child_settled",
+            "source": "outcome_production_events",
+            "ordinal": 0,
+            "detail": {
+              "outcomeLabel": "succeeded",
+              "reason": null,
+              "actualCredits": 1,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": "fcbdbb7e-e7e8-4998-9df7-c04645330c5d"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.105Z",
+            "type": "child_artifact_validated",
+            "source": "run_artifacts",
+            "ordinal": 0,
+            "detail": {
+              "artifactId": "a81bd6bb-d762-46ce-adb0-1f99888d2d9c",
+              "artifactName": "clean.csv",
+              "role": "final_output",
+              "digestPrefix": "79bd5524608e",
+              "runId": "fcbdbb7e-e7e8-4998-9df7-c04645330c5d"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.146Z",
+            "type": "child_budget_reserved",
+            "source": "outcome_production_events",
+            "ordinal": 1,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": 1,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.146Z",
+            "type": "child_dispatched",
+            "source": "outcome_production_events",
+            "ordinal": 1,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": "99e65728-ada8-4e34-8af8-278323bf193f",
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.161Z",
+            "type": "child_engine_selected",
+            "source": "run_execution_contexts",
+            "ordinal": 1,
+            "detail": {
+              "requestedEngine": null,
+              "selectedExecutor": "codex",
+              "actualEngine": "codex",
+              "failover": false,
+              "failoverReason": null,
+              "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.361Z",
+            "type": "child_settled",
+            "source": "outcome_production_events",
+            "ordinal": 1,
+            "detail": {
+              "outcomeLabel": "succeeded",
+              "reason": null,
+              "actualCredits": 1,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.361Z",
+            "type": "child_artifact_validated",
+            "source": "run_artifacts",
+            "ordinal": 1,
+            "detail": {
+              "artifactId": "2756b84d-1ae5-4829-b412-62953949c5b1",
+              "artifactName": "report.pdf",
+              "role": "final_output",
+              "digestPrefix": "36c21e1082cc",
+              "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.361Z",
+            "type": "child_artifact_validated",
+            "source": "run_artifacts",
+            "ordinal": 1,
+            "detail": {
+              "artifactId": "f5ab2c4b-d2f6-43a8-a1a0-904e38f3783f",
+              "artifactName": "figures.xlsx",
+              "role": "final_output",
+              "digestPrefix": "eea462788e6f",
+              "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.402Z",
+            "type": "receipt_recorded",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": "696e3aff4dce66d32ba9ee9f5b2e5ebe4bfdb50804ecbb5108ddbe0141085437",
+              "finalStatus": "succeeded",
+              "requestId": null,
+              "runId": null
+            }
+          }
+        ],
+        "traceTruncated": false,
+        "finalDeliverable": {
+          "id": "f5ab2c4b-d2f6-43a8-a1a0-904e38f3783f",
+          "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+          "name": "figures.xlsx",
+          "relativePath": "figures.xlsx",
+          "validatedPath": "/private/tmp/tukido-team-desktop-validation/report-report/figures.xlsx",
+          "role": "final_output",
+          "digest": "eea462788e6fe24fec62ff5ef39d078c4b44c7b8a5d7b91c1cb638759b1a1602",
+          "sizeBytes": 7711,
+          "validatedAt": "2026-12-20T14:42:13.361Z",
+          "ordinal": 1,
+          "agentName": "Prepare a board report"
+        },
+        "savedPlan": null,
+        "documentChoice": null
+      }
+    },
+    "receipt": {
+      "ok": true,
+      "receipt": {
+        "productionId": "11b36633-de5f-4244-aff8-60f08b2ba2f1",
+        "workItemId": "11b36633-de5f-4244-aff8-60f08b2ba2f1",
+        "receiptDigest": "696e3aff4dce66d32ba9ee9f5b2e5ebe4bfdb50804ecbb5108ddbe0141085437",
+        "scorerVersion": "outcome-scorer.v1",
+        "weightSetDigest": "a033bd1f860359e298ba3e6f91c7c1275472b1ed187157301f964a06bff90764",
+        "planId": "7ba9e8ed-0abb-4444-a464-8cf024bb71b9",
+        "planDigest": "697bfcfb12564beb8bd47b92358f9f212287dc942f481f0a2a1de4c64037b7cf",
+        "selectedPath": [
+          {
+            "order": 0,
+            "agentName": "Clean the sales CSV",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1"
+          },
+          {
+            "order": 1,
+            "agentName": "Prepare a board report",
+            "agentVersionId": "bc053b27-ea4b-4554-a552-c7118c1d67e7",
+            "versionNumber": "1"
+          }
+        ],
+        "budget": {
+          "reservedCredits": 0,
+          "spentCredits": 2,
+          "maxBudgetCredits": 2
+        },
+        "durationSeconds": 0.182,
+        "childReceipts": [
+          {
+            "runId": "fcbdbb7e-e7e8-4998-9df7-c04645330c5d",
+            "requestId": "705377b6-5503-4c57-8e7b-69dcd9175cf9",
+            "order": 0,
+            "agentName": "Clean the sales CSV",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1",
+            "costCredits": 1,
+            "durationSeconds": 0.038,
+            "artifactDigests": [
+              "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441"
+            ],
+            "verification": "complete_unverified",
+            "judge": "not_recorded",
+            "outcome": "succeeded"
+          },
+          {
+            "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+            "requestId": "99e65728-ada8-4e34-8af8-278323bf193f",
+            "order": 1,
+            "agentName": "Prepare a board report",
+            "agentVersionId": "bc053b27-ea4b-4554-a552-c7118c1d67e7",
+            "versionNumber": "1",
+            "costCredits": 1,
+            "durationSeconds": 0.144,
+            "artifactDigests": [
+              "36c21e1082ccd139f46e64b5a130b2b866f19113fbcc560c678565cd51dc5c5a",
+              "eea462788e6fe24fec62ff5ef39d078c4b44c7b8a5d7b91c1cb638759b1a1602"
+            ],
+            "verification": "complete_unverified",
+            "judge": "not_recorded",
+            "outcome": "succeeded"
+          }
+        ],
+        "artifacts": [
+          {
+            "id": "2756b84d-1ae5-4829-b412-62953949c5b1",
+            "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+            "name": "report.pdf",
+            "relativePath": "report.pdf",
+            "kind": "final_output",
+            "digest": "36c21e1082ccd139f46e64b5a130b2b866f19113fbcc560c678565cd51dc5c5a",
+            "sizeBytes": 1932
+          },
+          {
+            "id": "a81bd6bb-d762-46ce-adb0-1f99888d2d9c",
+            "runId": "fcbdbb7e-e7e8-4998-9df7-c04645330c5d",
+            "name": "clean.csv",
+            "relativePath": "clean.csv",
+            "kind": "final_output",
+            "digest": "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441",
+            "sizeBytes": 29
+          },
+          {
+            "id": "f5ab2c4b-d2f6-43a8-a1a0-904e38f3783f",
+            "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+            "name": "figures.xlsx",
+            "relativePath": "figures.xlsx",
+            "kind": "final_output",
+            "digest": "eea462788e6fe24fec62ff5ef39d078c4b44c7b8a5d7b91c1cb638759b1a1602",
+            "sizeBytes": 7711
+          }
+        ],
+        "review": {
+          "state": "not_recorded"
+        },
+        "outcome": {
+          "type": "success",
+          "reasonCode": "completed",
+          "detail": null
+        }
+      }
+    },
+    "review": {
+      "ok": true,
+      "run": {
+        "id": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+        "slug": "report",
+        "runState": "completed",
+        "status": "completed",
+        "reviewStatus": "none",
+        "closeReason": "brokered_input_settlement_verified",
+        "holdKind": null,
+        "startedAt": "2026-12-20T14:42:13.202Z"
+      },
+      "lineage": {
+        "rootRunId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+        "versions": [
+          {
+            "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+            "label": "Original",
+            "runState": "completed",
+            "status": "completed",
+            "startedAt": "2026-12-20T14:42:13.202Z"
+          }
+        ]
+      },
+      "artifacts": [
+        {
+          "id": "f5ab2c4b-d2f6-43a8-a1a0-904e38f3783f",
+          "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+          "relativePath": "figures.xlsx",
+          "role": "final_output",
+          "status": "validated",
+          "sha256": "eea462788e6fe24fec62ff5ef39d078c4b44c7b8a5d7b91c1cb638759b1a1602",
+          "sizeBytes": 7711,
+          "mtime": "2023-11-14T22:13:20.000Z",
+          "validatedAt": "2026-12-20T14:42:13.361Z"
+        },
+        {
+          "id": "2756b84d-1ae5-4829-b412-62953949c5b1",
+          "runId": "f294f9ee-dfb5-425e-b6a0-58d74cfd62b3",
+          "relativePath": "report.pdf",
+          "role": "final_output",
+          "status": "validated",
+          "sha256": "36c21e1082ccd139f46e64b5a130b2b866f19113fbcc560c678565cd51dc5c5a",
+          "sizeBytes": 1932,
+          "mtime": "2023-11-14T22:13:20.000Z",
+          "validatedAt": "2026-12-20T14:42:13.361Z"
+        }
+      ],
+      "judgment": null,
+      "verification": {
+        "receipts": []
+      },
+      "production": null,
+      "competenceProof": {
+        "contextStatus": "none",
+        "attemptContextId": null,
+        "contextDigest": null,
+        "workflowVersionId": null,
+        "bindings": [],
+        "supplyStatus": "not_required",
+        "handlingStatus": "not_required",
+        "receipts": []
+      },
+      "managerProof": {
+        "status": "none",
+        "stageCount": 0,
+        "stages": [],
+        "verificationStatus": "not_required"
+      },
+      "historicalCandidates": [],
+      "session": null,
+      "reviewArtifacts": [],
+      "submission": null,
+      "issues": [],
+      "sources": {
+        "run": "ready",
+        "lineage": "ready",
+        "artifacts": "ready",
+        "judgment": "ready",
+        "verification": "ready",
+        "production": "ready",
+        "session": "ready",
+        "issues": "ready",
+        "evidence": "ready",
+        "submission": "ready",
+        "reviewer_resolutions": "ready",
+        "review_artifacts": "ready",
+        "competence_context": "ready",
+        "competence_handling": "ready",
+        "manager_context": "ready",
+        "manager_handling": "ready",
+        "historical_candidates": "ready",
+        "carry_membership": "ready"
+      }
+    }
+  },
+  "deck": {
+    "detail": {
+      "ok": true,
+      "production": {
+        "id": "36e5a072-c884-49c9-8d74-409e8df53fff",
+        "workItemId": "36e5a072-c884-49c9-8d74-409e8df53fff",
+        "activityAt": "2026-12-20T14:42:13.838Z",
+        "state": "succeeded",
+        "settled": true,
+        "planId": "aeba890b-23b4-4d09-b7aa-b52ae3492a87",
+        "planDigest": "0fcec01b48ba75b503ed08299f667f737305268c5bfe906f5c237dc39fe9c4a4",
+        "goal": "Prepare a slide deck",
+        "quality": "balanced",
+        "budget": {
+          "reservedCredits": 0,
+          "spentCredits": 2,
+          "maxBudgetCredits": 2
+        },
+        "progress": {
+          "completedNodes": 2,
+          "totalNodes": 2
+        },
+        "blockers": [],
+        "canCancel": false,
+        "children": [
+          {
+            "runId": "edec76d9-d913-4ad1-ab6c-d10ae2ddac32",
+            "requestId": "07437f26-365b-4360-a499-880229f29569",
+            "order": 0,
+            "agentName": "Clean the sales CSV",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1",
+            "state": "settled",
+            "startedAt": "2026-12-20T14:42:13.453Z",
+            "finishedAt": "2026-12-20T14:42:13.541Z",
+            "budgetAllocationCredits": 1,
+            "reservedCredits": 0,
+            "spentCredits": 1,
+            "blocker": null
+          },
+          {
+            "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+            "requestId": "333d2dbe-39db-4a06-afc6-4ff7930c1873",
+            "order": 1,
+            "agentName": "Prepare a slide deck",
+            "agentVersionId": "8e82f0af-b963-4a00-9ce2-4590a757c0bb",
+            "versionNumber": "1",
+            "state": "settled",
+            "startedAt": "2026-12-20T14:42:13.579Z",
+            "finishedAt": "2026-12-20T14:42:13.795Z",
+            "budgetAllocationCredits": 1,
+            "reservedCredits": 0,
+            "spentCredits": 1,
+            "blocker": null
+          }
+        ],
+        "nodes": [
+          {
+            "ordinal": 0,
+            "agentName": "Clean the sales CSV",
+            "workflowId": "febb02c5-bae9-4244-a3c1-1731f9a70802",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1",
+            "role": "generate_asset",
+            "taskLabel": "Clean the sales CSV",
+            "expectedArtifact": {
+              "kind": "clean_csv",
+              "description": "Clean the sales CSV must produce clean_csv for Prepare a slide deck"
+            },
+            "execution": {
+              "grantId": "e82ad552-3dc8-4251-81a2-6e82244f6902",
+              "requestId": "07437f26-365b-4360-a499-880229f29569",
+              "runId": "edec76d9-d913-4ad1-ab6c-d10ae2ddac32",
+              "state": "succeeded",
+              "grantState": "settled",
+              "outcomeLabel": "succeeded",
+              "startedAt": "2026-12-20T14:42:13.453Z",
+              "completedAt": "2026-12-20T14:42:13.541Z",
+              "runStartedAt": "2026-12-20T14:42:13.513Z",
+              "runCompletedAt": "2026-12-20T14:42:13.541Z",
+              "durationMs": 31,
+              "requestedEngine": null,
+              "selectedExecutor": "codex",
+              "actualEngine": "codex",
+              "failover": false,
+              "failoverReason": null,
+              "avoidedEngine": null,
+              "engineObservedAt": "2026-12-20T14:42:13.470Z",
+              "verificationStatus": "complete_unverified",
+              "completenessStatus": "unmeasured",
+              "creditsSpent": 1,
+              "budgetCredits": 1,
+              "failureReason": null,
+              "stepSummary": null,
+              "steps": [],
+              "trace": [],
+              "artifacts": [
+                {
+                  "id": "b9b26ecc-a908-47d0-81c1-433d65ffde64",
+                  "runId": "edec76d9-d913-4ad1-ab6c-d10ae2ddac32",
+                  "name": "clean.csv",
+                  "relativePath": "clean.csv",
+                  "validatedPath": "/private/tmp/tukido-team-desktop-validation/deck-clean/clean.csv",
+                  "role": "final_output",
+                  "digest": "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441",
+                  "sizeBytes": 29,
+                  "validatedAt": "2026-12-20T14:42:13.541Z"
+                }
+              ],
+              "truncated": []
+            }
+          },
+          {
+            "ordinal": 1,
+            "agentName": "Prepare a slide deck",
+            "workflowId": "9ad523fe-ce69-4c0d-a573-3c8db4ded0d5",
+            "agentVersionId": "8e82f0af-b963-4a00-9ce2-4590a757c0bb",
+            "versionNumber": "1",
+            "role": "produce_outcome",
+            "taskLabel": "Prepare a slide deck",
+            "expectedArtifact": {
+              "kind": "slide_deck",
+              "description": "Prepare a slide deck delivered as slide_deck, workbook"
+            },
+            "execution": {
+              "grantId": "98e2ae90-9fb9-430a-80cf-98042fdf37f4",
+              "requestId": "333d2dbe-39db-4a06-afc6-4ff7930c1873",
+              "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+              "state": "succeeded",
+              "grantState": "settled",
+              "outcomeLabel": "succeeded",
+              "startedAt": "2026-12-20T14:42:13.579Z",
+              "completedAt": "2026-12-20T14:42:13.795Z",
+              "runStartedAt": "2026-12-20T14:42:13.637Z",
+              "runCompletedAt": "2026-12-20T14:42:13.795Z",
+              "durationMs": 143,
+              "requestedEngine": null,
+              "selectedExecutor": "codex",
+              "actualEngine": "codex",
+              "failover": false,
+              "failoverReason": null,
+              "avoidedEngine": null,
+              "engineObservedAt": "2026-12-20T14:42:13.595Z",
+              "verificationStatus": "complete_unverified",
+              "completenessStatus": "unmeasured",
+              "creditsSpent": 1,
+              "budgetCredits": 1,
+              "failureReason": null,
+              "stepSummary": null,
+              "steps": [],
+              "trace": [],
+              "artifacts": [
+                {
+                  "id": "66e464ee-1792-417b-be21-78a874008300",
+                  "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+                  "name": "deck.pptx",
+                  "relativePath": "deck.pptx",
+                  "validatedPath": "/private/tmp/tukido-team-desktop-validation/deck-deck/deck.pptx",
+                  "role": "final_output",
+                  "digest": "c93bc4e765278b6000cfa3958761491170e12d66889ac314e3acf0e60f366ad5",
+                  "sizeBytes": 34824,
+                  "validatedAt": "2026-12-20T14:42:13.795Z"
+                },
+                {
+                  "id": "9a336dbb-4491-4058-a066-94ef6a6c3cb3",
+                  "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+                  "name": "figures.xlsx",
+                  "relativePath": "figures.xlsx",
+                  "validatedPath": "/private/tmp/tukido-team-desktop-validation/deck-deck/figures.xlsx",
+                  "role": "final_output",
+                  "digest": "eea462788e6fe24fec62ff5ef39d078c4b44c7b8a5d7b91c1cb638759b1a1602",
+                  "sizeBytes": 7711,
+                  "validatedAt": "2026-12-20T14:42:13.795Z"
+                }
+              ],
+              "truncated": []
+            }
+          }
+        ],
+        "handoffs": [
+          {
+            "producerOrdinal": 0,
+            "consumerOrdinal": 1,
+            "producerAgentName": "Clean the sales CSV",
+            "consumerAgentName": "Prepare a slide deck",
+            "artifactId": "b9b26ecc-a908-47d0-81c1-433d65ffde64",
+            "artifactName": "clean.csv",
+            "artifactKind": "clean_csv",
+            "digest": "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441",
+            "digestPrefix": "79bd5524608e",
+            "validationStatus": "validated",
+            "validatedAt": "2026-12-20T14:42:13.541Z",
+            "dispatchedAt": "2026-12-20T14:42:13.579Z",
+            "state": "accepted",
+            "failureReason": null
+          }
+        ],
+        "trace": [
+          {
+            "at": "2026-12-20T14:42:13.418Z",
+            "type": "production_created",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.431Z",
+            "type": "plan_prepared",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": "0fcec01b48ba75b503ed08299f667f737305268c5bfe906f5c237dc39fe9c4a4",
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.445Z",
+            "type": "production_started",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": "0fcec01b48ba75b503ed08299f667f737305268c5bfe906f5c237dc39fe9c4a4",
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.453Z",
+            "type": "child_budget_reserved",
+            "source": "outcome_production_events",
+            "ordinal": 0,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": 1,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.453Z",
+            "type": "child_dispatched",
+            "source": "outcome_production_events",
+            "ordinal": 0,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": "07437f26-365b-4360-a499-880229f29569",
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.470Z",
+            "type": "child_engine_selected",
+            "source": "run_execution_contexts",
+            "ordinal": 0,
+            "detail": {
+              "requestedEngine": null,
+              "selectedExecutor": "codex",
+              "actualEngine": "codex",
+              "failover": false,
+              "failoverReason": null,
+              "runId": "edec76d9-d913-4ad1-ab6c-d10ae2ddac32"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.541Z",
+            "type": "child_settled",
+            "source": "outcome_production_events",
+            "ordinal": 0,
+            "detail": {
+              "outcomeLabel": "succeeded",
+              "reason": null,
+              "actualCredits": 1,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": "edec76d9-d913-4ad1-ab6c-d10ae2ddac32"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.541Z",
+            "type": "child_artifact_validated",
+            "source": "run_artifacts",
+            "ordinal": 0,
+            "detail": {
+              "artifactId": "b9b26ecc-a908-47d0-81c1-433d65ffde64",
+              "artifactName": "clean.csv",
+              "role": "final_output",
+              "digestPrefix": "79bd5524608e",
+              "runId": "edec76d9-d913-4ad1-ab6c-d10ae2ddac32"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.579Z",
+            "type": "child_budget_reserved",
+            "source": "outcome_production_events",
+            "ordinal": 1,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": 1,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.579Z",
+            "type": "child_dispatched",
+            "source": "outcome_production_events",
+            "ordinal": 1,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": "333d2dbe-39db-4a06-afc6-4ff7930c1873",
+              "runId": null
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.595Z",
+            "type": "child_engine_selected",
+            "source": "run_execution_contexts",
+            "ordinal": 1,
+            "detail": {
+              "requestedEngine": null,
+              "selectedExecutor": "codex",
+              "actualEngine": "codex",
+              "failover": false,
+              "failoverReason": null,
+              "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.795Z",
+            "type": "child_settled",
+            "source": "outcome_production_events",
+            "ordinal": 1,
+            "detail": {
+              "outcomeLabel": "succeeded",
+              "reason": null,
+              "actualCredits": 1,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": null,
+              "finalStatus": null,
+              "requestId": null,
+              "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.795Z",
+            "type": "child_artifact_validated",
+            "source": "run_artifacts",
+            "ordinal": 1,
+            "detail": {
+              "artifactId": "66e464ee-1792-417b-be21-78a874008300",
+              "artifactName": "deck.pptx",
+              "role": "final_output",
+              "digestPrefix": "c93bc4e76527",
+              "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.795Z",
+            "type": "child_artifact_validated",
+            "source": "run_artifacts",
+            "ordinal": 1,
+            "detail": {
+              "artifactId": "9a336dbb-4491-4058-a066-94ef6a6c3cb3",
+              "artifactName": "figures.xlsx",
+              "role": "final_output",
+              "digestPrefix": "eea462788e6f",
+              "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0"
+            }
+          },
+          {
+            "at": "2026-12-20T14:42:13.838Z",
+            "type": "receipt_recorded",
+            "source": "outcome_production_events",
+            "ordinal": null,
+            "detail": {
+              "outcomeLabel": null,
+              "reason": null,
+              "actualCredits": null,
+              "budgetCredits": null,
+              "planDigest": null,
+              "receiptDigest": "78600bcb0b1bb99d4b0487f5259b4b6694b2e6ad7347e85dd541cb04691fd0a9",
+              "finalStatus": "succeeded",
+              "requestId": null,
+              "runId": null
+            }
+          }
+        ],
+        "traceTruncated": false,
+        "finalDeliverable": {
+          "id": "66e464ee-1792-417b-be21-78a874008300",
+          "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+          "name": "deck.pptx",
+          "relativePath": "deck.pptx",
+          "validatedPath": "/private/tmp/tukido-team-desktop-validation/deck-deck/deck.pptx",
+          "role": "final_output",
+          "digest": "c93bc4e765278b6000cfa3958761491170e12d66889ac314e3acf0e60f366ad5",
+          "sizeBytes": 34824,
+          "validatedAt": "2026-12-20T14:42:13.795Z",
+          "ordinal": 1,
+          "agentName": "Prepare a slide deck"
+        },
+        "savedPlan": null,
+        "documentChoice": null
+      }
+    },
+    "receipt": {
+      "ok": true,
+      "receipt": {
+        "productionId": "36e5a072-c884-49c9-8d74-409e8df53fff",
+        "workItemId": "36e5a072-c884-49c9-8d74-409e8df53fff",
+        "receiptDigest": "78600bcb0b1bb99d4b0487f5259b4b6694b2e6ad7347e85dd541cb04691fd0a9",
+        "scorerVersion": "outcome-scorer.v1",
+        "weightSetDigest": "a033bd1f860359e298ba3e6f91c7c1275472b1ed187157301f964a06bff90764",
+        "planId": "aeba890b-23b4-4d09-b7aa-b52ae3492a87",
+        "planDigest": "0fcec01b48ba75b503ed08299f667f737305268c5bfe906f5c237dc39fe9c4a4",
+        "selectedPath": [
+          {
+            "order": 0,
+            "agentName": "Clean the sales CSV",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1"
+          },
+          {
+            "order": 1,
+            "agentName": "Prepare a slide deck",
+            "agentVersionId": "8e82f0af-b963-4a00-9ce2-4590a757c0bb",
+            "versionNumber": "1"
+          }
+        ],
+        "budget": {
+          "reservedCredits": 0,
+          "spentCredits": 2,
+          "maxBudgetCredits": 2
+        },
+        "durationSeconds": 0.174,
+        "childReceipts": [
+          {
+            "runId": "edec76d9-d913-4ad1-ab6c-d10ae2ddac32",
+            "requestId": "07437f26-365b-4360-a499-880229f29569",
+            "order": 0,
+            "agentName": "Clean the sales CSV",
+            "agentVersionId": "74b7041d-a74f-4a50-98f7-fdf0ab7c5539",
+            "versionNumber": "1",
+            "costCredits": 1,
+            "durationSeconds": 0.031,
+            "artifactDigests": [
+              "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441"
+            ],
+            "verification": "complete_unverified",
+            "judge": "not_recorded",
+            "outcome": "succeeded"
+          },
+          {
+            "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+            "requestId": "333d2dbe-39db-4a06-afc6-4ff7930c1873",
+            "order": 1,
+            "agentName": "Prepare a slide deck",
+            "agentVersionId": "8e82f0af-b963-4a00-9ce2-4590a757c0bb",
+            "versionNumber": "1",
+            "costCredits": 1,
+            "durationSeconds": 0.143,
+            "artifactDigests": [
+              "c93bc4e765278b6000cfa3958761491170e12d66889ac314e3acf0e60f366ad5",
+              "eea462788e6fe24fec62ff5ef39d078c4b44c7b8a5d7b91c1cb638759b1a1602"
+            ],
+            "verification": "complete_unverified",
+            "judge": "not_recorded",
+            "outcome": "succeeded"
+          }
+        ],
+        "artifacts": [
+          {
+            "id": "66e464ee-1792-417b-be21-78a874008300",
+            "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+            "name": "deck.pptx",
+            "relativePath": "deck.pptx",
+            "kind": "final_output",
+            "digest": "c93bc4e765278b6000cfa3958761491170e12d66889ac314e3acf0e60f366ad5",
+            "sizeBytes": 34824
+          },
+          {
+            "id": "9a336dbb-4491-4058-a066-94ef6a6c3cb3",
+            "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+            "name": "figures.xlsx",
+            "relativePath": "figures.xlsx",
+            "kind": "final_output",
+            "digest": "eea462788e6fe24fec62ff5ef39d078c4b44c7b8a5d7b91c1cb638759b1a1602",
+            "sizeBytes": 7711
+          },
+          {
+            "id": "b9b26ecc-a908-47d0-81c1-433d65ffde64",
+            "runId": "edec76d9-d913-4ad1-ab6c-d10ae2ddac32",
+            "name": "clean.csv",
+            "relativePath": "clean.csv",
+            "kind": "final_output",
+            "digest": "79bd5524608e145b53983c5d7fcd27143ec7d14c3591c832fb5a9241cbdef441",
+            "sizeBytes": 29
+          }
+        ],
+        "review": {
+          "state": "not_recorded"
+        },
+        "outcome": {
+          "type": "success",
+          "reasonCode": "completed",
+          "detail": null
+        }
+      }
+    },
+    "review": {
+      "ok": true,
+      "run": {
+        "id": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+        "slug": "deck",
+        "runState": "completed",
+        "status": "completed",
+        "reviewStatus": "none",
+        "closeReason": "brokered_input_settlement_verified",
+        "holdKind": null,
+        "startedAt": "2026-12-20T14:42:13.637Z"
+      },
+      "lineage": {
+        "rootRunId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+        "versions": [
+          {
+            "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+            "label": "Original",
+            "runState": "completed",
+            "status": "completed",
+            "startedAt": "2026-12-20T14:42:13.637Z"
+          }
+        ]
+      },
+      "artifacts": [
+        {
+          "id": "66e464ee-1792-417b-be21-78a874008300",
+          "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+          "relativePath": "deck.pptx",
+          "role": "final_output",
+          "status": "validated",
+          "sha256": "c93bc4e765278b6000cfa3958761491170e12d66889ac314e3acf0e60f366ad5",
+          "sizeBytes": 34824,
+          "mtime": "2023-11-14T22:13:20.000Z",
+          "validatedAt": "2026-12-20T14:42:13.795Z"
+        },
+        {
+          "id": "9a336dbb-4491-4058-a066-94ef6a6c3cb3",
+          "runId": "6196a43d-bead-4d0f-b8f7-852bbd5de1f0",
+          "relativePath": "figures.xlsx",
+          "role": "final_output",
+          "status": "validated",
+          "sha256": "eea462788e6fe24fec62ff5ef39d078c4b44c7b8a5d7b91c1cb638759b1a1602",
+          "sizeBytes": 7711,
+          "mtime": "2023-11-14T22:13:20.000Z",
+          "validatedAt": "2026-12-20T14:42:13.795Z"
+        }
+      ],
+      "judgment": null,
+      "verification": {
+        "receipts": []
+      },
+      "production": null,
+      "competenceProof": {
+        "contextStatus": "none",
+        "attemptContextId": null,
+        "contextDigest": null,
+        "workflowVersionId": null,
+        "bindings": [],
+        "supplyStatus": "not_required",
+        "handlingStatus": "not_required",
+        "receipts": []
+      },
+      "managerProof": {
+        "status": "none",
+        "stageCount": 0,
+        "stages": [],
+        "verificationStatus": "not_required"
+      },
+      "historicalCandidates": [],
+      "session": null,
+      "reviewArtifacts": [],
+      "submission": null,
+      "issues": [],
+      "sources": {
+        "run": "ready",
+        "lineage": "ready",
+        "artifacts": "ready",
+        "judgment": "ready",
+        "verification": "ready",
+        "production": "ready",
+        "session": "ready",
+        "issues": "ready",
+        "evidence": "ready",
+        "submission": "ready",
+        "reviewer_resolutions": "ready",
+        "review_artifacts": "ready",
+        "competence_context": "ready",
+        "competence_handling": "ready",
+        "manager_context": "ready",
+        "manager_handling": "ready",
+        "historical_candidates": "ready",
+        "carry_membership": "ready"
+      }
+    }
+  }
+}
