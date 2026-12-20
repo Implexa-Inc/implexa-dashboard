@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {render, type Rendered} from '../lib/test/render.ts';
 import {videoEditRequest} from '../lib/review-video-edit.ts';
+import {evidenceGate} from '../lib/review-evidence-status.ts';
 
 // Captured readVideoEditDraft calls from the Desktop producer with the actual
 // Backend SDK registry + disposable full-schema PostgreSQL. No user data.
@@ -11,6 +12,11 @@ type Pair = {
   output: {ok:true; artifactId:string; correction:string; atMs:number|null};
 };
 const [timed, whole]: Pair[] = JSON.parse(readFileSync(new URL('../lib/test/fixtures/video-edit-desktop.json',import.meta.url),'utf8'));
+// Captured alongside the Desktop input from Backend run-review.service with its
+// review-db.fixture. ensureDraftSession and createIssue, then requestIssueEvidence,
+// markEvidenceUnavailable, requestIssueEvidence again and recordIssueEvidence.
+// Each status is the service's own getSessionEvidence projection.
+const [frame, general] = JSON.parse(readFileSync(new URL('../lib/test/fixtures/video-edit-review.json',import.meta.url),'utf8'));
 const {ownerId,runId,artifacts:files} = whole.input;
 const artifactId = whole.output.artifactId;
 const artifacts = files.map(file=>({...file,runId,relativePath:file.id===artifactId?'out/orbit.mp4':'out/editable.zip',
@@ -40,6 +46,18 @@ async function type(r:Rendered, value:string){
   });
 }
 
+async function loadVideo(r:Rendered, width=1280, height=720){
+  const video=r.document.querySelector('video');assert.ok(video);
+  await r.act(()=>{
+    Object.defineProperties(video,{
+      duration:{value:2},videoWidth:{value:width,configurable:true},videoHeight:{value:height,configurable:true},
+    });
+    video.pause=()=>{};
+    video.dispatchEvent(new r.window.Event('loadedmetadata'));
+  });
+  return video;
+}
+
 test('only the exact validated video and all final digests cross the bridge',()=>{
   const other={...artifacts[1],id:'unused',role:'supporting'};
   assert.deepEqual(videoEditRequest(link(whole),[other,...artifacts,{...other,role:'final_output',status:'rejected'}]),whole.input);
@@ -53,29 +71,29 @@ test('only the exact validated video and all final digests cross the bridge',()=
 
 for(const pair of [whole,timed])test('Desktop prefill is editable and private until human save, atMs='+pair.output.atMs,async t=>{
   const requests:unknown[]=[],writes:Record<string,unknown>[]=[];
+  const review=pair===timed?frame:general;
   const options=pair===whole?{customerOwnerId:ownerId}:{revisionChatPilot:true};
   const r=await render(fixture,props(pair,options),{
     bridge:{...bridge,readVideoEditDraft:async(input:unknown)=>{requests.push(JSON.parse(JSON.stringify(input)));return pair.output;}},
     fetch:async(raw,init)=>{
       if(!String(raw).endsWith('/api/review'))return Response.json({ok:true});
       const payload=JSON.parse(String(init?.body));writes.push(payload);
-      const sessionId='33333333-3333-4333-8333-333333333333';
-      if(payload.action==='ensure_session')return Response.json({ok:true,session:{id:sessionId,runId,state:'draft',selectedArtifactId:artifactId}});
-      if(payload.action==='create_issue')return Response.json({ok:true,issue:{...payload,id:'44444444-4444-4444-8444-444444444444',runId,status:'draft',createdAt:'2026-12-18T12:00:00Z'}});
+      if(payload.action==='ensure_session')return Response.json(review.session);
+      if(payload.action==='create_issue')return Response.json(review.saved);
+      if(payload.action==='request_evidence')return Response.json(review.requested);
+      if(payload.action==='evidence_status')return Response.json(review.pending);
       return Response.json({ok:false});
     },
   });
   t.after(()=>r.cleanup());
   assert.deepEqual(requests,[pair.input]);
   if(pair.output.atMs!==null){
-    const video=r.document.querySelector('video');assert.ok(video);
-    await r.act(()=>{
-      Object.defineProperty(video,'duration',{value:2});
-      video.pause=()=>{};
-      video.dispatchEvent(new r.window.Event('loadedmetadata'));
-    });
+    const video=await loadVideo(r);
+    assert.match(r.text(),/capture this frame from the original video/);
+    assert.equal(r.document.querySelector('[aria-label="File this annotation applies to"]'),null);
+    Object.defineProperty(video,'videoWidth',{value:640});
     assert.equal(video.currentTime,0.8);
-    assert.ok(r.getByText(/^Point comment · 00:00\.800$/), 'the note names the actual frame');
+    assert.ok(r.getByText(/^Full frame · 00:00\.800$/), 'the note names the actual frame');
     await r.act(()=>{video.currentTime=1.7;video.dispatchEvent(new r.window.Event('timeupdate'));});
   }
   assert.equal(field(r)?.value,pair.output.correction);
@@ -84,20 +102,142 @@ for(const pair of [whole,timed])test('Desktop prefill is editable and private un
   await type(r,changed);
   await r.rerender(props(pair,{...options,artifacts:artifacts.map(a=>({...a}))}));
   assert.equal(field(r)?.value,changed);
-  if(pair===timed)assert.ok(r.getByText(/^Point comment · 00:00\.800$/), 'the label stays on the saved frame after playback moves');
+  if(pair===timed)assert.ok(r.getByText(/^Full frame · 00:00\.800$/), 'the label stays on the saved frame after playback moves');
   assert.equal(requests.length,1);
   assert.deepEqual(writes,[]);
   for(const store of [r.window.localStorage,r.window.sessionStorage])assert.ok(!JSON.stringify(Object.entries(store)).includes(pair.output.correction));
   assert.ok(!r.window.location.href.includes(encodeURIComponent(pair.output.correction)));
   const save=pair===whole?r.getByText(/^Save feedback$/):r.document.querySelector('button[aria-label="Send message"]');
   assert.ok(save);await r.click(save as HTMLElement);
-  assert.deepEqual(writes.map(x=>x.action),['ensure_session','create_issue']);
-  assert.equal(writes[1].body,changed);
-  assert.equal(writes[1].artifactId,artifactId);
-  const anchor=writes[1].anchor as Record<string,unknown>;
-  assert.equal(anchor.artifactSha256,files[0].sha256);
-  assert.equal(anchor.type,pair===whole?'artifact':'media_time');
-  if(pair===timed)assert.equal(anchor.timeStartMs,800);
+  assert.deepEqual(writes.filter(x=>x.action!=='evidence_status'),[
+    {action:'ensure_session',runId,artifactId},
+    {action:'create_issue',sessionId:review.session.session.id,artifactId,body:changed,kind:'content',anchor:review.saved.issue.anchor},
+    ...(pair===timed?[{action:'request_evidence',issueId:frame.saved.issue.id}]:[]),
+  ]);
+  if(pair===timed){
+    assert.match(r.text(),/Capturing screenshot evidence/);
+    assert.ok(r.getByText(/^Full frame · 00:00\.800$/), 'saved issue still identifies the exact frame');
+    assert.equal((r.getByText(/^Run revision$/) as HTMLButtonElement).disabled,true);
+  }else{
+    assert.equal(writes.length,2);
+  }
+});
+
+for (const missing of [false,true]) test('saved frame stays blocked and retry reuses its issue after '+(missing?'transport failure':'failed capture'),async t=>{
+  const writes:Record<string,unknown>[]=[];
+  let attempts=0;
+  const r=await render(fixture,props(timed,{revisionChatPilot:true}),{
+    bridge:{...bridge,readVideoEditDraft:async()=>timed.output},
+    fetch:async(raw,init)=>{
+      if(!String(raw).endsWith('/api/review'))return Response.json({ok:true});
+      const payload=JSON.parse(String(init?.body));
+      if(payload.action==='evidence_status')return Response.json(attempts>1?frame.validated:missing?frame.missing:frame.failed);
+      writes.push(payload);
+      if(payload.action==='ensure_session')return Response.json(frame.session);
+      if(payload.action==='create_issue')return Response.json(frame.saved);
+      if(payload.action==='request_evidence'){
+        attempts++;
+        if(missing&&attempts===1)throw new Error('transport unavailable');
+        return Response.json(attempts>1?frame.retry:frame.requested);
+      }
+      return Response.json({ok:false});
+    },
+  });
+  t.after(()=>r.cleanup());
+  await loadVideo(r);
+  await type(r,frame.saved.issue.body);
+  const send=r.document.querySelector('button[aria-label="Send message"]');assert.ok(send);
+  await r.click(send);
+  const run=()=>r.getByText(/^Run revision$/) as HTMLButtonElement;
+  assert.equal(run().disabled,true);
+  assert.match(r.text(),/Your feedback is saved. A screenshot capture failed/);
+  await r.click(r.getByText(/^Retry screenshot capture$/));
+  assert.equal(run().disabled,false);
+  assert.equal(r.queryByText(/^Retry screenshot capture$/),null);
+  assert.deepEqual(writes.map(x=>x.action),['ensure_session','create_issue','request_evidence','request_evidence']);
+  assert.deepEqual(writes.slice(2),Array(2).fill({action:'request_evidence',issueId:frame.saved.issue.id}));
+});
+
+test('a different issue, anchor, video or time cannot release a saved frame',()=>{
+  const check=(status:typeof frame.validated)=>evidenceGate({draftIssues:[frame.saved.issue],status});
+  assert.equal(check(frame.validated).blocked,false);
+  const stale=structuredClone(frame.validated);
+  stale.issues[0].anchorDigest='e'.repeat(64);
+  assert.equal(check(stale).blocked,true);
+  for(const patch of [
+    {issueId:runId},{anchorDigest:'f'.repeat(64)},{observedArtifactId:files[1].id},
+    {observedArtifactSha256:files[1].sha256},{captureTimeMs:801},{captureTimeMs:null},{status:'pending'},
+  ]){
+    const bad=structuredClone(frame.validated);
+    Object.assign(bad.issues[0].evidence,patch);
+    assert.equal(check(bad).blocked,true,JSON.stringify(patch));
+  }
+});
+
+test('an unavailable status read withdraws a previous verification without claiming failure or sending another request',async t=>{
+  let check!:()=>Promise<void>,offline=false;
+  const actions:string[]=[];
+  const r=await render(fixture,props(timed,{revisionChatPilot:true}),{
+    bridge:{...bridge,readVideoEditDraft:async()=>timed.output},
+    fetch:async(raw,init)=>{
+      if(!String(raw).endsWith('/api/review'))return Response.json({ok:true});
+      const {action}=JSON.parse(String(init?.body));
+      actions.push(action);
+      if(action==='ensure_session')return Response.json(frame.session);
+      if(action==='create_issue')return Response.json(frame.saved);
+      if(action==='request_evidence')return Response.json(frame.requested);
+      if(offline)throw new Error('offline');
+      return Response.json(frame.validated);
+    },
+  });
+  t.after(()=>r.cleanup());
+  const set=r.window.setInterval.bind(r.window);
+  Object.defineProperty(r.window,'setInterval',{value:(fn:()=>Promise<void>,ms:number)=>{
+    if(ms===4000){check=fn;return 0;}
+    return set(fn,ms);
+  }});
+  await loadVideo(r);
+  await type(r,frame.saved.issue.body);
+  const send=r.document.querySelector('button[aria-label="Send message"]');assert.ok(send);
+  await r.click(send);
+  const run=()=>r.getByText(/^Run revision$/) as HTMLButtonElement;
+  assert.equal(run().disabled,false);
+  offline=true;
+  await r.act(check);
+  assert.equal(run().disabled,true);
+  assert.match(r.text(),/Couldn’t check screenshot evidence/);
+  assert.doesNotMatch(r.text(),/Retry screenshot capture|Screenshot: verified/);
+  offline=false;
+  await r.act(check);
+  assert.equal(run().disabled,false);
+  assert.deepEqual(actions.filter(x=>x!=='evidence_status'),['ensure_session','create_issue','request_evidence']);
+});
+
+test('a verified timestamp without intrinsic video dimensions never becomes a text-only note',async t=>{
+  const r=await render(fixture,props(timed),{bridge:{...bridge,readVideoEditDraft:()=>timed.output}});
+  t.after(()=>r.cleanup());
+  await loadVideo(r,0,0);
+  assert.equal(field(r),null);
+  assert.match(r.text(),/Couldn’t verify this edit/);
+});
+
+test('after prefill a changed companion blocks Save and preserves the draft',async t=>{
+  const writes:unknown[]=[];
+  const r=await render(fixture,props(timed),{
+    bridge:{...bridge,readVideoEditDraft:()=>timed.output},
+    fetch:async(raw,init)=>{
+      if(String(raw).endsWith('/api/review'))writes.push(init?.body);
+      return Response.json({ok:false});
+    },
+  });
+  t.after(()=>r.cleanup());
+  await loadVideo(r);
+  await type(r,'Keep my edits');
+  await r.rerender(props(timed,{artifacts:[artifacts[0],{...artifacts[1],sha256:'e'.repeat(64)}]}));
+  await r.click(r.getByText(/^Save feedback$/));
+  assert.deepEqual(writes,[]);
+  assert.equal(field(r)?.value,'Keep my edits');
+  assert.match(r.text(),/reviewed files or account changed/);
 });
 
 test('late Desktop read cannot overwrite text entered while waiting',async t=>{

@@ -19,6 +19,8 @@
  * must be executable in a test rather than asserted by reading JSX.
  */
 
+import type { SpatialAnchorV2 } from './review-anchor.ts';
+
 export type SessionEvidenceEntry = {
   issueId: string;
   anchorDigest: string;
@@ -26,6 +28,11 @@ export type SessionEvidenceEntry = {
     status?: string;
     ready?: boolean;
     reason?: string | null;
+    issueId?: string;
+    anchorDigest?: string;
+    observedArtifactId?: string;
+    observedArtifactSha256?: string;
+    captureTimeMs?: number | null;
   } | null;
 };
 
@@ -40,13 +47,31 @@ export function isSpatialIssue(issue: { anchor?: unknown }): boolean {
   return !!a && typeof a === 'object' && a.version === 2 && a.type === 'visual_spatial';
 }
 
+type EvidenceIssue = { id: string; anchor?: unknown; anchorDigest?: string | null };
+
+/** An edit keeps the issue id but can change the observed frame. Match what the
+ * service returned to this draft before displaying or relying on its verdict. */
+export function currentEvidence(issue: EvidenceIssue, entry?: SessionEvidenceEntry): SessionEvidenceEntry['evidence'] {
+  if (!entry || entry.issueId !== issue.id || (issue.anchorDigest && issue.anchorDigest !== entry.anchorDigest)) return undefined;
+  const ev = entry.evidence;
+  if (!ev?.ready) return ev;
+  const anchor = issue.anchor as SpatialAnchorV2 | undefined;
+  if (ev.status !== 'validated'
+    || (ev.issueId !== undefined && ev.issueId !== issue.id)
+    || (ev.anchorDigest !== undefined && ev.anchorDigest !== entry.anchorDigest)
+    || (ev.observedArtifactId !== undefined && ev.observedArtifactId !== anchor?.observedArtifactId)
+    || (ev.observedArtifactSha256 !== undefined && ev.observedArtifactSha256 !== anchor?.observedArtifactSha256)
+    || (ev.captureTimeMs !== undefined && ev.captureTimeMs !== (anchor?.temporal?.startMs ?? null))) return undefined;
+  return ev;
+}
+
 export type EvidenceGate = {
   /** May Submit be offered? False ONLY when every spatial draft has validated evidence. */
   blocked: boolean;
   reason: 'none_required' | 'ready' | 'waiting' | 'failed' | 'unknown';
   /** Draft issues whose capture failed and can be re-requested. */
   retryIssueIds: string[];
-  /** Draft issues still pending (or not yet requested). */
+  /** Draft issues still pending or awaiting a status read. */
   waitingIssueIds: string[];
   /** The one line the footer shows while blocked, or null when it isn't. */
   statusLine: string | null;
@@ -60,7 +85,7 @@ export type EvidenceGate = {
  * sentence, failed is a Retry button. Both block.
  */
 export function evidenceGate(args: {
-  draftIssues: Array<{ id: string; anchor?: unknown }>;
+  draftIssues: EvidenceIssue[];
   status: SessionEvidenceStatus;
 }): EvidenceGate {
   const spatial = args.draftIssues.filter(isSpatialIssue);
@@ -74,20 +99,20 @@ export function evidenceGate(args: {
       reason: 'unknown',
       retryIssueIds: [],
       waitingIssueIds: spatial.map((i) => i.id),
-      statusLine: 'Checking screenshot evidence for your visual feedback…',
+      statusLine: status ? 'Couldn’t check screenshot evidence. Checking again…'
+        : 'Checking screenshot evidence for your visual feedback…',
     };
   }
   const byIssueId = new Map(status.issues.map((e) => [String(e.issueId), e]));
   const waiting: string[] = [];
   const failed: string[] = [];
   for (const issue of spatial) {
-    const entry = byIssueId.get(String(issue.id));
-    const ev = entry?.evidence ?? null;
+    const ev = currentEvidence(issue, byIssueId.get(String(issue.id)));
     if (ev?.ready === true) continue;
-    // pending (or never requested, or entry missing) is WAITING; a terminal failure
-    // state is FAILED and retryable. Ready is the only pass — everything else blocks.
-    const st = ev?.status ?? null;
-    if (st === 'unavailable' || st === 'revoked' || st === 'stale') failed.push(issue.id);
+    // A successful read with explicit null confirms no request was recorded. A
+    // missing field gives no such assurance. Only retry the former or a known failure.
+    const st = ev?.status;
+    if (ev === null || st === 'unavailable' || st === 'revoked' || st === 'stale') failed.push(issue.id);
     else waiting.push(issue.id);
   }
   if (!waiting.length && !failed.length) {
@@ -101,8 +126,8 @@ export function evidenceGate(args: {
       retryIssueIds: failed,
       waitingIssueIds: waiting,
       statusLine: n === 1
-        ? 'A screenshot capture failed. Retry it before submitting.'
-        : `${n} screenshot captures failed. Retry them before submitting.`,
+        ? 'Your feedback is saved. A screenshot capture failed. Retry it before submitting.'
+        : `Your feedback is saved. ${n} screenshot captures failed. Retry them before submitting.`,
     };
   }
   const n = waiting.length;
@@ -122,7 +147,7 @@ export function evidenceChip(ev: { status?: string; ready?: boolean } | null | u
   label: string; tone: 'ok' | 'waiting' | 'failed';
 } | null {
   if (!ev) return { label: 'Screenshot: waiting', tone: 'waiting' };
-  if (ev.ready === true) return { label: 'Screenshot: verified', tone: 'ok' };
+  if (ev.ready === true && ev.status === 'validated') return { label: 'Screenshot: verified', tone: 'ok' };
   const st = ev.status ?? '';
   if (st === 'pending') return { label: 'Screenshot: capturing…', tone: 'waiting' };
   if (st === 'unavailable') return { label: 'Screenshot: failed', tone: 'failed' };

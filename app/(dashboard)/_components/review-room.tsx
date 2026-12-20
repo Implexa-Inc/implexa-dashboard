@@ -55,7 +55,7 @@ import AnnotationWorkspace from './annotation-workspace';
 import AnnotationTimeline,{useTimelineFramePreview,type TimelineEdge,type TimelineMark,type TimelineRange} from './annotation-timeline';
 import {useAnnotationNotePlacement} from './use-annotation-note-placement';
 import ReviewContinuationRecovery from '@/app/(dashboard)/_components/review-continuation-recovery';
-import { evidenceGate, evidenceChip, type SessionEvidenceStatus } from '@/lib/review-evidence-status';
+import { currentEvidence, evidenceGate, evidenceChip, type SessionEvidenceStatus } from '@/lib/review-evidence-status';
 import {
   reviewRoomActions, ACCEPT_DISCLAIMER,
   revisionCompositionLabel,
@@ -158,6 +158,15 @@ type ReviewArtifactBridge = {
 function reviewArtifactBridge(): ReviewArtifactBridge | null {
   if (typeof window === 'undefined') return null;
   return (window as Window & { implexaDesktop?: ReviewArtifactBridge }).implexaDesktop ?? null;
+}
+
+/** Native evidence capture uses the original video, never screen or player pixels. */
+function fullVideoFrame(media: HTMLMediaElement | null): DraftSpatial | null {
+  if (!(media instanceof HTMLVideoElement) || !(media.videoWidth > 0 && media.videoHeight > 0)) return null;
+  return {
+    geometry: { kind: 'rect', x: 0, y: 0, width: 1, height: 1 },
+    sourceFrame: { visualWidth: media.videoWidth, visualHeight: media.videoHeight },
+  };
 }
 
 async function reviewAction(payload: Record<string, unknown>) {
@@ -387,6 +396,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   // The last evidence-status poll, verbatim. Null = no successful read yet, which the
   // gate treats as UNKNOWN (blocked), never as "no evidence required".
   const [evidenceStatus, setEvidenceStatus] = useState<SessionEvidenceStatus>(null);
+  const [captureRequests, setCaptureRequests] = useState(0);
 
   const reviewerResolved = useMemo(() => issues.filter((i) => !!i.reviewerResolution), [issues]);
   const activeIssues = useMemo(
@@ -787,6 +797,30 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     }
   }, [session, router]);
 
+  const pilotVideoSelected = !!latestFinalOutput?.sha256 && selectedId === latestFinalOutput.id
+    && (!session?.selectedArtifactId || session.selectedArtifactId === latestFinalOutput.id);
+  const pilotChatAvailable = pilot && !frozen && !accepted && sources.issues === 'ready' && sources.reviewer_resolutions === 'ready'
+    && submitView.mode !== 'queued' && acts.canEditIssues;
+
+  const resolutionsUnavailable = sources.reviewer_resolutions !== 'ready';
+  const canMarkNow=!props.finishedView&&!frozen&&!accepted&&artifact?.status==='validated'
+    && (!recoveredFeedback || (preview?.artifactId===selectedId && playheadMs!==null));
+  // The link identifies an in-memory Desktop suggestion, never a saved issue.
+  // Keep the existing editor and submission path as the only writers.
+  const edit = props.videoEdit;
+  const editKey = edit && JSON.stringify([edit.ownerId, edit.runId, edit.artifactId, edit.reference]);
+  const editRead = useRef<{key: string; files: string; promise: Promise<VideoEdit | null>}>();
+  const editRequest = useMemo(() => edit && videoEditRequest(edit, artifacts), [edit, artifacts]);
+  const editBlocked = !!(!editRequest || edit?.runId !== runId || edit?.artifactId !== selectedId
+    || (chat && chat.ownerId !== edit?.ownerId) || !props.runMarkup || props.trainingMode || recoveredFeedback
+    || !canMarkNow || isApprovalHold || historicalCandidate || !canAttachReviewFiles
+    // A newly received packet can precede reconciliation of local session state.
+    || [props.session, session].some(s => s && (s.runId !== runId || s.state !== 'draft'
+      || (s.selectedArtifactId && s.selectedArtifactId !== selectedId)))
+    || sources.artifacts !== 'ready' || sources.session !== 'ready' || sources.issues !== 'ready'
+    || resolutionsUnavailable || (pilot && (!pilotChatAvailable || !pilotVideoSelected)));
+  const editBinding = editRequest && JSON.stringify([editKey, editRequest.artifacts]);
+
   /**
    * The anchor is built from the DRAFT, never from the player.
    *
@@ -808,36 +842,30 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     if (d.selection) return buildTextAnchor(sha, d.selection.start, d.selection.end, d.selection.quote);
     if (d.anchorMs !== null) {
       const video = mediaRef.current;
-      if (coachMarkup && video instanceof HTMLVideoElement && preview?.artifactId === d.target.artifactId
-        && video.videoWidth > 0 && video.videoHeight > 0) {
-        return spatialAnchorFromDraft({ ...d, spatial: {
-          geometry: { kind: 'rect', x: 0, y: 0, width: 1, height: 1 },
-          sourceFrame: { visualWidth: video.videoWidth, visualHeight: video.videoHeight },
-        } });
-      }
+      const frame = coachMarkup && preview?.artifactId === d.target.artifactId && fullVideoFrame(video);
+      if (frame) return spatialAnchorFromDraft({ ...d, spatial: frame });
       return buildMediaAnchor(sha, d.anchorMs / 1000, d.rangeEndMs === null ? null : d.rangeEndMs / 1000);
     }
     return buildArtifactAnchor(sha);
   }, [coachMarkup, preview?.artifactId]);
 
-  /**
-   * A saved spatial issue immediately asks the backend for its screenshot evidence
-   * (0155 review_request_evidence). Fire-and-forget on purpose: the capture is the
-   * Desktop's job and the submit gate polls for the outcome — a failed request here
-   * surfaces through that poll as "waiting", never as a lost save.
-   */
+  // Saving the issue and starting its capture are separate. Poll after the request
+  // settles, even on transport failure. Only the backend can confirm a missing row.
   const requestEvidence = useCallback(async (issueId: string) => {
+    setEvidenceStatus(null);
+    setCaptureRequests(count => count + 1);
     try {
-      const { body } = await reviewAction({ action: 'request_evidence', issueId });
-      if (body?.ok && session?.id) {
-        const { body: status } = await reviewAction({ action: 'evidence_status', sessionId: session.id });
-        if (status?.ok) setEvidenceStatus({ state: status.state, issues: status.issues || [] });
-      }
-    } catch { /* the poll owns the outcome */ }
-  }, [session]);
+      await reviewAction({ action: 'request_evidence', issueId });
+    } catch { /* The status read distinguishes a lost response from a missing request. */ }
+    finally { setCaptureRequests(count => count - 1); }
+  }, []);
 
   const submitIssue = useCallback(async (d = draft) => {
     setError(null);
+    if (d?.videoEditBinding && (editBlocked || editBinding !== d.videoEditBinding)) {
+      setError('The reviewed files or account changed. Reopen the edit from chat to check the current version.');
+      return;
+    }
     const anchor = buildAnchor(d);
     if (coachMarkup && recoveredFeedback && !isSpatialAnchorV2(anchor)) {
       setError('Wait for the video to load, then save your coaching note.');
@@ -907,7 +935,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       return true;
     } finally { setBusy(false); }
     // NOT `artifact`: every identity this path writes now comes from the draft.
-  }, [buildAnchor, draft, ensureSession, requestEvidence, props.trainingMode, recoveredFeedback, coachMarkup]);
+  }, [buildAnchor, draft, editBinding, editBlocked, ensureSession, requestEvidence, props.trainingMode, recoveredFeedback, coachMarkup]);
 
   const dismissIssue = useCallback(async (issueId: string) => {
     setBusy(true); setError(null);
@@ -954,6 +982,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   // enforced again server-side (the compile refuses) and at the executor (fail
   // closed). The browser's own instant pin preview is never called verified.
   const gate = evidenceGate({ draftIssues: activeIssues, status: evidenceStatus });
+  const needsEvidence = gate.reason !== 'none_required';
   const recoveredResultView = props.finishedView?.kind === 'recovered';
 
   useEffect(() => {
@@ -961,17 +990,25 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     // and a submission that has not left draft. 4s is fast enough to unlock promptly
     // and slow enough to be polite to the packet-sized read.
     const sid = session?.id;
-    if (recoveredResultView || !sid || gate.reason === 'none_required' || submissionInFlight || submission.phase !== 'draft') return;
+    if (recoveredResultView || !sid || !needsEvidence || captureRequests || submissionInFlight || submission.phase !== 'draft') return;
     let cancelled = false;
+    let polling = false;
     const tick = async () => {
-      const { body } = await reviewAction({ action: 'evidence_status', sessionId: sid });
-      if (cancelled) return;
-      if (body?.ok) setEvidenceStatus({ state: body.state, issues: body.issues || [] });
+      if (polling) return;
+      polling = true;
+      try {
+        const { body } = await reviewAction({ action: 'evidence_status', sessionId: sid });
+        if (!cancelled) setEvidenceStatus(body?.ok && Array.isArray(body.issues)
+          ? { state: body.state, issues: body.issues }
+          : { state: 'unavailable', issues: [] });
+      } catch {
+        if (!cancelled) setEvidenceStatus({ state: 'unavailable', issues: [] });
+      } finally { polling = false; }
     };
     void tick();
     const timer = setInterval(tick, 4000);
     return () => { cancelled = true; clearInterval(timer); };
-  }, [recoveredResultView, session?.id, gate.reason, submissionInFlight, submission.phase]);
+  }, [recoveredResultView, session?.id, needsEvidence, captureRequests, submissionInFlight, submission.phase]);
 
   /** Retry every failed capture — re-request, then let the poll report the outcome. */
   const retryEvidence = useCallback(async () => {
@@ -981,10 +1018,11 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   // The freshest per-issue evidence view: the poll wins over the packet projection,
   // because the packet is only as new as the last full page load.
   const evidenceForIssue = useCallback((issue: ReviewIssue): { status?: string; ready?: boolean } | null => {
-    const polled = evidenceStatus?.state === 'ready'
-      ? evidenceStatus.issues.find((e) => String(e.issueId) === String(issue.id))?.evidence
-      : undefined;
-    if (polled !== undefined) return polled ?? null;
+    if (evidenceStatus) {
+      const entry = evidenceStatus.state === 'ready'
+        ? evidenceStatus.issues.find((e) => String(e.issueId) === String(issue.id)) : undefined;
+      return currentEvidence(issue, entry) ?? null;
+    }
     return (issue as { evidence?: { status?: string; ready?: boolean } | null }).evidence ?? null;
   }, [evidenceStatus]);
   const coachingFramePending = coachMarkup && recoveredFeedback
@@ -1034,11 +1072,6 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     relativePath: artifact?.relativePath ?? null,
     role: artifact?.role ?? null,
   }), [artifact]);
-  const pilotVideoSelected = !!latestFinalOutput?.sha256 && selectedId === latestFinalOutput.id
-    && (!session?.selectedArtifactId || session.selectedArtifactId === latestFinalOutput.id);
-  const pilotChatAvailable = pilot && !frozen && !accepted && sources.issues === 'ready' && sources.reviewer_resolutions === 'ready'
-    && submitView.mode !== 'queued' && acts.canEditIssues;
-
   async function sendChatFeedback() {
     const body = (draft?.body ?? chatFeedback).trim();
     if (!pilotChatAvailable || !pilotVideoSelected || !body || busy || pendingRange || sendingChatFeedback.current
@@ -1445,7 +1478,6 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   }, [submitView.mode, submission, revisionIssueIds, onAccept, onSubmit, historicalProvenanceUnavailable, gate.blocked]);
 
   const issuesUnavailable = sources.issues === 'unavailable';
-  const resolutionsUnavailable = sources.reviewer_resolutions !== 'ready';
   const playbackClock = production && selectedSegment
     ? segmentPlaybackClock(production, selectedSegment, playheadMs ?? 0)
     : null;
@@ -1473,23 +1505,6 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     return()=>window.clearTimeout(timer);
   },[noteFocusKey,coachMarkup,chat?.pageSection,chat?.visibleSection]);
   const timelineEnabled=props.trainingMode||props.runMarkup;
-  const canMarkNow=!props.finishedView&&!frozen&&!accepted&&artifact?.status==='validated'
-    && (!recoveredFeedback || (preview?.artifactId===selectedId && playheadMs!==null));
-  // The link identifies an in-memory Desktop suggestion, never a saved issue.
-  // Keep the existing editor and submission path as the only writers.
-  const edit = props.videoEdit;
-  const editKey = edit && JSON.stringify([edit.ownerId, edit.runId, edit.artifactId, edit.reference]);
-  const editRead = useRef<{key: string; files: string; promise: Promise<VideoEdit | null>}>();
-  const editGeneration = useRef<number>();
-  const editRequest = useMemo(() => edit && videoEditRequest(edit, artifacts), [edit, artifacts]);
-  const editBlocked = !!(!editRequest || edit?.runId !== runId || edit?.artifactId !== selectedId
-    || (chat && chat.ownerId !== edit?.ownerId) || !props.runMarkup || props.trainingMode || recoveredFeedback
-    || !canMarkNow || isApprovalHold || historicalCandidate || !canAttachReviewFiles
-    // A newly received packet can precede reconciliation of local session state.
-    || [props.session, session].some(s => s && (s.runId !== runId || s.state !== 'draft'
-      || (s.selectedArtifactId && s.selectedArtifactId !== selectedId)))
-    || sources.artifacts !== 'ready' || sources.session !== 'ready' || sources.issues !== 'ready'
-    || resolutionsUnavailable || (pilot && (!pilotChatAvailable || !pilotVideoSelected)));
   const editConflict = !!(draft || pendingRange || voiceDirty || chatFeedback || revisionNote
     || busy || artifactPicker || sendingChatFeedback.current || submitFlightRef.current);
   const [editState, setEditState] = useState<{
@@ -1502,7 +1517,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       editRead.current = undefined;
       return;
     }
-    if (editBlocked || editConflict || !editRequest) {
+    if (editBlocked || editConflict || !editRequest || !editBinding) {
       setEditState({key: editKey, value: editConflict ? 'conflict' : 'unavailable'});
       return;
     }
@@ -1515,13 +1530,18 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     // downgrade it to a general note when metadata cannot be verified.
     if (editValue && (editValue.atMs === null || editMediaReady)) {
       const ms = editValue.atMs;
-      if (ms !== null) {
+      let note: FeedbackDraft;
+      if (ms === null) {
+        note = openDraft({target: targetIdentity, playheadMs: null});
+      } else {
         const duration = mediaRef.current?.duration;
-        if (!duration || !Number.isFinite(duration) || ms >= duration * 1000) return unavailable();
+        const spatial = fullVideoFrame(mediaRef.current);
+        if (!duration || !Number.isFinite(duration) || ms >= duration * 1000 || !spatial) return unavailable();
+        note = openSpatialDraft({target: targetIdentity, frozenTimestampMs: ms, spatial});
+        if (anchorError(spatialAnchorFromDraft(note))) return unavailable();
         try { seekTo(ms); } catch { return unavailable(); }
       }
-      editGeneration.current = draftGeneration.current + 1;
-      setDraft({...openDraft({target: targetIdentity, playheadMs: ms}), showExactPointTime: ms !== null, body: editValue.correction});
+      setDraft({...note, videoEditBinding: editBinding, body: editValue.correction});
       setNoteFocusTick(tick => tick + 1);
       setEditState({key: editKey, value: 'opened'});
       return;
@@ -1537,7 +1557,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       });
     }
     return () => { current = false; window.clearTimeout(timer); };
-  }, [edit, editKey, editRequest, editBlocked, editConflict, editValue, editMediaReady, targetIdentity, seekTo]);
+  }, [edit, editKey, editRequest, editBinding, editBlocked, editConflict, editValue, editMediaReady, targetIdentity, seekTo]);
 
   // M adds a note at the current frame — the keyboard twin of "+ Point comment".
   useEffect(()=>{
@@ -1818,7 +1838,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                 backend field on the spatial anchor, not prose. Default is change mode:
                 the marked file IS the file to change. Geometry always belongs to the
                 marked (observed) file either way. */}
-            {draft.spatial && validated.some((a) => a.id !== draft.target.artifactId && a.sha256) && (
+            {draft.spatial && !draft.videoEditBinding && validated.some((a) => a.id !== draft.target.artifactId && a.sha256) && (
               <label className="mb-2 block text-ui text-ink-400">
                 This mark asks for a change to
                 <select
@@ -1964,10 +1984,12 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       </ChatAttachmentMenu>}
       attachmentPreview={supportingReviewFiles.length > 0 ? <ul aria-label="Attached files" className="text-secondary text-ink-400">{supportingReviewFiles.map(entry=><li key={entry.artifactId}>{entry.displayName}</li>)}</ul> : undefined}/>
   </>;
-  const isChatDraft = editValue === 'opened' && draft && editGeneration.current === draftGeneration.current;
+  const isChatDraft = !!draft?.videoEditBinding;
   const draftHint = isChatDraft && (
     <p className="mb-2 text-secondary text-ink-400">
-      Review this note from chat. Save it, then request the revision. {props.customerOwnerId
+      Review this note from chat. {draft?.spatial
+        ? 'Saving it asks Tukido to capture this frame from the original video. Request the revision after the frame is verified.'
+        : 'Save it, then request the revision.'} {props.customerOwnerId
         ? 'For future runs, open What next in Work and choose “Remember preferences just for me”.'
         : workCoachingHint}
     </p>

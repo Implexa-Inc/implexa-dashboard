@@ -1,0 +1,277 @@
+[
+  {
+    "session": {
+      "ok": true,
+      "session": {
+        "id": "ec120000-1111-4321-8111-111111111111",
+        "runId": "bc71dbdc-b01c-4fe0-b242-2743162335e4",
+        "selectedArtifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+        "state": "draft",
+        "submittedRequestId": null,
+        "submittedIssueIds": null,
+        "compiledBrief": null,
+        "previousSessionId": null,
+        "carriedIssueIds": [],
+        "createdAt": null,
+        "submittedAt": null,
+        "acceptedAt": null
+      },
+      "reused": true
+    },
+    "saved": {
+      "ok": true,
+      "issue": {
+        "id": "7a51e000-0000-4000-8000-000000000001",
+        "sessionId": "ec120000-1111-4321-8111-111111111111",
+        "runId": "bc71dbdc-b01c-4fe0-b242-2743162335e4",
+        "artifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+        "kind": "content",
+        "purpose": "revision",
+        "anchor": {
+          "version": 2,
+          "type": "visual_spatial",
+          "observedArtifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+          "observedArtifactSha256": "780ebbe2f94971c397f2072d40d479809bf8d63808e20174bcbb79f632d032bb",
+          "intent": {
+            "mode": "change_observed_artifact"
+          },
+          "temporal": {
+            "startMs": 800,
+            "endMs": null
+          },
+          "geometry": {
+            "kind": "rect",
+            "coordinateSpace": "normalized_visual_content_v1",
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 1
+          },
+          "sourceFrame": {
+            "visualWidth": 1280,
+            "visualHeight": 720
+          }
+        },
+        "anchorDigest": "b70da5b40f22babd566b7bb117138623db348ffd7b2a16ef61b48e3dfee0b059",
+        "spatial": {
+          "intentMode": "change_observed_artifact",
+          "reference": false,
+          "observedArtifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+          "observedArtifactSha256": "780ebbe2f94971c397f2072d40d479809bf8d63808e20174bcbb79f632d032bb",
+          "targetArtifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+          "targetArtifactSha256": "780ebbe2f94971c397f2072d40d479809bf8d63808e20174bcbb79f632d032bb",
+          "temporal": {
+            "startMs": 800,
+            "endMs": null
+          },
+          "geometry": {
+            "kind": "rect",
+            "coordinateSpace": "normalized_visual_content_v1",
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 1
+          },
+          "sourceFrame": {
+            "visualWidth": 1280,
+            "visualHeight": 720
+          }
+        },
+        "body": "Just this time, thicken the orbit ring from 4 to 6 pixels. Preserve audio.",
+        "status": "draft",
+        "reviewerResolution": null,
+        "submittedRequestId": null,
+        "createdAt": "2026-07-30T10:01:00Z",
+        "updatedAt": null
+      }
+    },
+    "missing": {
+      "ok": true,
+      "state": "ready",
+      "issues": [
+        {
+          "issueId": "7a51e000-0000-4000-8000-000000000001",
+          "anchorDigest": "b70da5b40f22babd566b7bb117138623db348ffd7b2a16ef61b48e3dfee0b059",
+          "evidence": null
+        }
+      ]
+    },
+    "requested": {
+      "ok": true,
+      "created": true,
+      "evidence": {
+        "id": "e71de11e-0000-4000-8000-000000000002",
+        "issueId": "7a51e000-0000-4000-8000-000000000001",
+        "kind": "annotated_visual_frame_v1",
+        "status": "pending",
+        "ready": false,
+        "reason": null,
+        "anchorDigest": "b70da5b40f22babd566b7bb117138623db348ffd7b2a16ef61b48e3dfee0b059",
+        "observedArtifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+        "observedArtifactSha256": "780ebbe2f94971c397f2072d40d479809bf8d63808e20174bcbb79f632d032bb",
+        "sha256": null,
+        "mimeType": null,
+        "sizeBytes": null,
+        "width": null,
+        "height": null,
+        "captureTimeMs": null,
+        "createdAt": "2026-07-30T11:02:00Z",
+        "updatedAt": "2026-07-30T12:00:00Z"
+      }
+    },
+    "pending": {
+      "ok": true,
+      "state": "ready",
+      "issues": [
+        {
+          "issueId": "7a51e000-0000-4000-8000-000000000001",
+          "anchorDigest": "b70da5b40f22babd566b7bb117138623db348ffd7b2a16ef61b48e3dfee0b059",
+          "evidence": {
+            "id": "e71de11e-0000-4000-8000-000000000002",
+            "issueId": "7a51e000-0000-4000-8000-000000000001",
+            "kind": "annotated_visual_frame_v1",
+            "status": "pending",
+            "ready": false,
+            "reason": null,
+            "anchorDigest": "b70da5b40f22babd566b7bb117138623db348ffd7b2a16ef61b48e3dfee0b059",
+            "observedArtifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+            "observedArtifactSha256": "780ebbe2f94971c397f2072d40d479809bf8d63808e20174bcbb79f632d032bb",
+            "sha256": null,
+            "mimeType": null,
+            "sizeBytes": null,
+            "width": null,
+            "height": null,
+            "captureTimeMs": null,
+            "createdAt": "2026-07-30T11:02:00Z",
+            "updatedAt": "2026-07-30T12:00:00Z"
+          }
+        }
+      ]
+    },
+    "failed": {
+      "ok": true,
+      "state": "ready",
+      "issues": [
+        {
+          "issueId": "7a51e000-0000-4000-8000-000000000001",
+          "anchorDigest": "b70da5b40f22babd566b7bb117138623db348ffd7b2a16ef61b48e3dfee0b059",
+          "evidence": {
+            "id": "e71de11e-0000-4000-8000-000000000002",
+            "issueId": "7a51e000-0000-4000-8000-000000000001",
+            "kind": "annotated_visual_frame_v1",
+            "status": "unavailable",
+            "ready": false,
+            "reason": "capture_failed",
+            "anchorDigest": "b70da5b40f22babd566b7bb117138623db348ffd7b2a16ef61b48e3dfee0b059",
+            "observedArtifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+            "observedArtifactSha256": "780ebbe2f94971c397f2072d40d479809bf8d63808e20174bcbb79f632d032bb",
+            "sha256": null,
+            "mimeType": null,
+            "sizeBytes": null,
+            "width": null,
+            "height": null,
+            "captureTimeMs": null,
+            "createdAt": "2026-07-30T11:02:00Z",
+            "updatedAt": "2026-07-30T12:00:00Z"
+          }
+        }
+      ]
+    },
+    "retry": {
+      "ok": true,
+      "created": true,
+      "evidence": {
+        "id": "e71de11e-0000-4000-8000-000000000003",
+        "issueId": "7a51e000-0000-4000-8000-000000000001",
+        "kind": "annotated_visual_frame_v1",
+        "status": "pending",
+        "ready": false,
+        "reason": null,
+        "anchorDigest": "b70da5b40f22babd566b7bb117138623db348ffd7b2a16ef61b48e3dfee0b059",
+        "observedArtifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+        "observedArtifactSha256": "780ebbe2f94971c397f2072d40d479809bf8d63808e20174bcbb79f632d032bb",
+        "sha256": null,
+        "mimeType": null,
+        "sizeBytes": null,
+        "width": null,
+        "height": null,
+        "captureTimeMs": null,
+        "createdAt": "2026-07-30T11:03:00Z",
+        "updatedAt": "2026-07-30T12:00:00Z"
+      }
+    },
+    "validated": {
+      "ok": true,
+      "state": "ready",
+      "issues": [
+        {
+          "issueId": "7a51e000-0000-4000-8000-000000000001",
+          "anchorDigest": "b70da5b40f22babd566b7bb117138623db348ffd7b2a16ef61b48e3dfee0b059",
+          "evidence": {
+            "id": "e71de11e-0000-4000-8000-000000000003",
+            "issueId": "7a51e000-0000-4000-8000-000000000001",
+            "kind": "annotated_visual_frame_v1",
+            "status": "validated",
+            "ready": true,
+            "reason": null,
+            "anchorDigest": "b70da5b40f22babd566b7bb117138623db348ffd7b2a16ef61b48e3dfee0b059",
+            "observedArtifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+            "observedArtifactSha256": "780ebbe2f94971c397f2072d40d479809bf8d63808e20174bcbb79f632d032bb",
+            "sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+            "mimeType": "image/png",
+            "sizeBytes": 51200,
+            "width": 1280,
+            "height": 720,
+            "captureTimeMs": 800,
+            "createdAt": "2026-07-30T11:03:00Z",
+            "updatedAt": "2026-07-30T12:00:00Z"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "session": {
+      "ok": true,
+      "session": {
+        "id": "ec120000-1111-4321-8111-111111111111",
+        "runId": "bc71dbdc-b01c-4fe0-b242-2743162335e4",
+        "selectedArtifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+        "state": "draft",
+        "submittedRequestId": null,
+        "submittedIssueIds": null,
+        "compiledBrief": null,
+        "previousSessionId": null,
+        "carriedIssueIds": [],
+        "createdAt": null,
+        "submittedAt": null,
+        "acceptedAt": null
+      },
+      "reused": true
+    },
+    "saved": {
+      "ok": true,
+      "issue": {
+        "id": "7a51e000-0000-4000-8000-000000000001",
+        "sessionId": "ec120000-1111-4321-8111-111111111111",
+        "runId": "bc71dbdc-b01c-4fe0-b242-2743162335e4",
+        "artifactId": "1e12ed42-b67a-4236-81c2-306af93a8b53",
+        "kind": "content",
+        "purpose": "revision",
+        "anchor": {
+          "version": 1,
+          "type": "artifact",
+          "artifactSha256": "780ebbe2f94971c397f2072d40d479809bf8d63808e20174bcbb79f632d032bb"
+        },
+        "anchorDigest": null,
+        "spatial": null,
+        "body": "Use an 18-pixel marker radius so the dot is easy to see on phones. Preserve audio.",
+        "status": "draft",
+        "reviewerResolution": null,
+        "submittedRequestId": null,
+        "createdAt": "2026-07-30T10:01:00Z",
+        "updatedAt": null
+      }
+    }
+  }
+]

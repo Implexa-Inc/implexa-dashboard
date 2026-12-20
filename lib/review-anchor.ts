@@ -331,11 +331,16 @@ export function spatialPercentLabel(geometry: { x: number; y: number }): string 
   return `(${Math.round(geometry.x * 100)}%, ${Math.round(geometry.y * 100)}%)`;
 }
 
+export function isFullFrame(g: Omit<SpatialGeometry, 'coordinateSpace'>): boolean {
+  return g.kind === 'rect' && g.x === 0 && g.y === 0 && g.width === 1 && g.height === 1;
+}
+
 /** The one-line locator shown on an issue card. Mirrors the brief's phrasing. */
 export function anchorLabel(anchor: ReviewAnchor | Record<string, unknown> | null | undefined): string {
   const a = anchor as Record<string, unknown> | null | undefined;
   if (!a) return '';
   if (isSpatialAnchorV2(a)) {
+    if (a.temporal && isFullFrame(a.geometry)) return `Full frame · ${formatMs(a.temporal.startMs)}`;
     const shape = a.geometry.kind === 'rect' ? 'Area' : 'Pin';
     const at = spatialPercentLabel(a.geometry);
     return a.temporal
