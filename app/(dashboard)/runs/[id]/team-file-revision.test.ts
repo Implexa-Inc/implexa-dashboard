@@ -10,6 +10,8 @@ import team from '../../../../test/fixtures/team-file-revision.json' with { type
 // The same PostgreSQL producer through 0764. Owner Stop settled via Desktop
 // v2 before this GET. Active is the next GET's lineage after another launch.
 import stopped from '../../../../test/fixtures/team-file-owner-stop.json' with { type: 'json' };
+// PostgreSQL named handoff through 0765, selected-files GET and submitted response.
+import selected from '../../../../test/fixtures/team-file-selection.json' with { type: 'json' };
 import queue from '../../../../lib/test/fixtures/confirmed-work-queue.json' with { type: 'json' };
 
 const runId = team.row.id;
@@ -18,8 +20,58 @@ const submit = 'Run again with these changes';
 test('before any notes, the team result discloses reuse beside its existing request', async () => {
   const page = await renderRunPage({ sample: { ...team, review: team.unannotated } });
   assert.deepEqual(page.buttons.filter(b => b === submit), [submit]);
+  assert.match(page.text, /Add a note to each file you want to revise/);
   assert.match(page.text, /Request changes This request can reuse the original inputs and delivered files/);
   assert.ok(page.links.some(l => l.href === '/review/' + runId && l.label.includes('Mark up the result')));
+});
+
+test('Review shows the saved file selection and sends the session once without input authority', async () => {
+  const { review, submitted } = selected;
+  const packet = parseReviewPacketResponse(review, review.run.id)!;
+  const requests: unknown[] = [];
+  const room = await render('review-room.tsx', {
+    ...packet, runId: review.run.id, runMarkup: true, agentName: packet.lineage.agentName,
+    versions: packet.lineage.versions, isApprovalHold: false,
+  }, { fetch: async (url, init) => {
+    assert.equal(url, '/api/review');
+    requests.push(JSON.parse(String(init?.body)));
+    return Response.json(submitted);
+  } });
+  try {
+    const files = () => room.document.querySelector('[aria-label="Files with feedback"]');
+    assert.equal(files()?.textContent, 'deck.pptx');
+    const scope = room.document.querySelector('input[type="checkbox"]:checked') as HTMLInputElement;
+    assert.match(scope.closest('label')!.textContent!, /reviewed and attached files only/);
+    await room.click(scope);
+    assert.equal(files(), null);
+    assert.match(room.text(), /You chose to reuse the original inputs/);
+    await room.click(scope);
+    assert.equal(files()?.textContent, 'deck.pptx');
+    let wakes = 0;
+    room.window.addEventListener('tukido-work-queued', () => wakes++);
+    await room.click(room.getByText(submit));
+    assert.deepEqual(requests, [{ action: 'submit', sessionId: review.session.id, revisionMode: 'selected_files', revisionNote: '' }]);
+    assert.equal(wakes, 1);
+    assert.equal(room.calls.refresh, 1);
+    assert.equal(files(), null);
+  } finally { room.cleanup(); }
+});
+
+test('a stale or incomplete draft never claims a selected file set', async () => {
+  const { review } = selected;
+  for (const change of [
+    { sources: { ...review.sources, review_artifacts: 'unavailable' } },
+    { issues: review.issues.map(i => ({ ...i, anchor: { ...i.anchor, artifactSha256: '0'.repeat(64) } })) },
+  ]) {
+    const packet = parseReviewPacketResponse({ ...review, ...change }, review.run.id)!;
+    const room = await render('review-room.tsx', {
+      ...packet, runId: review.run.id, runMarkup: true, agentName: packet.lineage.agentName,
+      versions: packet.lineage.versions, isApprovalHold: false,
+    });
+    try {
+      assert.doesNotMatch(room.text(), /Selected for this revision/);
+    } finally { room.cleanup(); }
+  }
 });
 
 test('a selected-files refusal retains the exact note and names the visible Work action', async () => {

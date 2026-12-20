@@ -1689,6 +1689,15 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         </div>
       ));
 
+  // A file is selected by its saved comments, never by the open viewer tab.
+  const currentFileDraft = !unresolvedPrior.length && drafts.length > 0 && !hasExternalReviewTarget
+    && ['session','issues','artifacts','review_artifacts','reviewer_resolutions','carry_membership'].every(key => sources[key] === 'ready')
+    && session?.state === 'draft' && session.runId === runId
+    && session.submittedRequestId === null && session.submittedIssueIds === null && !session.carriedIssueIds?.length
+    && drafts.every(issue => issue.sessionId === session.id && issue.runId === runId
+      && issue.purpose === 'revision' && issue.submittedRequestId === null && !isIssueStale(issue, artifacts)
+      && artifacts.some(file => file.id === issue.artifactId && file.runId === runId && file.role === 'final_output'));
+
   if(props.finishedView){
     const view=props.finishedView;
     const revisionRequested = submission.phase === 'revision_queued' || session?.state === 'submitted';
@@ -1698,13 +1707,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     // Preserve the draft and Review link. The existing owner form sends only
     // its own instructions and never submits these notes.
     const canContinueTeamDraft = view.kind !== 'recovered' && view.teamInput && !frozen && !isApprovalHold
-      && !revisionRequested && !unresolvedPrior.length && drafts.length > 0 && !hasExternalReviewTarget
-      && ['session','issues','artifacts','review_artifacts','reviewer_resolutions','carry_membership'].every(key => sources[key] === 'ready')
-      && session?.state === 'draft' && session.id === props.session?.id && session.runId === runId
-      && session.submittedRequestId === null && session.submittedIssueIds === null && !session.carriedIssueIds?.length
-      && drafts.every(issue => issue.sessionId === session.id && issue.runId === runId
-        && issue.purpose === 'revision' && issue.submittedRequestId === null && !isIssueStale(issue, artifacts)
-        && artifacts.some(file => file.id === issue.artifactId && file.runId === runId && file.role === 'final_output'));
+      && !revisionRequested && currentFileDraft && session?.id === props.session?.id;
     const showActionCard=!revisionRequested && (view.kind==='recovered' ? !!view.reviewHref : !accepted);
     const reviewControls = view.kind === 'recovered' ? (
       view.reviewHref ? <>
@@ -1729,7 +1732,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
             {view.teamInput && <p className="workspace-decision-copy">This request can reuse the original inputs and delivered files. It won’t include unsent Review comments. Enter the changes you want to send below.</p>}
             {view.changes}
           </details>}
-          <a className="finished-markup" href={view.reviewHref}><strong>{revisionRequested?'View feedback and revision':canRequestChanges?'Mark up the result':'Continue editing this result'}</strong><span>{revisionRequested?'See the saved notes and revision status →':!canRequestChanges&&activeIssues.length?`${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'} on this result →`:'Mark exact moments and run again with your changes →'}</span></a>
+          <a className="finished-markup" href={view.reviewHref}><strong>{revisionRequested?'View feedback and revision':canRequestChanges?'Mark up the result':'Continue editing this result'}</strong><span>{revisionRequested?'See the saved notes and revision status →':!canRequestChanges&&activeIssues.length?`${activeIssues.length} saved ${activeIssues.length===1?'note':'notes'} on this result →`:view.teamInput?'Add a note to each file you want to revise →':'Mark exact moments and run again with your changes →'}</span></a>
         </>;
     return <div className="finished-run-layout" data-actions={showActionCard&&chat?.pageSection!=='Work'}>
       <section className="finished-result" aria-label="Your result">
@@ -2020,6 +2023,9 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       attachmentPreview={supportingReviewFiles.length > 0 ? <ul aria-label="Attached files" className="text-secondary text-ink-400">{supportingReviewFiles.map(entry=><li key={entry.artifactId}>{entry.displayName}</li>)}</ul> : undefined}/>
   </>;
   const isChatDraft = !!draft?.videoEditBinding;
+  const showFileSelection = props.runMarkup && !pilotReview && !recoveredFeedback && !isChatDraft
+    && submitView.mode === 'send_changes' && currentFileDraft && !recording && !supportingReviewFiles.length
+    && multipleFinals && !drafts.some(issue => isSpatialAnchorV2(issue.anchor));
   const draftHint = isChatDraft && (
     <p className="mb-2 text-secondary text-ink-400">
       Review this note from chat. {draft?.spatial
@@ -2772,6 +2778,16 @@ export default function ReviewRoom(props: ReviewRoomProps) {
               {props.runMarkup && !offerCoaching && submitView.mode === 'send_changes' && !isChatDraft &&
                 <p className="text-secondary text-ink-500">{learningHint}</p>}
 
+              {showFileSelection && <div className="space-y-1 text-secondary text-ink-400">
+                {effectiveRevisionMode === 'selected_files' ? <>
+                  <p className="font-medium text-ink-200">Selected for this revision</p>
+                  <ul aria-label="Files with feedback">
+                    {finalFiles.filter(file => drafts.some(issue => issue.artifactId === file.id))
+                      .map(file => <li key={file.id} className="break-words">{file.relativePath}</li>)}
+                  </ul>
+                  <p>To include another file, add a note to it. The original files stay in Work.</p>
+                </> : <p>You chose to reuse the original inputs.</p>}
+              </div>}
               {!pilotReview && <button
                 type="button"
                 disabled={
