@@ -41,19 +41,24 @@ const { active, revoke, revoked, restored, restoredChecklist } = JSON.parse(read
 const shell = '/api/v2/agents/clip-renderer/permissions/shell';
 const activation = '/api/v2/agents/clip-renderer/activation';
 
-async function permissions(t: TestContext, refused = false) {
+function setup(checklist = active) {
+  return { checklist: mapActivationChecklist(checklist, checklist.slug), surface: 'setup',
+    runInputs: null, statusUnavailable: false, revisePending: false };
+}
+
+async function permissions(t: TestContext, options: {
+  refused?: boolean; read?: () => unknown; save?: () => unknown; doubleClick?: boolean;
+} = {}) {
   const accountId = active.commandApprovalAccountId;
   const session = { access_token: 'test-only', user: { id: accountId } };
   let response = active;
-  const r = await render('activation-card.tsx', {
-    checklist: mapActivationChecklist(active, active.slug), surface: 'setup',
-    runInputs: null, statusUnavailable: false, revisePending: false,
-  }, {
+  const r = await render('activation-card.tsx', setup(), {
     exportName: 'ActivationCard',
     auth: { getSession: async () => ({ data: { session } }) },
     backend: (path, init) => {
-      if (path === activation) return response;
-      if (path !== shell || refused) throw Error('Permission could not be saved.');
+      if (path === activation) return options.read ? options.read() : response;
+      if (path !== shell || options.refused) throw Error('Private diagnostics');
+      if (options.save) return options.save();
       const allow = (init as any).body.granted;
       response = allow ? restoredChecklist : revoked;
       return allow ? restored : revoke;
@@ -63,8 +68,9 @@ async function permissions(t: TestContext, refused = false) {
   const row = () => r.getByText(/^Permissions$/).closest('li')!;
   await r.click(row().querySelector('button')!);
   assert.equal(r.calls.backend.length, 0);
-  await r.click(r.getByText(/^Allowed for this agent$/));
-  return { r, row };
+  const button = r.getByText(/^Allowed for this agent$/) as HTMLButtonElement;
+  await r.act(() => { button.click(); if (options.doubleClick) button.click(); });
+  return { r, row, session };
 }
 
 test('saved permission note is shown inside the permissions section', async t => {
@@ -79,7 +85,9 @@ test('saved permission note is shown inside the permissions section', async t =>
 });
 
 test('a failed change restores the granted control and never claims a successful revocation', async t => {
-  const { r, row } = await permissions(t, true);
+  const { r, row } = await permissions(t, { refused: true });
+  assert.match(row().querySelector('[role="alert"]')?.textContent || '', /Permission change could not be confirmed/);
+  assert.doesNotMatch(r.text(), /Private diagnostics/);
   assert.match(row().textContent || '', /Allowed for this agent/);
   assert.doesNotMatch(r.text(), /Revoked for this agent|now inactive/);
   assert.deepEqual(r.calls.backend.map(c => c.path), [shell]);
@@ -109,4 +117,86 @@ test('shared command approval shows Auto and is excluded from saved agent opt-in
   assert.match(src, /setCommandConfirmation\(\{ accountId, target: completionKey, allowAgentOnly \}\)/);
   assert.match(src, /<AgentCommandConfirmation accountId=\{commandConfirmation\.accountId\}/);
   assert.match(src, /const accountId = checklist\.commandApprovalAccountId/);
+});
+
+test('an accepted change stays unverified until a matching read, Check again never repeats the write', async t => {
+  const delayed = Promise.withResolvers();
+  const replies = [
+    () => { throw Error('Private diagnostics'); },
+    () => active, // same target, old grant
+    () => ({ ...revoked, slug: 'different-agent' }),
+    () => ({ ...revoked, commandApprovalAccountId: 'ec120000-0000-4000-8000-000000006099' }),
+    () => ({ ...revoked, steps: [] }),
+    () => delayed.promise,
+  ];
+  const { r, row } = await permissions(t, { read: () => replies.shift()!(), doubleClick: true });
+  const pending = () => {
+    assert.match(row().textContent || '', /Permission change saved/);
+    assert.doesNotMatch(r.text(), /Ready to run|Revoked for this agent|Allowed for this agent|Allow for this agent|Private diagnostics/);
+    assert.equal(r.document.querySelector('[data-permission-action]'), null);
+  };
+  while (replies.length) {
+    pending();
+    assert.match(row().textContent || '', /couldn’t verify current access/);
+    const retry = r.getByText(/^Check again$/) as HTMLButtonElement;
+    await r.act(() => { retry.click(); retry.click(); });
+  }
+  pending();
+  assert.equal((r.getByText(/^Check again$/) as HTMLButtonElement).disabled, true);
+  assert.deepEqual(r.calls.backend.map(c => c.path), [shell, ...Array(6).fill(activation)]);
+  assert.equal(r.calls.refresh, 0);
+  await r.act(() => delayed.resolve(revoked));
+  assert.match(row().textContent || '', /Revoked for this agent/);
+  assert.match(row().textContent || '', /Allow for this agent/);
+  assert.equal(r.queryByText('Check again'), null);
+  assert.equal(r.calls.refresh, 1);
+  assert.equal(r.calls.backend.filter(c => (c.init as any).method === 'POST').length, 1);
+});
+
+// The same activation-setup-completion producer with a different generated
+// slug or customer returned byte-identical checklists except these fields.
+const secondAgent = { ...active, slug: 'second-renderer', name: 'second-renderer' };
+const secondAccount = { ...active, commandApprovalAccountId: 'ec120000-0000-4000-8000-000000006099' };
+
+test('a completed grant note and old opt-ins cannot follow an agent, account or installed version change', async t => {
+  for (const next of [setup(secondAgent), setup(secondAccount), {
+    ...setup(), runInputs: { workflowVersionId: '44444444-4444-4444-8444-444444444444' },
+  }]) {
+    const { r, row } = await permissions(t);
+    assert.match(row().textContent || '', /Revoked for this agent/);
+    await r.rerender(next);
+    if (!row().querySelector('[data-permission-action]')) await r.click(row().querySelector('button')!);
+    assert.match(row().textContent || '', /Allowed for this agent/);
+    assert.doesNotMatch(r.text(), /Revoked for this agent|now inactive/);
+    assert.equal(r.calls.backend.length, 2);
+  }
+});
+
+test('late save, refusal and verification responses are discarded even after switching away and back', async t => {
+  for (const phase of ['save', 'refusal', 'read']) {
+    const delayed = Promise.withResolvers();
+    const { r, row } = await permissions(t, phase === 'read'
+      ? { read: () => delayed.promise } : { save: () => delayed.promise });
+    const calls = r.calls.backend.length;
+    assert.equal(calls, phase === 'read' ? 2 : 1);
+    await r.rerender(setup(secondAgent));
+    await r.rerender(setup());
+    await r.act(() => delayed.resolve(phase === 'read' ? revoked : phase === 'save' ? revoke : { ok: false }));
+    await r.click(row().querySelector('button')!);
+    assert.match(row().textContent || '', /Allowed for this agent/);
+    assert.doesNotMatch(r.text(), /Revoked for this agent|Saving|Permission change|now inactive/);
+    assert.equal(r.calls.backend.length, calls);
+    assert.equal(r.calls.refresh, 0);
+  }
+});
+
+test('changing the signed-in user during verification cannot confirm a grant for the earlier account', async t => {
+  const delayed = Promise.withResolvers();
+  const { r, row, session } = await permissions(t, { read: () => delayed.promise });
+  session.user.id = secondAccount.commandApprovalAccountId;
+  await r.act(() => delayed.resolve(revoked));
+  assert.match(row().textContent || '', /couldn’t verify current access/);
+  await r.click(r.getByText(/^Check again$/));
+  assert.doesNotMatch(row().textContent || '', /Revoked for this agent|Allowed for this agent/);
+  assert.deepEqual(r.calls.backend.map(c => c.path), [shell, activation]);
 });
