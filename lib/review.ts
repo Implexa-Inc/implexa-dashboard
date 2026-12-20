@@ -970,8 +970,8 @@ export function versionSummary(item: Pick<ReviewQueueItem, 'versionCount' | 'lin
   return `${item.versionCount} versions`;
 }
 
-// The launch envelope lists eligible rules. Only the separate stage records
-// can say what was actually disclosed, and they aggregate multiple item types.
+// ruleReferences covers private Work rules. Installation preferences follow
+// the training path, and the stage projection aggregates multiple item types.
 export type LearningRuleSource = {
   managerPolicy?: string;
   contractVersion?: number;
@@ -996,11 +996,10 @@ export function learningSourceNote(context: LearningRuleSource & { rules?: unkno
     || !Array.isArray(context.rules) || context.rules.length > 0) {
     return 'The private rule list could not be verified.';
   }
-  const count = refs.length === 0 ? 'No private rules were available at launch.'
-    : refs.length === 1 ? 'One private rule was available for this run.'
-      : `${refs.length} private rules were available for this run.`;
+  const count = refs.length === 1 ? 'one private rule' : `${refs.length || 'no'} private rules`;
   const usage = proof.status === 'unavailable' ? 'Stage handling could not be loaded.'
     : proof.status === 'none' ? 'No stage record is available to confirm use.'
-      : 'Manager verification above shows what the agent reported using at each stage. Those counts can include other guidance.';
-  return `${count} ${usage}`;
+      : proof.handlingStatus === 'incomplete' ? 'At least one stage is missing a handling report.'
+        : 'Manager verification shows stage totals across all guidance. These totals cannot identify individual preferences.';
+  return `The launch plan listed ${count} from Work. This count excludes private preferences saved for installed agents. ${usage}`;
 }

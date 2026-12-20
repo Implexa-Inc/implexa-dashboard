@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PACKET_SOURCE_KEYS, parseReviewPacketResponse, parseStageManagerProof, reviewPacketContractFailure } from './review.ts';
+import { PACKET_SOURCE_KEYS, learningSourceNote, parseReviewPacketResponse, parseStageManagerProof, reviewPacketContractFailure } from './review.ts';
 
 const passing = {
   status: 'ready',
@@ -198,21 +198,54 @@ test('question-mode disclosure count remains readable without treating held refe
   assert.ok(parseStageManagerProof(passing), 'legacy aggregate remains valid');
 });
 
-test('Run and Review distinguish eligible private rules from actual handling without disclosing traces', async () => {
-  const { learningSourceNote } = await import('./review.ts');
+// Captured from the Backend's freezeForAttempt and getRunManagerProof tests.
+const { context: emptyLaunch, proofs } = JSON.parse(readFileSync(
+  new URL('../test-fixtures/manager-empty-launch-and-proof.json', import.meta.url), 'utf8'));
+
+test('Run and Review distinguish eligible private rules from actual handling without disclosing traces', () => {
   // Real freezeForAttempt output in the backend learning-influence.service suite.
   const context = JSON.parse(readFileSync(new URL('../test-fixtures/manager-stage-attempt.json', import.meta.url), 'utf8'));
-  const { proof } = JSON.parse(readFileSync(new URL('../fixtures/adaptive-manager-proof-aggregate.v1.json', import.meta.url), 'utf8'));
-  const note = learningSourceNote;
-  const html = note(context, proof);
-  assert.match(html, /One private rule was available/);
-  assert.match(html, /counts can include other guidance/);
+  const html = learningSourceNote(context, adaptive);
+  assert.match(html, /launch plan listed one private rule from Work/);
+  assert.match(html, /excludes private preferences saved for installed agents/);
+  assert.match(html, /totals.*across all guidance/);
   assert.doesNotMatch(html, /applied|supplied|instruction|trace/i);
   for (const value of Object.values(context.ruleReferences[0])) assert.equal(html.includes(String(value)), false);
-  assert.match(note(context, { ...proof, status: 'unavailable' }), /could not be loaded/);
-  assert.match(note(context, { ...proof, status: 'none' }), /No stage record/);
-  assert.match(note({ ...context, ruleReferences: null }, proof), /could not be verified/);
+  assert.match(learningSourceNote({ ...context, ruleReferences: null }, adaptive), /could not be verified/);
   const broken = structuredClone(context);
   delete broken.ruleReferences[0].decisionTraceDigest;
-  assert.match(note(broken, proof), /could not be verified/);
+  assert.match(learningSourceNote(broken, adaptive), /could not be verified/);
+});
+
+test('zero launch rules and two stages reporting use do not establish whether an installed preference was used', () => {
+  const proof = parseStageManagerProof(adaptive);
+  assert.ok(proof);
+  assert.deepEqual(proof.stages.map(stage => stage.appliedCount), [9, 2, 0]);
+  const note = learningSourceNote(emptyLaunch, proof);
+  assert.match(note, /launch plan listed no private rules from Work/);
+  assert.match(note, /excludes private preferences saved for installed agents/);
+  assert.match(note, /cannot identify individual preferences/);
+  assert.doesNotMatch(note, /No private rules were available|applied|supplied|no preferences/i);
+});
+
+test('Manager evidence distinguishes reported zero, missing reports, no stages and failed reads', async () => {
+  const { render } = await import('./test/render.ts');
+  const view = await render('stage-manager-proof.tsx', { proof: adaptive });
+  try {
+    assert.match(view.text(), /9 applied/);
+    assert.match(view.text(), /2 applied/);
+    assert.match(view.text(), /0 applied/);
+    for (const [raw, noteText, cardText] of [
+      [proofs.incomplete, /missing a handling report/, /handling was not recorded/],
+      [proofs.none, /No stage record/, /No Manager stage context/],
+      [proofs.unavailable, /could not be loaded/, /Manager verification could not be loaded/],
+    ] as const) {
+      const proof = parseStageManagerProof(raw);
+      assert.ok(proof);
+      assert.match(learningSourceNote(emptyLaunch, proof), noteText);
+      await view.rerender({ proof });
+      assert.match(view.text(), cardText);
+      assert.doesNotMatch(view.text(), /0 applied/);
+    }
+  } finally { view.cleanup(); }
 });

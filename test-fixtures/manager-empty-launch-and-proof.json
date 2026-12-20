@@ -1,0 +1,61 @@
+{
+  "provenance": {
+    "backendCommit": "a445e389dfced339f4f257aee637b2e613afc638",
+    "context": "learning-influence.service.test.js, classified stage with no rules still signs an empty Manager reference envelope, freezeForAttempt().envelope.context",
+    "proofs": "run-manager-proof.service.test.js, missing and unreadable Manager proof stay distinct and selected decisions without handling are never presented as applied, getRunManagerProof()"
+  },
+  "context": {
+    "contractVersion": 4,
+    "source": "ready",
+    "requestId": "00000005-0000-4000-8000-000000000005",
+    "executionAttemptId": "00000082-0000-4000-8000-000000000082",
+    "runId": "00000081-0000-4000-8000-000000000081",
+    "fencingEpoch": 1,
+    "ownerId": "00000003-0000-4000-8000-000000000003",
+    "organizationId": "00000004-0000-4000-8000-000000000004",
+    "agentFamilyId": "00000001-0000-4000-8000-000000000001",
+    "workflowVersionId": "00000002-0000-4000-8000-000000000002",
+    "taskSignatureDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "maxRules": 8,
+    "rules": [],
+    "instructionBlock": "",
+    "ruleReferences": [],
+    "managerPolicy": "stage_selected_private"
+  },
+  "proofs": {
+    "none": {
+      "status": "none",
+      "stageCount": 0,
+      "stages": [],
+      "verificationStatus": "not_required"
+    },
+    "unavailable": {
+      "status": "unavailable",
+      "unavailableReason": "stage_context_read_failed",
+      "stageCount": 0,
+      "stages": [],
+      "verificationStatus": "unavailable"
+    },
+    "incomplete": {
+      "status": "ready",
+      "stageCount": 1,
+      "stages": [
+        {
+          "stage": "qa",
+          "decisionCount": 1,
+          "handlingStatus": "not_recorded",
+          "appliedCount": 0,
+          "exceptionCount": 0,
+          "unavailableCount": 0,
+          "refusedCount": 0,
+          "verificationStatus": "not_recorded",
+          "requiredCriterionCount": 0,
+          "verifiedCriterionCount": 0
+        }
+      ],
+      "handlingStatus": "incomplete",
+      "verificationStatus": "incomplete",
+      "disclosure": "aggregate_stage_proof_only"
+    }
+  }
+}

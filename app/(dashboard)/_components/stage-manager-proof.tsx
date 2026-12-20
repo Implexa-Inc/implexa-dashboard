@@ -53,14 +53,15 @@ export default function StageManagerProof({ proof }: { proof: StageManagerProof 
               <p className="mt-1 text-reading text-ink-400">
                 {stage.decisionCount} {stage.undisclosedReferenceCount === undefined
                   ? `decision${stage.decisionCount === 1 ? '' : 's'} selected`
-                  : `item${stage.decisionCount === 1 ? '' : 's'} disclosed`} · {stage.appliedCount} applied
+                  : `item${stage.decisionCount === 1 ? '' : 's'} disclosed`}
+                {stage.handlingStatus === 'reported' && ` · ${stage.appliedCount} applied`}
                 {stage.undisclosedReferenceCount !== undefined ? ` · ${stage.undisclosedReferenceCount} reference${stage.undisclosedReferenceCount === 1 ? '' : 's'} held` : ''}
                 {stage.exceptionCount ? ` · ${stage.exceptionCount} inapplicable` : ''}
                 {stage.unavailableCount ? ` · ${stage.unavailableCount} ${stage.undisclosedReferenceCount === undefined ? 'unavailable' : 'deferred or unavailable'}` : ''}
                 {stage.refusedCount ? ` · ${stage.refusedCount} refused` : ''}
               </p>
               {stage.handlingStatus === 'not_recorded' && (
-                <p className="mt-1 text-secondary text-state-needs">Executor handling was not recorded; application is not inferred.</p>
+                <p className="mt-1 text-secondary text-state-needs">Executor handling was not recorded. What the agent used is unknown.</p>
               )}
             </li>
           ))}
