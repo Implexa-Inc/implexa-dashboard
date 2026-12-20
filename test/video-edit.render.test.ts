@@ -72,7 +72,7 @@ test('only the exact validated video and all final digests cross the bridge',()=
 for(const pair of [whole,timed])test('Desktop prefill is editable and private until human save, atMs='+pair.output.atMs,async t=>{
   const requests:unknown[]=[],writes:Record<string,unknown>[]=[];
   const review=pair===timed?frame:general;
-  const options=pair===whole?{customerOwnerId:ownerId}:{revisionChatPilot:true};
+  const options=pair===whole?{customerOwnerId:ownerId,reviewLearning:'private'}:{revisionChatPilot:true,reviewLearning:'trainer'};
   const r=await render(fixture,props(pair,options),{
     bridge:{...bridge,readVideoEditDraft:async(input:unknown)=>{requests.push(JSON.parse(JSON.stringify(input)));return pair.output;}},
     fetch:async(raw,init)=>{
@@ -120,7 +120,31 @@ for(const pair of [whole,timed])test('Desktop prefill is editable and private un
     assert.equal((r.getByText(/^Run revision$/) as HTMLButtonElement).disabled,true);
   }else{
     assert.equal(writes.length,2);
+    assert.match(r.text(),/This revision request applies only to this result/);
+    assert.match(r.text(),/Remember preferences just for me/);
+    assert.doesNotMatch(r.text(),/Tukido applies it to future runs/);
   }
+});
+
+test('a buyer hint does not grant sharing and an unknown audience never gets trainer advice',async t=>{
+  const page=(reviewLearning?:string,customerOwnerId?:string)=>props(timed,{
+    reviewLearning,customerOwnerId,videoEdit:undefined,session:frame.session.session,issues:[frame.saved.issue],
+  });
+  const r=await render(fixture,page('private'),{
+    bridge,fetch:async()=>Response.json(frame.pending),
+  });
+  t.after(()=>r.cleanup());
+  const noOffers=/Suggest an improvement to the trainer|Tukido applies it to future runs|Teach from this video in Coach/;
+  assert.match(r.text(),/Remember preferences just for me/);
+  assert.doesNotMatch(r.text(),noOffers);
+  for(const [scope,customer] of [['unavailable',undefined],[undefined,undefined],['unavailable',ownerId]]){
+    await r.rerender(page(scope,customer));
+    assert.match(r.text(),/couldn’t verify learning options/);
+    assert.doesNotMatch(r.text(),noOffers);
+    assert.doesNotMatch(r.text(),/Remember preferences just for me/);
+  }
+  await r.rerender(page('private',ownerId));
+  assert.match(r.text(),/Suggest an improvement to the trainer/);
 });
 
 for (const missing of [false,true]) test('saved frame stays blocked and retry reuses its issue after '+(missing?'transport failure':'failed capture'),async t=>{

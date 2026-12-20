@@ -108,6 +108,8 @@ export type ReviewRoomProps = {
   canReviseRecoveredExport?: boolean;
   trainingOwnerId?: string;
   initialTrainingIssueId?: string;
+  /** Guidance only. The separate customer identity is required for sharing. */
+  reviewLearning?: 'trainer' | 'private' | 'unavailable';
   customerOwnerId?: string;
   onTeachIssue?: (issue: ReviewIssue, artifact: ReviewArtifact) => void;
   onApplyCoaching?: (notes:Array<{issue:ReviewIssue;artifact:ReviewArtifact}>)=>void;
@@ -195,7 +197,12 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const router = useRouter();
   const { runId, artifacts, production, sources, isApprovalHold, recoveredFeedback } = props;
   const coachMarkup = !!props.onApplyCoaching;
-  const workCoachingHint = 'Start a reusable note with “Always” or “For future runs.” Tukido applies it to future runs after a verified revision implements it.';
+  const trainerReview = props.reviewLearning === 'trainer' && !props.customerOwnerId;
+  const learningHint = trainerReview
+    ? 'Start a reusable note with “Always” or “For future runs.” Tukido applies it to future runs after a verified revision implements it.'
+    : props.reviewLearning === 'private'
+      ? 'This revision request applies only to this result. To save a private preference, open What next in Work and choose “Remember preferences just for me” if available.'
+      : 'Tukido couldn’t verify learning options. Refresh Work to check before saving a preference.';
   const historicalProvenanceUnavailable = sources.historical_candidates === 'unavailable'
     || sources.carry_membership === 'unavailable';
   const supportingArtifactIds = useMemo(() => new Set(
@@ -1952,7 +1959,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const pilotReview = pilot && activeIssues.length > 0
     && (submitView.mode === 'send_changes' || submitView.mode === 'in_flight');
   // This cue only offers the existing owner review. It never promotes a Work note into training.
-  const offerCoaching = pilotReview && !props.customerOwnerId && pilotVideoSelected
+  const offerCoaching = pilotReview && trainerReview && pilotVideoSelected
     && activeIssues.some(issue => /\b(always|never|from now on|going forward|for future|every time|remember this)\b/i.test(issue.body));
   const pilotRunDisabled = primaryDisabled || !pilotChatAvailable || !pilotVideoSelected || !!draft
     || !!pendingRange || !!chatFeedback.trim() || !!artifactPicker || voiceDirty || recordingMoved;
@@ -1989,9 +1996,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
     <p className="mb-2 text-secondary text-ink-400">
       Review this note from chat. {draft?.spatial
         ? 'Saving it asks Tukido to capture this frame from the original video. Request the revision after the frame is verified.'
-        : 'Save it, then request the revision.'} {props.customerOwnerId
-        ? 'For future runs, open What next in Work and choose “Remember preferences just for me”.'
-        : workCoachingHint}
+        : 'Save it, then request the revision.'} {learningHint}
     </p>
   );
   const Workspace=props.trainingMode?AnnotationWorkspace:'div';
@@ -2304,7 +2309,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                     <p className="mt-0.5 text-reading text-state-running">Opens another file</p>
                   )}
                   <p className="mt-1 whitespace-pre-wrap text-reading text-ink-200">{i.body}</p>
-                  {!props.trainingMode&&props.customerOwnerId&&!stale&&isSpatialAnchorV2(i.anchor as never)&&<CustomerFeedbackSharing issue={i} ownerId={props.customerOwnerId}/>}
+                  {!props.trainingMode&&props.reviewLearning==='private'&&props.customerOwnerId&&!stale&&isSpatialAnchorV2(i.anchor as never)&&<CustomerFeedbackSharing issue={i} ownerId={props.customerOwnerId}/>}
                   {props.trainingMode && props.onTeachIssue && group.artifact && !stale && teachingNotes.some(note=>note.issue.id===i.id) && <button type="button" disabled={busy||!!(coachMarkup&&recoveredFeedback&&evidenceForIssue(i)?.ready!==true)} className="mt-3 text-ui text-state-running hover:underline disabled:opacity-40" onClick={()=>props.onTeachIssue?.(i,group.artifact!)}>{coachMarkup?'Prepare this note':'Extract training'}</button>}
                   {!pilot && !props.trainingMode && submitView.mode === 'send_changes' && patternEligibleIssueIds.has(i.id) && (
                     <label className="mt-2 flex items-start gap-2 rounded border border-violet-500/20 bg-violet-500/5 px-2 py-1.5 text-ui text-ink-300">
@@ -2429,7 +2434,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
               </button>
             </> : props.canReviseRecoveredExport && !issuesUnavailable && !resolutionsUnavailable && (activeIssues.length > 0 || session?.state === 'submitting') && <>
               <p className="text-secondary text-ink-500">Apply your saved notes to a separate edit of this video.</p>
-              <p className="text-secondary text-ink-500">{workCoachingHint}</p>
+              {trainerReview && <p className="text-secondary text-ink-500">{learningHint}</p>}
               {screenshotStatus}
               <button type="button" className="btn-primary" disabled={busy||submissionInFlight||!!draft||!!pendingRange||voiceDirty||gate.blocked}
                 onClick={()=>void onPrimary()}>{submissionInFlight?'Requesting revision…':session?.state==='submitting'?'Retry revision request':'Run revision from saved video'}</button>
@@ -2469,6 +2474,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                   ? `${submitView.statusLine} The revised result was delivered.`
                   : submitView.statusLine}
               </p>
+              {props.runMarkup && !trainerReview && <p className="text-secondary text-ink-500">{learningHint}</p>}
               <dl className="rounded border border-ink-800 bg-ink-950 px-2 py-1.5 text-secondary text-ink-500">
                 <div className="flex items-baseline justify-between gap-2">
                   <dt>Continuation</dt>
@@ -2735,8 +2741,8 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                   draft holds VALIDATED evidence — the backend refuses anyway; this is
                   the honest button over that rule, with a retry for failed captures. */}
               {!pilot && submitView.mode !== 'accept_result' && screenshotStatus}
-              {props.runMarkup && !props.customerOwnerId && !offerCoaching && submitView.mode === 'send_changes' &&
-                <p className="text-secondary text-ink-500">{workCoachingHint}</p>}
+              {props.runMarkup && !offerCoaching && submitView.mode === 'send_changes' && !isChatDraft &&
+                <p className="text-secondary text-ink-500">{learningHint}</p>}
 
               {!pilotReview && <button
                 type="button"

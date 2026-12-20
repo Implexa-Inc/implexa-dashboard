@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { projectRunArtifacts, withOwnerExportProvenance, resultSurface } from '../../../lib/run-artifact-projection.ts';
-import { parseReviewPacketResponse,reviewResultProvenance } from '../../../lib/review.ts';
+import { learningSourceNote,parseReviewPacketResponse,reviewResultProvenance } from '../../../lib/review.ts';
+import { readMyWorkflows, ownedGeneratedWorkflow } from '../../../lib/workflow-catalog.ts';
+import { getAgentDetail } from '../../../lib/agent-detail.ts';
 import { render } from '../../../lib/test/render.ts';
 import { buildSync } from 'esbuild';
 import { createRequire } from 'node:module';
@@ -36,28 +38,37 @@ const reviewRoom=()=>null;
 const trainingRouteConfig=()=>null;
 const nextLink=()=>null;
 let routePacket:any, fallbackReason:any, fallbackError:any;
+let routeCatalog: Awaited<ReturnType<typeof readMyWorkflows>> | undefined;
+let routeDetail: any, routeContext: any;
+const detailReads: string[]=[];
 const routeReads:Array<{table:string;filters:Array<[string,unknown]>}>=[];
 const built=buildSync({entryPoints:[resolve(import.meta.dirname,'review-room-page.tsx')],
   absWorkingDir:resolve(import.meta.dirname,'../../..'),bundle:true,write:false,
   platform:'node',format:'cjs',jsx:'automatic',packages:'external',
-  external:['@/lib/supabase/server','@/lib/review','@/lib/agents-home','@/lib/workflow-catalog','./review-room',
+  external:['@/lib/supabase/server','@/lib/review','@/lib/agents-home','@/lib/workflow-catalog','@/lib/agent-detail','./review-room',
     './stage-competence-proof','./stage-manager-proof','./taste-fit-review']});
 const serverModule={exports:{}};
 const load=(name:string)=>{
   if(name==='next/navigation')return{redirect:(href:string)=>{throw Error('redirect:'+href);},notFound:()=>{throw Error('not-found');}};
   if(name==='next/link')return{__esModule:true,default:nextLink};
-  if(name==='@/lib/review')return{getReviewPacket:async()=>routePacket,unavailableSources:()=>[],reviewResultProvenance};
+  if(name==='@/lib/review')return{getReviewPacket:async()=>routePacket,unavailableSources:()=>[],reviewResultProvenance,learningSourceNote};
   if(name==='@/lib/agents-home')return{getMyAgents:async()=>({status:'ready',active:[],needsActivation:[],drafts:[]})};
-  if(name==='@/lib/workflow-catalog')return{readMyWorkflows:async()=>({status:'ready',workflows:[{slug:routePacket.run?.slug,source:'generated'}]}),
-    ownedGeneratedWorkflow:(owned:any,slug:string)=>owned.workflows.find((row:any)=>row.slug===slug)};
-  if(name==='@/lib/agent-detail')return{getAgentDetail:async()=>({status:'unavailable'}),agentActionContext:()=>undefined};
+  if(name==='@/lib/workflow-catalog')return{readMyWorkflows:async()=>routeCatalog??({status:'ready',workflows:[{slug:routePacket.run?.slug,source:'generated'}]}),
+    ownedGeneratedWorkflow:(owned:any,slug:string)=>routeCatalog?ownedGeneratedWorkflow(owned,slug):owned.workflows.find((row:any)=>row.slug===slug)};
+  if(name==='@/lib/agent-detail')return{getAgentDetail:async(slug:string,token:string,opts:any)=>{
+    if(!routeDetail)return {status:'unavailable'};
+    return getAgentDetail(slug,token,{...opts,fetchImpl:async url=>{
+      detailReads.push(new URL(String(url)).pathname);
+      return Response.json(routeDetail.body,{status:routeDetail.status});
+    }});
+  },agentActionContext:()=>undefined};
   if(name==='next/server')return{NextResponse:{json:(body:unknown,init:any)=>({body,status:init.status})}};
   if(name==='@/lib/supabase/server')return{createClient:()=>({
     auth:{getSession:async()=>({data:{session:{user:{id:'synthetic-owner'},access_token:'synthetic-session'}}})},
     from:(table:string)=>{const call={table,filters:[] as Array<[string,unknown]>};routeReads.push(call);
       const query:any={select:()=>query,eq:(key:string,value:unknown)=>{call.filters.push([key,value]);return query;},
         neq:()=>query,abortSignal:(signal:AbortSignal)=>{assert.ok(signal);return query;},order:()=>query,limit:()=>query,
-        maybeSingle:async()=>table==='skill_runs'?{data:fallbackReason===undefined?null:{run_close_reason:fallbackReason},error:fallbackError}:table==='run_review_issues'?{data:{run_id:fixture.runRecord.id},error:null}:{data:null,error:null}};
+        maybeSingle:async()=>table==='skill_runs'?{data:fallbackReason===undefined?null:{run_close_reason:fallbackReason},error:fallbackError}:table==='run_review_issues'?{data:{run_id:fixture.runRecord.id},error:null}:{data:table==='run_learning_attempt_contexts'?routeContext:null,error:null}};
       return query;}
   })};
   if(name==='./review-room')return{__esModule:true,default:reviewRoom};
@@ -141,6 +152,39 @@ test('the actual Work entry opens markup on an owned native result',async()=>{
  await assert.rejects(trainingRoute({params:{runId:native.run.id,slug:native.run.slug},
   searchParams:{mode:'revise',artifact:native.artifacts[0].id}}),
  {message:`redirect:/review/${native.run.id}?artifact=${native.artifacts[0].id}`});
+});
+
+test('Work review separates owner advice from explicit, version-bound customer identity',async t=>{
+ const response=(name:string)=>JSON.parse(readFileSync(new URL('../../../lib/test/fixtures/training-owner-context/'+name+'.json',import.meta.url),'utf8'));
+ const native=response('review-packet').body;
+ routePacket=parseReviewPacketResponse(native,native.run.id);
+ fallbackReason=null;fallbackError=null;
+ t.after(()=>{routeCatalog=undefined;routeDetail=undefined;routeContext=undefined;});
+ const version=response('agent-detail-owner-false').body.workflow.workflow_version_id;
+ for(const [source,detail,runVersion,expected,reads] of [
+   ['owner-catalog','agent-detail-owner-false',version,'trainer',0],
+   ['owner-catalog-unavailable','agent-detail-owner-false',version,'unavailable',0],
+   ['owner-catalog-hidden','agent-detail-owner-false',null,'unavailable',0],
+   ['owner-catalog-hidden','agent-detail-owner-false',native.run.id,'unavailable',1],
+   ['owner-catalog-hidden','agent-detail',version,'unavailable',1],
+   ['owner-catalog-hidden','agent-detail-owner-unknown',version,'unavailable',1],
+   ['owner-catalog-hidden','agent-detail-unavailable',version,'unavailable',1],
+   ['owner-catalog-hidden','agent-detail-owner-false',version,'private',1],
+ ] as const){
+  const {body,status}=response(source);
+  routeDetail=response(detail);
+  detailReads.length=0;
+  // Raw RLS input, same synthetic run/version as the producer. All HTTP
+  // boundaries above and below replay the real handler responses.
+  routeContext=runVersion?{owner_id:'synthetic-owner',run_id:native.run.id,workflow_version_id:runVersion,context:{rules:[]},context_digest:'a'.repeat(64),launch_attempt_id:native.run.id}:null;
+  routeCatalog=await readMyWorkflows('synthetic-session',{fetchImpl:async()=>Response.json(body,{status})});
+  const result=await workReviewRoute({params:{runId:native.run.id}});
+  const room=findType(result,reviewRoom);
+  assert.equal(room?.props.reviewLearning,expected);
+  assert.equal(room?.props.customerOwnerId,expected==='private'?'synthetic-owner':undefined);
+  assert.deepEqual(detailReads,reads?['/api/v2/me/agents/owned/detail']:[]);
+  assert.equal(room?.props.runMarkup,true,'ordinary revision remains available');
+ }
 });
 
 test('completed video review defaults to the revision workspace and preserves explicit standard review',async()=>{

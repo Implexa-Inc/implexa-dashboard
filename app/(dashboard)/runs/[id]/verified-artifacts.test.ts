@@ -26,6 +26,18 @@ test('files are a first-class run section, not gated on a final markdown deliver
   assert.match(page,/\{!showFinishedReview&&<VerifiedArtifacts artifacts=\{verifiedArtifacts\} runId=\{r\.id\}/,'the progress copy is excluded when the finished view is mounted');
 });
 
+test('private preferences are reachable for a validated video even without worker notes', () => {
+  assert.match(page, /r\.run_state === 'completed' && verifiedArtifacts\.some\(isValidatedVideoOutput\)/);
+  assert.match(page, /runWorkflowVersionId && hasPreferenceResult && !held/);
+  assert.match(page, /context\.scope\?\.agent\?\.currentVersionId === runWorkflowVersionId/);
+  const later = page.slice(page.indexOf('const laterActions ='));
+  const link = later.indexOf('Remember preferences just for me');
+  assert.ok(link > 0 && link < later.indexOf('{r.output_markdown && ('));
+  assert.match(later,/Tukido couldn’t check private preferences/);
+  assert.match(later,/reviewLearning=\{preferenceInstallationId \? 'private' : 'unavailable'\}/);
+  assert.match(later,/customerOwnerId=\{r\.output_markdown && preferenceInstallationId \? session\.user\.id : undefined\}/);
+});
+
 test('a restarted Desktop exposes the explicit private-source reauthorization gate', () => {
   assert.match(component, /localInputReauthorizationState\?\:/,
     'the run page must ask Desktop whether its process-local source authority was lost');

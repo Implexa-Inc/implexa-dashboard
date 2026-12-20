@@ -787,14 +787,22 @@ export default async function RunDetailPage({
   const agentHref = wf
     ? `/workflows/${encodeURIComponent(r.skill_slug)}?source=${encodeURIComponent(wf.source)}`
     : `/workflows/${encodeURIComponent(r.skill_slug)}`;
-  let preferenceInstallationId:string|null=null;
-  if(runWorkflowVersionId&&r.output_markdown&&!held){
-    try{
-      const context=await callBackend(`/api/v2/agent-training/versions/${runWorkflowVersionId}/installation-preferences`,{jwt:session.access_token});
-      if(context?.ok===true&&typeof context.scope?.installationId==='string'
-        &&context.scope?.agent?.slug===r.skill_slug&&context.scope?.agent?.currentVersionId===runWorkflowVersionId)
-        preferenceInstallationId=context.scope.installationId;
-    }catch{ /* The delivered output remains available when private preferences are unavailable. */ }
+  let preferenceInstallationId: string | null = null;
+  let preferenceCheckFailed = false;
+  // The editor accepts local files. A verified video can be the entire
+  // delivery, even when this run has no accompanying markdown.
+  const hasPreferenceResult = r.output_markdown || (r.run_state === 'completed' && verifiedArtifacts.some(isValidatedVideoOutput));
+  if (runWorkflowVersionId && hasPreferenceResult && !held) {
+    try {
+      const context = await callBackend(`/api/v2/agent-training/versions/${runWorkflowVersionId}/installation-preferences`, {jwt: session.access_token});
+      if (context?.ok === true && typeof context.scope?.installationId === 'string' && UUID_RE.test(context.scope.installationId)
+        && context.scope?.agent?.slug === r.skill_slug && context.scope?.agent?.currentVersionId === runWorkflowVersionId) {
+        preferenceInstallationId = context.scope.installationId;
+      } else preferenceCheckFailed = true;
+    } catch (error) {
+      // 404 is the ordinary refusal for an owner or a version with no eligible pin.
+      preferenceCheckFailed = !(error instanceof BackendError && error.status === 404 && error.body?.reason === 'installation_preference_unavailable');
+    }
   }
 
   // The routine's Claude task id (when this agent has a live schedule) powers the
@@ -1332,15 +1340,17 @@ export default async function RunDetailPage({
 
   </>;
   const laterActions = <>
+        {preferenceInstallationId && <p className="mt-5 text-reading">
+          <Link className="text-action-accent hover:underline" href={`/training/${encodeURIComponent(r.skill_slug)}?installationId=${preferenceInstallationId}`}>Remember preferences just for me</Link>
+          <span className="block text-secondary text-ink-400">A revision changes this result only. Save or manage private preferences separately for future runs of this version.</span>
+        </p>}
+        {preferenceCheckFailed && <p role="status" className="mt-5 text-reading text-state-needs">Tukido couldn’t check private preferences. Refresh Work to check again.</p>}
         {/* Per-run feedback — the same form the Results overlay shows, so a run
             opened from an Active-Agents card / email / Telegram / the calendar is
             rateable right here instead of forcing a detour through the Runs tab.
             Only when there's a deliverable to rate (matches the overlay). */}
         {r.output_markdown && (
           <div className="mt-5 rounded-lg border border-ink-800 bg-ink-900/40 p-4">
-            {preferenceInstallationId&&<p className="mb-3 text-reading"><Link className="text-action-accent hover:underline"
-              href={`/training/${encodeURIComponent(r.skill_slug)}?installationId=${preferenceInstallationId}`}>Remember preferences just for me</Link>
-              <span className="block text-secondary text-ink-400">Review and save private examples for your future runs. The trainer’s agent stays unchanged.</span></p>}
             <RunFeedback
               runId={r.id}
               feedbackQuestions={feedbackQuestions}
@@ -1384,7 +1394,8 @@ export default async function RunDetailPage({
           <RunStepTrace entries={steps} live={false} attention={false} stalled={false}/>
         </details>}
       </>}}/> : showFinishedReview ? <ReviewRoom runId={r.id} agentName={name} agentSlug={r.skill_slug}
-    customerOwnerId={preferenceInstallationId?session.user.id:undefined} artifacts={competencePacket.artifacts}
+    reviewLearning={preferenceInstallationId ? 'private' : 'unavailable'}
+    customerOwnerId={r.output_markdown && preferenceInstallationId ? session.user.id : undefined} artifacts={competencePacket.artifacts}
     historicalCandidates={competencePacket.historicalCandidates} production={competencePacket.production} issues={competencePacket.issues}
     session={competencePacket.session} reviewArtifacts={competencePacket.reviewArtifacts} sources={competencePacket.sources}
     isApprovalHold={false} versions={competencePacket.lineage.versions}
