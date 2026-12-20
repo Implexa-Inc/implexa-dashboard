@@ -193,7 +193,12 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
       href:row.runId?row.href:null,action:'View',progress:row.progress,at:row.at,phase:'running',
       status:row.freshness==='fresh'?(row.status==='queued'?'queued':row.quiet?'quiet':'running')
         :(row.status==='queued'?'lastSeenQueued':'lastSeenRunning'),
-      timeStyle:row.freshness==='fresh'?(row.quiet?'progress':row.status==='running'?'started':row.status==='queued'?'queued':undefined):undefined,
+      // A queued item with a run link can be an unconfirmed start awaiting owner Stop.
+      // Only a new request without a run belongs in the "Starts next" queue.
+      timeStyle:row.freshness!=='fresh'?undefined
+        :row.quiet?'progress'
+        :row.status==='running'?'started'
+        :row.status==='queued'?(row.runId?'waiting':'queued'):undefined,
       lastProgressAt:row.lastProgressAt,
     }));
     const runningIds=new Set(inFlight.map(row=>row.runId??row.key));

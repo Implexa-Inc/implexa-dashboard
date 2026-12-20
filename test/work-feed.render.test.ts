@@ -118,6 +118,9 @@ test('one overview sorts activity across statuses and links to the exact decisio
    assert.equal(row.querySelectorAll('a').length,1);
    assert.equal(row.querySelector('.work-row-title a'),null);
   }
+  const queuedWithRun=match(r,'running','a[href="/runs/queued-with-id"]');
+  assert.ok(queuedWithRun,'an acknowledged reservation must link to its own Run controls');
+  assert.doesNotMatch(queuedWithRun.closest('li')?.textContent||'',/Starts next/);
   assert.match(body(r,'running'),/Video Studio · Step 2 of 6 · Choosing visuals/);
   assert.doesNotMatch(body(r,'running'),/Working on your request/);
   assert.equal(match(r,'running','[role="progressbar"]')?.getAttribute('aria-valuenow'),'1');
