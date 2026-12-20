@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  OUTCOME_INPUT_TYPES, OUTCOME_QUALITIES, parseHandoffAgents, parsePlanResponse, startOutcomePlan,
+  OUTCOME_INPUT_TYPES, OUTCOME_QUALITIES, declaredOutcomeInputs, isOutcomeInputKey, isStandardOutcomeInput,
+  parseHandoffAgents, parsePlanResponse, startOutcomePlan,
   type OutcomeAgentHandoff, type OutcomeHandoffAgent,
   type OutcomeInputType, type OutcomeQuality, type PlanOutcome,
 } from '@/lib/outcome-production';
@@ -117,6 +118,18 @@ export default function OutcomeEntry() {
   const agentHandoff:OutcomeAgentHandoff|undefined=producer&&successor?{
     producer_version_id:producer.versionId,consumer_version_id:successor.agent.versionId,input_type:successor.input.type,
   }:undefined;
+  const agentInputs = declaredOutcomeInputs(handoffAgents ?? [], agentHandoff);
+  const acceptsRole = (key: string) => isStandardOutcomeInput(key) || agentInputs.has(key);
+  const invalidInput = artifacts.some(file => !acceptsRole(file.inputType));
+  const missingLabels = new Map<string,string>();
+  if (plan.phase === 'plan' && plan.outcome.kind === 'plan') {
+    for (const node of plan.outcome.plan.nodes) {
+      const installed = handoffAgents?.find(agent => agent.versionId === node.workflow_version_id && agent.familyId === node.workflow_id);
+      for (const input of installed?.inputs ?? []) {
+        if (agentInputs.has(input.type) && node.agent?.required_input_types.includes(input.type)) missingLabels.set(input.type, input.label);
+      }
+    }
+  }
 
   async function loadHandoffAgents() {
     if(handoffAgents||handoffLoadInFlight.current)return;
@@ -139,7 +152,7 @@ export default function OutcomeEntry() {
   const needsWorkCredits = Number.isInteger(parsedCredits) && parsedCredits >= 1 && parsedCredits < minimumWorkCredits;
   const requestReady = goal.trim().length >= 8 && Number.isInteger(parsedCredits)
     && parsedCredits >= minimumWorkCredits && parsedCredits <= 100000
-    && (!producerVersion || !!agentHandoff);
+    && !invalidInput && (!producerVersion || !!agentHandoff);
   const instructionsDirty = canonicalOutcomeText(runInstructions) !== plannedRunInstructions;
   const runInstructionsError = canonicalOutcomeText(runInstructions).length > MAX_RUN_INSTRUCTIONS
     ? `Run instructions must be at most ${MAX_RUN_INSTRUCTIONS.toLocaleString()} characters.`
@@ -157,6 +170,14 @@ export default function OutcomeEntry() {
       return;
     }
     const inputType = expectedType || artifactType;
+    if (!acceptsRole(inputType)) {
+      setPickerError('Choose a file input for the selected agents.');
+      return;
+    }
+    if (!isStandardOutcomeInput(inputType) && artifacts.some(item => item.inputType === inputType)) {
+      setPickerError('Remove the previous file before choosing another for this input.');
+      return;
+    }
     const field = pickerField(inputType);
     pickerInFlight.current = true;
     pendingInputKey.current = field.key;
@@ -265,7 +286,18 @@ export default function OutcomeEntry() {
           ...(budget ? { minimumWorkCredits: minimum } : {}) });
         return;
       }
-      const outcome = res.ok ? parsePlanResponse(body) : null;
+      const outcome = res.ok ? parsePlanResponse(body, handoffAgents ?? []) : null;
+      if (outcome?.kind === 'plan') {
+        const selected = artifactOverride.filter(file => !isStandardOutcomeInput(file.inputType));
+        const returned = outcome.intent.input_references.filter(ref => !isStandardOutcomeInput(ref.input_type));
+        if (selected.length !== returned.length || selected.some(file => !returned.some(ref =>
+          ref.input_type === file.inputType && ref.id === file.artifactId && ref.digest === file.sha256
+          && ref.input_session_id === file.inputSessionId))) {
+          setPlan({ phase: 'invalid', message: 'The plan did not retain your verified inputs. Check the files and plan again.' });
+          return;
+        }
+        if (outcome.plan.unresolved_missing_assets.some(item => !isStandardOutcomeInput(item.kind))) void loadHandoffAgents();
+      }
       if (outcome?.kind === 'plan' && (
         outcome.intent.goal !== goalForRequest
         || (outcome.intent.run_instructions || '') !== instructionsForRequest
@@ -288,11 +320,11 @@ export default function OutcomeEntry() {
       setStartError(runInstructionsError);
       return;
     }
-    if (!OUTCOME_INPUT_TYPES.includes(kind as OutcomeInputType)) {
-      setPickerError(`This plan requires an unsupported input type: ${kind}.`);
+    if (!isOutcomeInputKey(kind) || (!isStandardOutcomeInput(kind) && !missingLabels.has(kind))) {
+      setStartError('This input could not be verified for the planned agent. Check the agent and plan again.');
       return;
     }
-    await addArtifact(kind as OutcomeInputType, true);
+    await addArtifact(kind, true);
   }
 
   async function applyRunInstructions() {
@@ -379,7 +411,7 @@ export default function OutcomeEntry() {
           {artifacts.length > 0 && <ul className="mt-2 space-y-2">{artifacts.map((artifact) => (
             <li key={`${artifact.artifactId}-${artifact.sha256}`} className="flex flex-wrap items-center gap-2 text-secondary text-ink-300">
               <span className="truncate max-w-xs">{artifact.displayName}</span>
-              <span className="rounded bg-ink-900 border border-ink-700 px-2 py-1 text-secondary">{artifact.inputType.replaceAll('_', ' ')}</span>
+              <span className="rounded bg-ink-900 border border-ink-700 px-2 py-1 text-secondary">{agentInputs.get(artifact.inputType) ?? artifact.inputType.replaceAll('_', ' ')}</span>
               {artifact.storageMode === 'local_range_capability' && (
                 <span className="basis-full text-secondary text-state-needs">Kept on its current drive — keep the drive connected and the file unchanged.</span>
               )}
@@ -392,9 +424,17 @@ export default function OutcomeEntry() {
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <select aria-label="Type of verified artifact to add" value={artifactType} onChange={(event) => setArtifactType(event.target.value as OutcomeInputType)} className="rounded bg-ink-900 border border-ink-700 px-2 py-1.5 text-ui text-ink-300">
               {OUTCOME_INPUT_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}
+              {Array.from(agentInputs, ([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
+            {!handoffAgents && <button type="button" disabled={handoffLoad==='loading'} className="btn-outline" onClick={() => void loadHandoffAgents()}>
+              {handoffLoad==='loading' ? 'Checking agent inputs…' : handoffLoad==='error' ? 'Retry agent inputs' : 'Show agent inputs'}
+            </button>}
             <button type="button" onClick={() => addArtifact()} disabled={picking || artifacts.length >= MAX_ARTIFACTS} className="rounded-lg border border-ink-700 px-3 py-1.5 text-ui text-ink-300 disabled:opacity-50">{picking ? 'Verifying…' : 'Add verified artifact'}</button>
           </div>
+          {handoffLoad === 'error' && <p role="status">Agent inputs could not be checked.</p>}
+          {handoffAgents && !handoffAgents.some(agent => agent.inputs.some(input => !isStandardOutcomeInput(input.type)))
+            && <p role="status">No additional file inputs are available.</p>}
+          {invalidInput && <p role="status">Remove files that don’t match the selected agents before planning.</p>}
           {verificationSurface === 'inputs' && verificationProgress && (
             <RunInputVerificationProgress progress={verificationProgress} canceling={cancelingVerification} onCancel={cancelVerification} />
           )}
@@ -449,8 +489,11 @@ export default function OutcomeEntry() {
       </div>
 
       {plan.phase === 'invalid' && !needsWorkCredits && <p role="status" className="mt-4 text-reading text-state-fail">{plan.message}</p>}
+      {plan.phase === 'plan' && plan.outcome.kind === 'plan' && handoffLoad === 'error'
+        && plan.outcome.plan.unresolved_missing_assets.some(item => !isStandardOutcomeInput(item.kind)) &&
+        <p role="status">Agent inputs could not be checked. <button className="underline" type="button" onClick={() => void loadHandoffAgents()}>Check again</button></p>}
       {plan.phase === 'unavailable' && <div role="status" aria-label="Planning unavailable" className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4"><p className="text-reading text-state-needs">{plan.message}</p></div>}
-      {plan.phase === 'plan' && plan.outcome.kind !== 'clarification_required' && <div className="mt-5"><OutcomePlanCard outcome={plan.outcome} onStart={startProduction} onProvideInput={provideMissingInput} starting={starting} providingInput={picking} startError={startError} verificationProgress={verificationSurface === 'plan' ? verificationProgress : null} cancelingVerification={cancelingVerification} onCancelVerification={cancelVerification} runInstructions={runInstructions} onRunInstructionsChange={updateRunInstructions} instructionsDirty={instructionsDirty} instructionsError={runInstructionsError} onApplyRunInstructions={applyRunInstructions} savedPlanHref={plan.outcome.kind==='plan'?`/runs/productions/${plan.outcome.productionId}`:undefined} /></div>}
+      {plan.phase === 'plan' && plan.outcome.kind !== 'clarification_required' && <div className="mt-5"><OutcomePlanCard inputLabels={missingLabels} outcome={plan.outcome} onStart={startProduction} onProvideInput={provideMissingInput} starting={starting} providingInput={picking} startError={startError} verificationProgress={verificationSurface === 'plan' ? verificationProgress : null} cancelingVerification={cancelingVerification} onCancelVerification={cancelVerification} runInstructions={runInstructions} onRunInstructionsChange={updateRunInstructions} instructionsDirty={instructionsDirty} instructionsError={runInstructionsError} onApplyRunInstructions={applyRunInstructions} savedPlanHref={plan.outcome.kind==='plan'?`/runs/productions/${plan.outcome.productionId}`:undefined} /></div>}
     </div>
   );
 }

@@ -16,13 +16,14 @@ export type OutcomeProductionUpstream = {
   idempotencyKey?: string;
 };
 
-import { isOutcomeQuality } from './outcome-production.ts';
+import { declaredOutcomeInputs, isOutcomeInputKey, isOutcomeQuality, isStandardOutcomeInput, type OutcomeHandoffAgent } from './outcome-production.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256 = /^[a-f0-9]{64}$/i;
 const id = (v: unknown): string | null => (typeof v === 'string' && UUID.test(v.trim()) ? v.trim() : null);
 
-const INPUT_TYPES = new Set(['project_bundle', 'presenter_video', 'image', 'document']);
+export const HANDOFF_AGENTS_PATH = '/api/v2/outcome-productions/agent-handoffs';
+export const CHECK_AGENT_INPUTS = 'Check the installed agents’ required file inputs.';
 
 function inputReferences(v: unknown): Array<{ kind: 'artifact'; id: string; digest: string; description: string; input_type: string; input_session_id: string }> | string {
   if (v === undefined || v === null) return [];
@@ -36,7 +37,7 @@ function inputReferences(v: unknown): Array<{ kind: 'artifact'; id: string; dige
     if (a.kind !== 'artifact' || !artifactId) return 'Each input must be a verified Desktop artifact.';
     if (typeof a.digest !== 'string' || !SHA256.test(a.digest)) return 'Each input needs a valid SHA-256 digest.';
     if (description.length < 1 || description.length > 300) return 'Each input needs a description of 1–300 characters.';
-    if (typeof a.input_type !== 'string' || !INPUT_TYPES.has(a.input_type)) return 'Each input needs a valid input type.';
+    if (!isOutcomeInputKey(a.input_type)) return 'Each input needs a valid input type.';
     const inputSessionId = id(a.input_session_id);
     if (!inputSessionId) return 'Each input must retain its verified Desktop input session.';
     out.push({ kind: 'artifact', id: artifactId, digest: a.digest, description, input_type: a.input_type, input_session_id: inputSessionId });
@@ -44,10 +45,10 @@ function inputReferences(v: unknown): Array<{ kind: 'artifact'; id: string; dige
   return out;
 }
 
-export function resolveOutcomeProductionAction(action: string, b: Record<string, unknown>): OutcomeProductionUpstream | string {
+export function resolveOutcomeProductionAction(action: string, b: Record<string, unknown>, agents?: OutcomeHandoffAgent[]): OutcomeProductionUpstream | string {
   switch (action) {
     case 'agent_handoffs':
-      return { path: '/api/v2/outcome-productions/agent-handoffs', method: 'GET', body: null };
+      return { path: HANDOFF_AGENTS_PATH, method: 'GET', body: null };
     case 'specialists':
     case 'connect_specialist': {
       const versionId = id(b.primaryVersionId);
@@ -121,6 +122,13 @@ export function resolveOutcomeProductionAction(action: string, b: Record<string,
         if (!primary || !choices.length || choices.some(choice => !choice || choice === primary)
             || new Set(choices).size !== choices.length) return 'Choose up to ten connected specialists for this run.';
         specialists = { primary_version_id: primary, version_ids: choices as string[] };
+      }
+      const extra = refs.filter(ref => !isStandardOutcomeInput(ref.input_type));
+      if (extra.length) {
+        if (specialists || new Set(extra.map(ref => ref.input_type)).size !== extra.length) return 'Choose one file per required agent input.';
+        if (!agents) return CHECK_AGENT_INPUTS;
+        const allowed = declaredOutcomeInputs(agents, agentHandoff);
+        if (extra.some(ref => !allowed.has(ref.input_type))) return 'Check the selected agents and choose their required files again.';
       }
       return {
         path: '/api/v2/outcome-productions/prepare', method: 'POST',
