@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { redirect,notFound } from 'next/navigation';
-import { readMyWorkflows } from '@/lib/workflow-catalog';
+import { ownedGeneratedWorkflow, readMyWorkflows } from '@/lib/workflow-catalog';
+import { getAgentDetail } from '@/lib/agent-detail';
+import { UUID } from '@/lib/trainer-questions';
 import { trainingReviewSlug } from '@/lib/training-review-routing';
 import { createClient } from '@/lib/supabase/server';
 import { getMyAgents } from '@/lib/agents-home';
@@ -81,9 +83,12 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
   const agentName = (packet.run.slug ? nameBySlug.get(packet.run.slug) : null) || packet.run.slug || 'Unnamed agent';
   const broken = unavailableSources(packet.sources);
   const isApprovalHold = packet.run.holdKind === 'approval_before_action';
+  const slug = packet.run.slug;
+  const rosterReady = !isApprovalHold && owned.status === 'ready' && !owned.unavailableEntries;
+  const trainer = rosterReady && ownerSlug && ownedGeneratedWorkflow(owned, ownerSlug);
   const finalVideo = latestValidatedFinalOutput(packet.artifacts);
   const revisionWorkspaceEligible = packet.run.runState === 'completed'
-    && !!ownerSlug && !isApprovalHold && !!finalVideo && finalVideo.runId === packet.run.id && isValidatedVideoOutput(finalVideo)
+    && !!trainer && !isApprovalHold && !!finalVideo && finalVideo.runId === packet.run.id && isValidatedVideoOutput(finalVideo)
     && (!searchParams?.artifact || searchParams.artifact === finalVideo.id);
   const wantsEdit = searchParams?.editDraft !== undefined;
   const videoEdit = wantsEdit && typeof searchParams.editDraft === 'string'
@@ -99,6 +104,7 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
   const versions = packet.lineage?.versions || [];
   const currentLabel = versions.find((v) => v.runId === packet.run!.id)?.label ?? null;
   type ReviewLearningProof = { id: string; launch_attempt_id: string; fencing_epoch: number; context_digest: string;
+    owner_id: string; run_id: string; workflow_version_id: string;
     context: LearningRuleSource & { rules?: Array<{ id: string; version: number; versionDigest: string; instruction: string }> } };
   let reviewLearningProof: ReviewLearningProof | null = null;
   let reviewLearningHandling: Array<{ rule_version_id: string; handling: string; reason: string }> = [];
@@ -120,6 +126,23 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
       }
     }
   } catch { reviewLearningAvailable = false; }
+
+  // Hidden agents can be missing from the trainer's own roster. Only the
+  // server's explicit non-owner result for the exact frozen version can
+  // preserve the existing customer controls. Work separately checks the pin.
+  let customer = false;
+  if (rosterReady && slug && !owned.workflows.some(agent => agent.slug === slug)
+    && reviewLearningProof?.owner_id === session.user.id && reviewLearningProof.run_id === packet.run.id
+    && UUID.test(reviewLearningProof.workflow_version_id)) {
+    const candidate = await getAgentDetail(slug, session.access_token, {source:'generated'});
+    if (candidate.status === 'ready') {
+      const { workflow, canInspectOwnLearningInfluence } = candidate.detail;
+      customer = canInspectOwnLearningInfluence === false && workflow.slug === slug
+        && ['generated','community'].includes(workflow.source) && UUID.test(workflow.id)
+        && workflow.revision_contract?.workflow_id === workflow.id
+        && workflow.revision_contract.workflow_version_id === reviewLearningProof.workflow_version_id;
+    }
+  }
 
   return (
     <div className="app-page" data-revision-workspace={revisionChatPilot ? '' : undefined}><div className="app-content">
@@ -170,7 +193,8 @@ export default async function ReviewRoomPage({ params, searchParams,trainingSlug
         videoEdit={videoEdit}
         runMarkup={!isApprovalHold}
         revisionChatPilot={revisionChatPilot}
-        customerOwnerId={!ownerSlug?session.user.id:undefined}
+        reviewLearning={trainer ? 'trainer' : customer ? 'private' : 'unavailable'}
+        customerOwnerId={!ownerSlug && customer ? session.user.id : undefined}
         runId={packet.run.id}
         agentSlug={packet.run.slug}
         agentName={agentName}

@@ -438,7 +438,7 @@ test('submitted reviews keep one seekable feedback list and recovery in Work, ev
     path: '/review/' + session.runId, owner: recordingOwner, sent: () => {},
     revisionPilot: {
       runId: session.runId, agentName: 'Video Studio', agentSlug: 'studio', session,
-      revisionChatPilot, runMarkup: true, production: null, isApprovalHold: false,
+      revisionChatPilot, reviewLearning: revisionChatPilot ? 'trainer' : 'private', runMarkup: true, production: null, isApprovalHold: false,
       artifacts: fixtureArtifacts, initialArtifactId: session.selectedArtifactId, reviewArtifacts: [],
       issues: fixtureIssues.map(issue => ({...issue, status: 'submitted', submittedRequestId: session.submittedRequestId})),
       sources: { issues: 'ready', artifacts: 'ready', session: 'ready', evidence: 'ready', reviewer_resolutions: 'ready', review_artifacts: 'ready' },
@@ -456,6 +456,8 @@ test('submitted reviews keep one seekable feedback list and recovery in Work, ev
     assert.equal(element(r, '.tukido-chat-page').querySelector('.review-actions-footer'), null);
     assert.ok(work.contains(r.getByText('Open revision attempt')));
     assert.ok(work.contains(r.getByText('Add more feedback')));
+    assert.equal(work.textContent?.includes('Remember preferences just for me'), !pilot);
+    assert.doesNotMatch(work.textContent||'',/Suggest an improvement to the trainer|Tukido applies it to future runs/);
     await r.click(ctl(r, 'Close chat'));
     await r.click(r.getByText('Open feedback'));
     assert.equal(panel(r).hidden, false);
@@ -478,9 +480,9 @@ test('a future preference in Work offers the owner the exact result in Coach wit
     sources: { issues: 'ready', artifacts: 'ready', session: 'ready', evidence: 'ready', reviewer_resolutions: 'ready', review_artifacts: 'ready' },
     artifacts: [{ id: artifactId, runId, relativePath: 'out/review.mp4', role: 'final_output', status: 'validated', sha256: 'a'.repeat(64), sizeBytes: 100, validatedAt: '2026-11-28T12:00:00Z' }],
   };
-  const props = (body: string, customerOwnerId?: string) => ({
+  const props = (body: string, customerOwnerId?: string, reviewLearning = customerOwnerId ? 'private' : 'trainer') => ({
     path: '/review/video', owner: recordingOwner, sent: () => {},
-    revisionPilot: { ...revisionPilot, customerOwnerId, issues: [{ id: issueId, runId, artifactId, sessionId,
+    revisionPilot: { ...revisionPilot, customerOwnerId, reviewLearning, issues: [{ id: issueId, runId, artifactId, sessionId,
       body, status: 'draft', purpose: 'revision', anchor: { kind: 'general' }, createdAt: '2026-11-28T12:00:00Z' }] },
   });
   const note = 'Loved the maps. Always do that for my real estate videos.';
@@ -490,6 +492,10 @@ test('a future preference in Work offers the owner the exact result in Coach wit
   assert.equal(link()?.getAttribute('href'), `/training/studio/review/${runId}?artifact=${artifactId}`);
   await r.rerender(props(note, recordingOwner));
   assert.equal(link(), null);
+  for (const scope of ['private','unavailable']) {
+    await r.rerender(props(note, undefined, scope));
+    assert.equal(!!link(), false, 'no sharing identity is not proof of ownership');
+  }
   await r.rerender(props('Make the map bigger for this scene.'));
   assert.equal(link(), null);
 });

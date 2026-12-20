@@ -547,8 +547,11 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
   const [time, setTime] = useState(0);
   const [relation, setRelation] = useState<TrainingRelation>(installationId?'rejected':'accepted');
   const [property, setProperty] = useState<TrainingPropertyCode>(installationId?'information_hierarchy':'motion_rhythm');
-  const [stages, setStages] = useState<TrainingStage[]>(() => deriveTrainingStages(installationId?'information_hierarchy':'motion_rhythm')
-    .filter(stage=>!installationId||['planning','build'].includes(stage)));
+  // The installation editor can only offer Planning and Build, including on
+  // the second draft after a save. Hidden trainer stages invalidate the record.
+  const defaultStages = (value: TrainingPropertyCode) => deriveTrainingStages(value)
+    .filter(stage => !installationId || stage === 'planning' || stage === 'build');
+  const [stages, setStages] = useState<TrainingStage[]>(() => defaultStages(property));
   const [managerCoverage, setManagerCoverage] = useState<ManagerTrainingCoverage | null>(null);
   const [managerTrainingRequirements, setManagerTrainingRequirements] = useState<ManagerTrainingRequirements | null>(null);
   const [successorStageExpansion, setSuccessorStageExpansion] = useState<{ required: TrainingStage[]; missing: TrainingStage[] } | null>(null);
@@ -686,6 +689,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
   const trainingNeedsCoach = Boolean(!versionChanged && requirementsAreCurrent && managerTrainingRequirements?.readiness === 'coach_reference_training_required');
   // Progressive disclosure must never hide a warning that training is ineffective
   // or a preserved operation still needs the owner. These use the original facts.
+  const preferenceUnavailable = !!installationId && (homeCheck !== 'complete' || versionChanged);
   const readinessCheckComplete=homeCheck==='complete'&&!evidenceLoading&&!evidenceError;
   const readinessNeedsAttention=Boolean(trainingNeedsCoach||coverageNeedsUpdate
     ||(readinessCheckComplete&&((currentVersion&&!requirementsAreCurrent&&!activeVersionTrainingIsReady)
@@ -699,13 +703,29 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
       const write=operation==='create';
       const query=new URLSearchParams({installationId,...(!write&&values.sessionId?{sessionId:values.sessionId}:{})});
       const response=await fetch(`/api/agent-training/installation-preferences?${query}`,{method:write?'POST':'GET',cache:'no-store',
-        ...(write?{headers:{'Content-Type':'application/json','Idempotency-Key':values.key||''},body:JSON.stringify({expectedVersionId:values.expectedVersionId})}:{})});
-      const result=await response.json();
-      if(!response.ok||result.ok!==true||result.scope?.installationId!==installationId||result.scope?.agent?.slug!==slug)
-        throw new TrainingError(result.reason||'installation_preference_unavailable','This installed agent is unavailable for private preferences.');
+        ...(write?{headers:{'Content-Type':'application/json','Idempotency-Key':values.key||''},body:JSON.stringify({expectedVersionId:values.expectedVersionId})}:{})}).catch(()=>null);
+      const result=await response?.json().catch(()=>null);
+      const scoped = result?.scope, version = scoped?.agent?.currentVersionId, active = scoped?.session;
+      if (!response?.ok || result?.ok !== true || scoped?.installationId !== installationId || scoped?.agent?.slug !== slug
+        || !UUID.test(version || '') || (currentVersion && currentVersion !== version)
+        || (active && (!UUID.test(active.sessionId || '') || active.terminal !== false || active.baseVersionId !== version))
+        || (values.sessionId && active?.sessionId !== values.sessionId)
+        || (write && (!active || result.sessionId !== active.sessionId || values.expectedVersionId !== version))) {
+        // A later successful read must not restore a prior confirmation.
+        setReviewed(null);
+        setAcceptConfirmed(false);
+        setHomeCheck('unavailable');
+        throw new TrainingError('installation_preference_unavailable','This installed agent is unavailable for private preferences. Reopen the current version from Work.');
+      }
       return result as Result;
     }
     const result = await resolveBridge().trainingLocal(operation, args);
+    if (installationId && result?.ok !== true) {
+      const reason = result?.reason || 'training_unavailable';
+      throw new TrainingError(reason, reason === 'training_source_mutated'
+        ? 'The original example changed. Reopen the saved file to verify the exact frame.'
+        : 'Tukido couldn’t confirm this step. Review your private preferences before continuing.');
+    }
     if (!result.ok) throw new TrainingError(result.reason || 'training_unavailable', result.reason==='recording_annotation_too_large'?'These saved notes exceed the existing annotation limit. Shorten or split the moment deliberately; all original notes remain in your recording.':result.reason || 'Training is unavailable. Your draft is preserved.',
       operation==='selectRecording'&&result.reason==='duplicate_source'&&typeof result.sourceId==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(result.sourceId)?result.sourceId:null);
     return result;
@@ -715,9 +735,12 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(label); setError('');
+    if (installationId) setSuggestionNote('');
     try { await fn(); }
     catch (caught) {
-      if (!(caught instanceof TrainingError && caught.reason === 'selection_cancelled')) setError(caught instanceof Error ? caught.message : 'Training is unavailable.');
+      if (installationId && !(caught instanceof TrainingError)) {
+        setError('Tukido couldn’t confirm this step. Review the saved status before continuing.');
+      } else if (!(caught instanceof TrainingError && caught.reason === 'selection_cancelled')) setError(caught instanceof Error ? caught.message : 'Training is unavailable.');
     } finally { busyRef.current = false; setBusy(''); }
   }
 
@@ -733,9 +756,23 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
 
   async function load(id: string) {
     ++evidenceRead.current;
-    const result = await call('list', { sessionId: id });
-    rememberList(result);
-    return result;
+    try {
+      const result = await call('list', { sessionId: id });
+      if (installationId && (result.ok !== true || !Array.isArray(result.sources)
+        || result.sources.some(source => !Array.isArray(source?.decisions))
+        || (result.managerCoverage && !isManagerTrainingCoverage(result.managerCoverage, observedVersion.current)))) {
+        throw new TrainingError('installation_preference_unavailable');
+      }
+      rememberList(result);
+      return result;
+    } catch (error) {
+      if (!installationId) throw error;
+      setHomeCheck('unavailable');
+      setSuggestionNote('');
+      setReviewed(null);
+      if (error instanceof TrainingError && ['training_desktop_required','training_desktop_update_required'].includes(error.reason)) throw error;
+      throw new TrainingError('installation_preference_unavailable', 'Tukido couldn’t check your saved preferences.');
+    }
   }
 
   async function loadQuestions(cursor: QuestionsPage['nextCursor'] = null) {
@@ -867,7 +904,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
 
     async function checkTrainingHome() {
       if(installationId){
-        const result=await call('scope',{slug});
+        const result=await call('scope',{slug,...(session?{sessionId:session}:{})});
         if(!live||!result.scope)return;
         rememberScope(result.scope);
         if(result.scope.session){setSession(result.scope.session.sessionId);await load(result.scope.session.sessionId);}
@@ -1733,12 +1770,18 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
       const value = await response.json();
       if (!response.ok || !demoAnnotationReceipt(value,expected)) throw Error('The annotation could not be verified. Your text is preserved; retry saving the same annotation.');
       setDemoAnnotation({value:{...expected,annotationId:value.annotationId,annotationDigest:value.annotationDigest},previewIdentity:identity});
-      setSuggestionNote('Your complete annotation is saved privately. You can now request a teaching suggestion for this frame. Nothing has been admitted.');
+      setSuggestionNote(installationId
+        ? 'Feedback source saved. Complete the wording below, then save a draft for review.'
+        : 'Your complete annotation is saved privately. You can now request a teaching suggestion for this frame. Nothing has been admitted.');
     });
   }
 
   async function linkDemoAnnotation(pending: NonNullable<typeof pendingDemoLink>) {
     setPendingDemoLink(pending);
+    if (installationId) {
+      setSuggestionNote('');
+      await requireCurrentScope(pending.sessionId);
+    }
     const {annotation,recordId,recordDigest} = pending;
     const response = await fetch(`/api/agent-training/teaching-suggestion?operation=annotation&sessionId=${encodeURIComponent(pending.sessionId)}`, {
       method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':`demo-link:${annotation.annotationId}:${recordId}`},cache:'no-store',
@@ -1747,11 +1790,23 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     const value = await response.json();
     if (!response.ok || value?.ok !== true || value.contractVersion !== 'training-demo-link.v1'
       || value.annotationId !== annotation.annotationId || value.annotationDigest !== annotation.annotationDigest
-      || value.recordId !== recordId || value.recordDigest !== recordDigest || typeof value.linkReceiptId !== 'string')
+      || value.recordId !== recordId || value.recordDigest !== recordDigest || typeof value.linkReceiptId !== 'string'
+      || (installationId && !UUID.test(value.linkReceiptId)))
       throw Error('Your teaching draft and raw annotation are preserved. Retry the annotation link; do not save another draft.');
     if(feedbackInput){setRelation('accepted');setDecisionKey(crypto.randomUUID());}
     setPendingDemoLink(null); setDemoAnnotation(null); setDemoText('');setFeedbackInput(null);setSuggested(null);setPendingFeedback(null);
-    setSuggestionNote('The saved teaching is linked to your original private annotation. Review its exact evidence and wording before accepting it.');
+    if (installationId) {
+      try {
+        const saved = await load(pending.sessionId);
+        const source = saved.sources?.find(item => item.sourceId === annotation.sourceId);
+        if (!source?.decisions.some(item => item.recordId === recordId && item.recordDigest === recordDigest && item.state === 'draft'))
+          throw new Error();
+        setSuggestionNote('Draft linked to your feedback. Choose “Review before accepting” below to check the frame and wording.');
+      } catch {
+        setHomeCheck('unavailable');
+        setError('Your draft was linked, but its status couldn’t be checked. Check saved preferences before continuing.');
+      }
+    } else setSuggestionNote('The saved teaching is linked to your original private annotation. Review its exact evidence and wording before accepting it.');
   }
 
   async function suggestTeaching(explicitConsent=false) {
@@ -1818,12 +1873,19 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
         ? { answer: questionAnswer, sessionId: session, recordId: drafted.recordId, recordDigest: drafted.recordDigest } : null;
       if (answerLink) setPendingAnswerLinks(answerLink);
       const demoLink = demo && drafted.recordId && drafted.recordDigest ? {annotation:demo,sessionId:session,recordId:drafted.recordId,recordDigest:drafted.recordDigest} : null;
+      if (installationId && (!demoLink || drafted.state !== 'draft' || !UUID.test(demoLink.recordId)
+        || !/^[a-f0-9]{64}$/.test(demoLink.recordDigest))) {
+        setHomeCheck('unavailable');
+        throw new TrainingError('training_decision_unconfirmed', 'Tukido couldn’t verify this draft. Check saved preferences before continuing.');
+      }
       if (demoLink) setPendingDemoLink(demoLink);
       const recordingLink=recordingDraft && drafted.recordId && drafted.recordDigest ? {sessionId:session,key:`recording-link:${recordingDraft.suggestionId}:${drafted.recordId}`,body:{action:'link',
         sourceId:source.sourceId,sourceSha256:source.metadata.sha256,expectedActiveVersionId:scope.agent.currentVersionId,suggestionId:recordingDraft.suggestionId,
         suggestionDigest:recordingDraft.suggestionDigest,recordId:drafted.recordId,expectedRecordDigest:drafted.recordDigest}} : null;
       if(recordingLink)setPendingRecordingLink(recordingLink);
-      setDecisionKey(crypto.randomUUID()); setPreview(null); setChosen(''); setWhy(''); setProcess(''); setBehavior(''); setCopiedTeachingWording(false); setWordingOpened(false); setSelectionPriority('50');setSelectionConditions({taskFacts:[],exceptions:[]}); setStages(deriveTrainingStages(property)); setSuccessorStageExpansion(null);
+      setDecisionKey(crypto.randomUUID()); setPreview(null); setChosen(''); setWhy(''); setProcess(''); setBehavior(''); setCopiedTeachingWording(false); setWordingOpened(false); setSelectionPriority('50');setSelectionConditions({taskFacts:[],exceptions:[]}); setStages(defaultStages(property)); setSuccessorStageExpansion(null);
+      // Link first so a failed list refresh cannot strand an unlinked draft.
+      if (installationId && demoLink) return linkDemoAnnotation(demoLink);
       const acknowledged=drafted.savedDecision;
       const localReview=narrationFields&&bridge()?.trainingIntakeScopeContractVersion==='1'
         &&acknowledged?.state==='draft'&&acknowledged.recordId===drafted.recordId&&UUID.test(acknowledged.recordId)
@@ -1877,16 +1939,53 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     showTeaching();selectTrainingStep(2);setReviewed({ source, decision, image: null }); setAcceptConfirmed(false); setRetireConfirmed(false); setRevokeConfirmed(false);
   }
 
+  // 0519 lists both revoked and discarded records as unavailable. The exact
+  // withdrawal receipt plus the same record on a fresh read distinguishes them.
+  const [withdrawals, setWithdrawals] = useState<string[]>([]);
+  const preferenceKey = (source: Source, decision: Decision) =>
+    [session, source.sourceId, decision.recordId, decision.recordDigest].join('/');
+  async function verifyPreferenceChange(target: ReviewedDecision, write: Promise<Result>, state: 'accepted'|'retired'|'revoked') {
+    const {recordId,recordDigest} = target.decision;
+    setReviewed(null);
+    setSuggestionNote('');
+    try {
+      const result = await write;
+      if (result.ok !== true || result.state !== state || result.recordId !== recordId || result.recordDigest !== recordDigest
+        || !/^[a-f0-9]{64}$/.test(result.receiptDigest || '')) throw new Error();
+      // Preserve this acknowledgment only in the current editor. A failed
+      // refresh hides history until the same session can be verified again.
+      if (state === 'revoked') setWithdrawals(previous => [...previous, preferenceKey(target.source, target.decision)]);
+      await requireCurrentScope();
+      const saved = await load(session);
+      const source = saved.sources?.find(item => item.sourceId === target.source.sourceId);
+      const current = source?.decisions.find(item => item.recordId === recordId && item.recordDigest === recordDigest);
+      if (!isManagerTrainingCoverage(saved.managerCoverage, currentVersion)
+        || (current?.state !== state && !(state === 'revoked' && current?.state === 'unavailable'))) throw new Error();
+      setSuggestionNote(state === 'accepted'
+        ? 'Private preference saved. Future runs can select it when relevant. This does not confirm use in any run.'
+        : state === 'retired' ? 'Stopped for new runs. Existing runs keep their selection.'
+        : 'Permission withdrawn. Material already shared with a run cannot be recalled.');
+    } catch (error) {
+      setHomeCheck('unavailable');
+      setError(error instanceof TrainingError && error.reason === 'installation_preference_feedback_required'
+        ? 'This draft still needs a link to your feedback. Check saved preferences before continuing.'
+        : 'Tukido couldn’t confirm the change. Check saved preferences before trying again.');
+    }
+  }
+
   async function acceptReviewed() {
-    if (!reviewed?.source.token || !acceptConfirmed || reviewed.decision.state !== 'draft') return;
+    if (!reviewed?.source.token || !acceptConfirmed || reviewed.decision.state !== 'draft'
+      || preferenceUnavailable || (installationId && pendingDemoLink)) return;
     await work('Revalidating source and accepting decision', async () => {
       await requireCurrentScope();
+      const accept = () => call('accept', {token: reviewed.source.token, recordId: reviewed.decision.recordId, expectedDigest: reviewed.decision.recordDigest});
+      if (installationId) return verifyPreferenceChange(reviewed, accept(), 'accepted');
       // Acceptance changes the candidate material, so an earlier test must not
       // remain visible while its canonical training snapshot is being reread.
       changesRead.current++;setChanges(null);setChangesError('');
       const isolated=bridge()?.trainingIntakeScopeContractVersion==='1';
       try {
-        const result=await call('accept', { token: reviewed.source.token, recordId: reviewed.decision.recordId, expectedDigest: reviewed.decision.recordDigest });
+        const result=await accept();
         if(isolated){
           if(result.state!=='accepted'||result.recordId!==reviewed.decision.recordId
             ||result.recordDigest!==reviewed.decision.recordDigest||!/^[a-f0-9]{64}$/.test(result.receiptDigest||''))
@@ -2076,7 +2175,9 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
       : !revokeConfirmed || !['accepted', 'retired'].includes(reviewed.decision.state))) return;
     await work(operation === 'retire' ? 'Stopping selection in new runs' : 'Withdrawing permission', async () => {
       invalidateTrainingContinuity();
-      const result = await call(operation, { sessionId: session, recordId: reviewed.decision.recordId, expectedDigest: reviewed.decision.recordDigest });
+      const request = call(operation, { sessionId: session, recordId: reviewed.decision.recordId, expectedDigest: reviewed.decision.recordDigest });
+      if (installationId) return verifyPreferenceChange(reviewed, request, operation === 'retire' ? 'retired' : 'revoked');
+      const result = await request;
       if (result.recordId !== reviewed.decision.recordId || result.recordDigest !== reviewed.decision.recordDigest
         || result.state !== (operation === 'retire' ? 'retired' : 'revoked')) throw new TrainingError('training_authority_response_invalid', 'The teaching authority change could not be verified.');
       const acknowledged = reviewed.decision;
@@ -2271,7 +2372,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
         </section>;
   const manualEditor=<>
     {selected && <section hidden={Boolean(!installationId&&(!annotationTarget&&directSource||activeRunId||activeRecordingId&&selected&&recordingSources.current.get(`${session}:${currentVersion}:${activeRecordingId}`)?.sourceId===selected.sourceId))} id="recording-analysis" className={`rounded border border-ink-700 p-4 space-y-4 ${legacyControls}`}><h2>Timestamped visual decision</h2>{successorStageExpansion && <section role="status" className="rounded border border-brand-500 p-3 space-y-2"><h3 className="font-semibold">Successor stage diff</h3><p>The predecessor stages were preserved exactly. This active Agent requires this decision at: {successorStageExpansion.required.length ? successorStageExpansion.required.map(trainingStageLabel).join(', ') : 'no additional stages'}.</p>{successorStageExpansion.missing.length > 0 ? <><p>Still missing: {successorStageExpansion.missing.map(trainingStageLabel).join(', ')}. They have not been added automatically.</p><button type="button" disabled={!!busy} onClick={addRequiredSuccessorStages}>Add required stages to this successor draft</button></> : <p>All required stages are now explicitly selected. Preview and accept the new digest separately.</p>}</section>}<fieldset disabled={!!busy || versionChanged} className="space-y-4"><legend className="sr-only">Choose and explain an exact visual decision</legend><label className="block">Frame timestamp<input className="block w-full" type="range" min="0" max={Math.max(0, selected.metadata.durationMs - 1)} step="1" value={time} aria-valuetext={formatTrainingTime(time)} onChange={(event) => changeTime(Number(event.target.value))} /></label><div className="flex flex-wrap items-end gap-2"><label>Exact timestamp in milliseconds<input className="block rounded bg-ink-900 border p-2" type="number" min="0" max={Math.max(0, selected.metadata.durationMs - 1)} value={time} onChange={(event) => changeTime(Number(event.target.value))} /></label>{[-1000, -100, 100, 1000].map((delta) => <button type="button" key={delta} onClick={() => changeTime(time + delta)}>{delta > 0 ? '+' : '−'}{Math.abs(delta)} ms</button>)}</div><p aria-live="polite">Selected time {formatTrainingTime(time)} of {formatTrainingTime(selected.metadata.durationMs)}</p><button type="button" onClick={showPreview}>Preview this exact frame</button>{previewIsCurrent && preview?.image && <img src={preview.image} alt={`Training source frame at ${formatTrainingTime(preview.timeMs)}`} className="w-full" />}
-      <label className="block">Evidence relation<select value={relation} onChange={(event) => { setRelation(event.target.value as TrainingRelation); setSuccessorStageExpansion(null); setDecisionKey(crypto.randomUUID()); }}>{TRAINING_RELATIONS.filter(item=>!installationId||['accepted','rejected'].includes(item)).map((item) => <option key={item} value={item}>{relationLabel(item)}</option>)}</select></label><label className="block">Visual property<select value={property} onChange={(event) => { const next = event.target.value as TrainingPropertyCode; setProperty(next); setStages(deriveTrainingStages(next).filter(stage=>!installationId||['planning','build'].includes(stage))); setSuccessorStageExpansion(null); setDecisionKey(crypto.randomUUID()); }}>{TRAINING_PROPERTY_CODES.map((item) => <option key={item} value={item}>{trainingPropertyLabel(item)}</option>)}</select></label>
+      <label className="block">Evidence relation<select value={relation} onChange={(event) => { setRelation(event.target.value as TrainingRelation); setSuccessorStageExpansion(null); setDecisionKey(crypto.randomUUID()); }}>{TRAINING_RELATIONS.filter(item=>!installationId||['accepted','rejected'].includes(item)).map((item) => <option key={item} value={item}>{relationLabel(item)}</option>)}</select></label><label className="block">Visual property<select value={property} onChange={(event) => { const next = event.target.value as TrainingPropertyCode; setProperty(next); setStages(defaultStages(next)); setSuccessorStageExpansion(null); setDecisionKey(crypto.randomUUID()); }}>{TRAINING_PROPERTY_CODES.map((item) => <option key={item} value={item}>{trainingPropertyLabel(item)}</option>)}</select></label>
       <label className="block">Selection priority<input className="block rounded bg-ink-900 border p-2" type="number" min="0" max="100" step="1" value={selectionPriority} aria-describedby="training-priority-help" aria-invalid={!priorityIsValid} onChange={(event) => { setSelectionPriority(event.target.value); setDecisionKey(crypto.randomUUID()); }} /></label>
       <p id="training-priority-help" className="text-reading">50 is normal. Prefer this example by choosing a higher number, up to 100. Higher priorities rank first among eligible examples for the same quality property and relation; equal priorities retain the existing tie-break. This does not widen eligible stages or properties, guarantee selection, or override checks, criteria or facts. Saved decisions stay immutable; changing a preference requires a new reviewed and accepted draft.</p>
       {!priorityIsValid && <p role="alert">Choose a whole-number priority from 0 to 100.</p>}
@@ -2324,16 +2425,19 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
           {suggested.snapshot !== draftSnapshot && <p className="text-reading">Suggestion for a previous frame or edit — not applied. Request a new suggestion for your current draft.</p>}
         </div>}</>}
       </section>
-      {installationId&&<h3>Preference wording — confirm or edit</h3>}
-      <TrainingDetails title={wordingOpened?'Review prepared teaching':'Advanced manual teaching'} open={Boolean(installationId)||wordingOpened}>
+      <TrainingDetails title={installationId?'Review preference wording':wordingOpened?'Review prepared teaching':'Advanced manual teaching'} open={Boolean(installationId)||wordingOpened}>
       {directionScopeControls()}
       {!installationId&&![chosen,why,process,behavior].every(value=>value.trim())&&<p className="text-reading">Use your annotation and the suggestion above to prepare the teaching wording. Keep the judgment, its scope and example details separate. These fields are available if you prefer to draft it manually.</p>}
-      {([['Example details', chosen, setChosen], ['Judgment', why, setWhy], [copiedTeachingWording?'Original context or approach':'When it applies', process, setProcess], ['How to adapt', behavior, setBehavior]] as const).map(([label, value, set]) => <label className="block" key={label}>{label}<textarea className="block w-full rounded bg-ink-900 border p-2" maxLength={400} value={value} onChange={(event) => { set(event.target.value); setDecisionKey(crypto.randomUUID()); }} /></label>)}<button disabled={!previewIsCurrent || !priorityIsValid || stages.length === 0 || (Boolean(installationId)&&!demoAnnotationIsCurrent) || ![chosen, why, process, behavior].every((value) => value.trim())} onClick={()=>void annotate()}>Save decision draft</button></TrainingDetails></fieldset><p className="text-reading">Review and accept each saved decision separately. Acceptance records immutable, stage-scoped evidence; the active agent version must independently declare matching Manager coverage before a run can use it.</p></section>}
+      {([['Example details', chosen, setChosen], ['Judgment', why, setWhy], [copiedTeachingWording?'Original context or approach':'When it applies', process, setProcess], ['How to adapt', behavior, setBehavior]] as const).map(([label, value, set]) => <label className="block" key={label}>{label}<textarea className="block w-full rounded bg-ink-900 border p-2" maxLength={400} value={value} onChange={(event) => { set(event.target.value); setDecisionKey(crypto.randomUUID()); }} /></label>)}<button disabled={!previewIsCurrent || !priorityIsValid || stages.length === 0 || (Boolean(installationId)&&!demoAnnotationIsCurrent) || ![chosen, why, process, behavior].every((value) => value.trim())} onClick={()=>void annotate()}>Save decision draft</button></TrainingDetails></fieldset><p className="text-reading">{installationId
+        ? 'A draft needs your confirmation before it can guide future runs.'
+        : 'Review and accept each saved decision separately. Acceptance records immutable, stage-scoped evidence; the active agent version must independently declare matching Manager coverage before a run can use it.'}</p></section>}
   </>;
   const sourceHistory=<>
     <TrainingDetails title="Saved sources & original decisions" open={Boolean(installationId)}>
       {separateIntake&&evidenceError&&<p role="status">Saved examples couldn’t load. <button type="button" className="underline" disabled={evidenceLoading} onClick={()=>setTrainingStatusRefresh(value=>value+1)}>Retry saved examples</button></p>}
-      <p className="text-reading text-ink-400">Your original examples and teaching history. Open a lesson to review its example or change how it is used.</p>
+      <p className="text-reading text-ink-400">{installationId
+        ? 'Saved preferences can guide future runs when relevant. Saving a preference doesn’t confirm it was used. You can stop future use or withdraw permission here.'
+        : 'Your original examples and teaching history. Open a lesson to review its example or change how it is used.'}</p>
       {sources.map((source,index)=><section key={source.sourceId} className="rounded-lg border border-ink-800 p-4 space-y-3">
         <h2 className="font-medium">{source.localName||`Training example ${index+1}`}</h2><p className="text-secondary text-ink-400">{source.metadata.mediaType.startsWith('video/')?'Video':'Image'}{source.metadata.durationMs>0?` · ${formatTrainingTime(source.metadata.durationMs)}`:''}</p>
         <button disabled={!source.token||!!busy||versionChanged} onClick={()=>openSourceAnnotation(source)}>Annotate source</button>{!source.token&&<p className="text-reading text-ink-400">To annotate this again, open it on the original computer or add the original file.</p>}
@@ -2341,9 +2445,11 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
         <ul className="divide-y divide-ink-800">{source.decisions.map(decision=>{
           const decisionStages=normalizeTrainingStages(decision.content.applicability?.stages);
           return <li key={decision.recordId} className="py-3 space-y-3">
-            <p className="text-secondary text-ink-400">{formatTrainingTime(decision.content.anchor.startMs)} · {{draft:'Not applied',accepted:'Saved',retired:'Stopped',unavailable:'Unavailable',revoked:'Permission withdrawn'}[decision.state]} · {relationLabel(decision.content.relation)}</p>
+            <p className="text-secondary text-ink-400">{formatTrainingTime(decision.content.anchor.startMs)} · {installationId
+              ? {draft:'Draft only',accepted:'Private preference saved',retired:'Stopped for new runs',unavailable:withdrawals.includes(preferenceKey(source, decision))?'Permission withdrawn':'Unavailable',revoked:'Permission withdrawn'}[decision.state]
+              : {draft:'Not applied',accepted:'Saved',retired:'Stopped',unavailable:'Unavailable',revoked:'Permission withdrawn'}[decision.state]} · {relationLabel(decision.content.relation)}</p>
             <p className="text-reading line-clamp-3">{decision.decision.why||decision.decision.desiredBehavior||decision.content.summary}</p>
-            {(decision.state==='draft'||decision.state==='accepted')&&<button disabled={!!busy||!source.token||versionChanged} onClick={()=>reviewDecision(source,decision)}>{decision.state==='draft'?'Review before accepting':'Review accepted evidence'}</button>}{(decision.state==='accepted'||decision.state==='retired')&&<button disabled={!!busy} onClick={()=>manageDecision(source,decision)}>Manage teaching</button>}
+            {(decision.state==='draft'||decision.state==='accepted')&&<button disabled={!!busy||!source.token||versionChanged} onClick={()=>reviewDecision(source,decision)}>{decision.state==='draft'?'Review before accepting':'Review accepted evidence'}</button>}{(decision.state==='accepted'||decision.state==='retired')&&<button disabled={!!busy} onClick={()=>manageDecision(source,decision)}>{installationId?'Manage preference':'Manage teaching'}</button>}
             {!installationId&&['draft','accepted'].includes(decision.state)&&<button disabled={!!busy||versionChanged}
               onClick={()=>setIntakeLesson(decision)}>Check for agent changes</button>}
             <TrainingDetails title="Full teaching & technical details"><p className="text-reading">{decision.content.summary}</p><p>{decision.content.properties.map(item=>item.replaceAll('_',' ')).join(', ')}</p><p>Eligible stages: {decisionStages.length?decisionStages.map(trainingStageLabel).join(', '):'Not recorded'}</p>{decision.state==='accepted'&&!decisionStages.includes('planning')&&<p className="text-reading">This accepted record cannot guide planning before tools or paid actions. Create a new planning-scoped decision to preserve the original record.</p>}<p>Evidence digest {shortId(decision.recordDigest)}</p></TrainingDetails>
@@ -2432,7 +2538,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
   const evidenceReview=<>{reviewed && reviewedIsVisible && <section className={`rounded border border-brand-500 p-4 space-y-4 ${legacyControls}`} aria-labelledby="decision-review-heading"><h2 ref={reviewHeadingRef} id="decision-review-heading" tabIndex={-1}>{reviewed.image ? 'Exact saved evidence' : 'Saved teaching'}</h2>{reviewed.readOnly&&<p className="text-secondary text-ink-400">Original example · read-only. Current training is unchanged.</p>}{reviewed.readOnly&&!reviewed.image&&<p role="status" className="text-reading text-ink-400">Saved frame unavailable on this computer. The original teaching text is preserved.</p>}{reviewed.image && <img src={reviewed.image} alt={`Saved evidence at ${formatTrainingTime(reviewed.decision.content.anchor.startMs)}`} className="w-full" />}<dl className="grid gap-2 text-secondary"><div><dt className="font-semibold">Source</dt><dd>{reviewed.source.localName || `SHA-256 ${shortId(reviewed.source.metadata.sha256)}`}</dd></div><div><dt className="font-semibold">Timestamp</dt><dd>{formatTrainingTime(reviewed.decision.content.anchor.startMs)}</dd></div><div><dt className="font-semibold">Relation</dt><dd>{relationLabel(reviewed.decision.content.relation)}</dd></div><div><dt className="font-semibold">Visual properties</dt><dd>{reviewed.decision.content.properties.map((item) => trainingPropertyLabel(item)).join(', ')}</dd></div><div><dt className="font-semibold">Eligible stages</dt><dd>{normalizeTrainingStages(reviewed.decision.content.applicability?.stages).length ? normalizeTrainingStages(reviewed.decision.content.applicability?.stages).map(trainingStageLabel).join(', ') : 'Not recorded'}</dd></div><div><dt className="font-semibold">Decision</dt><dd>{reviewed.decision.content.summary}</dd></div><div><dt className="font-semibold">Immutable digest</dt><dd className="break-all">{reviewed.decision.recordDigest}</dd></div></dl>
       <p className="text-reading"><span className="font-semibold">Selection priority:</span> {reviewed.decision.content.applicability?.priority ?? 'Not recorded'}. Higher priorities rank first among eligible examples for the same quality property and relation; equal priorities retain the existing tie-break. This does not guarantee selection or override checks, criteria or facts.</p>
       {!reviewed.readOnly&&<>
-      {reviewed.decision.state === 'draft' && <><label className="flex gap-3"><input type="checkbox" checked={acceptConfirmed} disabled={!!busy} onChange={(event) => setAcceptConfirmed(event.target.checked)} />{installationId?"I reviewed this exact frame and confirm this preference wording, including any agent-suggested wording, for my future runs only.":"I reviewed this exact frame and decision and want it eligible for future Manager selection."}</label><button disabled={!!busy || !acceptConfirmed} onClick={acceptReviewed}>Accept this exact decision</button></>}
+      {reviewed.decision.state === 'draft' && <><label className="flex gap-3"><input type="checkbox" checked={acceptConfirmed} disabled={!!busy} onChange={(event) => setAcceptConfirmed(event.target.checked)} />{installationId?"I reviewed this exact frame and confirm this preference wording, including any agent-suggested wording, for my future runs only.":"I reviewed this exact frame and decision and want it eligible for future Manager selection."}</label><button disabled={!!busy || !acceptConfirmed || !!(installationId && pendingDemoLink)} onClick={acceptReviewed}>{installationId?'Save private preference':'Accept this exact decision'}</button></>}
       {reviewed.decision.state === 'accepted' && <>
         {!installationId && <section className="rounded border border-ink-700 p-3 space-y-2" aria-labelledby="teaching-delivery-heading">
           <h3 id="teaching-delivery-heading" className="font-semibold">When to share this teaching</h3>
@@ -2445,8 +2551,8 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
           {!['accepted', 'rejected'].includes(reviewed.decision.content.relation) && <p className="text-reading">Stage-start delivery currently supports positive and negative full-frame image examples. This teaching keeps its existing delivery behavior.</p>}
           {reviewed.decision.deliveryReceiptDigest && <p className="text-secondary text-ink-500">Delivery receipt {shortId(reviewed.decision.deliveryReceiptDigest)}</p>}
         </section>}
-        <label className="flex gap-3"><input type="checkbox" checked={retireConfirmed} disabled={!!busy} onChange={(event) => setRetireConfirmed(event.target.checked)} />Stop selecting this teaching for new runs. Runs already using a frozen selection keep it.</label>
-        <p className="text-reading text-ink-400">A future run may need replacement training if this teaching fulfils a required reference.</p>
+        <label className="flex gap-3"><input type="checkbox" checked={retireConfirmed} disabled={!!busy} onChange={(event) => setRetireConfirmed(event.target.checked)} />{installationId?'Stop selecting this preference for new runs. Runs already using it keep their selection.':'Stop selecting this teaching for new runs. Runs already using a frozen selection keep it.'}</label>
+        {!installationId && <p className="text-reading text-ink-400">A future run may need replacement training if this teaching fulfils a required reference.</p>}
         <button disabled={!!busy || !retireConfirmed} onClick={() => reduceReviewedAuthority('retire')}>Stop using in new runs</button>
         {!installationId && !normalizeTrainingStages(reviewed.decision.content.applicability?.stages).includes('planning') && <div className="rounded border border-amber-500 p-3 space-y-2"><p className="text-reading">This immutable record does not apply during planning. Start a separate planning-scoped successor using the same decision as a draft; you must preview, save, and accept it independently.</p><button disabled={!!busy || versionChanged} onClick={() => createPlanningSuccessor(reviewed.source, reviewed.decision)}>Create planning-scoped successor</button></div>}
       </>}
@@ -2560,9 +2666,9 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     <div id="training-workspace" className={installationId?'':'training-teaching-workspace'}>
     {!installationId&&trainingStep!==1&&<div className="flex items-center justify-between gap-4 border-b border-ink-800 p-5"><button type="button" onClick={()=>selectTrainingStep(1)} className="text-ui text-ink-400">← Ways to train</button><span className="text-secondary font-medium">{trainingStep===2?'Review training':'Apply & test'}</span></div>}
     <div className={installationId?'':'space-y-6'}>
-    {homeCheck==='pending'&&<p role="status" className="text-reading text-ink-400">Checking saved training… You can keep teaching while this finishes.</p>}
+    {homeCheck==='pending'&&<p role="status" className="text-reading text-ink-400">{installationId?'Checking saved preferences…':'Checking saved training… You can keep teaching while this finishes.'}</p>}
     {homeCheck==='idle'&&<p role="status" className="text-reading text-ink-400">Saved training check paused while you teach. <button type="button" className="underline" onClick={()=>setTrainingStatusRefresh(value=>value+1)}>Check saved training</button></p>}
-    {installationId&&homeCheck==='unavailable'&&<p role="status">Saved training couldn’t be checked. <button type="button" className="underline" onClick={()=>setTrainingStatusRefresh(value=>value+1)}>Retry training check</button></p>}
+    {installationId&&homeCheck==='unavailable'&&<p role="status">Private preference status unavailable. <button type="button" className="underline" disabled={!!busy} onClick={()=>setTrainingStatusRefresh(value=>value+1)}>Check saved preferences</button></p>}
     {intakeStatus&&<p role="status" className="text-reading text-ink-300">{intakeStatus}</p>}
     {reviewedIntake&&!reviewedIntake.recordingId&&intakePanel}
     {!installationId&&busy&&!analysisInProgress&&<p role="status" className="text-reading text-ink-400">{busy}…</p>}{!installationId&&error&&<p role="alert" className="text-reading text-state-needs">{reasonLabel(error)}</p>}
@@ -2623,25 +2729,26 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     </>}
     {!installationId&&<button type="button" className="btn-primary" disabled={!!busy||changesBusy} onClick={()=>selectTrainingStep(3)}>Continue to Apply &amp; Test</button>}
     </div>
-    <section hidden={!installationId&&trainingStep!==3} aria-label="Apply and test training" className="space-y-6">
+    {!installationId&&<section hidden={trainingStep!==3} aria-label="Apply and test training" className="space-y-6">
     <div className="flex items-center justify-between gap-3"><h2 className="text-2xl font-medium tracking-tight">Apply &amp; Test</h2><button type="button" className="text-ui text-action-accent underline underline-offset-4" onClick={()=>selectTrainingStep(2)}>Review selection</button></div><div ref={setApplyContainer} aria-label="Selected training to apply" className="space-y-4"/>
-    {!installationId&&<TrainingRunPanel value={changes} compatibleTrainingPending={continuity.state==='available'||directCarryPending===changesIdentity.current} progress={testProgress} busy={!!busy||changesBusy||versionChanged} onTest={digest=>prepareCandidateTest(digest)} onPublish={()=>setPublicationReviewOpen(true)} onActivate={activateCandidate} onApplyWithoutTest={digest=>activateCandidate(digest,null)}
+    <TrainingRunPanel value={changes} compatibleTrainingPending={continuity.state==='available'||directCarryPending===changesIdentity.current} progress={testProgress} busy={!!busy||changesBusy||versionChanged} onTest={digest=>prepareCandidateTest(digest)} onPublish={()=>setPublicationReviewOpen(true)} onActivate={activateCandidate} onApplyWithoutTest={digest=>activateCandidate(digest,null)}
       actions={runContext?<AgentActions {...runContext} workflowVersionId={runContext.workflowVersionId} inputContract={runContext.inputContract} inputContractDigest={runContext.inputContractDigest} slug={slug} name={agentName} align="start" presentation="training" statusUnavailable={runContext.statusUnavailable||runContext.workflowVersionId!==currentVersion} runRequest={runRequest} onQueued={()=>void loadChanges()}
         trainingChoices={{pendingUnknown:!!changesError,pending:false,canTest:!versionChanged&&!!changes?.test.canTest,delivered:!versionChanged&&changes?.test.status==='delivered'&&changes.test.snapshotDigest===changes.binding.snapshotDigest,savedAvailable:changes?.activation?.serving?.mode!=='snapshot_other_version',busy:!!busy||changesBusy,
-         onPending:()=>{if(changes)void prepareCandidateTest(changes.binding.snapshotDigest);},onSaved:()=>setRunRequest({nonce:crypto.randomUUID(),binding:null})}}/>:<p className="mt-3 text-reading text-ink-500">Run setup is unavailable. Refresh this page to try again.</p>}/>}
-    </section>
+         onPending:()=>{if(changes)void prepareCandidateTest(changes.binding.snapshotDigest);},onSaved:()=>setRunRequest({nonce:crypto.randomUUID(),binding:null})}}/>:<p className="mt-3 text-reading text-ink-500">Run setup is unavailable. Refresh this page to try again.</p>}/>
+    </section>}
     <Modal open={uploadNoteBlocked} onClose={()=>setUploadNoteBlocked(false)} title={runFeedbackRequest?"Finish your proposed training":"Finish your current note"}><p className="text-reading text-ink-300">{runFeedbackRequest?"Close your current proposals before uploading another example. Your saved feedback and proposals remain available.":"Save or cancel your note before uploading another example. Your feedback stays where you left it."}</p><div className="mt-5 flex gap-4"><button type="button" className="text-ui text-ink-400" onClick={()=>setUploadNoteBlocked(false)}>Keep editing</button><button type="button" className="btn-primary" onClick={returnToCurrentNote}>{runFeedbackRequest?"Return to proposals":"Return to note"}</button></div></Modal>
     <div hidden={!installationId&&view!=='settings'} className={`space-y-6 ${legacyControls}`}>
-    <p className="text-reading">Teach visual decisions from your own video or image without starting a run. Accepted decisions are eligible only for the exact agent version and stages shown here, and can later be stopped for new runs or have permission withdrawn.</p>
+    {installationId
+      ? <p className="text-reading">A revision changes one result. To save a private preference for future runs of this version, add an example, save your feedback and review the draft. Only your installation can use it. The trainer’s agent stays unchanged.</p>
+      : <p className="text-reading">Teach visual decisions from your own video or image without starting a run. Accepted decisions are eligible only for the exact agent version and stages shown here, and can later be stopped for new runs or have permission withdrawn.</p>}
     {!installationId&&<Link className="btn-outline" href={`/training/${encodeURIComponent(slug)}/listing${currentVersion?`?versionId=${encodeURIComponent(currentVersion)}`:''}`}>Manage marketplace listing and visibility</Link>}
-    {installationId && <p className="text-reading">Only your installation can select these preferences. The trainer’s agent and teachings stay unchanged. Images remain on this Mac. Review suggested wording before admitting it; keep your exact feedback separately and label any agent-written options.</p>}
-    {suggestionNote && <p role="status">{suggestionNote}</p>}
+    {!preferenceUnavailable && suggestionNote && <p role="status">{suggestionNote}</p>}
     {!installationId && (changes?.publication.canPrepare?<TrainingDetails title="Advanced image custody and fork permissions" open={!!forkPermission}><PublisherTeachingRelease slug={slug} versionId={currentVersion} forkPermission={forkPermission}/></TrainingDetails>:<PublisherTeachingRelease slug={slug} versionId={currentVersion} forkPermission={forkPermission}/>)}
     </div>
     {suggestionNote&& !installationId&&view!=='settings'&&<p role="status" className="rounded-lg border border-ink-700 p-3 text-reading">{suggestionNote}</p>}
     </div></div>
     {installationId && versionChanged && <p role="alert" className="text-reading">This preference session belongs to another installed version. Reopen your agent’s private preferences; no teaching is moved automatically.</p>}
-    {installationId && pendingDemoLink && <button disabled={!!busy} onClick={() => work("Linking the preserved preference feedback", () => linkDemoAnnotation(pendingDemoLink))}>Retry feedback link</button>}
+    {installationId && pendingDemoLink && <p role="status">The draft still needs a confirmed link to your feedback. <button disabled={!!busy || preferenceUnavailable} onClick={() => work("Linking the preserved preference feedback", () => linkDemoAnnotation(pendingDemoLink))}>Retry feedback link</button></p>}
     {!installationId && versionChanged && <section role={activeVersionTrainingIsReady ? 'status' : 'alert'} className={`rounded-xl border p-4 space-y-3 ${legacyControls} ${activeVersionTrainingIsReady ? 'border-emerald-800' : 'border-ink-700'}`}>
       <h2 className="font-semibold">{continuity.state==='carried'?'Earlier training carried forward':continuity.state==='available'?'Earlier training can be reused':continuity.state==='review'?'Review training for this update':canStartPrivateSuccessor?'Set up a private test':'Earlier training status needs checking'}</h2>
       {continuity.state==='carried'?<p>{continuity.count} compatible {continuity.count===1?'lesson from an earlier version is':'lessons from earlier versions are'} available to this version. You do not need to upload or approve {continuity.count===1?'it':'them'} again.</p>
@@ -2671,13 +2778,13 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     {!installationId&&<div><h2 className="text-lg font-medium">Your demonstration</h2><p className="mt-2 text-reading text-ink-400">Choose a recording or image, then select the moment you want to teach.</p></div>}
     <label className="flex gap-3 text-ui leading-6"><input type="checkbox" checked={consent} disabled={!!busy || versionChanged} onChange={(event) => setConsent(event.target.checked)} />{installationId?"I have permission to use this output and save bounded private preference evidence for one year":OWNER_SOURCE_CONSENT}{installationId&&" The original stays on this computer. I can stop future selection or withdraw permission below."}</label>
 
-    <button className="btn-primary" disabled={!consent || !!busy || versionChanged || !currentVersion} onClick={()=>void add()}>Add training source</button>
+    <button className="btn-primary" disabled={!consent || !!busy || versionChanged || !currentVersion || preferenceUnavailable} onClick={()=>void add()}>Add training source</button>
     </div>
-    {installationId&&busy && <p role="status" aria-live="polite">{busy}… Large files can take several minutes.</p>}{installationId&&error && <p role="alert">{reasonLabel(error)}</p>}
-    {evidenceReview}
+    {installationId&&busy&&homeCheck!=='pending' && <p role="status" aria-live="polite">{busy}…</p>}{installationId&&error && <p role="alert">{reasonLabel(error)}</p>}
+    {!preferenceUnavailable&&evidenceReview}
 
     <div hidden={!installationId&&view!=='teach'}>
-    {installationId&&manualEditor}
+    {installationId&&!preferenceUnavailable&&!pendingDemoLink&&manualEditor}
     </div>
     {!installationId&&<section className="training-learned" aria-labelledby="training-learned-heading"><header className="training-section-heading"><div><h2 id="training-learned-heading">Learnings</h2><p>Coach lessons apply to your runs. You choose which lessons to publish.</p></div>{hasLocalCoaching===true&&<button type="button" className="text-ui underline text-ink-400" onClick={()=>selectTrainingStep(2)}>See saved training →</button>}</header>
       {!canReadCoachChanges?<p className="training-read-note" role="status">
@@ -2693,7 +2800,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     </section>}
     {!installationId&&<MarketplaceSubmission slug={slug} versionId={currentVersion} reviewPublicVersion={hasLocalCoaching===true?<button type="button" className="btn-primary" disabled={!currentVersion||!!busy||changesBusy||versionChanged} onClick={()=>void openPublicVersionReview()}>Review public version</button>:hasLocalCoaching===false?<a className="btn-primary" href={`implexa://training/${encodeURIComponent(slug)}`}>Open Coach in Tukido</a>:null}/>}
     {!installationId&&publicationReviewOpen&&!changes&&<p role="status" className="text-reading text-ink-400">{changesError?<>The public version could not be opened. <button type="button" className="underline" onClick={()=>void loadChanges()}>Retry</button></>:'Opening the public version…'}</p>}
-    <TrainingDetails title="History and details" open={view==='history'||view==='settings'||questionsOpen}>
+    {!preferenceUnavailable&&<TrainingDetails title={installationId?'Private preference history':'History and details'} open={!!installationId||view==='history'||view==='settings'||questionsOpen}>
     {!installationId&&<TrainingDetails title="Past agent questions"><button type="button" onClick={()=>{setQuestionsOpen(true);if(!questions)void loadQuestions();window.requestAnimationFrame(()=>revealTrainingElement('training-questions'));}}>Questions from your agent →</button></TrainingDetails>}
     <div hidden={!installationId&&(trainingStep!==1||!questionsOpen)} className={`space-y-5 ${legacyControls}`}>
     {!installationId && <section className="rounded border border-ink-700 p-4 space-y-3" id="training-questions" aria-labelledby="trainer-questions-heading">
@@ -2730,7 +2837,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
 
     </section>}
     </div>
-    <div><TrainingDetails title="Training readiness & version details"><span id="training-readiness"/>
+    {!installationId&&<div><TrainingDetails title="Training readiness & version details"><span id="training-readiness"/>
 
     {!installationId&&session&&currentVersion&&!versionChanged&&<div className="space-y-2">
       <button type="button" className="text-ui underline" onClick={()=>void loadSavedIntakes()}>Saved agent changes</button>
@@ -2753,7 +2860,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     {coverageCanClaimReady && managerCoverage?.contractVersion === 'manager-training-coverage.v2' && <section role="status" className="rounded border border-ink-700 p-3 space-y-2"><h2 className="font-semibold">Private training routing available</h2><p className="text-reading">{managerCoverage.coveredPairs.length} required-policy routes · {managerCoverage.optionalPairs.length} optional taste routes. Optional taste can guide supported decisions without editing this agent. Each run selects a bounded set; eligibility does not mean an example was selected or applied.</p>{managerCoverage.optionalPairs.length > 0 && <ul className="list-disc pl-5">{managerCoverage.optionalPairs.map((pair) => <li key={coveragePairKey(pair)}>{trainingStageLabel(pair.stage)} · {pair.property.replaceAll('_', ' ')} · {relationLabel(pair.relation)} · Optional taste</li>)}</ul>}{managerCoverage.unsupportedPairs.length > 0 && <div className="text-state-needs"><p className="text-reading">{managerCoverage.unsupportedPairs.length} accepted routes are not supported by this routing policy. They remain saved, are not selected through optional routing, and do not block other supported training.</p><ul className="list-disc pl-5">{managerCoverage.unsupportedPairs.map((pair) => <li key={coveragePairKey(pair)}>{trainingStageLabel(pair.stage)} · {pair.property.replaceAll('_', ' ')} · {relationLabel(pair.relation)} · Unsupported</li>)}</ul></div>}</section>}
     {coverageCanClaimReady && trainingIsReady && managerTrainingRequirements && <p role="status" className="text-reading rounded border border-emerald-600 p-3">Manager reference training ready: all {managerTrainingRequirements.requiredPairs.length} critical request-admission visual-reference routes are explicitly fulfilled for this immutable version. This preflight does not cover every declared reference; first launch verifies all declared references, decisions, procedures, criteria, custody, and the exact selected evidence set.</p>}
 
-    </TrainingDetails></div>
+    </TrainingDetails></div>}
     <div id="training-history" hidden={!installationId&&view!=='history'} className="space-y-5 [&_button]:mr-2">
     {!installationId && versionTransition && <TrainingDetails title="Training from earlier versions">
       <div id="training-earlier"/>
@@ -2774,7 +2881,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     </TrainingDetails>}
     <div id="training-recovery" className={`space-y-3 ${legacyControls}`}>
       {pendingAnswerLinks && <div role="status"><p>The evidence draft is preserved. {pendingAnswerLinks.answer.questions.length} answer link(s) remain unverified.</p><button disabled={!!busy} onClick={() => work('Retrying the saved answer links', () => linkAnswers(pendingAnswerLinks))}>Retry answer links</button></div>}
-      {pendingDemoLink && <div role="status"><p className="text-reading">The teaching draft and original demonstration annotation are preserved. Their link remains unverified.</p><button disabled={!!busy} onClick={() => work('Retrying the saved demonstration link', () => linkDemoAnnotation(pendingDemoLink))}>Retry demonstration link</button></div>}
+      {!installationId && pendingDemoLink && <div role="status"><p className="text-reading">The teaching draft and original demonstration annotation are preserved. Their link remains unverified.</p><button disabled={!!busy} onClick={() => work('Retrying the saved demonstration link', () => linkDemoAnnotation(pendingDemoLink))}>Retry demonstration link</button></div>}
     {pendingRecordingLink&&<section className="rounded-xl border border-ink-800 p-4"><p className="mb-3 text-reading text-ink-400">Your recording teaching is saved. Finish linking it to the recording.</p><button disabled={!!busy} onClick={()=>work('Linking the saved recording teaching',()=>linkRecording(pendingRecordingLink))}>Retry recording link</button></section>}
     {failed.map(draft=><section key={draft.token} className="rounded-lg border border-ink-800 p-4 space-y-2" aria-label="Preserved source draft">
       <p className="font-medium">An upload did not finish</p><p className="text-reading text-ink-400">Your existing training is still saved.</p>
@@ -2786,7 +2893,7 @@ export default function TrainingSource({ slug, familyId, installationId, forkPer
     {sourceHistory}
     </div>
     {!installationId&&<div className="flex flex-wrap gap-x-6 gap-y-3 border-t border-ink-800 pt-5 text-secondary text-ink-500"><button type="button" onClick={()=>view==='history'?setView('start'):openTrainingHistory()} aria-expanded={view==='history'}>Questions & history</button><button type="button" onClick={()=>setView(view==='settings'?'start':'settings')} aria-expanded={view==='settings'}>Sharing & settings</button><TrainingInfo label="Version details">Active version: {shortId(currentVersion)}{sessionVersion?` · Session version: ${shortId(sessionVersion)}`:''}</TrainingInfo></div>}
-    </TrainingDetails>
+    </TrainingDetails>}
     </div>
     {!installationId&&!tukidoChat&&coachingChat}
     </div>

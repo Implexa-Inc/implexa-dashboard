@@ -360,6 +360,186 @@ test('unavailable private installation never falls back to publisher training or
  finally{r.cleanup();}
 });
 
+// Replay unedited replies from the full Backend schema, local training service
+// and Desktop with its real MP4 fixture. The harness only chooses which recorded
+// read arrives, or interrupts transport. No authority is inferred from a click.
+const buyer = JSON.parse(readFileSync(new URL('../../../../test/fixtures/installation-preference-producer.v1.json',import.meta.url),'utf8'));
+async function buyerEditor(start='fresh') {
+  const {installationId,agent,session}=buyer.scope.scope;
+  const calls:Call[]=[];
+  const state={read:start,scope:start==='fresh'?'fresh':'scope',interrupt:'',stale:''};
+  const reply=(key:string)=>{
+    if(state.interrupt===key)throw Error('private raw diagnostic');
+    assert.ok(buyer[key],key);
+    return structuredClone(buyer[key]);
+  };
+  const r=await render('../training/[slug]/training-source.tsx',{slug:agent.slug,installationId},{
+    webCrypto:globalThis.crypto,
+    bridge:{trainingLocalContractVersion:'2',trainingIntakeScopeContractVersion:'1',trainingLocal:async(operation:string,args:Record<string,unknown>)=>{
+      calls.push({operation,args});
+      if(operation==='list')return reply(state.stale||state.read);
+      const next=({select:'listed',annotate:'draft',accept:'accepted',retire:'retired',revoke:'revoked'} as Record<string,string>)[operation];
+      if(next)state.read=next;
+      return reply(operation);
+    }},
+    fetch:async(input,init)=>{
+      const url=new URL(String(input),'https://dashboard.test'),args=JSON.parse(String(init?.body||'{}'));
+      if(url.pathname==='/api/agent-training/installation-preferences') {
+        assert.equal(url.searchParams.get('installationId'),installationId);
+        if(init?.method==='POST'){
+          calls.push({operation:'create',args});
+          state.scope='scope';
+          return Response.json(reply('create'));
+        }
+        return Response.json(reply(state.scope));
+      }
+      assert.equal(url.pathname,'/api/agent-training/teaching-suggestion');
+      assert.equal(url.searchParams.get('operation'),'annotation');
+      assert.equal(url.searchParams.get('sessionId'),session.sessionId);
+      calls.push({operation:args.action,args});
+      return Response.json(reply(args.action));
+    },
+  });
+  const check=async(label:RegExp)=>r.click(r.getByText(label).closest('label')!.querySelector('input')!);
+  const saveDraft=async()=>{
+    await setInput(r,r.getByText('Exact timestamp in milliseconds').closest('label')!.querySelector('input')!,'800');
+    await r.click(r.getByText('Preview this exact frame'));
+    await setTextarea(r,r.getByText(/Your exact feedback/).closest('label')!.querySelector('textarea')!,buyer.save.annotation.rawAnnotation);
+    await r.click(r.getByText('Save feedback source'));
+    for(let attempt=0;attempt<30&&!r.queryByText(/^Saved annotation /);attempt++)
+      await r.act(()=>new Promise(resolve=>setTimeout(resolve,10)));
+    assert.ok(r.getByText(/^Saved annotation /));
+    for(const [label,key] of [['Example details','chosen'],['Judgment','why'],['When it applies','process'],['How to adapt','desiredBehavior']]){
+      await setTextarea(r,r.getByText(label).closest('label')!.querySelector('textarea')!,buyer.annotate.savedDecision.decision[key]);
+    }
+    await r.click(r.getByText('Save decision draft'));
+  };
+  return {r,calls,state,check,saveDraft};
+}
+
+test('installed buyer can review, save, stop and withdraw a private preference without a trainer action',async t=>{
+  const {r,calls,check,saveDraft}=await buyerEditor();
+  t.after(()=>r.cleanup());
+  assert.doesNotMatch(r.text(),/Manager reference training readiness unavailable|Use at stage start|Ask for a suggestion|Apply & Test|Review selection/);
+  assert.match(r.text(),/A revision changes one result/);
+  await check(/I have permission to use this output/);
+  await r.click(r.getByText('Add training source'));
+  await saveDraft();
+  assert.deepEqual(calls.map(c=>c.operation).filter(op=>op!=='list'),['create','select','preview','save','annotate','link']);
+  assert.doesNotMatch(r.text(),/You can now request a teaching suggestion/);
+  const review=r.getByText('Review before accepting');
+  assert.equal(review.closest('details:not([open]),[hidden]'),null,'the buyer sees the review control');
+  assert.match(r.text(),/Draft only/);
+  await r.click(review);
+  await check(/I reviewed this exact frame/);
+  await r.click(r.getByText('Save private preference'));
+  assert.match(r.text(),/Private preference saved/);
+  assert.doesNotMatch(r.text(),/Review its exact evidence and wording before accepting|Draft only/);
+  assert.equal(calls.at(-1)?.operation,'list','verify acceptance against the installation');
+  for(const [label,button,status] of [
+    [/Stop selecting this preference/,'Stop using in new runs',/Stopped for new runs/],
+    [/Withdraw permission for further use/,'Withdraw permission now',/Permission withdrawn/],
+  ] as const){
+    await r.click(r.getByText('Manage preference'));
+    await check(label);
+    await r.click(r.getByText(button));
+    assert.equal(calls.at(-1)?.operation,'list');
+    assert.match(r.text(),status);
+    assert.doesNotMatch(r.text(),/Private preference saved/);
+  }
+  assert.equal(r.queryByText('Manage preference'),null);
+  assert.deepEqual(calls.map(c=>c.operation).filter(op=>op!=='list'),['create','select','preview','save','annotate','link','decisionPreview','accept','retire','revoke']);
+  for(const {args} of calls.filter(c=>['accept','retire','revoke'].includes(c.operation))){
+    assert.equal(args.recordId,buyer.accept.recordId);
+    assert.equal(args.expectedDigest,buyer.accept.recordDigest);
+  }
+});
+
+test('interrupted private feedback link reuses the draft and keeps subsequent stages within buyer scope',async t=>{
+  const {r,calls,state,saveDraft}=await buyerEditor('listed');
+  t.after(()=>r.cleanup());
+  await r.click(r.getByText('Annotate source'));
+  state.interrupt='link';
+  await saveDraft();
+  assert.doesNotMatch(r.text(),/private raw diagnostic|Private preference saved/);
+  assert.equal(r.queryByText('Save private preference'),null);
+  assert.equal(r.queryAllByText(/^Retry feedback link$/).filter(e=>e.tagName==='BUTTON').length,1);
+  state.interrupt='';
+  await r.click(r.getByText('Retry feedback link'));
+  assert.equal(calls.filter(c=>c.operation==='annotate').length,1);
+  assert.deepEqual(calls.filter(c=>c.operation==='link')[0].args,calls.filter(c=>c.operation==='link')[1].args);
+  assert.ok(r.getByText('Review before accepting'));
+  // Inspect a second outbound draft without replaying the first identity.
+  state.interrupt='annotate';
+  await saveDraft();
+  const drafts=calls.filter(c=>c.operation==='annotate');
+  assert.equal(drafts.length,2);
+  for(const draft of drafts)assert.deepEqual(JSON.parse(JSON.stringify(draft.args.content)).applicability.stages,['planning','build']);
+});
+
+test('losing the installation session before acceptance invalidates the confirmation without a write',async t=>{
+  const {r,state,calls,check}=await buyerEditor('draft');
+  t.after(()=>r.cleanup());
+  await r.click(r.getByText('Review before accepting'));
+  await check(/I reviewed this exact frame/);
+  state.scope='fresh';
+  await r.click(r.getByText('Save private preference'));
+  assert.match(r.text(),/Private preference status unavailable/);
+  state.scope='scope';
+  await r.click(r.getByText(/^Check saved preferences$/));
+  assert.ok(r.getByText('Review before accepting'));
+  assert.equal(!!r.queryByText('Save private preference'),false);
+  assert.equal(calls.filter(c=>c.operation==='accept').length,0);
+});
+
+test('private preference write and later read must agree, checking again reads without a duplicate write',async t=>{
+  const {r,state,calls,check}=await buyerEditor('draft');
+  t.after(()=>r.cleanup());
+  await r.click(r.getByText('Review before accepting'));
+  await check(/I reviewed this exact frame/);
+  state.stale='draft';
+  await r.click(r.getByText('Save private preference'));
+  assert.doesNotMatch(r.text(),/Private preference saved|Manage preference/);
+  state.stale='';
+  await r.click(r.getByText(/^Check saved preferences$/));
+  assert.equal(calls.filter(c=>c.operation==='accept').length,1);
+  await r.click(r.getByText('Manage preference'));
+  await check(/Withdraw permission for further use/);
+  state.interrupt='revoked';
+  await r.click(r.getByText('Withdraw permission now'));
+  assert.doesNotMatch(r.text(),/private raw diagnostic|Permission withdrawn|Private preference saved|Manage preference/);
+  state.interrupt='';
+  state.scope='fresh';
+  await r.click(r.getByText(/^Check saved preferences$/));
+  assert.doesNotMatch(r.text(),/Permission withdrawn|Private preference saved|Manage preference/);
+  assert.ok(r.getByText(/^Check saved preferences$/));
+  state.scope='scope';
+  await r.click(r.getByText(/^Check saved preferences$/));
+  assert.match(r.text(),/Permission withdrawn/);
+  assert.equal(calls.filter(c=>c.operation==='revoke').length,1);
+});
+
+test('a list interruption after the feedback link does not strand or recreate the draft',async t=>{
+  const {r,calls,state,saveDraft}=await buyerEditor('listed');
+  t.after(()=>r.cleanup());
+  await r.click(r.getByText('Annotate source'));
+  state.interrupt='draft';
+  await saveDraft();
+  assert.match(r.text(),/Your draft was linked/);
+  assert.doesNotMatch(r.text(),/private raw diagnostic|Private preference saved|Retry feedback link/);
+  state.interrupt='';
+  await r.click(r.getByText(/^Check saved preferences$/));
+  assert.ok(r.getByText('Review before accepting'));
+  for(const op of ['save','annotate','link'])assert.equal(calls.filter(c=>c.operation===op).length,1);
+});
+
+test('an unavailable buyer record alone cannot establish withdrawal',async t=>{
+  const {r}=await buyerEditor('revoked');
+  t.after(()=>r.cleanup());
+  assert.match(r.text(),/Unavailable/);
+  assert.doesNotMatch(r.text(),/Permission withdrawn|Private preference saved|Manage preference/);
+});
+
 test('training replaces its separate public/private controls with the single listing page',async()=>{
  const h=await renderedWith(),r=h.rendered;
  try{assert.equal(r.queryByText('Make agent public'),null);assert.equal(r.queryByText('Check public visibility'),null);
