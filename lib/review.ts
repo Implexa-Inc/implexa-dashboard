@@ -117,6 +117,7 @@ export type ReviewIssue = {
   artifactId: string | null;
   kind: string;
   anchor: Record<string, unknown>;
+  anchorDigest?: string | null;
   body: string;
   status: 'draft' | 'submitted' | 'resolved' | 'dismissed' | string;
   submittedRequestId: string | null;

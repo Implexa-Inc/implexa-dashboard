@@ -49,7 +49,7 @@
  */
 
 import {
-  buildSpatialAnchor, INTENT_CHANGE, INTENT_REFERENCE, type SpatialAnchorV2,
+  buildSpatialAnchor, INTENT_CHANGE, INTENT_REFERENCE, isFullFrame, type SpatialAnchorV2,
 } from './review-anchor.ts';
 
 // ── time ────────────────────────────────────────────────────────────────────
@@ -183,8 +183,8 @@ export type FeedbackDraft = {
    * may change it.
    */
   anchorMs: number | null;
-  /** A chat timestamp may identify a frame within the first second. Display only. */
-  showExactPointTime?: boolean;
+  /** Desktop draft identity, including the exact reviewed files. Local to this editor. */
+  videoEditBinding?: string;
   /** Exact millisecond end of a range, or null for a point comment. */
   rangeEndMs: number | null;
   selection: DraftSelection | null;
@@ -707,6 +707,9 @@ export function composerHeaderLabel(draft: FeedbackDraft | null): string {
       // The FROZEN place, stated whole: shape, exact time (video only), and percent
       // position — so what the pin claims stays legible while the player keeps moving.
       const g = draft.spatial!.geometry;
+      if (draft.anchorMs !== null && isFullFrame(g)) {
+        return `${editing}Full frame · ${exactMs(draft.anchorMs)}`;
+      }
       const shape = g.kind === 'rect' ? 'Area' : 'Pin';
       const at = `(${Math.round(g.x * 100)}%, ${Math.round(g.y * 100)}%)`;
       return draft.anchorMs === null
@@ -718,8 +721,7 @@ export function composerHeaderLabel(draft: FeedbackDraft | null): string {
     case 'range':
       return `${editing}Range comment · ${exactMs(draft.anchorMs!)}–${exactMs(draft.rangeEndMs!)}`;
     case 'point':
-      return `${editing}Point comment · ${draft.showExactPointTime && draft.anchorMs !== null
-        ? exactMs(draft.anchorMs) : formatSeconds(draft.anchorMs)}`;
+      return `${editing}Point comment · ${formatSeconds(draft.anchorMs)}`;
     default:
       return `${editing}Whole file`;
   }
