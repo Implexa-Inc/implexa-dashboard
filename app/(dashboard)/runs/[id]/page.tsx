@@ -29,7 +29,7 @@ import StepTraceRefresh from '../../_components/step-trace-refresh';
 import RunStepTrace from '../../_components/run-step-trace';
 import ProductionLineageBanner from '../../_components/production-lineage-banner';
 import { supersedesFailureNarrative } from '../../_components/production-lineage-narrative';
-import { loadProductionLineage, teamFileContinuation } from '@/lib/outcome-production-load';
+import { isSettledTeamRecipient, loadProductionLineage, teamFileContinuation } from '@/lib/outcome-production-load';
 import { RunStateBadge } from '../../_components/run-state-badge';
 import ControlPlaneRetry from '../../_components/control-plane-retry';
 import { readCapabilityRetryOrigin } from './capability-retry-origin';
@@ -1021,6 +1021,10 @@ export default async function RunDetailPage({
   const showFinishedReview = surface === 'review';
   const teamInput = showFinishedReview && closeReason === 'brokered_input_settlement_verified'
     && teamFileContinuation(r.id, productionLineage, competencePacket, teamBindings);
+  // An unreadable Review can hide a pending revision or saved notes. Keep
+  // Retry review visible without offering the standalone composer in its place.
+  const teamReviewUnavailable = !competencePacket.live && closeReason === 'brokered_input_settlement_verified'
+    && isSettledTeamRecipient(r.id, productionLineage);
   const showRecoveredResult = surface === 'owner_export';
   const packetRun = competencePacket.run;
   const recoveredArtifact = showRecoveredResult && competencePacket.live
@@ -1804,7 +1808,7 @@ export default async function RunDetailPage({
             <StuckRunButton> in the no-deliverable branch, so this stays scoped to a
             real deliverable and never stacks a second CTA on a failure. */}
         {artifactProvenanceAvailable && !held && !showRunProblem && r.output_markdown && !showFinishedReview && (
-          <div className="mt-5">
+          !teamReviewUnavailable && <div className="mt-5">
             {continueBox}
           </div>
         )}
