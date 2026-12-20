@@ -100,3 +100,37 @@ test('the selected pair cannot borrow another role or accept the handoff from th
   assert.equal(parsePlanResponse(moved, agents), null);
   assert.equal(parseHandoffAgents({...cases.options, agents: [...agents, agents[0]]}), null);
 });
+
+import team from '../lib/test/fixtures/owned-file-team-review.json' with { type: 'json' };
+import { parseTeamReview } from '../lib/outcome-production.ts';
+
+test('a team review sends only the exact selected handoff to the authenticated read', async t => {
+  t.after(auth.__reset);
+  const paths: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(new Headers(init.headers).get('authorization'), 'Bearer synthetic');
+    assert.equal(init.method, 'GET');
+    assert.equal(init.body, undefined);
+    const target = new URL(url);
+    paths.push(target.pathname);
+    assert.deepEqual(Object.fromEntries(target.searchParams), cases.report.intent.agent_handoff);
+    return Response.json(team.pair);
+  });
+  const pair = cases.report.intent.agent_handoff;
+  const read = (selected: object) => POST(new Request('https://local.invalid', { method: 'POST',
+    body: JSON.stringify({ action: 'agent_handoffs', agent_handoff: selected, owner: 'forged', goal: 'private text' }) }));
+  assert.equal((await read(pair)).status, 401);
+  auth.__setSession({id:'synthetic'}, 'synthetic');
+  assert.equal((await read({ ...pair, input_type: '../draft' })).status, 400);
+  assert.equal((await read({ ...pair, credentials: 'forged' })).status, 400);
+  assert.equal((await read({ ...pair, producer_version_id: pair.consumer_version_id })).status, 400);
+  assert.deepEqual(paths, []);
+  assert.deepEqual(await (await read(pair)).json(), team.pair);
+  assert.deepEqual(paths, ['/api/v2/outcome-productions/agent-handoffs']);
+  assert.equal(parseTeamReview(team.manual, cases.deck.intent.agent_handoff), 'unconfirmed');
+  assert.equal(parseTeamReview(null, pair), 'unavailable');
+  assert.equal(parseTeamReview(team.pair, cases.deck.intent.agent_handoff), 'unavailable');
+  for (const changed of [{ rentalCents: 0 }, { costVerified: true }, { providerLimitMinor: 1 }, { checksPending: [] }]) {
+    assert.equal(parseTeamReview({ ...team.pair, teamReview: { ...team.pair.teamReview, ...changed } }, pair), 'unavailable');
+  }
+});

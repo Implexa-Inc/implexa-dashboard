@@ -2,15 +2,19 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { setSpecialist, type SpecialistOption } from '@/lib/agent-specialists';
+import { SPECIALIST_WORK_LIMIT, setSpecialist, type SpecialistOption, type SpecialistWorkTerms } from '@/lib/agent-specialists';
 
-export function RunSpecialists({ primaryVersionId, options, selected, onSelect, onChangeConnection, disabled }: {
+export function RunSpecialists({ primaryVersionId, options, terms = [], selected, onSelect, onChangeConnection, disabled }: {
+  terms?: SpecialistWorkTerms;
   primaryVersionId: string; options: SpecialistOption[]; selected: string[]; onSelect: (ids: string[]) => void;
   onChangeConnection: (option: SpecialistOption) => Promise<void>; disabled: boolean;
 }) {
   const connected = options.filter((option): option is Extract<SpecialistOption, { available: true }> =>
     option.connected && option.available);
-  const occupiedSlots = new Set(connected.filter(option => selected.includes(option.versionId)).map(option => option.slotKey));
+  const picked = connected.filter(option => selected.includes(option.versionId));
+  const occupiedSlots = new Set(picked.map(option => option.slotKey));
+  const both = connected.length === 2 && connected[0].slotKey !== connected[1].slotKey;
+  const minimum = terms[picked.length - 1]?.minWorkCredits;
   const available = options.filter(option => !option.connected);
   const unavailable = options.filter(option => option.connected && !option.available);
   const [managing, setManaging] = useState(false);
@@ -29,13 +33,21 @@ export function RunSpecialists({ primaryVersionId, options, selected, onSelect, 
     }
   }
 
-  return <details className="my-4 rounded-md border border-ink-800 px-3 py-2">
+  return <>
+    <details className="my-4 rounded-md border border-ink-800 px-3 py-2">
     <summary className="cursor-pointer text-ui font-medium">
       Specialist agents{selected.length ? ` · ${selected.length} selected` : ''}
     </summary>
     <div className="mt-3 space-y-3 text-secondary">
       {connected.length > 0 && <>
         <p className="text-ink-300">Each specialist you select runs on your video and uses Work credits. Your editor chooses what fits and can skip an optional clip if it fails.</p>
+        {!picked.length && <p>Leave all unchecked to use the base editor.</p>}
+        {both && picked.length < 2 && <div className="space-y-2">
+          <p>For both contributions, the team limit is {SPECIALIST_WORK_LIMIT} Work credits and $0 for paid providers.
+            {terms[1] && <> At least {terms[1].minWorkCredits} Work credits if all three agents start.</>} The final charge is unknown.</p>
+          <button type="button" className="btn-outline" disabled={disabled || busy}
+            onClick={() => onSelect(connected.map(option => option.versionId))}>Use both specialists</button>
+        </div>}
         <fieldset disabled={disabled || busy} className="space-y-2">
           <legend className="sr-only">Specialists for this run</legend>
           {connected.map(option => {
@@ -65,7 +77,15 @@ export function RunSpecialists({ primaryVersionId, options, selected, onSelect, 
       </ul>}
       {error && <p role="alert" className="text-state-fail">{error}</p>}
     </div>
-  </details>;
+    </details>
+    {picked.length > 0 && <section aria-label="Your team for this run" className="my-3 space-y-2 text-secondary">
+      <p className="font-medium">Your editor and {picked.length} {picked.length === 1 ? 'specialist' : 'specialists'}</p>
+      <ul>{picked.map(option => <li key={option.versionId}>{option.name} · {option.slot}</li>)}</ul>
+      <p>Team limit of {SPECIALIST_WORK_LIMIT} Work credits and $0 for paid providers.
+        {minimum && <> At least {minimum} Work credits if all selected agents start.</>} The final charge is unknown.</p>
+      <button type="button" disabled={disabled || busy} className="underline" onClick={() => onSelect([])}>Use the base editor only</button>
+    </section>}
+  </>;
 }
 
 export function MarketplaceSpecialistConnections({ matches, specialistId, installed }: {

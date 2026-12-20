@@ -1,0 +1,104 @@
+{
+  "contract": {
+    "version": 1,
+    "fields": [
+      {
+        "key": "presenter_video",
+        "label": "Raw video",
+        "description": "Source narration",
+        "kind": "file",
+        "required": true,
+        "accept": {
+          "mediaTypes": [
+            "video/mp4"
+          ],
+          "extensions": [
+            ".mp4"
+          ]
+        },
+        "cardinality": "one",
+        "order": 1
+      },
+      {
+        "key": "specialist_chapters_clip",
+        "label": "Chapter cards to mark topic changes",
+        "description": "Source narration",
+        "kind": "file",
+        "required": false,
+        "accept": {
+          "mediaTypes": [
+            "video/mp4"
+          ],
+          "extensions": [
+            ".mp4"
+          ]
+        },
+        "cardinality": "one",
+        "order": 2
+      },
+      {
+        "key": "specialist_quote_check_clip",
+        "label": "Quote check against the recording",
+        "description": "Source narration",
+        "kind": "file",
+        "required": false,
+        "accept": {
+          "mediaTypes": [
+            "video/mp4"
+          ],
+          "extensions": [
+            ".mp4"
+          ]
+        },
+        "cardinality": "one",
+        "order": 3
+      }
+    ]
+  },
+  "response": {
+    "ok": true,
+    "options": [
+      {
+        "versionId": "ec120000-0000-4000-8000-000000000701",
+        "agentId": "ec120000-0000-4000-8000-000000000601",
+        "name": "Chapters",
+        "slug": "editorial-1",
+        "slot": "Chapter cards to mark topic changes",
+        "slotKey": "specialist_chapters_clip",
+        "available": true,
+        "connected": true
+      },
+      {
+        "versionId": "ec120000-0000-4000-8000-000000000702",
+        "agentId": "ec120000-0000-4000-8000-000000000602",
+        "name": "Quote check",
+        "slug": "editorial-2",
+        "slot": "Quote check against the recording",
+        "slotKey": "specialist_quote_check_clip",
+        "available": true,
+        "connected": true
+      }
+    ],
+    "primaryVersionId": "ec120000-0000-4000-8000-000000000700",
+    "workTermsBySpecialist": [
+      {
+        "minWorkCredits": 2,
+        "workCreditMs": 60000,
+        "providerLimitMinor": 0,
+        "currency": "USD",
+        "totalWorkCredits": null,
+        "rentalCents": null,
+        "costVerified": false
+      },
+      {
+        "minWorkCredits": 3,
+        "workCreditMs": 60000,
+        "providerLimitMinor": 0,
+        "currency": "USD",
+        "totalWorkCredits": null,
+        "rentalCents": null,
+        "costVerified": false
+      }
+    ]
+  }
+}

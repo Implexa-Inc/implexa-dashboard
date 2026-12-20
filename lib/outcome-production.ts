@@ -232,6 +232,28 @@ export function isOutcomeInputKey(value: unknown): value is OutcomeInputType {
   return typeof value === 'string' && HANDOFF_TYPE.test(value) && value !== 'constructor' && value !== 'prototype';
 }
 
+export function parseWorkTerms(value: unknown, agentCount: number) {
+  if (!isObj(value) || value.costVerified !== false || value.totalWorkCredits !== null || value.rentalCents !== null
+      || value.minWorkCredits !== agentCount || value.workCreditMs !== 60000
+      || value.providerLimitMinor !== 0 || value.currency !== 'USD') return null;
+  return { minWorkCredits: value.minWorkCredits, providerLimitMinor: value.providerLimitMinor, currency: value.currency };
+}
+
+// This is an advisory read. Neither an absent result nor a changed pin
+// proves eligibility, a price, or permission to prepare a plan.
+export function parseTeamReview(value: unknown, pair: OutcomeAgentHandoff) {
+  if (!isObj(value) || value.ok !== true) return 'unavailable';
+  const review = value.teamReview;
+  if (review === null) return 'unconfirmed';
+  if (!isObj(review) || review.producerVersionId !== pair.producer_version_id
+      || review.consumerVersionId !== pair.consumer_version_id || review.basis !== 'verified_file_handoff'
+      || !Array.isArray(review.checksPending)
+      || !['file', 'machine', 'quote', 'confirmation'].every(item => (review.checksPending as unknown[]).includes(item))) {
+    return 'unavailable';
+  }
+  return parseWorkTerms(review, 2) ?? 'unavailable';
+}
+
 export function parseHandoffAgents(value:unknown):OutcomeHandoffAgent[]|null {
   if(!isObj(value)||value.ok!==true||!Array.isArray(value.agents))return null;
   const agents:OutcomeHandoffAgent[]=[];

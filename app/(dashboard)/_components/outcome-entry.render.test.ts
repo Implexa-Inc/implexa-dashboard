@@ -767,3 +767,60 @@ test('a plan that drops a verified agent input never offers Start', async () => 
     assert.match(view.text(), /did not retain your verified inputs/);
   } finally { view.cleanup(); }
 });
+
+// Captured from GET /agent-handoffs in Backend's Create → hardening sales
+// test with the unmodified installed pins, reciprocal pair and manual pair.
+import team from '../../../lib/test/fixtures/owned-file-team-review.json' with { type: 'json' };
+
+test('checking, changing and clearing a pair uses only the selected versions and never prepares a job', async t => {
+  const view = await render('outcome-entry.tsx', {});
+  t.after(() => view.cleanup());
+  const calls = stubFetch(view, [
+    { status: 200, body: team.options }, { status: 503, body: null },
+    { status: 200, body: team.pair }, { status: 200, body: team.manual },
+  ]);
+  await view.click(view.getByText('Show agent inputs'));
+  const controls = view.getByText('Use two agents in order').closest('details')!;
+  await view.act(() => { controls.open = true; });
+  const pair = inputs.report.intent.agent_handoff;
+  await selectValue(view, controls.querySelector('select')!, pair.producer_version_id);
+  const second = controls.querySelectorAll('select')[1];
+  await selectValue(view, second, pair.consumer_version_id + ':' + pair.input_type);
+  assert.match(controls.textContent!, /Team check unavailable/);
+  assert.doesNotMatch(controls.textContent!, /no confirmed private recommendation/);
+  await view.click(view.getByText('Check again'));
+  assert.match(controls.textContent!, /Clean the sales CSV → Prepare a board report/);
+  assert.match(controls.textContent!, /At least 2 Work credits if both start/);
+  assert.match(controls.textContent!, /final cost, including any rental, is unknown/);
+  assert.match(controls.textContent!, /Paid-provider limit/);
+  assert.deepEqual(calls[1].body, {action:'agent_handoffs',agent_handoff:pair});
+  assert.deepEqual(calls[2].body, calls[1].body);
+  const manual = inputs.deck.intent.agent_handoff;
+  await selectValue(view, second, manual.consumer_version_id + ':' + manual.input_type);
+  assert.match(controls.textContent!, /no confirmed private recommendation/);
+  assert.doesNotMatch(controls.textContent!, /At least 2 Work credits if both start/);
+  await view.click(view.getByText('Clear team selection'));
+  assert.equal(controls.querySelector('select')!.value, '');
+  assert.equal(controls.querySelector('[aria-label="Team check"]'), null);
+  assert.deepEqual(calls.map(item => item.body.action), Array(4).fill('agent_handoffs'));
+});
+
+test('a returned plan cannot raise the selected Work or paid-provider limits', async t => {
+  const changed = structuredClone(inputs.clean);
+  changed.intent.consequential_action_ceiling.max_spend_minor++;
+  // The selected file must first agree with the real producer's plan.
+  const withInput = await render('outcome-entry.tsx', {}, { bridge: { pickRunInput: async () => inputs.picked } });
+  t.after(() => withInput.cleanup());
+  const requests = stubFetch(withInput, [{status:200,body:inputs.options}, {status:200,body:changed}, {status:200,body:inputs.clean}]);
+  await type(withInput, withInput.document.getElementById('outcome-goal')!, inputs.clean.intent.goal);
+  await withInput.click(withInput.getByText('Show agent inputs'));
+  await selectValue(withInput, withInput.document.querySelector('select[aria-label="Type of verified artifact to add"]')!, 'source_csv');
+  await withInput.click(withInput.getByText('Add verified artifact'));
+  for (const credits of ['100', '99']) {
+    await type(withInput, withInput.document.getElementById('outcome-budget')!, credits);
+    await withInput.click(planButton(withInput));
+    assert.match(withInput.text(), /did not retain your spending limits/);
+    assert.equal(withInput.queryByText('Start production'), null);
+  }
+  assert.deepEqual(requests.map(item => item.body.action), ['agent_handoffs', 'prepare', 'prepare']);
+});
