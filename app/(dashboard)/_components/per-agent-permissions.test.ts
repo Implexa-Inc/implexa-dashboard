@@ -1,4 +1,6 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
+import { render } from '../../../lib/test/render.ts';
+import { mapActivationChecklist } from '../../../lib/activation-core.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,11 +34,55 @@ test('permissions row reflects a local required grant immediately', () => {
     'the row dot must render the locally-derived status');
 });
 
-test('saved permission note is shown inside the permissions section', () => {
-  assert.match(src, /permissionNote\?: string \| null/);
-  assert.match(src, /permissionNote=\{localGrantNote\}/);
-  assert.match(src, /step\.id === 'permissions'[\s\S]{0,260}permissionNote &&/,
-    'the confirmation belongs next to the permission controls, not below the fold');
+// Real responses from getActivationChecklist and setAgentPermissionGrant
+// using the synthetic clip-renderer in activation-setup-completion.test.js.
+const { active, revoke, revoked, restored, restoredChecklist } = JSON.parse(readFileSync(
+  new URL('../../../lib/test/fixtures/setup-runtime.json', import.meta.url), 'utf8'));
+const shell = '/api/v2/agents/clip-renderer/permissions/shell';
+const activation = '/api/v2/agents/clip-renderer/activation';
+
+async function permissions(t: TestContext, refused = false) {
+  const accountId = active.commandApprovalAccountId;
+  const session = { access_token: 'test-only', user: { id: accountId } };
+  let response = active;
+  const r = await render('activation-card.tsx', {
+    checklist: mapActivationChecklist(active, active.slug), surface: 'setup',
+    runInputs: null, statusUnavailable: false, revisePending: false,
+  }, {
+    exportName: 'ActivationCard',
+    auth: { getSession: async () => ({ data: { session } }) },
+    backend: (path, init) => {
+      if (path === activation) return response;
+      if (path !== shell || refused) throw Error('Permission could not be saved.');
+      const allow = (init as any).body.granted;
+      response = allow ? restoredChecklist : revoked;
+      return allow ? restored : revoke;
+    },
+  });
+  t.after(r.cleanup);
+  const row = () => r.getByText(/^Permissions$/).closest('li')!;
+  await r.click(row().querySelector('button')!);
+  assert.equal(r.calls.backend.length, 0);
+  await r.click(r.getByText(/^Allowed for this agent$/));
+  return { r, row };
+}
+
+test('saved permission note is shown inside the permissions section', async t => {
+  const { r, row } = await permissions(t);
+  assert.match(row().textContent || '', /Revoked for this agent. The agent is now inactive/);
+  assert.equal(row().contains(r.getByText('Revoked for this agent')), true);
+  assert.match(row().textContent || '', /Allow for this agent/);
+  assert.doesNotMatch(row().textContent || '', /Allowed for this agent/);
+  await r.click(r.getByText(/^Allow for this agent$/));
+  assert.match(row().textContent || '', /Allowed for this agent only/);
+  assert.doesNotMatch(row().textContent || '', /Revoked for this agent/);
+});
+
+test('a failed change restores the granted control and never claims a successful revocation', async t => {
+  const { r, row } = await permissions(t, true);
+  assert.match(row().textContent || '', /Allowed for this agent/);
+  assert.doesNotMatch(r.text(), /Revoked for this agent|now inactive/);
+  assert.deepEqual(r.calls.backend.map(c => c.path), [shell]);
 });
 
 test('the remote dashboard never writes a global Claude allowlist', () => {
@@ -45,10 +91,14 @@ test('the remote dashboard never writes a global Claude allowlist', () => {
   assert.match(src, /never widen ~\/\.claude\/settings\.json globally/);
 });
 
-test('active-agent grant changes use the dedicated per-agent endpoint', () => {
-  assert.match(src, /\/permissions\/\$\{encodeURIComponent\(group\)\}/);
-  assert.match(src, /body: \{ granted: on \}/);
-  assert.match(src, /Revoked for this agent/);
+test('active-agent grant changes use the dedicated per-agent endpoint', async t => {
+  const { r } = await permissions(t);
+  await r.click(r.getByText(/^Allow for this agent$/));
+  assert.deepEqual(r.calls.backend.map(c => c.path), [shell, activation, shell, activation]);
+  const writes = r.calls.backend.filter(c => (c.init as any).method === 'POST');
+  assert.deepEqual(writes.map(c => [c.path, structuredClone((c.init as any).body)]), [
+    [shell, { granted: false }], [shell, { granted: true }],
+  ]);
 });
 
 test('shared command approval shows Auto and is excluded from saved agent opt-ins', () => {
