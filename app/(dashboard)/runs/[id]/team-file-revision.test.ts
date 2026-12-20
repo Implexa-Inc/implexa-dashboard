@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { render } from '../../../../lib/test/render.ts';
 import { parseReviewPacketResponse } from '../../../../lib/review.ts';
 import team from '../../../../test/fixtures/team-file-revision.json' with { type: 'json' };
+import queue from '../../../../lib/test/fixtures/confirmed-work-queue.json' with { type: 'json' };
 
 const runId = team.row.id;
 const submit = 'Run again with these changes';
@@ -90,8 +91,12 @@ test('only an explicit new note crosses Continue once, with no draft, file or gr
     } });
     try {
       const action = form.getByText(submit);
+      const wakes: Event[] = [];
+      form.window.addEventListener('tukido-work-queued', event => wakes.push(event));
       await form.act(() => { (action as HTMLButtonElement).click(); (action as HTMLButtonElement).click(); });
       assert.equal(form.calls.backend.length, 1);
+      assert.equal(wakes.length, refusal ? 0 : 1);
+      assert.ok(wakes.every(event => !('detail' in event)), 'the wake carries no run or file data');
       const [call] = form.calls.backend;
       assert.equal(call.path, '/api/v2/me/run-requests');
       assert.deepEqual(JSON.parse(JSON.stringify((call.init as { body: unknown }).body)),
@@ -106,6 +111,48 @@ test('only an explicit new note crosses Continue once, with no draft, file or gr
         assert.deepEqual(team.continuation.body.request.input_bindings, team.request.input_bindings);
         assert.deepEqual(team.continuation.body.request.review_artifact_manifest.map(a => a.artifactId), team.review.artifacts.map(a => a.id));
       }
+    } finally { form.cleanup(); }
+  }
+});
+
+test('the same form wakes for fresh work only, including an explicit Review requeue', async () => {
+  const body = team.continuation.body;
+  for (const receipt of [
+    body, queue.retry,
+    { ...body, alreadyQueued: true }, { ...body, idempotent: true }, { ...body, replayed: true },
+    { ...body, request: { ...body.request, status: 'consumed' } },
+    { ...body, request: { ...body.request, run_id: 'different-run' } }, queue.run,
+    { ...queue.retry, reviewRetry: { ...queue.retry.reviewRetry, alreadyQueued: true } },
+    { ...queue.retry, reviewRetry: { ...queue.retry.reviewRetry, requeued: false } },
+    { ...queue.retry, reviewRetry: { ...queue.retry.reviewRetry, readbackPending: true } },
+  ]) {
+    const form = await render('run-continue-box.tsx', { runId, agentName: 'Deck', inChat: true, initialNote: 'Edit title' },
+      { backend: () => receipt });
+    try {
+      let wakes = 0;
+      form.window.addEventListener('tukido-work-queued', () => wakes++);
+      await form.click(form.getByText('Send & continue'));
+      assert.equal(form.calls.backend.length, 1);
+      assert.equal(wakes, receipt === body || receipt === queue.retry ? 1 : 0);
+    } finally { form.cleanup(); }
+  }
+});
+
+test('a lost or incomplete continuation response keeps the note and does not wake or resubmit', async () => {
+  const body = team.continuation.body;
+  for (const receipt of [null, { ...body, ok: false }, { ...body, request: null },
+    { ...body, request: { ...body.request, id: ' ' } }, new Error('lost response')]) {
+    const form = await render('run-continue-box.tsx', { runId, agentName: 'Deck', presentation: 'finished', initialNote: 'Edit title' },
+      { backend: () => { if (receipt instanceof Error) throw receipt; return receipt; } });
+    try {
+      let wakes = 0;
+      form.window.addEventListener('tukido-work-queued', () => wakes++);
+      await form.click(form.getByText(submit));
+      assert.equal(form.calls.backend.length, 1);
+      assert.equal(wakes, 0);
+      assert.equal(form.calls.refresh, 0);
+      assert.equal(form.document.querySelector('textarea')?.value, 'Edit title');
+      assert.doesNotMatch(form.text(), /Queued —/);
     } finally { form.cleanup(); }
   }
 });

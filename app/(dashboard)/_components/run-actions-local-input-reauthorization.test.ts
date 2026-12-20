@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { render } from '../../../lib/test/render.ts';
+import team from '../../../test/fixtures/team-file-revision.json' with { type: 'json' };
 
 const props = {
   runId: '77fd8675-1b02-4881-a59f-c43012d98d9f',
@@ -17,11 +18,12 @@ const props = {
 };
 
 test('a finished-run continuation restores the exact source before submitting its unmodified feedback', async () => {
+  const runId = team.row.id;
   const note = 'Add quiet crossing effects around 8:55.';
   let completeReconnect!: (value: { ok: boolean; recovered: number }) => void;
   const reconnect = new Promise<{ ok: boolean; recovered: number }>(resolve => { completeReconnect = resolve; });
   const calls: string[] = [];
-  const rendered = await render('run-continue-box.tsx', { runId: props.runId, agentName: props.agentName, initialNote: note }, {
+  const rendered = await render('run-continue-box.tsx', { runId, agentName: props.agentName, initialNote: note }, {
     bridge: {
       localInputReauthorizationState: async (runId: string) => {
         calls.push(`verify:${runId}`);
@@ -29,17 +31,18 @@ test('a finished-run continuation restores the exact source before submitting it
       },
       reauthorizeRunInputs: (runId: string) => { calls.push(`restore:${runId}`); return reconnect; },
     },
-    backend: () => { calls.push('queue'); return { ok: true }; },
+    backend: () => { calls.push('queue'); return team.continuation.body; },
   });
+  rendered.window.addEventListener('tukido-work-queued', () => calls.push('wake'));
   try {
     await rendered.click(rendered.getByText('Continue & re-run'));
-    assert.deepEqual(calls, [`verify:${props.runId}`, `restore:${props.runId}`]);
+    assert.deepEqual(calls, [`verify:${runId}`, `restore:${runId}`]);
     assert.ok(rendered.getByText('Reconnect the original source…'));
     assert.equal(rendered.calls.backend.length, 0);
     await rendered.act(async () => { completeReconnect({ ok: true, recovered: 1 }); });
-    assert.deepEqual(calls, [`verify:${props.runId}`, `restore:${props.runId}`, 'queue']);
+    assert.deepEqual(calls, [`verify:${runId}`, `restore:${runId}`, 'queue', 'wake']);
     assert.deepEqual(JSON.parse(JSON.stringify((rendered.calls.backend[0].init as { body: unknown }).body)),
-      { kind: 'continue', runId: props.runId, source: 'dashboard', note });
+      { kind: 'continue', runId, source: 'dashboard', note });
     assert.match(rendered.text(), /Queued — continuing this run/);
   } finally { rendered.cleanup(); }
 });

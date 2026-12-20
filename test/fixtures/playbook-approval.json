@@ -1,0 +1,14 @@
+{
+  "runId": "bd46913c-5832-4228-80a0-34f2a7bbcc7e",
+  "gateId": "f2776eb7-c0d4-499f-a193-aecd428e6df1",
+  "approved": {
+    "ok": true,
+    "replayed": false,
+    "requestId": "c3a63ebb-308e-4a76-b637-953998eb20a9"
+  },
+  "replay": {
+    "ok": true,
+    "replayed": true,
+    "requestId": "c3a63ebb-308e-4a76-b637-953998eb20a9"
+  }
+}
