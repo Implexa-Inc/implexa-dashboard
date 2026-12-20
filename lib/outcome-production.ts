@@ -120,8 +120,9 @@ export type NoEligible = {
   exclusions: Array<{ agentName: string; reasonCode: string; detail: string }>;
 };
 
+export type OutcomeTaskChoice = { taskKey: string; label: string; outputTypes: string[] };
 export type PlanOutcome =
-  | { kind: 'clarification_required'; clarification: { question: string; choices: Array<{ taskKey: string; label: string; outputTypes: string[] }> } }
+  | { kind: 'clarification_required'; clarification: { question: string; choices: OutcomeTaskChoice[] } }
   | { kind: 'plan'; productionId: string; intent: OutcomeIntent; plan: OutcomePlan }
   | { kind: 'no_match'; reason: string; message: string }
   | { kind: 'needs_input'; taskKey: string; question: string; missingInputTypes: string[] }
@@ -419,6 +420,18 @@ export function parseNoEligible(v: unknown): NoEligible | null {
   return { reasonCode: v.reasonCode, message: v.message, exclusions };
 }
 
+// Clarification chooses a task. The selected agent may change as files are
+// supplied, but the canonical intent and final agent must agree on delivery.
+export function retainsTaskChoice(choice: OutcomeTaskChoice, intent: unknown, plan: OutcomePlan): boolean {
+  const final = plan.nodes.at(-1);
+  const agent = final?.agent;
+  return isObj(intent) && isObj(intent.task_signature) && intent.task_signature.outcome === choice.taskKey
+    && isObj(intent.expected_deliverable) && str(intent.expected_deliverable.kind)
+    && choice.outputTypes.includes(intent.expected_deliverable.kind)
+    && final?.role === 'produce_outcome' && agent?.task_key === choice.taskKey
+    && choice.outputTypes.every(type => agent.output_types.includes(type));
+}
+
 /**
  * Parse the POST /prepare response envelope. `null` means the answer was
  * unreadable and the surface must fail closed — "no eligible agent" is a
@@ -429,9 +442,10 @@ export function parsePlanResponse(v: unknown, agents: OutcomeHandoffAgent[] = []
   if (!isObj(v) || v.ok !== true) return null;
   if (v.kind === 'clarification_required') {
     if (!isObj(v.clarification) || !str(v.clarification.question) || !Array.isArray(v.clarification.choices) || v.clarification.choices.length === 0) return null;
-    const choices: Array<{ taskKey: string; label: string; outputTypes: string[] }> = [];
+    const choices: OutcomeTaskChoice[] = [];
     for (const raw of v.clarification.choices) {
-      if (!isObj(raw) || !str(raw.taskKey) || !str(raw.label) || !Array.isArray(raw.outputTypes) || !raw.outputTypes.every(str)) return null;
+      if (!isObj(raw) || !str(raw.taskKey) || !str(raw.label) || !Array.isArray(raw.outputTypes)
+          || !raw.outputTypes.length || !raw.outputTypes.every(str) || choices.some(choice => choice.taskKey === raw.taskKey)) return null;
       choices.push({ taskKey: raw.taskKey, label: raw.label, outputTypes: raw.outputTypes as string[] });
     }
     return { kind: 'clarification_required', clarification: { question: v.clarification.question, choices } };
