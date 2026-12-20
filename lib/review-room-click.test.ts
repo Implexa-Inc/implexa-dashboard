@@ -1052,6 +1052,9 @@ test('saved-export revision submits the timestamped draft once and reloads the e
   const artifact=draft.artifacts.find(file=>file.id===draft.run?.recoveredFeedbackArtifactId);
   assert.ok(artifact);
   const {default:Feedback}=await import('../app/(dashboard)/_components/recovered-export-feedback.tsx');
+  let wakes=0;
+  const wake=()=>{wakes++;};
+  dom.window.addEventListener('tukido-work-queued',wake);
   const calls:unknown[]=[];
   (globalThis as Record<string,unknown>).fetch=async(url:string,init:{body:string})=>{
     assert.equal(url,'/api/review');
@@ -1068,7 +1071,9 @@ test('saved-export revision submits the timestamped draft once and reloads the e
     await act(async()=>view.render(show(draft)));
     const send=buttons().find(button=>button.textContent==='Run revision from saved video');
     assert.ok(send);
+    assert.equal(wakes,0);
     await click(send);
+    assert.equal(wakes,1);
     assert.deepEqual(calls,[{
       path:`/api/v2/review/sessions/${draft.session.id}/submit`,method:'POST',body:{recoveredExport:true},
     }]);
@@ -1079,7 +1084,11 @@ test('saved-export revision submits the timestamped draft once and reloads the e
     assert.ok(buttons().some(button=>button.textContent==='Open revision attempt'));
     assert.ok(!buttons().some(button=>button.textContent==='Run revision from saved video'));
     assert.equal(calls.length,1);
-  }finally{await act(async()=>view.unmount());}
+    assert.equal(wakes,1);
+  }finally{
+    dom.window.removeEventListener('tukido-work-queued',wake);
+    await act(async()=>view.unmount());
+  }
 });
 
 test('a recovered export uses the finished result player with only its private markup entry', async () => {

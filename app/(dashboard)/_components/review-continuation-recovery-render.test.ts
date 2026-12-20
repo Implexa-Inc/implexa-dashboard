@@ -17,6 +17,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { render } from '../../../lib/test/render.ts';
+import queue from '../../../lib/test/fixtures/confirmed-work-queue.json' with { type: 'json' };
 
 const REQUEST = '76669b5c-bb85-4785-820a-6103cbc90316';
 const SUBMISSION = 'a406aa35-614c-44e9-a6c5-daddb960d52f';
@@ -264,15 +265,36 @@ test('a SUCCESSFUL retry renders Queued — and only then', async () => {
   const rendered = await render('review-continuation-recovery.tsx', { requestId: REQUEST }, {
     backend: (path: string) => {
       if (path.includes('/recovery-state')) return { ok: true, state: 'unverifiable', legacy: true };
-      return { ok: true, reviewRetry: { requeued: true, alreadyQueued: false, submissionId: SUBMISSION } };
+      return queue.retry;
     },
   });
+  let wakes = 0;
+  rendered.window.addEventListener('tukido-work-queued', () => wakes++);
   try {
     assert.equal(rendered.document.querySelector('[data-recovery-state="queued"]'), null);
     await rendered.click(rendered.getByText(/^Retry revision$/));
+    assert.equal(wakes, 1);
     assert.ok(rendered.document.querySelector('[data-recovery-state="queued"]'));
     assert.match(rendered.text(), /Queued with your original review submission/i);
   } finally { rendered.cleanup(); }
+});
+
+test('a replayed or mismatched recovery receipt cannot wake Desktop', async () => {
+  for (const receipt of [
+    { ...queue.retry, reviewRetry: { ...queue.retry.reviewRetry, alreadyQueued: true } },
+    { ...queue.retry, request: queue.run.request },
+    { ...queue.retry, ok: false },
+  ]) {
+    const rendered = await render('review-continuation-recovery.tsx', { requestId: REQUEST }, {
+      backend: path => path.includes('/recovery-state') ? { ok: true, state: 'retryable' } : receipt,
+    });
+    try {
+      let wakes = 0;
+      rendered.window.addEventListener('tukido-work-queued', () => wakes++);
+      await rendered.click(rendered.getByText(/^Retry revision$/));
+      assert.equal(wakes, 0);
+    } finally { rendered.cleanup(); }
+  }
 });
 
 test('the retry carries the user’s note, so the review is never re-entered', async () => {

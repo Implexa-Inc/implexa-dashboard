@@ -72,6 +72,7 @@ import {
   reviewSubmissionView, parseSubmitResponse, submitRefusalCopy, REVISION_NOTE_MAX,
   type SubmissionState, type SubmitOutcome,
 } from '@/lib/review-submission-flow';
+import { notifyWorkQueued } from '@/lib/run-request-receipt';
 import { parsePatternCandidate, type ReviewPatternApplication } from '@/lib/review-actions';
 import {
   artifactOptionLabel,
@@ -1352,6 +1353,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
         setError(submitRefusalCopy(outcome));
         return outcome;
       }
+      if (status >= 200 && status < 300 && !outcome.idempotent && !outcome.recovered) notifyWorkQueued();
       if(recording){setRecordingSent(recording.id);chat?.chooseRecording(recordingScope,null);}
       setNotice(outcome.idempotent
         ? 'These fixes were already requested — showing the existing revision.'
