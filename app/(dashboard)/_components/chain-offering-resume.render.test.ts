@@ -38,9 +38,14 @@ test('the resume renders the ordered chain with per-component evidence and every
     assert.match(text, /Customer field/); assert.match(text, /Personal fit/);
     assert.match(text, /not measured/);
     assert.match(text, /Tukido does not combine them into a score, rating, or rank/);
-    // Acquired state: history language + start affordance, no acquire button.
+    // Planning is a separate choice, with no preselected pair or spend.
     assert.match(text, /removes access, not history/);
-    assert.ok(rendered.queryByText('Start a production'));
+    const planner = rendered.getByText('Plan multi-agent work');
+    assert.equal(planner.getAttribute('href'), '/work/start');
+    const guidance = rendered.document.getElementById(planner.getAttribute('aria-describedby') ?? '');
+    assert.match(guidance?.textContent ?? '', /Work options.*Use two agents in order.*select both agents.*review the plan.*credit budget.*spending limits/i);
+    assert.equal(rendered.queryByText('Start a production'), null);
+    assert.equal(rendered.calls.backend.length, 0);
     assert.equal(rendered.queryByText('Use this chain'), null);
   } finally { rendered.cleanup(); }
 });
@@ -49,6 +54,8 @@ test('an unacquired publisher view offers acquisition pinned to the exact versio
   const rendered = await render('chain-offering-resume.tsx', { offering: offering(fixture.resumes.publisher) });
   try {
     const use = rendered.getByText('Use this chain');
+    assert.equal(rendered.queryByText('Plan multi-agent work'), null);
+    assert.equal(rendered.document.querySelector('a[href^="/work/start"]'), null);
     await rendered.click(use);
     const call = rendered.calls.backend[0];
     assert.match(call.path, /\/api\/v2\/agents\/discovery\/chains\/youtube-video-from-presenter-recording\/acquire$/);
@@ -66,6 +73,8 @@ test('an older acquisition is upgrade-required and cannot start or reacquire the
   try {
     assert.ok(rendered.queryByText('Upgrade required'));
     assert.match(rendered.text(), /older immutable version/);
+    assert.equal(rendered.queryByText('Plan multi-agent work'), null);
+    assert.equal(rendered.document.querySelector('a[href^="/work/start"]'), null);
     assert.equal(rendered.queryByText('Start a production'), null);
     assert.equal(rendered.queryByText('Use this chain'), null);
   } finally { rendered.cleanup(); }
