@@ -824,3 +824,44 @@ test('a returned plan cannot raise the selected Work or paid-provider limits', a
   }
   assert.deepEqual(requests.map(item => item.body.action), ['agent_handoffs', 'prepare', 'prepare']);
 });
+
+// Real GET /agent-handoffs from the PostgreSQL two-agent fixture, before
+// and after changing only the two command grants through normal Setup.
+import setup from '../../../lib/test/fixtures/owned-file-team-command-setup.json' with { type: 'json' };
+
+test('command access is actionable per agent, never granted by a discovery or a recheck', async t => {
+  const view = await render('outcome-entry.tsx', {});
+  t.after(() => view.cleanup());
+  const invalid = structuredClone(setup.both);
+  invalid.teamReview.commandSetupRequired = ['publisher'];
+  const noFlag = structuredClone(setup.producer);
+  noFlag.teamReview.checksPending = noFlag.teamReview.checksPending.filter(item => item !== 'permissions');
+  const calls = stubFetch(view, [setup.options, setup.both, setup.producer, setup.consumer, invalid, noFlag, setup.restored]
+    .map(body => ({ status: 200, body })));
+  await type(view, view.document.getElementById('outcome-goal')!, 'Clean the sales CSV and prepare a board report and workbook.');
+  await view.click(view.getByText('Show agent inputs'));
+  const controls = view.getByText('Use two agents in order').closest('details')!;
+  await view.act(() => { controls.open = true; });
+  const { producerVersionId, consumerVersionId } = setup.both.teamReview;
+  await selectValue(view, controls.querySelector('select')!, producerVersionId);
+  await selectValue(view, controls.querySelectorAll('select')[1], consumerVersionId + ':clean_csv');
+  const instructions = () => [...controls.querySelectorAll('p')].filter(p => p.textContent?.includes('open Setup')).map(p => p.textContent);
+  for (const expectation of [setup.both, setup.producer, setup.consumer]) {
+    assert.equal(planButton(view).disabled, true);
+    assert.match(view.text(), /Command access needed before planning/);
+    assert.match(view.text(), /At least 2 Work credits/);
+    const names = expectation.teamReview.commandSetupRequired.map(role => role === 'producer' ? 'Clean the sales CSV' : 'Prepare a board report');
+    assert.equal(instructions().length, names.length);
+    names.forEach((name, index) => assert.ok(instructions()[index]?.includes(name)));
+    await view.click(view.getByText('Check again'));
+  }
+  for (let i = 0; i < 2; i++) {
+    assert.equal(planButton(view).disabled, true);
+    assert.match(view.text(), /Team check unavailable/);
+    await view.click(view.getByText('Check again'));
+  }
+  assert.equal(planButton(view).disabled, false);
+  assert.doesNotMatch(view.text(), /Command access needed/);
+  assert.deepEqual(calls.map(call => call.body.action), Array(7).fill('agent_handoffs'));
+  for (const call of calls.slice(1)) assert.deepEqual(call.body, calls[1].body);
+});
