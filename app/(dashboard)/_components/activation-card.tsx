@@ -23,14 +23,14 @@ import AgentCommandConfirmation from './agent-command-confirmation';
 import AgentActions from './agent-actions';
 import { InstalledAgentRuntimeSetup, useInstalledRuntimeSetup } from './installed-agent-runtime-setup';
 import AgentSetupCard from './agent-setup-card';
-import { ActivationRequirements, DeclaredMachineTools } from './activation-requirements';
+import { ActivationRequirements, DeclaredMachineTools, requiredApiKeyProviders } from './activation-requirements';
 import { MarketplaceExecutionRequirementsCard } from './marketplace-execution-requirements';
 import CapabilityGapsNotice from './capability-gaps-notice';
 import AgentFeedback from './agent-feedback';
 import AgentBrowserConnect from './agent-browser-connect';
 import ManagedBrowserOwnerDeclaration from './managed-browser-owner-declaration';
 import { ImplexaJudgePolicy } from './implexa-judge-policy';
-import { useDesktopBridge, desktopBridge, KeysList, type KeyItem } from './api-key-row';
+import { useDesktopBridge, desktopBridge, KeysList, useAgentKeyAccess, type AgentKeyAccess, type KeyItem } from './api-key-row';
 import type { ActivationChecklist, ActivationStep, PermissionItem, PermissionTier, AgentSetupTarget, AgentMacAccess } from '@/lib/activation';
 import type { WorkflowRunInputs } from '@/lib/workflow-catalog';
 
@@ -585,9 +585,10 @@ export function SchedulePicker({ slug, onSaved, initial }: { slug: string; onSav
   );
 }
 
-function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerified, defaultOpen, savingGroup, workedAround, onToggleWorkAround, permissionNote, isActive = false, versionBound = false, scopedOnly }: {
+function StepRow({ step, slug, keyAccess, optIns, onToggleOptIn, onChanged, onBrowserVerified, defaultOpen, savingGroup, workedAround, onToggleWorkAround, permissionNote, isActive = false, versionBound = false, scopedOnly }: {
   step: ActivationStep;
   slug: string;
+  keyAccess?: AgentKeyAccess;
   optIns: Record<string, boolean>;
   onToggleOptIn: (group: string, on: boolean) => void;
   onChanged: () => void;
@@ -616,10 +617,18 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
   const waitingForSessionCheck = unconfirmedAccounts.some(account => !workedAround.has(account));
   const commandsAreAutomatic = step.id === 'permissions' && step.status !== 'todo' && items.some(item =>
     item.group === 'shell' && item.granted && item.grantScope === 'account_until_revoked');
-  const stepDetail = waitingForSessionCheck ? 'Check the provider browser sessions.'
+  // The server step only describes saved providers. Its "done" status cannot
+  // establish or retain permission for this agent after a local revocation.
+  const keys = step.id === 'api-keys' ? items as unknown as KeyItem[] : [];
+  const uncheckedKeys = keys.filter(item => !keyAccess?.ready(item.provider));
+  const keysReady = keys.length > 0 && !uncheckedKeys.length;
+  const stepDetail = keys.length ? (keysReady ? 'API key access confirmed for this agent.'
+    : uncheckedKeys.some(item => item.required !== false) ? 'Review key access for this agent.' : 'Review optional key access for this agent.')
+    : waitingForSessionCheck ? 'Check the provider browser sessions.'
     : unconfirmedAccounts.length ? 'Using a workaround for unverified provider accounts.'
     : commandsAreAutomatic ? 'Command permission is automatic.' : step.detail;
-  const effectiveStatus = waitingForSessionCheck ? 'todo' : permissionLocallyComplete ? 'done' : step.status;
+  const effectiveStatus = keys.length ? (keysReady ? 'done' : 'todo')
+    : waitingForSessionCheck ? 'todo' : permissionLocallyComplete ? 'done' : step.status;
   const isTodo = effectiveStatus === 'todo';
 
   function recordConfirmation(account: string, confirmed: boolean) {
@@ -652,10 +661,10 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
     // automatic vs. explicitly granted to this agent, and revoke it.
     cta = <button type="button" onClick={() => setOpen((o) => !o)} className="btn-outline text-ui px-2.5 py-1">{open ? 'Hide' : (step.cta || 'View')}</button>;
 
-  } else if (step.id === 'api-keys' && ((step.data?.items ?? []) as unknown as KeyItem[]).length > 0) {
+  } else if (keys.length) {
     // Expandable whether todo (Add key) or done (View) — the paste/create flow is
     // inline, never a navigation. Soft gate: this never blocks Activate.
-    cta = <button type="button" onClick={() => setOpen((o) => !o)} className="btn-outline text-ui px-2.5 py-1">{open ? 'Hide' : (step.cta || 'Add key')}</button>;
+    cta = <button type="button" onClick={() => setOpen((o) => !o)} className="btn-outline text-ui px-2.5 py-1">{open ? 'Hide' : 'View'}</button>;
   } else if (step.id === 'connections' && needed.length > 0) {
     cta = <button type="button" onClick={() => setOpen((o) => !o)} className="btn-outline text-ui px-2.5 py-1">{open ? 'Hide' : (waitingForSessionCheck ? 'Browser sign-in' : isTodo ? step.cta || 'Connect' : 'View')}</button>;
   } else if (isTodo && step.cta) {
@@ -699,11 +708,12 @@ function StepRow({ step, slug, optIns, onToggleOptIn, onChanged, onBrowserVerifi
       {step.id === 'tools' && open && (
         <ToolsList items={(step.data?.items ?? []) as unknown as ToolItem[]} />
       )}
-      {step.id === 'api-keys' && open && (
+      {keys.length > 0 && open && keyAccess && (
         <KeysList
-          items={(step.data?.items ?? []) as unknown as KeyItem[]}
-          slug={slug}
-          trustLine={(step.data as { trustLine?: string } | undefined)?.trustLine}
+          items={keys}
+          access={keyAccess}
+          trustLine={keysReady ? (step.data as { trustLine?: string } | undefined)?.trustLine
+            : 'Tukido stores keys on this Mac. Each agent needs your permission to use a saved key.'}
           onChanged={onChanged}
         />
       )}
@@ -858,6 +868,15 @@ export function ActivationCard({
   const runtimeSetup = useInstalledRuntimeSetup(runtimeTarget);
   const managedToolsReady = !checklist.managedRuntimeSetup || runtimeSetup.result?.ok === true;
   const setupTargetKey = JSON.stringify(setupTarget);
+  const keys = (checklist.steps.find(s => s.id === 'api-keys')?.data?.items ?? []) as unknown as KeyItem[];
+  const requiredKeys = requiredApiKeyProviders(checklist.requirements, keys);
+  const checkKeys = keys.length > 0 || requiredKeys.length > 0;
+  const keyAccess = useAgentKeyAccess(checklist.slug, JSON.stringify([completionKey, setupTargetKey]), checkKeys);
+  const pendingKeys = requiredKeys.filter(provider => !keyAccess.ready(provider));
+  const keyNotice = !pendingKeys.length ? null : keyAccess.checking ? 'Checking API key access…'
+    : pendingKeys.some(provider => keyAccess.saved(provider) === null || typeof keyAccess.grants?.[provider] !== 'boolean')
+      ? 'API key access unverified. Check access for this agent below.'
+      : 'This agent needs API key access. A run may pause to ask for it.';
   const onMacAccessReady = useCallback((ready: boolean | null) => setMacAccessEvidence(previous => ({
     key: setupTargetKey,
     ready: ready ?? (previous?.key === setupTargetKey && previous.ready),
@@ -962,7 +981,8 @@ export function ActivationCard({
   // hasn't paired Chrome is active-but-unverified — show an amber "needs a check"
   // and the one-tap browser grant, never a green light it hasn't earned. Absent
   // verification (older backend) defaults to verified so the badge never regresses.
-  const verification = checklist.verification ?? { verified: true, checks: [] };
+  const serverVerification = checklist.verification ?? { verified: true, checks: [] };
+  const verification = keyNotice ? { ...serverVerification, verified: false } : serverVerification;
   // readyToRun===false means a required capability has no viable tool (see
   // CapabilityGapsNotice above) — the same honesty rule as the Class-2 grant
   // check below: don't claim "runs hands-free" when part of the result can't
@@ -988,7 +1008,10 @@ export function ActivationCard({
   // A native picker shifts focus. Keep the same version's Run form mounted
   // across the access recheck so the picker result can reach its input field.
   const showManagedRun=managedToolsReady&&!setupReadUnknown&&!setupBlockedReason&&!revisePending&&isActive&&allSavedGranted&&computerUseSatisfied&&(!showMacSetup||computerUseReady)&&checklist.readyToRun===true;
-  const setupReady=showManagedRun&&(!showMacSetup||!macAccessChecking);
+  // A missing key can pause a run. Preserve the existing preflight and Run
+  // anyway option while withholding an unverified readiness claim.
+  const runAvailable = showManagedRun && (!showMacSetup || !macAccessChecking);
+  const setupReady = runAvailable && !keyNotice;
 
   const browserCheck = verification.checks.find((c) => c.key === 'browser' && c.status !== 'ok');
   // Override the green "Active" chip ONLY for a genuinely-active-but-unverified
@@ -1103,7 +1126,7 @@ export function ActivationCard({
         }} />}
       {setupSurface && <div role="status" className={`agent-setup-readiness ${setupReadUnknown ? 'unknown' : setupReady ? 'ready' : 'needed'}`}>
         <strong>{setupReadUnknown ? 'Setup status unavailable' : needsOutputEdit ? 'Agent needs an edit' : setupReady ? 'Ready to run' : 'Complete required setup'}</strong>
-        <span>{setupReadUnknown ? 'Reload to check what this agent needs.' : needsOutputEdit ? 'Tukido could not verify where this agent saves its outputs.' : setupReady ? 'Run whenever you’re ready. Scheduled runs are controlled separately below.' : 'The rows below show what still needs your attention.'}</span>
+        <span>{setupReadUnknown ? 'Reload to check what this agent needs.' : needsOutputEdit ? 'Tukido could not verify where this agent saves its outputs.' : setupReady ? 'Run whenever you’re ready. Scheduled runs are controlled separately below.' : keyNotice ?? 'The rows below show what still needs your attention.'}</span>
       </div>}
       <div className="flex items-start justify-between gap-3 mb-4">
         <div className="min-w-0">
@@ -1153,7 +1176,7 @@ export function ActivationCard({
         inputContractDigest={runInputs?.inputContractDigest ?? null}
         setupRouteClass={setupTarget?.requiredRouteClass ?? null}
         managedRuntimeTarget={runtimeTarget}
-        statusUnavailable={!setupReady}
+        statusUnavailable={!runAvailable}
         onManagedRuntimeNotReady={runtimeSetup.report}
         consumerMarketplace={consumerMarketplace}
         pendingUpdate={pendingUpdate}
@@ -1176,6 +1199,7 @@ export function ActivationCard({
             step={s.id === 'permissions' && revokedPreviousFor === checklist
               ? { ...s, data: { ...s.data, previousCommandGrant: false } } : s}
             slug={checklist.slug}
+            keyAccess={keyAccess}
             optIns={optIns}
             onToggleOptIn={requestPermissionChange}
             onChanged={() => router.refresh()}
@@ -1207,7 +1231,8 @@ export function ActivationCard({
         <MarketplaceExecutionRequirementsCard contract={checklist.executionRequirements} />
       </div>
       <div className="mt-4" id="agent-access-tools">
-        <ActivationRequirements req={checklist.requirements} slug={checklist.slug} target={setupTarget} onBrowserVerified={refreshConnectionsInPlace} />
+        <ActivationRequirements req={checklist.requirements} slug={checklist.slug} target={setupTarget}
+          keyAccess={checkKeys ? keyAccess : undefined} onBrowserVerified={refreshConnectionsInPlace} />
       </div>
       {(!!checklist.machineTools?.requirements.length || !!checklist.localToolDeclarations?.length) && <div className="mt-4">
         <DeclaredMachineTools tools={checklist.machineTools} declarations={checklist.localToolDeclarations} />
@@ -1253,6 +1278,8 @@ export function ActivationCard({
                 <p className="text-reading text-state-needs font-medium">Active — can&apos;t yet deliver part of its result</p>
                 <p className="text-secondary text-state-needs mt-0.5 leading-snug">See the gap above. A run will still work, just without that part, until it&apos;s resolved.</p>
               </div>
+            ) : keyNotice ? (
+              <span className="text-secondary text-state-needs">{keyNotice}</span>
             ) : (
               <span className="text-secondary text-state-ok">✓ Active. Take it for its first run:</span>
             )}
