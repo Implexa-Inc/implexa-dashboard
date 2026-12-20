@@ -1,0 +1,181 @@
+{
+  "active": {
+    "ok": true,
+    "slug": "clip-renderer",
+    "name": "clip-renderer",
+    "summary": null,
+    "state": "active",
+    "mode": "on_demand",
+    "requiresLocal": true,
+    "canActivate": true,
+    "stepsLeft": 0,
+    "nextRunAt": null,
+    "requirements": {"services":[],"tools":[{"key":"ffmpeg","name":"ffmpeg","autoInstalls":true}]},
+    "executionRequirements": null,
+    "creativeReviewRequired": false,
+    "machineCapabilityContract": null,
+    "machineCapabilityDigest": null,
+    "workflowVersionId": null,
+    "permissionGrantId": null,
+    "permissionGrantDigest": null,
+    "setupContext": null,
+    "buildEvidence": {"version":1,"bindableSteps":1,"boundSteps":0,"provenSteps":0,"verifiedSteps":0,"patternSteps":0,"unprovenBoundSteps":0,"summary":"New agent — no proven run history yet."},
+    "capabilityGaps": [],
+    "blockingCapabilityGaps": 0,
+    "pendingQuestions": 0,
+    "setupReadAvailable": true,
+    "executionOutputReadiness": null,
+    "blockingQuestions": 0,
+    "optionalQuestions": 0,
+    "readyToRun": true,
+    "executionToolPlan": null,
+    "commandApprovalAccountId": "ec120000-0000-4000-8000-000000006000",
+    "steps": [{"id":"permissions","title":"Permissions","status":"done","cta":"View","detail":"Read your files · Use Implexa · Read web pages · Run commands on your computer","data":{"items":[{"tier":0,"group":"files_r","label":"Read your files","detail":"Read files in your workspace.","raw":"Read","known":true,"required":false,"grantScope":"automatic","granted":true},{"tier":0,"group":"implexa","label":"Use Implexa","detail":"Use Implexa’s own tools to run + record itself.","raw":"mcp__implexa__*","known":true,"required":false,"grantScope":"automatic","granted":true},{"tier":0,"group":"web","label":"Read web pages","detail":"Look things up on the web.","raw":"WebSearch","known":true,"required":false,"grantScope":"automatic","granted":true},{"tier":2,"group":"shell","label":"Run commands on your computer","detail":"Required for this agent's local ffmpeg steps.","raw":"Bash","known":true,"reusableCommandApproval":true,"agentOnlyCommandConsent":true,"commandApprovalDisabledForAgent":false,"required":true,"grantScope":"agent_until_revoked","granted":true}],"accountCommandApproval":false,"maxTier":2,"requiresOptIn":true,"ungrantedCount":0,"optionalUngrantedCount":0,"grantScope":"agent_until_revoked"}},{"id":"connections","title":"Connections","status":"auto","cta":null,"detail":"Runs without signing in anywhere.","data":{"needed":[]}},{"id":"tools","title":"Tools on your computer","status":"auto","cta":null,"detail":"Uses ffmpeg. Installed automatically on first run, or install now from the app.","data":{"items":[{"key":"ffmpeg","name":"ffmpeg"}]}},{"id":"notifications","title":"Notifications","status":"auto","cta":null,"detail":"On — we’ll email you if a run needs attention. Desktop alerts when the app is installed.","data":{}},{"id":"schedule","title":"Schedule","status":"auto","cta":"Add schedule","detail":"Runs on-demand. Add a schedule to run it automatically.","data":{"scheduleNl":null,"status":"active","optional":true,"suggestedCadence":null,"schedulerOwner":null}}],
+    "verification": {"verified":true,"checks":[]}
+  },
+  "revoke": {
+    "ok": true,
+    "slug": "clip-renderer",
+    "group": "shell",
+    "granted": false,
+    "required": true,
+    "deactivated": true,
+    "paused": false
+  },
+  "revoked": {
+    "ok": true,
+    "slug": "clip-renderer",
+    "name": "clip-renderer",
+    "summary": null,
+    "state": "activating",
+    "mode": "on_demand",
+    "requiresLocal": true,
+    "canActivate": true,
+    "stepsLeft": 1,
+    "nextRunAt": null,
+    "requirements": {"services":[],"tools":[{"key":"ffmpeg","name":"ffmpeg","autoInstalls":true}]},
+    "executionRequirements": null,
+    "creativeReviewRequired": false,
+    "machineCapabilityContract": null,
+    "machineCapabilityDigest": null,
+    "workflowVersionId": null,
+    "permissionGrantId": null,
+    "permissionGrantDigest": null,
+    "setupContext": null,
+    "buildEvidence": {"version":1,"bindableSteps":1,"boundSteps":0,"provenSteps":0,"verifiedSteps":0,"patternSteps":0,"unprovenBoundSteps":0,"summary":"New agent — no proven run history yet."},
+    "capabilityGaps": [],
+    "blockingCapabilityGaps": 0,
+    "pendingQuestions": 0,
+    "setupReadAvailable": true,
+    "executionOutputReadiness": null,
+    "blockingQuestions": 0,
+    "optionalQuestions": 0,
+    "readyToRun": true,
+    "executionToolPlan": null,
+    "commandApprovalAccountId": "ec120000-0000-4000-8000-000000006000",
+    "steps": [{"id":"permissions","title":"Permissions","status":"todo","cta":"Review","detail":"Read your files · Use Implexa · Read web pages · Run commands on your computer","data":{"items":[{"tier":0,"group":"files_r","label":"Read your files","detail":"Read files in your workspace.","raw":"Read","known":true,"required":false,"grantScope":"automatic","granted":true},{"tier":0,"group":"implexa","label":"Use Implexa","detail":"Use Implexa’s own tools to run + record itself.","raw":"mcp__implexa__*","known":true,"required":false,"grantScope":"automatic","granted":true},{"tier":0,"group":"web","label":"Read web pages","detail":"Look things up on the web.","raw":"WebSearch","known":true,"required":false,"grantScope":"automatic","granted":true},{"tier":2,"group":"shell","label":"Run commands on your computer","detail":"Required for this agent's local ffmpeg steps.","raw":"Bash","known":true,"reusableCommandApproval":true,"agentOnlyCommandConsent":true,"commandApprovalDisabledForAgent":true,"required":true,"grantScope":"agent_until_revoked","granted":false}],"accountCommandApproval":false,"maxTier":2,"requiresOptIn":true,"ungrantedCount":1,"optionalUngrantedCount":0,"grantScope":"agent_until_revoked"}},{"id":"connections","title":"Connections","status":"auto","cta":null,"detail":"Runs without signing in anywhere.","data":{"needed":[]}},{"id":"tools","title":"Tools on your computer","status":"auto","cta":null,"detail":"Uses ffmpeg. Installed automatically on first run, or install now from the app.","data":{"items":[{"key":"ffmpeg","name":"ffmpeg"}]}},{"id":"notifications","title":"Notifications","status":"auto","cta":null,"detail":"On — we’ll email you if a run needs attention. Desktop alerts when the app is installed.","data":{}},{"id":"schedule","title":"Schedule","status":"auto","cta":"Add schedule","detail":"Runs on-demand. Add a schedule to run it automatically.","data":{"scheduleNl":null,"status":"active","optional":true,"suggestedCadence":null,"schedulerOwner":null}}],
+    "verification": {"verified":true,"checks":[]}
+  },
+  "restored": {
+    "ok": true,
+    "slug": "clip-renderer",
+    "group": "shell",
+    "granted": true,
+    "required": true,
+    "deactivated": false,
+    "paused": false
+  },
+  "restoredChecklist": {
+    "ok": true,
+    "slug": "clip-renderer",
+    "name": "clip-renderer",
+    "summary": null,
+    "state": "activating",
+    "mode": "on_demand",
+    "requiresLocal": true,
+    "canActivate": true,
+    "stepsLeft": 0,
+    "nextRunAt": null,
+    "requirements": {"services":[],"tools":[{"key":"ffmpeg","name":"ffmpeg","autoInstalls":true}]},
+    "executionRequirements": null,
+    "creativeReviewRequired": false,
+    "machineCapabilityContract": null,
+    "machineCapabilityDigest": null,
+    "workflowVersionId": null,
+    "permissionGrantId": null,
+    "permissionGrantDigest": null,
+    "setupContext": null,
+    "buildEvidence": {"version":1,"bindableSteps":1,"boundSteps":0,"provenSteps":0,"verifiedSteps":0,"patternSteps":0,"unprovenBoundSteps":0,"summary":"New agent — no proven run history yet."},
+    "capabilityGaps": [],
+    "blockingCapabilityGaps": 0,
+    "pendingQuestions": 0,
+    "setupReadAvailable": true,
+    "executionOutputReadiness": null,
+    "blockingQuestions": 0,
+    "optionalQuestions": 0,
+    "readyToRun": true,
+    "executionToolPlan": null,
+    "commandApprovalAccountId": "ec120000-0000-4000-8000-000000006000",
+    "steps": [{"id":"permissions","title":"Permissions","status":"done","cta":"View","detail":"Read your files · Use Implexa · Read web pages · Run commands on your computer","data":{"items":[{"tier":0,"group":"files_r","label":"Read your files","detail":"Read files in your workspace.","raw":"Read","known":true,"required":false,"grantScope":"automatic","granted":true},{"tier":0,"group":"implexa","label":"Use Implexa","detail":"Use Implexa’s own tools to run + record itself.","raw":"mcp__implexa__*","known":true,"required":false,"grantScope":"automatic","granted":true},{"tier":0,"group":"web","label":"Read web pages","detail":"Look things up on the web.","raw":"WebSearch","known":true,"required":false,"grantScope":"automatic","granted":true},{"tier":2,"group":"shell","label":"Run commands on your computer","detail":"Required for this agent's local ffmpeg steps.","raw":"Bash","known":true,"reusableCommandApproval":true,"agentOnlyCommandConsent":true,"commandApprovalDisabledForAgent":false,"required":true,"grantScope":"agent_until_revoked","granted":true}],"accountCommandApproval":false,"maxTier":2,"requiresOptIn":true,"ungrantedCount":0,"optionalUngrantedCount":0,"grantScope":"agent_until_revoked"}},{"id":"connections","title":"Connections","status":"auto","cta":null,"detail":"Runs without signing in anywhere.","data":{"needed":[]}},{"id":"tools","title":"Tools on your computer","status":"auto","cta":null,"detail":"Uses ffmpeg. Installed automatically on first run, or install now from the app.","data":{"items":[{"key":"ffmpeg","name":"ffmpeg"}]}},{"id":"notifications","title":"Notifications","status":"auto","cta":null,"detail":"On — we’ll email you if a run needs attention. Desktop alerts when the app is installed.","data":{}},{"id":"schedule","title":"Schedule","status":"auto","cta":"Add schedule","detail":"Runs on-demand. Add a schedule to run it automatically.","data":{"scheduleNl":null,"status":"active","optional":true,"suggestedCadence":null,"schedulerOwner":null}}],
+    "verification": {"verified":true,"checks":[]}
+  },
+  "feed": {
+    "ok": true,
+    "needsActivation": [],
+    "active": [{"slug":"clip-renderer","name":"clip-renderer","state":"active","isDraft":false,"mode":"on_demand","scheduleOff":false,"requiresLocal":true,"stepsLeft":1,"needsIntervention":true,"interventionReason":"Allow “Run commands on your computer”","pendingQuestions":0,"scheduleNl":null,"nextRunAt":null,"lastRun":null,"grade":null}],
+    "drafts": []
+  },
+  "draft": {
+    "id": "test-renderer-1",
+    "slug": "second-renderer",
+    "name": "second-renderer",
+    "steps": [{"order":1,"kind":"tool","intent":"Run ffmpeg to render the source clip"}],
+    "source": "generated",
+    "artifact_type": "workflow",
+    "permission_manifest": {"version":1,"rules":["mcp__implexa__*","mcp__plugin_implexa_implexa__*","mcp__plugin_implexa_implexa_managed__*","WebSearch","Read","Bash"],"tools":["mcp__implexa__*","mcp__plugin_implexa_implexa__*","mcp__plugin_implexa_implexa_managed__*","WebSearch","Read","Bash"],"domains":[],"requires_browser":false,"summary":"runs web research and runs commands on your computer"},
+    "metadata": {"generated_by":"ec120000-0000-4000-8000-000000006000"}
+  },
+  "api": {
+    "services": [{"requiredness":"required_to_deliver","required":true,"key":"elevenlabs","name":"ElevenLabs","cost":"free tier, then paid","url":"https://elevenlabs.io","alt":null,"provider":"elevenlabs","accessMode":"api","apiKeyRequired":true,"browserSession":null,"keyOnMachine":true,"keysReadable":true}],
+    "tools": [],
+    "source": "machine_capability_contract"
+  },
+  "unknown": {
+    "services": [{"requiredness":"required_to_deliver","required":true,"key":"elevenlabs","name":"ElevenLabs","cost":"free tier, then paid","url":"https://elevenlabs.io","alt":null,"provider":"elevenlabs","accessMode":"unknown","apiKeyRequired":null,"browserSession":null,"keyOnMachine":true,"keysReadable":true}],
+    "tools": [],
+    "source": "machine_capability_contract"
+  },
+  "browser": {
+    "services": [{"requiredness":"required_to_deliver","required":true,"key":"veed","name":"Veed","cost":"free account, signed-in browser","url":"https://veed.io","alt":null,"provider":null,"accessMode":"browser","apiKeyRequired":false,"browserSession":{"domain":"veed.io","label":"Use signed-in VEED account","required":true,"status":"unknown"},"keyOnMachine":false,"keysReadable":true}],
+    "tools": [],
+    "source": "machine_capability_contract"
+  },
+  "optional": {
+    "services": [{"requiredness":"optional","required":false,"key":"veed","name":"Veed","cost":"free account, signed-in browser","url":"https://veed.io","alt":null,"provider":null,"accessMode":"browser","apiKeyRequired":false,"browserSession":{"domain":"veed.io","label":"Use signed-in VEED account","required":false,"status":"unknown"},"keyOnMachine":false,"keysReadable":true}],
+    "tools": [],
+    "source": "machine_capability_contract"
+  },
+  "reachable": {
+    "services": [{"requiredness":"required_to_deliver","required":true,"key":"veed","name":"Veed","cost":"free account, signed-in browser","url":"https://veed.io","alt":null,"provider":null,"accessMode":"browser","apiKeyRequired":false,"browserSession":{"required":true,"domain":"veed.io","label":"Use signed-in VEED account","status":"reachable","identity":null,"verifiedAt":null},"keyOnMachine":false,"keysReadable":true}],
+    "tools": [],
+    "source": "machine_capability_contract"
+  },
+  "both": {
+    "services": [{"requiredness":"required_to_deliver","required":true,"key":"elevenlabs","name":"ElevenLabs","cost":"free tier, then paid","url":"https://elevenlabs.io","alt":null,"provider":"elevenlabs","accessMode":"api_and_browser","apiKeyRequired":true,"browserSession":{"domain":"elevenlabs.io","label":"Use signed-in ElevenLabs account","required":true,"status":"unknown"},"keyOnMachine":true,"keysReadable":true}],
+    "tools": [],
+    "source": "machine_capability_contract"
+  },
+  "bothReachable": {
+    "services": [{"requiredness":"required_to_deliver","required":true,"key":"elevenlabs","name":"ElevenLabs","cost":"free tier, then paid","url":"https://elevenlabs.io","alt":null,"provider":"elevenlabs","accessMode":"api_and_browser","apiKeyRequired":true,"browserSession":{"required":true,"domain":"elevenlabs.io","label":"Use signed-in ElevenLabs account","status":"reachable","identity":null,"verifiedAt":null},"keyOnMachine":true,"keysReadable":true}],
+    "tools": [],
+    "source": "machine_capability_contract"
+  },
+  "denied": {
+    "saved": {"runway":false,"heygen":false,"elevenlabs":true,"resend":false,"firecrawl":false,"serpapi":false},
+    "grants": {"runway":false,"heygen":false,"elevenlabs":false,"resend":false,"firecrawl":false,"serpapi":false}
+  },
+  "allowed": {
+    "saved": {"runway":false,"heygen":false,"elevenlabs":true,"resend":false,"firecrawl":false,"serpapi":false},
+    "grants": {"runway":false,"heygen":false,"elevenlabs":true,"resend":false,"firecrawl":false,"serpapi":false}
+  }
+}

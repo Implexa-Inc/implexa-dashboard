@@ -12,11 +12,15 @@
 //        authorize it was hidden. That is the dead end PR #63 removed, rebuilt.
 //   P1 — the Run gate must read required-only, or the tier split is cosmetic.
 //
-// Source-guard style (the repo's answer for un-importable .tsx server/client
-// components) — anchored on render forms, never bare names, since prose matches
-// first.
+// Use producer-backed renders for the interactive paths and source checks for
+// server wiring and the independent synchronous guards.
 
-import { test } from 'node:test';
+import { render } from '../../../lib/test/render.ts';
+import { apiKeyAccessReady, toolAccessReady } from '../../../lib/activation-core.ts';
+import { buildRoster } from '../../../lib/agents-roster.ts';
+import { parseAgentsBody } from '../../../lib/agents-feed-core.ts';
+import { categorizeAgent } from '../../../lib/agent-category.ts';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -54,48 +58,67 @@ test('preferences are visibly separated and individually escapable', () => {
   assert.match(src, /\{isOptional\(f\) && !filled\(f\) && \(/, 'the affordances show only for an unanswered preference');
 });
 
-test('requirement satisfaction requires the PER-AGENT grant for an API route, while a verified browser route can satisfy browser-only work', () => {
-  const src = read('activation-requirements.tsx');
-  // API key route: both halves, never merely the machine boolean.
-  assert.match(
-    src,
-    /const apiReady = \(s: \(typeof services\)\[number\]\) =>\s*\n?\s*!!s\.provider && s\.keyOnMachine && grants\?\.\[s\.provider\] === true;/,
-    'an API route MUST be keyOnMachine AND granted-for-this-agent — the server cannot see grants',
-  );
-  assert.match(src, /const browserReady = \(s: \(typeof services\)\[number\]\) => s\.browserSession\?\.status === 'reachable';/,
-    'a browser route is satisfied only by a verified reachable account, never a checkbox');
-  assert.match(src, /const accessMode = \(s: \(typeof services\)\[number\]\) =>\s*\n?\s*s\.accessMode \?\? \(s\.apiKeyRequired === false \? 'browser' : s\.apiKeyRequired === true \? 'api' : 'unknown'\);/,
-    'the dashboard must honor explicit accessMode and treat missing/nullable legacy booleans as unknown');
-  assert.match(src, /if \(mode === 'browser'\) return browserReady\(s\);[\s\S]*?if \(mode === 'api_and_browser'\) return apiReady\(s\) && browserReady\(s\);[\s\S]*?return apiReady\(s\);/,
-    'browser-only, api-only, combined, and unknown access must have separate readiness rules');
-  // The server's weaker field must not be mistaken for satisfaction anywhere.
-  assert.doesNotMatch(src, /filter\(\(s\) => s\.satisfied\)/, 'there is no server-side `satisfied` to trust');
-  // Unknown grant state must never collapse a row.
-  assert.match(src, /\.catch\(\(\) => \{ if \(alive\) setGrants\(null\); \}\)/,
-    'a failed grant read must leave the row actionable, not silently satisfied');
-  assert.match(src, /if \(!b\?\.keysGrantedFor\) \{ setGrants\(null\); return; \}/,
-    'no bridge (plain web) is also "unknown", never granted');
+// Backend getActivationChecklist from activation-compositor-setup.test.js. The
+// two-route variant declares both ElevenLabs routes on distinct frozen steps.
+// Native booleans come from keysConfigured/grantsForAgent on an in-memory vault.
+const runtime = JSON.parse(readFileSync(new URL('../../../lib/test/fixtures/setup-runtime.json', import.meta.url), 'utf8'));
+const runSetup = JSON.parse(readFileSync(new URL('../../../lib/test/fixtures/run-setup.json', import.meta.url), 'utf8'));
+
+test('requirement satisfaction requires the PER-AGENT grant for an API route, while a verified browser route can satisfy browser-only work', async () => {
+  const { api, browser, reachable, both, bothReachable, unknown, allowed, denied } = runtime;
+  const service = api.services[0];
+  assert.ok(apiKeyAccessReady(service, allowed.grants));
+  for (const grants of [null, {}, denied.grants]) assert.equal(apiKeyAccessReady(service, grants), false);
+  assert.equal(apiKeyAccessReady({ ...service, keyOnMachine: false }, allowed.grants), false);
+  assert.equal(apiKeyAccessReady({ ...service, keysReadable: false }, allowed.grants), false);
+  for (const [requirements, grants, ready] of [
+    [api, allowed.grants, true], [api, denied.grants, false],
+    [browser, null, false], [reachable, null, true],
+    [both, allowed.grants, false], [bothReachable, denied.grants, false],
+    [bothReachable, allowed.grants, true], [unknown, allowed.grants, false],
+  ]) assert.equal(toolAccessReady(requirements.services[0], grants), ready);
+  // Legacy absence and explicit-null mirror values do not prove browser access.
+  for (const mirror of [null, undefined]) {
+    const legacy = { ...service, accessMode: undefined, apiKeyRequired: mirror };
+    assert.equal(toolAccessReady(legacy, allowed.grants, true), false);
+    assert.equal(toolAccessReady(legacy, denied.grants, false), false);
+    assert.equal(toolAccessReady(legacy, allowed.grants, false), true);
+  }
+  const deniedRead = { keysConfigured: async () => allowed.saved, keysGrantedFor: async () => { throw Error('IPC'); } };
+  for (const bridge of [null, deniedRead]) {
+    const r = await render('activation-requirements.tsx', { slug: 'compositor', req: api },
+      { exportName: 'ActivationRequirements', bridge });
+    try {
+      await r.act(() => {});
+      assert.match(r.text(), /ElevenLabs/);
+      assert.doesNotMatch(r.text(), /Everything’s set up|key allowed|key ready/);
+    } finally { r.cleanup(); }
+  }
 });
 
-test('a saved-but-ungranted row stays actionable and stops selling a second key', () => {
-  const src = read('activation-requirements.tsx');
-  assert.match(src, /const needsGrantOnly = !!s\.provider && s\.keyOnMachine;/,
-    'the grant-only state must be named');
-  assert.match(src, /Key already saved on this Mac\. No paste needed — just allow this agent to use it\./,
-    'tell the user it is an authorization, not a purchase');
-  // The founder's original complaint: "key ready" next to "Get it ↗". Also
-  // guarded on s.url (2026-07-23): a stack-derived browser tool can have url:null.
-  assert.match(src, /\{!keyReady && !needsGrantOnly && !browserOnly && s\.url && \(\s*\n\s*<a href=\{s\.url\}/,
-    'never offer "Get it" for a key that already exists, nor a null-href link');
-  assert.match(src, /\{!isReady && !needsGrantOnly && !browserOnly && \(\s*\n\s*<span className="text-\[11px\] px-1\.5/,
-    'never show a cost badge for a key that already exists');
-  // And the key control is always rendered for a vault-backed provider, so the
-  // grant path can never be hidden.
-  assert.match(src, /\{s\.provider && !browserOnly && !keyReady && <InlineAddKeyButton provider=\{s\.provider\} slug=\{slug\} \/>\}/,
-    'the key/grant control must remain available for API and unknown routes, but not misrepresent browser-only work as requiring a key');
+test('a saved-but-ungranted row stays actionable and stops selling a second key', async t => {
+  const opened: string[][] = [];
+  const r = await render('activation-requirements.tsx', { slug: 'compositor', req: runtime.api }, {
+    exportName: 'ActivationRequirements',
+    bridge: {
+      keysConfigured: async () => runtime.denied.saved,
+      keysGrantedFor: async () => runtime.denied.grants,
+      openKeySetup: async (...args: string[]) => { opened.push(args); return { ok: true }; },
+    },
+  });
+  t.after(r.cleanup);
+  await r.act(() => {});
+  assert.match(r.text(), /No paste needed/);
+  assert.doesNotMatch(r.text(), /Get it|Add API key|key allowed|key ready|Everything’s set up/);
+  assert.equal(r.text().includes(runtime.api.services[0].cost), false);
+  assert.equal(r.document.querySelector('a'), null);
+  assert.deepEqual(opened, []);
+  await r.click(r.getByText('Allow saved key'));
+  assert.deepEqual(opened, [['elevenlabs', 'compositor']]);
+  assert.doesNotMatch(r.text(), /key allowed|key ready/);
 });
 
-test('browser account setup is a reusable verified access method, never an unchecked claim', () => {
+test('browser account setup is a reusable verified access method, never an unchecked claim', async t => {
   const src = read('activation-requirements.tsx');
   assert.match(src, /function BrowserSessionAccess/, 'browser sign-in is a reusable service-row component');
   assert.match(src, /<ProviderBrowserSignIn[^>]*domain=\{session\.domain\}/, 'legacy browser access uses the shared sign-in and verification flow');
@@ -107,10 +130,17 @@ test('browser account setup is a reusable verified access method, never an unche
   assert.match(src, /bridge\.checkAgentToolConnections\(target\)/);
   assert.match(src, /managedToolConnection\(/, 'only the native current-machine read can show an optional tool connected');
   assert.match(browserSignIn, /result\.sessionConfirmed !== true/, 'the scoped native session proof gates confirmation');
-  assert.match(src, /This workflow uses \{s\.name\} in your local browser — no API key needed\./,
-    'browser-only work explains why the API-key prompt is absent');
-  assert.match(src, /has not proved whether it uses an API key or a signed-in browser/,
-    'unknown provider access must not claim browser login is sufficient');
+  const r = await render('activation-requirements.tsx', { slug: 'compositor', req: runtime.browser },
+    { exportName: 'ActivationRequirements' });
+  t.after(r.cleanup);
+  assert.match(r.text(), /Uses your signed-in browser/);
+  assert.doesNotMatch(r.text(), /Get it|Add API key|✓ signed in|Everything’s set up/);
+  await r.rerender({ slug: 'compositor', req: runtime.reachable });
+  assert.match(r.text(), /✓ signed in/);
+  assert.match(r.text(), /Everything’s set up/);
+  await r.rerender({ slug: 'compositor', req: runtime.unknown });
+  assert.match(r.text(), /access route needs clarification/);
+  assert.doesNotMatch(r.text(), /Uses your signed-in browser|Add API key|✓ signed in|Everything’s set up/);
 });
 
 test('provider access remains visible in Setup and never hides behind the active-CTA branch', () => {
@@ -203,19 +233,62 @@ test('the Overview readiness action opens Setup and focuses the missing required
 // It also HID all saved settings once the user ticked "skip the setup review",
 // which is how an agent silently re-runs with stale inputs and produces duplicate
 // work: the user could no longer see what it was about to use.
-test('the PRE-RUN dialog blocks on required fields only', () => {
+// The unversioned form retains the backend schema. A typed run instead
+// replaces matching setup questions with the contract's single input.
+async function runForm(t: TestContext, setup: any, collapsed = false, typed = false) {
+  const { slug, source } = setup;
+  const { preflight, inputContract } = runSetup;
+  const r = await render('agent-actions.tsx', {
+    slug, source, isActive: true, runLabel: 'Run', workflowVersionId: preflight.workflowVersionId,
+    inputContract: typed ? inputContract : null, inputContractDigest: typed ? 'c'.repeat(64) : null,
+  }, {
+    initialStorage: collapsed ? { ['implexa:setup-collapsed:' + slug]: '1' } : {},
+    backend: path => {
+      if (path.startsWith('/api/v2/agent-training/agents/')) return preflight;
+      if (path.includes('/setup?')) return setup;
+      throw Error('Unexpected action');
+    },
+  });
+  t.after(r.cleanup);
+  await r.click(r.getByText(/^Run$/));
+  return r;
+}
+
+test('the PRE-RUN dialog blocks on required fields only', async t => {
+  const r = await runForm(t, runSetup.questions);
+  const fields = Array.from(r.document.querySelectorAll<HTMLInputElement>('input[type=text]'));
+  assert.equal(fields.length, 3);
+  const submit = r.getByText('Save & run') as HTMLButtonElement;
+  assert.equal(submit.disabled, true);
+  assert.match(r.text(), /1 needed/);
+  await r.click(submit);
+  assert.equal(r.calls.backend.length, 2);
+  const type = (value: string) => r.act(() => {
+    Object.getOwnPropertyDescriptor(r.window.HTMLInputElement.prototype, 'value')!.set!.call(fields[0], value);
+    fields[0].dispatchEvent(new r.window.Event('input', { bubbles: true }));
+  });
+  await type('   ');
+  assert.equal(submit.disabled, true);
+  await type('/synthetic/clip.mp4');
+  assert.deepEqual(fields.slice(1).map(f => f.value), ['', '']);
+  assert.equal(submit.disabled, false, 'blank optional answers cannot block Run');
+  await type('');
+  assert.equal(submit.disabled, true);
+
+  // The button and synchronous handler must both keep all independent gates.
   const src = read('agent-actions.tsx');
-  assert.doesNotMatch(
-    src,
-    /disabled=\{setupSaving \|\| setupFields\.some\(\(f\) => \(setupValues\[f\.key\] \?\? ''\)\.toString\(\)\.trim\(\) === ''\)\}/,
-    'blocking Run on EVERY displayed field re-requires optional preferences at run time',
-  );
-  assert.match(src, /const blankRequired = setupFields\.filter\(\(f\) => !isOptionalField\(f\) &&/,
-    'one derived list of blocking blanks, optional excluded by construction');
-  assert.match(src, /disabled=\{setupSaving \|\| Object\.keys\(preparingInputs\)\.length > 0 \|\| blankRequired\.length > 0 \|\| missingRequiredForRun\(\)\.length > 0 \|\| !!revisionIssue \|\| \(!!pendingUpdate && !runInstalledVersionConfirmed\) \|\| \(betaTrial && \(!betaTrialExpiry \|\| Object\.keys\(deferredSelections\)\.length > 0\)\)\}/,
-    'the Run button preserves required-input checks and additionally requires the explicit beta expiry and registered inputs');
-  assert.match(src, /if \(\(pendingUpdate && !runInstalledVersionConfirmed\)[\s\S]*?blankRequired\.length \|\| missingRequiredForRun\(\)\.length\s*\|\| revisionIssue\s*\|\| betaTrial && \(Object\.keys\(deferredSelections\)\.length > 0 \|\| !betaTrialExpiry \|\| preRunMode !== 'queue'\)\s*\|\| Object\.keys\(preparingInputRef\.current\)\.length\) return;/,
-    'and so does the synchronous submit guard');
+  const [button] = openingElements(src, 'button').filter(el => propValue(el, 'onClick') === 'submitPreRun');
+  const disabled = propValue(button, 'disabled') || '';
+  const start = src.indexOf('async function submitPreRun()');
+  const guard = src.slice(start, src.indexOf(') return;', start));
+  for (const condition of ['blankRequired.length', 'missingRequiredForRun().length', 'revisionIssue',
+    'pendingUpdate && !runInstalledVersionConfirmed', 'staleRunForm', '!workCaptureRuntimeReady', 'awaitingBrollBudget']) {
+    for (const path of [disabled, guard]) assert.ok(path.includes(condition), 'missing Run gate ' + condition);
+  }
+  assert.match(disabled, /setupSaving \|\| reviewLocked \|\| Object\.keys\(preparingInputs\)\.length > 0/);
+  assert.match(disabled, /betaTrial && \(!betaTrialExpiry \|\| Object\.keys\(deferredSelections\)\.length > 0\)/);
+  assert.match(guard, /betaTrial && \(Object\.keys\(deferredSelections\)\.length > 0 \|\| !betaTrialExpiry \|\| preRunMode !== 'queue'\)/);
+  assert.match(guard, /Object\.keys\(preparingInputRef\.current\)\.length/);
 });
 
 test('the pre-run dialog knows the tier contract and shows it', () => {
@@ -230,20 +303,24 @@ test('the pre-run dialog knows the tier contract and shows it', () => {
   assert.match(src, /Skipping won’t block this run\./, 'skipping must be stated as safe');
 });
 
-test('saved settings are COLLAPSED, never hidden, before a run', () => {
-  const src = read('agent-actions.tsx');
-  // The old flag emptied the fields entirely.
-  assert.doesNotMatch(src, /setSetupFields\(reviewed \? \[\] : schema\)/,
-    'hiding the settings is what let an agent re-run on stale inputs the user could not see');
-  assert.match(src, /setSetupFields\(durableSetup\);/,
-    'durable settings are always loaded; versioned run inputs render in their typed section');
-  assert.match(src, /setSetupOpen\(!setupCollapsed\(slug\)\)/, 'the preference only controls collapse');
-  assert.match(src, /Saved preferences/,
-    'there is a visible section for the answers kept between runs — named for what it now holds, since the per-run inputs moved to their own section');
-  // Collapsed still SHOWS the current values, so "what will it use?" is answerable
-  // without expanding.
-  assert.match(src, /\{!setupOpen && \(/, 'a collapsed summary must exist');
-  assert.match(src, /Start with settings collapsed next time/, 'the opt-out collapses rather than hides');
+test('saved settings are COLLAPSED, never hidden, before a run', async t => {
+  const { watch, questions } = runSetup;
+  const r = await runForm(t, watch.saved, true);
+  const answer = watch.saved.answers.creative_brief;
+  const toggle = () => r.getByText('Saved preferences').closest('button')!;
+  assert.match(toggle().textContent || '', /Show/);
+  assert.ok(r.text().includes(answer), 'the current value stays visible in the summary');
+  assert.equal(r.document.querySelector('input[type=text]'), null);
+  await r.click(toggle());
+  assert.equal(r.document.querySelector<HTMLInputElement>('input[type=text]')?.value, answer);
+  assert.match(r.text(), /Start with settings collapsed next time/);
+  await r.click(toggle());
+  assert.ok(r.text().includes(answer));
+  const typed = await runForm(t, questions, false, true);
+  assert.doesNotMatch(typed.text(), /Saved preferences|Start with settings collapsed/);
+  assert.equal(typed.queryAllByText(/^Choose file$/).filter(element => element.tagName === 'BUTTON').length, 1);
+  assert.ok(typed.text().includes(runSetup.inputContract.fields[0].label));
+  assert.equal((typed.getByText('▶ Run now') as HTMLButtonElement).disabled, true);
 });
 
 test('saving setup answers refreshes the parent checklist and Run CTA', () => {
@@ -350,7 +427,7 @@ test('a NEW pre-run clears the remembered fingerprint', () => {
     'a fresh attempt must not inherit the previous attempt\'s fingerprint');
 });
 
-test('newly-built agents send the user to review steps before activation', () => {
+test('newly-built agents send the user to review steps before activation', async t => {
   const building = read('building-agents.tsx');
   assert.match(
     building,
@@ -360,10 +437,14 @@ test('newly-built agents send the user to review steps before activation', () =>
   assert.match(building, /Review agent/, 'the CTA should say review, not setup');
   assert.doesNotMatch(building, /Set up & activate/, 'activation copy would push users past the actual steps');
 
-  const list = read('agents-list.tsx');
-  assert.match(list,/const isDraft=a.section==='not_activated'/);
-  assert.match(list,/<Link href=\{isDraft\|\|a.section==='paused'\?detail:detail\+'&run=1'\}[\s\S]{0,100}\{isDraft\?'Turn on'/,
-    'Turn on still opens the agent detail/steps, never bypasses activation gates');
+  const roster = buildRoster({ feed: parseAgentsBody(runtime.feed), mine: [runtime.draft], paused: [], categorize: categorizeAgent });
+  assert.ok(roster.feedReady);
+  const r = await render('agents-list.tsx', { agents: roster.agents, rosterKnown: roster.feedReady });
+  t.after(r.cleanup);
+  const turnOn = r.getByText(/^Turn on$/).closest('a');
+  assert.equal(turnOn?.getAttribute('href'), '/workflows/second-renderer?source=generated');
+  assert.equal(r.document.querySelector('a[href*="/workflows/second-renderer?source=generated&run=1"]'), null);
+  assert.equal(r.calls.backend.length, 0);
 });
 
 test('the Setup tab keeps the permissions/access editor after activation', () => {
@@ -383,9 +464,12 @@ test('the Setup tab keeps the permissions/access editor after activation', () =>
   assert.ok(card_, 'Setup must render the permissions/access checklist instead of losing it after activation');
   assert.equal(propValue(card_, 'checklist'), 'checklist', 'the card must be fed the checklist it edits');
   assert.equal(propValue(card_, 'surface'), '"setup"', 'and mounted as the reusable setup surface');
-  assert.match(page, /\{checklist && <ActivationCard\b/,
+  assert.match(page, /const activation = checklist && <ActivationCard\b/,
     'still gated on having a checklist — an unread checklist must not render an empty editor');
 
+  assert.match(page, /if \(completingFirstRunSetup\)[\s\S]*?\{activation \|\| <p role="status"/);
+  assert.match(page, /\{marketplaceAgent && <AgentResume [^\n]*\n\s*\{activation\}\s*\{setupQuestions\}/,
+    'the regular Setup tab keeps the same editor after activation');
   const card = read('activation-card.tsx');
   assert.match(card, /surface\?: 'activation' \| 'setup';/,
     'ActivationCard must have an explicit setup surface, not a second ad-hoc permissions UI');

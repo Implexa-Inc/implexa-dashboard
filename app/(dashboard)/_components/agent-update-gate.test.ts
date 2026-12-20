@@ -187,11 +187,16 @@ test('the deployed stale-version protection is retained', () => {
   // prevents an unnoticed stale-version run."
   assert.match(actions, /An update needs your review/);
   assert.match(actions, /Use my current agent for this run/);
-  assert.match(actions, /allowSupersededInstalledVersion: true/);
-  // The submit path refuses until the owner explicitly chooses the old version.
-  assert.match(actions, /if \(runStatusUnavailable\.current \|\| \(pendingUpdate && !runInstalledVersionConfirmed\)/);
-  // And the watch-in-a-session bypass stays closed while an update waits.
-  assert.match(actions, /!revisePending && !pendingUpdate/);
+  assert.match(actions, /pendingUpdate && runInstalledVersionConfirmed \? \{ allowSupersededInstalledVersion: true \} : \{\}/);
+  // A disabled button alone cannot protect a stale callback. Inspect the
+  // synchronous guard independently of the rendered dock's click test.
+  const start = actions.indexOf('async function submitPreRun()');
+  assert.ok(start >= 0);
+  const guard = actions.slice(start, actions.indexOf(') return;', start));
+  assert.match(guard, /if \(runStatusUnavailable\.current \|\|/);
+  assert.match(guard, /\|\| staleRunForm \|\| \(pendingUpdate && !runInstalledVersionConfirmed\)/);
+  assert.match(actions, /mode === 'watch' && \(observingOpenRun \|\| pendingUpdate \|\|/);
+  assert.match(actions, /!revisePending && !pendingUpdate && blocking === 0/);
 });
 
 test('the exact installed and pending versions remain inspectable without asking users to compare them', () => {
