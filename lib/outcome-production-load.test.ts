@@ -11,6 +11,7 @@ import fixture from '../test-fixtures/generated/outcome-orchestration.json' with
 import { listOutcomeProductions, loadOutcomeProduction } from './outcome-production-load.ts';
 
 const ID = fixture.productions.running.id;
+const completedId = fixture.productions.succeeded.id;
 
 function stubFetch(handler: (url: string) => { status: number; body: unknown }) {
   const original = globalThis.fetch;
@@ -47,7 +48,7 @@ test('a completed production loads its receipt from the receipt endpoint', async
       : { status: 200, body: fixture.responses.statusCompleted }
   ));
   try {
-    const load = await loadOutcomeProduction(ID, 'jwt');
+    const load = await loadOutcomeProduction(completedId, 'jwt');
     assert.equal(load.status, 'ok');
     assert.ok(load.status === 'ok' && load.receipt && load.receipt.outcome.type === 'success');
     assert.equal(load.status === 'ok' && load.receiptStatus, 'ready');
@@ -69,7 +70,7 @@ test('EVERY settled production loads its receipt — stopped and failed included
         : { status: 200, body: { ok: true, production } }
     ));
     try {
-      const load = await loadOutcomeProduction(ID, 'jwt');
+      const load = await loadOutcomeProduction(production.id, 'jwt');
       assert.ok(load.status === 'ok' && load.receipt, production.state);
       assert.equal(load.status === 'ok' && load.receipt!.outcome.type, outcomeType);
     } finally { restore(); }
@@ -87,7 +88,7 @@ test('an unreadable receipt does NOT hide the production that read cleanly', asy
         : { status: 200, body: fixture.responses.statusCompleted }
     ));
     try {
-      const load = await loadOutcomeProduction(ID, 'jwt');
+      const load = await loadOutcomeProduction(completedId, 'jwt');
       assert.equal(load.status, 'ok', `the settled production still renders (${status})`);
       assert.equal(load.status === 'ok' && load.receiptStatus, 'unavailable');
       assert.equal(load.status === 'ok' && load.receipt, null);
@@ -123,11 +124,55 @@ test('a 200 with a drifted body is UNAVAILABLE, never an empty monitor', async (
       : { status: 200, body: fixture.responses.statusCompleted }
   ));
   try {
-    const load = await loadOutcomeProduction(ID, 'jwt');
+    const load = await loadOutcomeProduction(completedId, 'jwt');
     assert.equal(load.status, 'ok');
     assert.equal(load.status === 'ok' && load.receiptStatus, 'unavailable');
     assert.equal(load.status === 'ok' && load.receipt, null, 'a drifted receipt is never partially rendered');
   } finally { restore(); }
+});
+
+test('a different production stops the monitor before any receipt read', async () => {
+  const requests: string[] = [];
+  const restore = stubFetch(url => {
+    requests.push(url);
+    return { status: 200, body: fixture.responses.statusCompleted };
+  });
+  try {
+    assert.equal((await loadOutcomeProduction(ID, 'jwt')).status, 'unavailable');
+    assert.equal(requests.length, 1);
+  } finally { restore(); }
+});
+
+test('the monitor refuses unrelated receipts and crossed child evidence while retaining the production', async () => {
+  const mutations: Record<string, (receipt: typeof fixture.receipts.success) => void> = {
+    production: r => { r.productionId = ID; },
+    workItem: r => { r.workItemId = ID; },
+    plan: r => { r.planId = fixture.receipts.failed.planId; },
+    planDigest: r => { r.planDigest = fixture.receipts.failed.planDigest; },
+    reordered: r => { r.childReceipts.reverse(); },
+    missing: r => { r.childReceipts.pop(); },
+    request: r => { r.childReceipts[1].requestId = r.childReceipts[0].requestId; },
+    run: r => { r.childReceipts[1].runId = r.childReceipts[0].runId; },
+    version: r => { r.selectedPath[1].agentVersionId = r.childReceipts[1].agentVersionId = r.selectedPath[0].agentVersionId; },
+    shiftedCost: r => { r.childReceipts[0].costCredits++; r.childReceipts[1].costCredits--; },
+    budget: r => { r.budget.maxBudgetCredits++; },
+    result: r => { r.outcome = fixture.receipts.partial.outcome; },
+    swappedDigests: r => { r.artifacts[1].digest = r.artifacts[0].digest; },
+    swappedRun: r => { r.artifacts[1].runId = r.artifacts[0].runId; },
+    duplicate: r => { r.artifacts.push(r.artifacts[0]); },
+    missingOwner: r => { Reflect.deleteProperty(r.artifacts[0], 'runId'); },
+  };
+  for (const [name, mutate] of Object.entries(mutations)) {
+    const reply = structuredClone(fixture.responses.receiptSuccess);
+    mutate(reply.receipt);
+    const restore = stubFetch(url => ({ status: 200, body: url.endsWith('/receipt') ? reply : fixture.responses.statusCompleted }));
+    try {
+      const load = await loadOutcomeProduction(completedId, 'jwt');
+      assert.ok(load.status === 'ok' && load.production.id === completedId, name);
+      assert.equal(load.receiptStatus, 'unavailable', name);
+      assert.equal(load.receipt, null, name);
+    } finally { restore(); }
+  }
 });
 
 test('the productions list is three-valued: readable, or explicitly unavailable', async () => {

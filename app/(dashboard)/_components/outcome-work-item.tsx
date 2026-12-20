@@ -35,7 +35,7 @@ export default function OutcomeWorkItem({ receipt }: { receipt: ProductionReceip
 
       <h3 className="text-ui font-semibold text-ink-50 mt-5">Artifacts</h3>
       {receipt.artifacts.length === 0 ? (
-        <p className="text-reading text-ink-400 mt-1">This production settled without artifacts.</p>
+        <p className="text-reading text-ink-400 mt-1">No final files are listed in this receipt.</p>
       ) : (
         <ul className="mt-2 space-y-2">
           {receipt.artifacts.map((artifact) => (

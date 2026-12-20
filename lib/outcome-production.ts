@@ -176,6 +176,7 @@ export type ChildReceipt = {
   artifactDigests: string[];
   verification: string;
   judge: string;
+  outcome: string;
 };
 
 export type ProductionReceipt = {
@@ -190,7 +191,7 @@ export type ProductionReceipt = {
   budget: { reservedCredits: number; spentCredits: number; maxBudgetCredits: number };
   durationSeconds: number | null;
   childReceipts: ChildReceipt[];
-  artifacts: Array<{ id: string; name: string; kind: string; digest: string }>;
+  artifacts: Array<{ id: string; runId: string; name: string; relativePath: string; kind: string; digest: string }>;
   review: { state: string };
   outcome: { type: 'success' | 'partial' | 'failure'; reasonCode: string; detail: string | null };
 };
@@ -568,9 +569,11 @@ export function parseProduction(v: unknown): Production | null {
   };
 }
 
-export function parseProductionResponse(v: unknown): Production | null {
+export function parseProductionResponse(v: unknown, expectedId?: string): Production | null {
   if (!isObj(v) || v.ok !== true) return null;
-  return parseProduction(v.production);
+  const production = parseProduction(v.production);
+  if (expectedId !== undefined && production?.id !== expectedId) return null;
+  return production;
 }
 
 /**
@@ -593,33 +596,46 @@ export function parseProductionListResponse(v: unknown): Production[] | null {
 export function parseReceipt(v: unknown): ProductionReceipt | null {
   if (!isObj(v) || !str(v.productionId) || !str(v.workItemId)) return null;
   if (!str(v.receiptDigest) || !str(v.scorerVersion) || !str(v.weightSetDigest) || !str(v.planId) || !str(v.planDigest)) return null;
+  if (![v.receiptDigest, v.weightSetDigest, v.planDigest].every(digest => SHA256.test(digest))) return null;
   if (!Array.isArray(v.selectedPath) || v.selectedPath.length < 1) return null;
   const selectedPath: ProductionReceipt['selectedPath'] = [];
   for (const raw of v.selectedPath) {
-    if (!isObj(raw) || !num(raw.order) || !str(raw.agentName) || !str(raw.agentVersionId) || !str(raw.versionNumber)) return null;
+    if (!isObj(raw) || raw.order !== selectedPath.length || !str(raw.agentName) || !str(raw.agentVersionId) || !str(raw.versionNumber)) return null;
     selectedPath.push({ order: raw.order, agentName: raw.agentName, agentVersionId: raw.agentVersionId, versionNumber: raw.versionNumber });
   }
   const b = v.budget;
   if (!isObj(b) || !num(b.reservedCredits) || !num(b.spentCredits) || !num(b.maxBudgetCredits)) return null;
   if (v.durationSeconds !== null && !num(v.durationSeconds)) return null;
-  if (!Array.isArray(v.childReceipts)) return null;
+  if (!Array.isArray(v.childReceipts) || v.childReceipts.length !== selectedPath.length) return null;
   const childReceipts: ChildReceipt[] = [];
+  const digestsByRun = new Map<string, Set<string>>();
   for (const raw of v.childReceipts) {
-    if (!isObj(raw) || !strOrNull(raw.runId ?? null) || !strOrNull(raw.requestId ?? null) || !num(raw.order) || !num(raw.costCredits)) return null;
+    const step = selectedPath[childReceipts.length];
+    if (!isObj(raw) || !strOrNull(raw.runId) || !strOrNull(raw.requestId) || raw.order !== step.order
+      || raw.agentVersionId !== step.agentVersionId || raw.agentName !== step.agentName || raw.versionNumber !== step.versionNumber
+      || !integer(raw.costCredits) || raw.costCredits < 0 || !str(raw.outcome)) return null;
     if (raw.durationSeconds !== null && !num(raw.durationSeconds)) return null;
     if (!str(raw.verification) || !str(raw.judge)) return null;
-    if (!Array.isArray(raw.artifactDigests) || !raw.artifactDigests.every(str)) return null;
+    if (!Array.isArray(raw.artifactDigests) || !raw.artifactDigests.every(digest => str(digest) && SHA256.test(digest))) return null;
+    if (raw.runId !== null) {
+      if (digestsByRun.has(raw.runId)) return null;
+      digestsByRun.set(raw.runId, new Set(raw.artifactDigests));
+    } else if (raw.artifactDigests.length) return null;
     childReceipts.push({
-      runId: (raw.runId as string | null) ?? null, requestId: (raw.requestId as string | null) ?? null, order: raw.order, costCredits: raw.costCredits,
+      runId: raw.runId, requestId: raw.requestId, order: raw.order, costCredits: raw.costCredits,
       durationSeconds: (raw.durationSeconds as number | null) ?? null, artifactDigests: raw.artifactDigests as string[],
-      verification: raw.verification, judge: raw.judge,
+      verification: raw.verification, judge: raw.judge, outcome: raw.outcome,
     });
   }
   if (!Array.isArray(v.artifacts)) return null;
   const artifacts: ProductionReceipt['artifacts'] = [];
+  const artifactIds = new Set<string>();
   for (const raw of v.artifacts) {
-    if (!isObj(raw) || !str(raw.id) || !str(raw.name) || !str(raw.kind) || !str(raw.digest)) return null;
-    artifacts.push({ id: raw.id, name: raw.name, kind: raw.kind, digest: raw.digest });
+    if (!isObj(raw) || !str(raw.id) || artifactIds.has(raw.id) || !str(raw.runId) || !str(raw.name)
+      || !str(raw.relativePath) || raw.relativePath.split('/').at(-1) !== raw.name || raw.kind !== 'final_output'
+      || !str(raw.digest) || !digestsByRun.get(raw.runId)?.has(raw.digest)) return null;
+    artifactIds.add(raw.id);
+    artifacts.push({ id: raw.id, runId: raw.runId, name: raw.name, relativePath: raw.relativePath, kind: raw.kind, digest: raw.digest });
   }
   if (!isObj(v.review) || !str(v.review.state)) return null;
   const o = v.outcome;

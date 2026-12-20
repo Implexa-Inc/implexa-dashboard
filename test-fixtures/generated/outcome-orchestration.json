@@ -746,7 +746,7 @@
       "receipt": {
         "productionId": "00000010-0000-4000-8000-000000000004",
         "workItemId": "00000010-0000-4000-8000-000000000004",
-        "receiptDigest": "43925276b6c035395928e2a3d3dc3630a3470c2beb04e00b9e4873b2549dea62",
+        "receiptDigest": "4a258c85633cac2f7687c0d7ca660a7bba82c45a01cb0d6baed26ae9feca231c",
         "scorerVersion": "outcome-scorer.v1",
         "weightSetDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
         "planId": "00000020-0000-4000-8000-000000000004",
@@ -770,7 +770,7 @@
           "spentCredits": 35,
           "maxBudgetCredits": 100
         },
-        "durationSeconds": 1740,
+        "durationSeconds": 1616,
         "childReceipts": [
           {
             "runId": "00000070-0000-4000-8000-000000000040",
@@ -780,7 +780,7 @@
             "agentVersionId": "40000000-0000-4000-8000-000000000001",
             "versionNumber": "3",
             "costCredits": 10,
-            "durationSeconds": 540,
+            "durationSeconds": 508,
             "artifactDigests": [
               "3333333333333333333333333333333333333333333333333333333333333333"
             ],
@@ -796,7 +796,7 @@
             "agentVersionId": "40000000-0000-4000-8000-000000000002",
             "versionNumber": "7",
             "costCredits": 25,
-            "durationSeconds": 1200,
+            "durationSeconds": 1108,
             "artifactDigests": [
               "4444444444444444444444444444444444444444444444444444444444444444"
             ],
@@ -809,20 +809,20 @@
           {
             "id": "00000080-0000-4000-8000-000000000040",
             "runId": "00000070-0000-4000-8000-000000000040",
-            "name": "shot.mp4",
-            "relativePath": "out/shot.mp4",
+            "name": "project-bundle.zip",
+            "relativePath": "out/project-bundle.zip",
             "kind": "final_output",
             "digest": "3333333333333333333333333333333333333333333333333333333333333333",
-            "sizeBytes": 1234
+            "sizeBytes": 2411520
           },
           {
             "id": "00000080-0000-4000-8000-000000000041",
             "runId": "00000070-0000-4000-8000-000000000041",
-            "name": "final-master.mp4",
-            "relativePath": "out/final-master.mp4",
+            "name": "video_master.mp4",
+            "relativePath": "out/render/video_master.mp4",
             "kind": "final_output",
             "digest": "4444444444444444444444444444444444444444444444444444444444444444",
-            "sizeBytes": 9876
+            "sizeBytes": 48234496
           }
         ],
         "review": {
@@ -1022,7 +1022,7 @@
               ],
               "artifacts": [
                 {
-                  "id": "00000090-0000-4000-8000-000000000000",
+                  "id": "00000080-0000-4000-8000-000000000030",
                   "runId": "00000070-0000-4000-8000-000000000030",
                   "name": "project-bundle.zip",
                   "relativePath": "out/project-bundle.zip",
@@ -1086,7 +1086,7 @@
             "consumerOrdinal": 1,
             "producerAgentName": "Cinematic Shot Generator",
             "consumerAgentName": "Visual Evidence & Remotion Compositor",
-            "artifactId": "00000090-0000-4000-8000-000000000000",
+            "artifactId": "00000080-0000-4000-8000-000000000030",
             "artifactName": "project-bundle.zip",
             "artifactKind": "project_bundle",
             "digest": "3333333333333333333333333333333333333333333333333333333333333333",
@@ -1204,7 +1204,7 @@
             "source": "run_artifacts",
             "ordinal": 0,
             "detail": {
-              "artifactId": "00000090-0000-4000-8000-000000000000",
+              "artifactId": "00000080-0000-4000-8000-000000000030",
               "artifactName": "project-bundle.zip",
               "role": "final_output",
               "digestPrefix": "333333333333",
@@ -1454,7 +1454,7 @@
               ],
               "artifacts": [
                 {
-                  "id": "00000090-0000-4000-8000-000000000000",
+                  "id": "00000080-0000-4000-8000-000000000040",
                   "runId": "00000070-0000-4000-8000-000000000040",
                   "name": "project-bundle.zip",
                   "relativePath": "out/project-bundle.zip",
@@ -1599,7 +1599,7 @@
               ],
               "artifacts": [
                 {
-                  "id": "00000090-0000-4000-8000-000000000001",
+                  "id": "00000080-0000-4000-8000-000000000041",
                   "runId": "00000070-0000-4000-8000-000000000041",
                   "name": "video_master.mp4",
                   "relativePath": "out/render/video_master.mp4",
@@ -1620,7 +1620,7 @@
             "consumerOrdinal": 1,
             "producerAgentName": "Cinematic Shot Generator",
             "consumerAgentName": "Visual Evidence & Remotion Compositor",
-            "artifactId": "00000090-0000-4000-8000-000000000000",
+            "artifactId": "00000080-0000-4000-8000-000000000040",
             "artifactName": "project-bundle.zip",
             "artifactKind": "project_bundle",
             "digest": "3333333333333333333333333333333333333333333333333333333333333333",
@@ -1738,7 +1738,7 @@
             "source": "run_artifacts",
             "ordinal": 0,
             "detail": {
-              "artifactId": "00000090-0000-4000-8000-000000000000",
+              "artifactId": "00000080-0000-4000-8000-000000000040",
               "artifactName": "project-bundle.zip",
               "role": "final_output",
               "digestPrefix": "333333333333",
@@ -1816,7 +1816,7 @@
             "source": "run_artifacts",
             "ordinal": 1,
             "detail": {
-              "artifactId": "00000090-0000-4000-8000-000000000001",
+              "artifactId": "00000080-0000-4000-8000-000000000041",
               "artifactName": "video_master.mp4",
               "role": "final_output",
               "digestPrefix": "444444444444",
@@ -1851,7 +1851,7 @@
               "actualCredits": null,
               "budgetCredits": null,
               "planDigest": null,
-              "receiptDigest": "9999999999999999999999999999999999999999999999999999999999999999",
+              "receiptDigest": "4a258c85633cac2f7687c0d7ca660a7bba82c45a01cb0d6baed26ae9feca231c",
               "finalStatus": "succeeded",
               "requestId": null,
               "runId": null
@@ -1860,7 +1860,7 @@
         ],
         "traceTruncated": false,
         "finalDeliverable": {
-          "id": "00000090-0000-4000-8000-000000000001",
+          "id": "00000080-0000-4000-8000-000000000041",
           "runId": "00000070-0000-4000-8000-000000000041",
           "name": "video_master.mp4",
           "relativePath": "out/render/video_master.mp4",
@@ -2397,7 +2397,7 @@
               "actualCredits": null,
               "budgetCredits": null,
               "planDigest": null,
-              "receiptDigest": "9999999999999999999999999999999999999999999999999999999999999999",
+              "receiptDigest": "6a9b45c820d750f886edf27b97cb2d6a2126541472fa891d77459fd1bd2e48ee",
               "finalStatus": "failed",
               "requestId": null,
               "runId": null
@@ -2808,7 +2808,7 @@
               "actualCredits": null,
               "budgetCredits": null,
               "planDigest": null,
-              "receiptDigest": "9999999999999999999999999999999999999999999999999999999999999999",
+              "receiptDigest": "cc2d8219278e5e6ac21de353c92ceb79105b54a21a358f9e6f7923ce45fa43b6",
               "finalStatus": "failed",
               "requestId": null,
               "runId": null
@@ -3497,7 +3497,7 @@
             ],
             "artifacts": [
               {
-                "id": "00000090-0000-4000-8000-000000000000",
+                "id": "00000080-0000-4000-8000-000000000030",
                 "runId": "00000070-0000-4000-8000-000000000030",
                 "name": "project-bundle.zip",
                 "relativePath": "out/project-bundle.zip",
@@ -3561,7 +3561,7 @@
           "consumerOrdinal": 1,
           "producerAgentName": "Cinematic Shot Generator",
           "consumerAgentName": "Visual Evidence & Remotion Compositor",
-          "artifactId": "00000090-0000-4000-8000-000000000000",
+          "artifactId": "00000080-0000-4000-8000-000000000030",
           "artifactName": "project-bundle.zip",
           "artifactKind": "project_bundle",
           "digest": "3333333333333333333333333333333333333333333333333333333333333333",
@@ -3679,7 +3679,7 @@
           "source": "run_artifacts",
           "ordinal": 0,
           "detail": {
-            "artifactId": "00000090-0000-4000-8000-000000000000",
+            "artifactId": "00000080-0000-4000-8000-000000000030",
             "artifactName": "project-bundle.zip",
             "role": "final_output",
             "digestPrefix": "333333333333",
@@ -3926,7 +3926,7 @@
             ],
             "artifacts": [
               {
-                "id": "00000090-0000-4000-8000-000000000000",
+                "id": "00000080-0000-4000-8000-000000000040",
                 "runId": "00000070-0000-4000-8000-000000000040",
                 "name": "project-bundle.zip",
                 "relativePath": "out/project-bundle.zip",
@@ -4071,7 +4071,7 @@
             ],
             "artifacts": [
               {
-                "id": "00000090-0000-4000-8000-000000000001",
+                "id": "00000080-0000-4000-8000-000000000041",
                 "runId": "00000070-0000-4000-8000-000000000041",
                 "name": "video_master.mp4",
                 "relativePath": "out/render/video_master.mp4",
@@ -4092,7 +4092,7 @@
           "consumerOrdinal": 1,
           "producerAgentName": "Cinematic Shot Generator",
           "consumerAgentName": "Visual Evidence & Remotion Compositor",
-          "artifactId": "00000090-0000-4000-8000-000000000000",
+          "artifactId": "00000080-0000-4000-8000-000000000040",
           "artifactName": "project-bundle.zip",
           "artifactKind": "project_bundle",
           "digest": "3333333333333333333333333333333333333333333333333333333333333333",
@@ -4210,7 +4210,7 @@
           "source": "run_artifacts",
           "ordinal": 0,
           "detail": {
-            "artifactId": "00000090-0000-4000-8000-000000000000",
+            "artifactId": "00000080-0000-4000-8000-000000000040",
             "artifactName": "project-bundle.zip",
             "role": "final_output",
             "digestPrefix": "333333333333",
@@ -4288,7 +4288,7 @@
           "source": "run_artifacts",
           "ordinal": 1,
           "detail": {
-            "artifactId": "00000090-0000-4000-8000-000000000001",
+            "artifactId": "00000080-0000-4000-8000-000000000041",
             "artifactName": "video_master.mp4",
             "role": "final_output",
             "digestPrefix": "444444444444",
@@ -4323,7 +4323,7 @@
             "actualCredits": null,
             "budgetCredits": null,
             "planDigest": null,
-            "receiptDigest": "9999999999999999999999999999999999999999999999999999999999999999",
+            "receiptDigest": "4a258c85633cac2f7687c0d7ca660a7bba82c45a01cb0d6baed26ae9feca231c",
             "finalStatus": "succeeded",
             "requestId": null,
             "runId": null
@@ -4332,7 +4332,7 @@
       ],
       "traceTruncated": false,
       "finalDeliverable": {
-        "id": "00000090-0000-4000-8000-000000000001",
+        "id": "00000080-0000-4000-8000-000000000041",
         "runId": "00000070-0000-4000-8000-000000000041",
         "name": "video_master.mp4",
         "relativePath": "out/render/video_master.mp4",
@@ -4542,7 +4542,7 @@
             ],
             "artifacts": [
               {
-                "id": "00000090-0000-4000-8000-000000000000",
+                "id": "00000080-0000-4000-8000-000000000050",
                 "runId": "00000070-0000-4000-8000-000000000050",
                 "name": "project-bundle.zip",
                 "relativePath": "out/project-bundle.zip",
@@ -4681,7 +4681,7 @@
           "consumerOrdinal": 1,
           "producerAgentName": "Cinematic Shot Generator",
           "consumerAgentName": "Visual Evidence & Remotion Compositor",
-          "artifactId": "00000090-0000-4000-8000-000000000000",
+          "artifactId": "00000080-0000-4000-8000-000000000050",
           "artifactName": "project-bundle.zip",
           "artifactKind": "project_bundle",
           "digest": "3333333333333333333333333333333333333333333333333333333333333333",
@@ -4799,7 +4799,7 @@
           "source": "run_artifacts",
           "ordinal": 0,
           "detail": {
-            "artifactId": "00000090-0000-4000-8000-000000000000",
+            "artifactId": "00000080-0000-4000-8000-000000000050",
             "artifactName": "project-bundle.zip",
             "role": "final_output",
             "digestPrefix": "333333333333",
@@ -4899,7 +4899,7 @@
             "actualCredits": null,
             "budgetCredits": null,
             "planDigest": null,
-            "receiptDigest": "9999999999999999999999999999999999999999999999999999999999999999",
+            "receiptDigest": "3560313a4d9b63d889e68fe3977aa7c9edc04f8f1178c1fbf3105a87424dcd5e",
             "finalStatus": "partial",
             "requestId": null,
             "runId": null
@@ -5430,7 +5430,7 @@
             "actualCredits": null,
             "budgetCredits": null,
             "planDigest": null,
-            "receiptDigest": "9999999999999999999999999999999999999999999999999999999999999999",
+            "receiptDigest": "6a9b45c820d750f886edf27b97cb2d6a2126541472fa891d77459fd1bd2e48ee",
             "finalStatus": "failed",
             "requestId": null,
             "runId": null
@@ -5783,7 +5783,7 @@
             "actualCredits": null,
             "budgetCredits": null,
             "planDigest": null,
-            "receiptDigest": "9999999999999999999999999999999999999999999999999999999999999999",
+            "receiptDigest": "94d45522d917a0207dc4240bbd1ea368d9260680299ad6c9ddfb1eaaac07bda5",
             "finalStatus": "cancelled",
             "requestId": null,
             "runId": null
@@ -6191,7 +6191,7 @@
             "actualCredits": null,
             "budgetCredits": null,
             "planDigest": null,
-            "receiptDigest": "9999999999999999999999999999999999999999999999999999999999999999",
+            "receiptDigest": "cc2d8219278e5e6ac21de353c92ceb79105b54a21a358f9e6f7923ce45fa43b6",
             "finalStatus": "failed",
             "requestId": null,
             "runId": null
@@ -6268,7 +6268,7 @@
     "success": {
       "productionId": "00000010-0000-4000-8000-000000000004",
       "workItemId": "00000010-0000-4000-8000-000000000004",
-      "receiptDigest": "43925276b6c035395928e2a3d3dc3630a3470c2beb04e00b9e4873b2549dea62",
+      "receiptDigest": "4a258c85633cac2f7687c0d7ca660a7bba82c45a01cb0d6baed26ae9feca231c",
       "scorerVersion": "outcome-scorer.v1",
       "weightSetDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
       "planId": "00000020-0000-4000-8000-000000000004",
@@ -6292,7 +6292,7 @@
         "spentCredits": 35,
         "maxBudgetCredits": 100
       },
-      "durationSeconds": 1740,
+      "durationSeconds": 1616,
       "childReceipts": [
         {
           "runId": "00000070-0000-4000-8000-000000000040",
@@ -6302,7 +6302,7 @@
           "agentVersionId": "40000000-0000-4000-8000-000000000001",
           "versionNumber": "3",
           "costCredits": 10,
-          "durationSeconds": 540,
+          "durationSeconds": 508,
           "artifactDigests": [
             "3333333333333333333333333333333333333333333333333333333333333333"
           ],
@@ -6318,7 +6318,7 @@
           "agentVersionId": "40000000-0000-4000-8000-000000000002",
           "versionNumber": "7",
           "costCredits": 25,
-          "durationSeconds": 1200,
+          "durationSeconds": 1108,
           "artifactDigests": [
             "4444444444444444444444444444444444444444444444444444444444444444"
           ],
@@ -6331,20 +6331,20 @@
         {
           "id": "00000080-0000-4000-8000-000000000040",
           "runId": "00000070-0000-4000-8000-000000000040",
-          "name": "shot.mp4",
-          "relativePath": "out/shot.mp4",
+          "name": "project-bundle.zip",
+          "relativePath": "out/project-bundle.zip",
           "kind": "final_output",
           "digest": "3333333333333333333333333333333333333333333333333333333333333333",
-          "sizeBytes": 1234
+          "sizeBytes": 2411520
         },
         {
           "id": "00000080-0000-4000-8000-000000000041",
           "runId": "00000070-0000-4000-8000-000000000041",
-          "name": "final-master.mp4",
-          "relativePath": "out/final-master.mp4",
+          "name": "video_master.mp4",
+          "relativePath": "out/render/video_master.mp4",
           "kind": "final_output",
           "digest": "4444444444444444444444444444444444444444444444444444444444444444",
-          "sizeBytes": 9876
+          "sizeBytes": 48234496
         }
       ],
       "review": {
@@ -6359,7 +6359,7 @@
     "partial": {
       "productionId": "00000010-0000-4000-8000-000000000005",
       "workItemId": "00000010-0000-4000-8000-000000000005",
-      "receiptDigest": "d8c4d896fdbd9f46dcf084a328796eb7d2cb0a970596da865ad5b14e60ce5642",
+      "receiptDigest": "3560313a4d9b63d889e68fe3977aa7c9edc04f8f1178c1fbf3105a87424dcd5e",
       "scorerVersion": "outcome-scorer.v1",
       "weightSetDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
       "planId": "00000020-0000-4000-8000-000000000005",
@@ -6383,7 +6383,7 @@
         "spentCredits": 35,
         "maxBudgetCredits": 100
       },
-      "durationSeconds": 1740,
+      "durationSeconds": 1616,
       "childReceipts": [
         {
           "runId": "00000070-0000-4000-8000-000000000050",
@@ -6393,7 +6393,7 @@
           "agentVersionId": "40000000-0000-4000-8000-000000000001",
           "versionNumber": "3",
           "costCredits": 10,
-          "durationSeconds": 540,
+          "durationSeconds": 508,
           "artifactDigests": [
             "3333333333333333333333333333333333333333333333333333333333333333"
           ],
@@ -6409,7 +6409,7 @@
           "agentVersionId": "40000000-0000-4000-8000-000000000002",
           "versionNumber": "7",
           "costCredits": 25,
-          "durationSeconds": 1200,
+          "durationSeconds": 1108,
           "artifactDigests": [],
           "verification": "failed",
           "judge": "fail",
@@ -6420,11 +6420,11 @@
         {
           "id": "00000080-0000-4000-8000-000000000050",
           "runId": "00000070-0000-4000-8000-000000000050",
-          "name": "shot.mp4",
-          "relativePath": "out/shot.mp4",
+          "name": "project-bundle.zip",
+          "relativePath": "out/project-bundle.zip",
           "kind": "final_output",
           "digest": "3333333333333333333333333333333333333333333333333333333333333333",
-          "sizeBytes": 1234
+          "sizeBytes": 2411520
         }
       ],
       "review": {
@@ -6439,7 +6439,7 @@
     "failed": {
       "productionId": "00000010-0000-4000-8000-000000000006",
       "workItemId": "00000010-0000-4000-8000-000000000006",
-      "receiptDigest": "e0b6c68e52bff5bf9f88c34b9fc21ffc254f65ff1a74672d213719f65ef45e38",
+      "receiptDigest": "6a9b45c820d750f886edf27b97cb2d6a2126541472fa891d77459fd1bd2e48ee",
       "scorerVersion": "outcome-scorer.v1",
       "weightSetDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
       "planId": "00000020-0000-4000-8000-000000000006",
@@ -6463,7 +6463,7 @@
         "spentCredits": 35,
         "maxBudgetCredits": 100
       },
-      "durationSeconds": 1740,
+      "durationSeconds": 1616,
       "childReceipts": [
         {
           "runId": "00000070-0000-4000-8000-000000000060",
@@ -6473,7 +6473,7 @@
           "agentVersionId": "40000000-0000-4000-8000-000000000001",
           "versionNumber": "3",
           "costCredits": 10,
-          "durationSeconds": 540,
+          "durationSeconds": 508,
           "artifactDigests": [],
           "verification": "failed",
           "judge": "fail",
@@ -6487,7 +6487,7 @@
           "agentVersionId": "40000000-0000-4000-8000-000000000002",
           "versionNumber": "7",
           "costCredits": 25,
-          "durationSeconds": 1200,
+          "durationSeconds": 1108,
           "artifactDigests": [],
           "verification": "failed",
           "judge": "fail",
