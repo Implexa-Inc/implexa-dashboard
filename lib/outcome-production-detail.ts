@@ -519,7 +519,7 @@ export function parseLineage(v: unknown): ProductionLineage | null {
  */
 export function parseLineageResponse(v: unknown): ProductionLineage | null | undefined {
   if (!isObj(v) || v.ok !== true) return undefined;
-  if (v.lineage === null || v.lineage === undefined) return null;
+  if (v.lineage === null) return null;
   return parseLineage(v.lineage) ?? undefined;
 }
 

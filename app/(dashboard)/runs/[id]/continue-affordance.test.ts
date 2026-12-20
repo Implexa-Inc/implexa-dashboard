@@ -1,4 +1,4 @@
-// node --test "app/(dashboard)/runs/[id]/continue-affordance.test.ts"
+// node --test "app/(dashboard)/runs/*/continue-affordance.test.ts"
 // (Node 22.6+ strips the types natively)
 //
 // REGRESSION GUARD — "a finished run must never dead-end" (founder rule).
@@ -13,11 +13,7 @@
 // The founder hit this on a judge-verified video-assembly run: wanted to give
 // feedback and continue, found nothing.
 //
-// This page is a .tsx server component, so it cannot be imported here (Node's
-// built-in TS support strips types but never transforms JSX). Pinning the SOURCE
-// structure is the same guard pattern this codebase already uses server-side
-// (see implexa-backend/src/services/run-request.browser-verified.test.js).
-
+import { renderRunPage } from '../../../../test/support/render-run-page.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -50,29 +46,24 @@ test('typed stage Preview replaces generic approval, including unreadable metada
   assert.doesNotMatch(viewer,/createRunRequest|approvePreview|window.open|dangerouslySetInnerHTML/);
 });
 
-test('the run page imports RunContinueBox — the universal continue affordance', () => {
-  assert.match(
-    page,
-    /import RunContinueBox from '\.\.\/\.\.\/_components\/run-continue-box';/,
-    'RunContinueBox must be imported — without it a finished run has no continue path',
-  );
+test('a finished run offers one revision composer in Review or beside its output', async () => {
+  for (const mode of ['completed', 'files']) {
+    const { buttons } = await renderRunPage({ mode });
+    assert.deepEqual(buttons.filter(label => /^(Run again with these changes|Continue & re-run)$/.test(label)),
+      [mode === 'completed' ? 'Run again with these changes' : 'Continue & re-run']);
+  }
 });
 
 test('the general revision box requires output from a run outside hold and recovery', () => {
   assert.match(page, /\{artifactProvenanceAvailable && !held && !showRunProblem && r\.output_markdown && !showFinishedReview && \([\s\S]*?\{continueBox\}/);
 });
 
-test('the held path still owns its own continue (no double CTA)', () => {
-  // <RunActions> carries the held-run continue ("Answer & continue" / "Continue &
-  // re-run"). It must stay held-gated so the two never stack on one run.
-  const actionsIdx = page.indexOf('<RunActions');
-  assert.ok(actionsIdx !== -1, 'RunActions must still render for held runs');
-  const before = page.slice(Math.max(0, actionsIdx - 300), actionsIdx);
-  assert.match(before, /\{heldApprovalSurface === 'generic' && \(/,
-    'generic RunActions must require the classified generic surface and be impossible for paid or unreadable holds');
-
-  // And the two conditions must be mutually exclusive by construction: one `held`,
-  // one `!held`. If someone later drops the `!` this assertion is what catches it.
-  const continueIdx = page.indexOf('<RunContinueBox runId=');
-  assert.ok(actionsIdx < continueIdx, 'held actions render above the finished-run continue box');
+test('held runs show only their own decision and never the finished composer', async () => {
+  for (const mode of ['held', 'paid', 'unknown']) {
+    const { text, buttons } = await renderRunPage({ mode });
+    assert.deepEqual(buttons.filter(label => /^(Mark as done|Request changes|Continue & re-run|Run again with these changes)$/.test(label)),
+      mode === 'held' ? ['Mark as done', 'Request changes'] : []);
+    if (mode === 'paid') assert.ok(buttons.some(label => /^Approve 1 Kling/.test(label)));
+    if (mode === 'unknown') assert.match(text, /Approval details unavailable/);
+  }
 });

@@ -15,15 +15,15 @@
 
 type Row = Record<string, unknown> | null;
 
-let session: { user: { id: string; app_metadata?: Record<string, unknown> } } | null = null;
+let session: { user: { id: string; app_metadata?: Record<string, unknown> }; access_token?: string } | null = null;
 let rows: Record<string, Row> = {};
 let errors: Record<string, unknown> = {};
 let hangs: Record<string, boolean> = {};
 let queries: Array<{ table: string; signal?: AbortSignal }> = [];
 
 /** `null` signs the caller out. */
-export function __setSession(user: { id: string; app_metadata?: Record<string, unknown> } | null): void {
-  session = user ? { user } : null;
+export function __setSession(user: { id: string; app_metadata?: Record<string, unknown> } | null, token?: string): void {
+  session = user ? { user, ...(token ? { access_token: token } : {}) } : null;
 }
 
 /** Seed the row a `from(<table>)` chain resolves to. */
@@ -44,20 +44,21 @@ export function __reset(): void {
 }
 
 function builder(table: string) {
-  const result = { data: rows[table] ?? null, error: errors[table] ?? null };
+  const result: { data: Row | Row[]; error: unknown } = { data: rows[table] ?? null, error: errors[table] ?? null };
   const observed: { table: string; signal?: AbortSignal } = { table };
   queries.push(observed);
   const chain = {
     select: () => chain,
     eq:     () => chain,
+    is:     () => chain,
     or:     () => chain,
     in:     () => chain,
     not:    () => chain,
     gte:    () => chain,
     order:  () => chain,
     abortSignal: (signal: AbortSignal) => { observed.signal = signal; return chain; },
-    maybeSingle: () => chain,
-    limit:       async () => ({ data: rows[table] ? [rows[table]] : [], error: errors[table] ?? null }),
+    maybeSingle: () => { result.data = rows[table] ?? null; return chain; },
+    limit:       () => { result.data = rows[table] ? [rows[table]] : []; return chain; },
     single:      () => chain,
     // PostgREST builders are thenable, including after maybeSingle(). A
     // controlled hang deliberately ignores abort to test the deadline race.
