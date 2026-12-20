@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {render} from '../lib/test/render.ts';
-import {deriveRunState,presentationFor} from '../lib/run-state.ts';
+import { readFileSync } from 'node:fs';
+import {deriveRunState,parseRunProjectCheck,presentationFor} from '../lib/run-state.ts';
 const steps=[{index:1,label:'Read footage',status:'done'},{index:2,label:'Choose treatment',status:'running'},{index:3,label:'Build the video',status:'pending'}];
 test('the progress dial uses real steps and the recorded run estimate, without invented step timings',async()=>{
  const r=await render('run-steps-list.tsx',{steps,progress:{state:'running',note:'Comparing the scene options',elapsedMs:192000,expectedMs:1800000}});
@@ -119,4 +120,74 @@ test('finished Judge card leads with a real score and plain model limits',async(
  try{assert.equal(r.document.querySelector('h2')?.textContent,'Judge: 85/100');assert.match(r.text(),/A model’s assessment. It can miss things./);assert.equal(r.document.querySelector('span.flex-none'),null);assert.ok(r.getByText('Review details'));}finally{r.cleanup();}
  const unknown=await render('run-judgment-card.tsx',{presentation:'finished',judgment:{verdict:'pass',summary:'Readable result.'}},{exportName:'RunJudgmentCard'});
  try{assert.equal(unknown.document.querySelector('h2')?.textContent,'Judge');assert.doesNotMatch(unknown.document.querySelector('h2')!.textContent!,/0\/100/);}finally{unknown.cleanup();}
+});
+
+// Captured from Backend listLiveStatus/getRunById using a real Desktop refusal
+// through a disposable 0761 database. No project location is retained.
+const project = JSON.parse(readFileSync(new URL('../lib/test/fixtures/run-project-checks.json', import.meta.url), 'utf8'));
+
+test('a recorded project check interrupts the estimate without inventing a writer or a new tool action', async () => {
+  const proof = parseRunProjectCheck(project.shapes.dependency);
+  assert.equal(proof, 'dependency_changed');
+  for (const state of ['running', 'stalled', 'completed', 'waiting', 'failed']) {
+    const r = await render('run-steps-list.tsx', { steps, progress: {
+      state, projectCheck: proof, note: 'Old worker note', elapsedMs: 2000, expectedMs: 60000,
+    } });
+    try {
+      if (state === 'running' || state === 'stalled') {
+        assert.match(r.text(), /A protected project dependency changed/);
+        assert.doesNotMatch(r.text(), /min left|Old worker note|In progress|Retry|Remotion|No recent progress/);
+        assert.equal(r.document.querySelector('.run-progress-orbit'), null);
+      } else assert.doesNotMatch(r.text(), /dependency changed/);
+    } finally { r.cleanup(); }
+  }
+});
+
+test('generic, malformed, unavailable and absent checks never claim a dependency changed', async () => {
+  assert.equal(parseRunProjectCheck(undefined), null);
+  for (const [wire, message] of [
+    [project.shapes.generic, /couldn’t verify the prepared project/],
+    [project.shapes.unavailable, /check is unavailable/],
+    [{ ...project.shapes.dependency, path: 'discard-me' }, /check is unavailable/],
+    [{ ...project.shapes.dependency, reason: 'discard-me' }, /check is unavailable/],
+  ] as const) {
+    const r = await render('run-steps-list.tsx', { steps, progress: {
+      state: 'running', quiet: 'quiet', projectCheck: parseRunProjectCheck(wire),
+    } });
+    try {
+      assert.match(r.text(), message);
+      assert.doesNotMatch(r.text(), /discard-me|dependency changed/);
+    } finally { r.cleanup(); }
+  }
+});
+
+test('the existing poller shows an exact refusal and clears it on review or a different run', async () => {
+  const { detail } = project.live.running;
+  const activityAt = new Date().toISOString();
+  let read = 0;
+  let timer: (() => unknown) | undefined;
+  const r = await render('run-step-checklist.tsx', {
+    runId: detail.id, initialSteps: steps, initialRunState: detail.run_state, presentation: 'running',
+    startedAt: detail.started_at, initialNote: 'Previous status',
+  }, { backend: () => ({ item: [
+    detail,
+    { ...detail, reviewActivity: { phase: 'checking', activityAt } },
+    { ...detail, id: 'wrong-run' },
+  ][read++] }) });
+  const timeout = r.window.setTimeout.bind(r.window);
+  r.window.setTimeout = ((fn: any, ms?: number, ...args: any[]) => {
+    if (ms === 6000) { timer = fn; return 6000; }
+    return timeout(fn, ms, ...args);
+  }) as any;
+  try {
+    await r.act(() => new Promise(resolve => setTimeout(resolve, 1100)));
+    assert.match(r.text(), /A protected project dependency changed/);
+    assert.ok(timer);
+    await r.act(async () => { await timer!(); });
+    assert.match(r.text(), /Checking the result/);
+    assert.doesNotMatch(r.text(), /dependency changed/);
+    await r.act(async () => { await timer!(); });
+    assert.doesNotMatch(r.text(), /dependency changed/);
+    assert.equal(read, 3);
+  } finally { r.cleanup(); }
 });

@@ -35,6 +35,27 @@ export type RunProgressEntry = { at: string; note?: string; step?: string };
 export type RunProgress = { current?: RunProgressEntry; history?: RunProgressEntry[] };
 export type RunReviewActivity = { phase: 'checking' | 'reviewing'; activityAt: string };
 
+// A quiet heartbeat is not a diagnosis. Project checks are independent of
+// the watchdog and never change recovery actions or make a run terminal.
+export type RunProjectCheck = 'dependency_changed' | 'unverified' | 'unavailable';
+
+export function parseRunProjectCheck(value: unknown): RunProjectCheck | null {
+  if (value == null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) return 'unavailable';
+  const { status, reason } = value as { status?: unknown; reason?: unknown };
+  return status === 'refused' && (reason === 'dependency_changed' || reason === 'unverified')
+    && Object.keys(value).length === 2 ? reason : 'unavailable';
+}
+
+export function projectCheckMessage(check: RunProjectCheck | null | undefined): string | null {
+  switch (check) {
+    case 'dependency_changed': return 'A protected project dependency changed. Tukido couldn’t verify the result.';
+    case 'unverified': return 'Tukido couldn’t verify the prepared project after the worker exited.';
+    case 'unavailable': return 'The project check is unavailable. Refresh to check again.';
+    default: return null;
+  }
+}
+
 export function parseRunReviewActivity(value: unknown): RunReviewActivity | null {
   if (!value || typeof value !== 'object') return null;
   const { phase, activityAt } = value as Partial<RunReviewActivity>;
