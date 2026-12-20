@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { agentActionContext, getAgentDetail } from '../../../lib/agent-detail.ts';
+import { render } from '../../../lib/test/render.ts';
+import fixture from '../../../lib/test/fixtures/coaching-run-inputs.json' with { type: 'json' };
 
-// Wiring guards for the Run Inputs picker inside the pre-run modal (the
-// setup-tiers.test.ts idiom): agent-actions.tsx is a React component that cannot
-// be rendered under node:test, so these assert the SOURCE wiring that
-// lib/workflow-input-contract's own behavioural tests cannot see — that the
-// decision logic is actually reached, that a failure is actually shown, and that
-// a cancel actually leaves the binding alone.
+// Keep the resolver and serialization guards alongside rendered form tests.
 //
 // The 2026-08-05 regression was a silent `return` on every non-success. These
 // guards exist so it cannot come back.
@@ -53,13 +51,44 @@ test('declared folder-capable fields expose a distinct folder snapshot choice', 
     'folder selection is gated on the explicit capability rather than ZIP acceptance or suggestive prose');
 });
 
-test('the Run Inputs modal and cards leave room for long contract copy', () => {
-  assert.match(src, /open=\{showSetupModal\}[\s\S]*?maxWidth="max-w-2xl"/,
-    'typed run inputs use the wider modal instead of squeezing long labels into max-w-md');
-  assert.match(src, /<p className="text-xs text-ink-400 mt-1 leading-relaxed">\{brollBudget[\s\S]*?: field\.description\}<\/p>[\s\S]*?mt-3 flex flex-wrap items-center gap-2/,
-    'file and folder actions render after the full-width description and wrap when needed');
-  assert.doesNotMatch(src, /flex items-start justify-between gap-3[\s\S]{0,1800}?Choose folder/,
-    'the action buttons must not reserve half the card width beside long contract copy');
+async function openRun(bridge: Record<string, unknown> = {}) {
+  const { detail } = fixture;
+  const props = agentActionContext(await getAgentDetail(detail.slug, 'synthetic', {
+    fetchImpl: async () => Response.json(detail),
+  }));
+  const version = props.workflowVersionId;
+  const r = await render('agent-actions.tsx', props, {
+    bridge: { executionMachineId: async () => 'fixture-mac', pickRunInput: async () => ({ canceled: true }), ...bridge },
+    backend: path => {
+      if (path.startsWith('/api/v2/agent-training/agents/')) return { ok: true, home: {
+        agent: { currentVersionId: version },
+        successorProjection: { contractVersion: 'agent-training-successor-projection.v1', activeVersionId: version, eligiblePredecessor: null },
+        managerTrainingRequirements: { contractVersion: 'manager-reference-training-readiness.v1',
+          scope: 'workflow_version_quality_references', workflowVersionId: version, classified: false,
+          requiredPairs: [], fulfilledPairs: [], missingPairs: [], readiness: 'not_applicable', reason: null },
+      } };
+      if (path.includes('/setup')) return { schema: [{ key: 'format', question: 'Format', kind: 'text', optional: false }],
+        answers: {}, note: '', runInputDefaults: {} };
+      if (path.endsWith('/run-admission')) return { ok: true, admitted: true };
+      if (path.endsWith('/run-requests')) return { ok: true, preparing: true, preparation: { id: 'fixture-preparation' } };
+      throw Error('Unexpected test call ' + path);
+    },
+  });
+  await r.click(r.getByText('▶ Run now'));
+  return r;
+}
+
+test('the Run Inputs modal and cards leave room for long contract copy', async t => {
+  const r = await openRun();
+  t.after(r.cleanup);
+  const card = r.document.querySelector('[role="dialog"] > .w-full.max-w-2xl');
+  const description = r.getByText(fixture.detail.workflow.input_contract.fields[0].description);
+  const actions = r.getByText('Choose file').parentElement!;
+  assert.ok(card?.contains(description));
+  assert.ok(actions.contains(r.getByText('Choose folder')));
+  assert.ok(actions.matches('.flex.flex-wrap'));
+  assert.equal(description.nextElementSibling, actions, 'file and folder controls follow the full description');
+  assert.ok(!description.parentElement!.matches('.flex:not(.flex-col),.grid'), 'no side-by-side column for controls');
 });
 
 test('removing a file clears its error and takes the value out of THIS run', () => {
@@ -72,10 +101,51 @@ test('removing a file clears its error and takes the value out of THIS run', () 
     'removing a file for one run must never delete what Setup saved');
 });
 
-test('required typed inputs still gate the Run button', () => {
-  assert.match(src, /disabled=\{setupSaving \|\| Object\.keys\(preparingInputs\)\.length > 0 \|\| blankRequired\.length > 0 \|\| missingRequiredForRun\(\)\.length > 0[\s\S]*?\}/);
+test('required typed inputs still gate the Run button', async t => {
   assert.match(src, /if \([\s\S]*?blankRequired\.length \|\| missingRequiredForRun\(\)\.length[\s\S]*?\|\| Object\.keys\(preparingInputRef\.current\)\.length\) return;/,
     'the synchronous submit boundary must refuse while a folder snapshot is still being prepared');
+  let finish!: (canceled?: boolean) => void;
+  let picks = 0;
+  const starts: unknown[] = [];
+  const r = await openRun({
+    pickDeferredRunInput: ({ inputSessionId }: { inputSessionId: string }) => new Promise(resolve => {
+      picks++;
+      finish = canceled => resolve(canceled ? { ok: false, canceled: true }
+        : { ...fixture.selection, inputSessionId, requiredMachineId: 'fixture-mac' });
+    }),
+    startRunInputPreparation: async (value: unknown) => { starts.push(value); return { ok: true }; },
+  });
+  t.after(r.cleanup);
+  const run = r.getByText('Save & run') as HTMLButtonElement;
+  const answer = r.document.querySelector<HTMLInputElement>('[role=dialog] input[type=text]')!;
+  const setAnswer = (value: string) => r.act(() => {
+    Object.getOwnPropertyDescriptor(r.window.HTMLInputElement.prototype, 'value')!.set!.call(answer, value);
+    answer.dispatchEvent(new r.window.Event('input', { bubbles: true }));
+  });
+  await setAnswer('Summary');
+  assert.ok(run.disabled, 'the required file is missing');
+  await setAnswer('');
+  await r.click(r.getByText('Choose file'));
+  await r.act(() => finish());
+  assert.ok(run.disabled, 'the setup answer is missing');
+  await setAnswer('Summary');
+  assert.equal(run.disabled, false, 'a retained file is enough before hashing');
+  const replace = r.getByText('Replace file') as HTMLButtonElement;
+  await r.act(() => { replace.click(); replace.click(); run.click(); });
+  assert.equal(picks, 2, 'only one replacement picker opens even before React disables the buttons');
+  assert.ok(!r.calls.backend.some(c => c.path.endsWith('/run-requests') || c.path.endsWith('/run-admission')),
+    'a same-tick Run click cannot queue the previous selection');
+  assert.ok(run.disabled && replace.disabled && r.getByText('Choose folder').matches(':disabled'));
+  await r.act(() => finish(true));
+  assert.equal(run.disabled, false);
+  assert.equal(starts.length, 0);
+  await r.click(run);
+  const writes = r.calls.backend.filter(c => c.path.endsWith('/run-requests'));
+  assert.equal(writes.length, 1);
+  const { body } = writes[0].init as { body: { workflowVersionId: string; inputContractDigest: string } };
+  assert.equal(body.workflowVersionId, fixture.detail.workflow.workflow_version_id);
+  assert.equal(body.inputContractDigest, fixture.detail.workflow.input_contract_digest);
+  assert.deepEqual(JSON.parse(JSON.stringify(starts)), [{ preparationId: 'fixture-preparation', selectionIds: [fixture.selection.selectionId] }]);
 });
 
 test('only digest identity crosses the wire — never a local path', () => {
