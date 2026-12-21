@@ -166,3 +166,17 @@ for (const [name, receipt, expected] of [
     } finally { r.cleanup(); }
   });
 }
+
+test('a persisted Stop clears an earlier lost-response warning without resubmitting', async () => {
+  const r = await render('run-stop-control.tsx', props, { backend: () => { throw new Error('response lost'); } });
+  try {
+    await r.click(button(r, 'Stop run'));
+    await r.click(button(r, 'Confirm stop'));
+    assert.match(r.text(), /Could not confirm/);
+    await r.rerender({ ...props, cancelRequestedAt: '2026-09-04T22:10:00Z' });
+    assert.match(r.text(), /Stop requested.*Waiting/);
+    assert.equal(r.document.querySelectorAll('[role="alert"]').length, 0);
+    assert.equal(r.document.querySelectorAll('button').length, 0);
+    assert.equal(r.calls.backend.length, 1);
+  } finally { r.cleanup(); }
+});
