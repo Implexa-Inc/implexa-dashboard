@@ -8,7 +8,15 @@ const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf
 
 test('both the page dock and installed Setup pass the waiting update with the installed pin', () => {
   const page = read('../workflows/[slug]/page.tsx');
-  const [dock] = openingElements(page, 'AgentActions').filter(el => propValue(el, 'presentation') === '"dock"');
+  const docks = openingElements(page, 'AgentActions').filter(el => propValue(el, 'presentation') === '"dock"');
+  const installed = docks.filter(el => !propValue(el, 'publishedTarget'));
+  const published = docks.filter(el => propValue(el, 'publishedTarget'));
+  assert.equal(installed.length, 1);
+  assert.equal(published.length, 1);
+  assert.equal(propValue(published[0], 'workflowVersionId'), 'option.publishedRunCheck.versionId');
+  assert.equal(propValue(published[0], 'inputContract'), 'option.inputContract');
+  assert.equal(propValue(published[0], 'inputContractDigest'), 'option.inputContractDigest');
+  const [dock] = installed;
   const [setup] = openingElements(page, 'ActivationCard');
   for (const surface of [dock, setup]) {
     assert.ok(surface);

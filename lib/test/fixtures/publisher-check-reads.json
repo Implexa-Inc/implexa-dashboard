@@ -1,0 +1,137 @@
+{
+  "option": {
+    "Cache-Control": "no-store",
+    "status": 200,
+    "body": {
+      "ok": true,
+      "agentFamilyId": "43000000-0000-4000-8000-000000002702",
+      "inputContract": {
+        "fields": [
+          {
+            "key": "presenter_video",
+            "kind": "file",
+            "label": "Presenter video",
+            "order": 1,
+            "accept": {
+              "extensions": [
+                ".mp4"
+              ],
+              "mediaTypes": [
+                "video/mp4"
+              ]
+            },
+            "required": true,
+            "cardinality": "one",
+            "description": "Original narration."
+          }
+        ],
+        "version": 1
+      },
+      "versionNumber": 1,
+      "contractVersion": "published-run-check.v1",
+      "publishedRunCheck": {
+        "versionId": "43000000-0000-4000-8000-000000002703",
+        "snapshotDigest": "1bb188f301547f3bc6914417bb0e60aa1d5b93a96ba8a8af76162b93a8625284"
+      },
+      "installedVersionId": "43000000-0000-4000-8000-000000002704",
+      "inputContractDigest": "429cececf26101a7279805d620fc473093109f1f6c95a8dd7bf5acedcc706fcb"
+    }
+  },
+  "runGate": {
+    "Cache-Control": "no-store",
+    "body": {
+      "ok": true,
+      "contractVersion": "owner-agent-training-preflight.v1",
+      "agentFamilyId": "43000000-0000-4000-8000-000000002702",
+      "workflowVersionId": "43000000-0000-4000-8000-000000002703",
+      "managerTrainingRequirements": {
+        "scope": "workflow_version_quality_references",
+        "reason": null,
+        "readiness": "not_applicable",
+        "classified": false,
+        "missingPairs": [],
+        "requiredPairs": [],
+        "fulfilledPairs": [],
+        "contractVersion": "manager-reference-training-readiness.v1",
+        "workflowVersionId": "43000000-0000-4000-8000-000000002703"
+      }
+    },
+    "status": 200
+  },
+  "ineligible": {
+    "Cache-Control": "no-store",
+    "status": 404,
+    "body": {
+      "ok": false,
+      "reason": "not_found"
+    }
+  },
+  "unavailable": {
+    "Cache-Control": "no-store",
+    "status": 503,
+    "body": {
+      "ok": false,
+      "unavailable": true,
+      "reason": "published_run_check_unavailable"
+    }
+  },
+  "admitted": {
+    "body": {
+      "ok": true,
+      "admitted": true,
+      "machine": {
+        "id": "43000000-0000-4000-8000-000000002724",
+        "label": "Mac 43000000",
+        "online": true,
+        "lastSeenAt": "2026-12-21T00:45:28.648Z",
+        "known": true,
+        "engineStatus": "ready",
+        "presenceSource": "legacy_engine_last_seen"
+      },
+      "contractDigest": "74d2e597c3fba9e5efb597bed97782ac7b67049e2868ac0afa41f26b99b80623",
+      "caTrustMode": "bundled",
+      "fallbacksUsed": [
+        {
+          "id": "dependency_cache",
+          "capability_key": "dependency_cache",
+          "fallback": {
+            "id": "online_install",
+            "label": "Dependencies will be downloaded from the registry during the run",
+            "mode_label": "online install"
+          },
+          "observed_state": "not_checked"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "posted": {
+    "status": 201,
+    "body": {
+      "ok": true,
+      "preparing": true,
+      "preparation": {
+        "id": "8934cc97-10a9-41be-b96c-dfa3bde1aeed",
+        "state": "awaiting_desktop",
+        "phase": "selected",
+        "bytesRead": 0,
+        "totalBytes": 44,
+        "progressAt": null,
+        "failureReason": null,
+        "runRequestId": null,
+        "createdAt": "2026-12-21T00:45:28.774Z"
+      }
+    }
+  },
+  "selection": {
+    "ok": true,
+    "selectionId": "31fe2a7c-a77e-4d6f-8d61-cf3a9269004b",
+    "inputSessionId": "43000000-0000-4000-8000-000000002723",
+    "inputKey": "presenter_video",
+    "displayName": "presenter.mp4",
+    "sizeBytes": 2243,
+    "mediaType": "video/mp4",
+    "fileExtension": ".mp4",
+    "requiredMachineId": "43000000-0000-4000-8000-000000002724"
+  }
+}

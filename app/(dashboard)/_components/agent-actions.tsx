@@ -55,7 +55,7 @@ import {
   type RunInputOverrides,
 } from '@/lib/run-input-defaults';
 import {
-  prepareTrainingRun,
+  prepareTrainingRun, type PublishedRunOption,
   trainingSuccessorAdoptionActionAvailable,
   type ManagerTrainingRunPreflight,
   type PreparedTrainingTest,
@@ -116,7 +116,8 @@ const POLL_MAX_MS = 5 * 60 * 1000; // stop after 5 min; the run still lands in t
 // ./run-attachments. The per-run note rides the run-request `note` (a one-off
 // channel), never the saved standing note.
 
-export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,rentalCents,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',proposal,runButtonAppearance }: {
+export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,rentalCents,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',proposal,runButtonAppearance,publishedTarget }: {
+  publishedTarget?: { accountId: string; agentFamilyId: string; pin: PublishedRunOption['publishedRunCheck'] };
   /** Opens the existing input/review gate only; submission remains explicit. */
   openOnArrival?:boolean;
   consumerMarketplace?: boolean;
@@ -200,7 +201,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const [trialReviewConfirmed, setTrialReviewConfirmed] = useState(false);
   const trialReply = useRef<((approved: boolean) => void) | null>(null);
   const trialEpoch = useRef(0);
-  const trialTargetKey = JSON.stringify([slug, workflowVersionId, inputContractDigest]);
+  const trialTargetKey = JSON.stringify([slug, workflowVersionId, inputContractDigest, publishedTarget]);
   const trialTarget = useRef(trialTargetKey); trialTarget.current = trialTargetKey;
   // Consent belongs to one installed version and the update the user saw.
   // A new object also invalidates an earlier choice if an update disappears
@@ -236,8 +237,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const [dupe, setDupe] = useState<{ message: string; runId: string | null; fingerprint: string | null } | null>(null);
   // Free-text note the user attaches to THIS run (a tweak/comment), rides into it.
   // Hydrated from the per-tab draft so remounts/refreshes can't eat a typed note.
-  const [runNote, setRunNote] = useState(() => proposal ? '' : readRunNoteDraft(slug));
-  useEffect(() => { if (!proposal) writeRunNoteDraft(slug, runNote); }, [slug, runNote, proposal]);
+  const [runNote, setRunNote] = useState(() => proposal || publishedTarget ? '' : readRunNoteDraft(slug));
+  useEffect(() => { if (!proposal && !publishedTarget) writeRunNoteDraft(slug, runNote); }, [slug, runNote, proposal, publishedTarget]);
   // The agent's STANDING note ("Notes for this agent", honored every run). Shown in
   // the pop-up so it's visibly in effect and not lost when the user edits it in
   // Setup and hits Run before Save; saved on submit. Distinct from runNote above.
@@ -252,7 +253,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const staleRunForm = openedVersion.current.installedKey !== installedKey
     || (preRunMode === 'watch' && (openedVersion.current !== runVersion || !!pendingUpdate));
   const specialistKey = specialistSource(inputContract)?.key;
-  const specialistRunVersion = !proposal && !rentalCents && presentation !== 'training' && preRunMode === 'queue'
+  const specialistRunVersion = !publishedTarget && !proposal && !rentalCents && presentation !== 'training' && preRunMode === 'queue'
     && !trainingTest && specialistKey ? workflowVersionId : null;
   useEffect(() => {
     if (!showSetupModal || !specialistRunVersion) return;
@@ -459,7 +460,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // an edit made in Setup. What must survive a remount is the per-run change the
   // user made in this pop-up and would otherwise silently lose.
   useEffect(() => {
-    if (proposal || !workflowVersionId || typeof window === 'undefined') return;
+    if (proposal || publishedTarget || !workflowVersionId || typeof window === 'undefined') return;
     const key = `implexa:run-inputs:${slug}:${workflowVersionId}`;
     try {
       const saved = JSON.parse(sessionStorage.getItem(key) || '{}');
@@ -472,7 +473,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   }, [slug, workflowVersionId]);
 
   useEffect(() => {
-    if (proposal || !workflowVersionId || typeof window === 'undefined') return;
+    if (proposal || publishedTarget || !workflowVersionId || typeof window === 'undefined') return;
     const key = `implexa:run-inputs:${slug}:${workflowVersionId}`;
     try { sessionStorage.setItem(key, JSON.stringify({ overrides: inputOverrides, inputSessionId })); } catch { /* private mode */ }
   }, [slug, workflowVersionId, inputOverrides, inputSessionId]);
@@ -761,6 +762,12 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   async function openPreRun(mode: 'queue' | 'watch', skipOptionalCarry = false,requestedTest:PreparedTrainingTest|null=trainingTest) {
     if (trainingCheckingRef.current || runActionBusy || statusUnavailable || !isActive || revisePending || blocking > 0
       || (mode === 'watch' && (observingOpenRun || pendingUpdate || needsWorkCapture || rentalCents))) return;
+    if (publishedTarget && (mode !== 'queue' || requestedTest || proposal || pendingUpdate
+        || rentalCents || presentation !== 'dock' || workflowVersionId !== publishedTarget.pin.versionId
+        || !inputContract || !inputContractDigest)) {
+      setMsg('Reopen the published version from Setup to check these inputs.');
+      return;
+    }
     if(requestedTest&&mode==='watch'){setMsg('This prepared Training test must use Run now so its snapshot and result are recorded.');return;}
     lastFingerprint.current = null;
     setBetaTrial(false); setBetaTrialExpiry('');
@@ -795,9 +802,11 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       }
       const { data: { session } } = await supabase.auth.getSession();
       if (!current()) return;
-      const runScope = workflowVersionId ? `?scope=run&versionId=${encodeURIComponent(workflowVersionId)}${requestedTest?`&testPreparationId=${encodeURIComponent(requestedTest.testPreparationId)}&preparationDigest=${encodeURIComponent(requestedTest.preparationDigest)}`:''}` : '';
+      if (publishedTarget && session?.user?.id !== publishedTarget.accountId) throw Error('Publisher session changed');
+      const runScope = workflowVersionId ? `?scope=run&versionId=${encodeURIComponent(workflowVersionId)}${publishedTarget ? `&publishedSnapshotDigest=${encodeURIComponent(publishedTarget.pin.snapshotDigest)}` : ''}${requestedTest?`&testPreparationId=${encodeURIComponent(requestedTest.testPreparationId)}&preparationDigest=${encodeURIComponent(requestedTest.preparationDigest)}`:''}` : '';
       const endpoint=`/api/v2/agent-training/agents/${encodeURIComponent(slug)}`;
       const {preflight,carryError}=await prepareTrainingRun({slug,workflowVersionId,trainingTest:requestedTest,skipOptionalCarry,
+        publishedFamily: publishedTarget?.agentFamilyId,
         read:()=>callBackend(`${endpoint}${runScope}`,{jwt:session?.access_token,...(presentation==='training'?{signal:AbortSignal.timeout(45000)}:{})}),
         adopt:(body,key)=>callBackend(`${endpoint}/adopt-successor`,{jwt:session?.access_token,method:'POST',body,idempotencyKey:key})});
       if (!current()) return;
@@ -846,13 +855,13 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // below, and rendering it here too is how the form came to ask for the raw
     // video twice under two names.
     const durableSetup = reusablePreferences(schema, inputContract);
-    setSetupFields(proposal ? [] : durableSetup);
+    setSetupFields(proposal || publishedTarget ? [] : durableSetup);
     setSetupValues(Object.fromEntries(durableSetup.map((f) => [f.key, (answers[f.key] ?? '').toString()])));
     // …and the other half of that same split: the questions this contract DID
     // take over are answered here, from the answers the user already saved under
     // those very keys. Filtering them out of the section above without seeding
     // them here is what made the pop-up open blank on a fully-configured agent.
-    const savedInputs = readSavedRunInputs(inputContract, runInputDefaults);
+    const savedInputs = readSavedRunInputs(inputContract, publishedTarget ? {} : runInputDefaults);
     // Honor the selected access method before Desktop opens any saved path.
     const openingBindings = resolveEffectiveInputs(inputContract, savedInputs.bindable, inputOverrides);
     savedInputs.filesToVerify = savedInputs.filesToVerify.filter(field =>
@@ -873,7 +882,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // detection on submit.
     const draft = getAgentNoteDraft(slug);
     setLoadedStandingNote(note);
-    setStandingNote(!proposal && draft !== undefined ? draft : note);
+    setStandingNote(!proposal && !publishedTarget && draft !== undefined ? draft : note);
     // The per-run note + attachments are ONE-OFF (they ride the run-request, not the
     // saved standing note) — so they always start empty here, never pre-loaded from
     // the saved note. The standing note is edited in the Setup card, not this pop-up.
@@ -954,6 +963,11 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         || betaTrial && (Object.keys(deferredSelections).length > 0 || !betaTrialExpiry || preRunMode !== 'queue')
         || Object.keys(preparingInputRef.current).length) return;
     if (specialistStarting.current || reviewLocked) return;
+    if (publishedTarget && (preRunMode !== 'queue' || selectedSpecialists.length || pendingUpdate
+        || proposal || betaTrial || rentalCents || trainingTest || workflowVersionId !== publishedTarget.pin.versionId)) {
+      setMsg('Reopen the published version from Setup.');
+      return;
+    }
     if (proposal && (preRunMode !== 'queue' || selectedSpecialists.length || !hasDeferredInput
       || pendingUpdate || betaTrial || rentalCents || trainingTest || runNote || runFiles.length)) {
       setMsg('Review the proposal and choose a fresh file on this Mac.');
@@ -991,7 +1005,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       // Saving the standing note here is what stops a note typed in Setup (or edited
       // in this pop-up) from being lost when the user clicks Run before Save.
       const noteDirty = standingNote.trim() !== loadedStandingNote.trim();
-      if (!proposal && (setupFields.length || noteDirty)) {
+      if (!publishedTarget && !proposal && (setupFields.length || noteDirty)) {
         const saved = await callBackend(`/api/v2/agents/${encodeURIComponent(slug)}/setup`, {
           jwt: session?.access_token,
           method: 'POST',
@@ -1135,6 +1149,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     let videoToolsRefusal: SetupRequiredCardData | null = null;
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      if (publishedTarget && session?.user?.id !== publishedTarget.accountId) {
+        throw Error('The signed-in account changed. Reopen the published version from Setup.');
+      }
       // The machine the Desktop bridge says it is — a NAME the backend resolves
       // against its own reports, never a readiness claim. Absent on plain web.
       // After a Recheck admission, THE machine the admission was proven on wins.
@@ -1250,6 +1267,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         ...(needsFollowUpMachine ? {requiredMachineId:executionMachineId} : {}),
         workflowSlug: slug, source: 'dashboard', kind: 'run',
         ...(trainingTest?{trainingTest}:{}),
+        ...(publishedTarget ? { publishedRunCheck: publishedTarget.pin } : {}),
         ...(note ? { note } : {}),
         // Stamp what these inputs hash to, so the NEXT identical ask is recognised.
         ...(fingerprint ? { inputFingerprint: fingerprint } : {}),
@@ -1898,9 +1916,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     <Modal
       open={showSetupModal && !capCard && !setupCard && !versionRefusal}
       onClose={() => { if (!setupSaving && !deferredStartBusy) { setShowSetupModal(false); setConfirmedVersion(null); } }}
-      title={proposal ? 'Review this run' : preRunMode === 'watch' ? 'Before it opens in Claude' : setupFields.length ? 'Before it runs' : 'Add a note for this run'}
+      title={publishedTarget ? 'Review published inputs' : proposal ? 'Review this run' : preRunMode === 'watch' ? 'Before it opens in Claude' : setupFields.length ? 'Before it runs' : 'Add a note for this run'}
       maxWidth="max-w-2xl"
     >
+      {publishedTarget && <p className="mb-4 text-reading text-ink-200">Testing published version {activeVersionNumber}. These inputs apply to this run only.</p>}
       {observingOpenRun && preRunMode === 'queue' && (
         <p className="text-reading text-state-needs mb-4">
           Another run of this agent is still open. Starting another runs separately;
@@ -1986,7 +2005,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           )}
         </div>
       )}
-      {preRunMode === 'queue' && !trainingTest && !needsWorkCapture && !rentalCents && setupRouteClass === 'browser' && workflowVersionId && desktopBridge()?.managedBrowserTrialRuntime && <details className="mt-3 rounded-md border border-ink-700 p-3">
+      {!publishedTarget && preRunMode === 'queue' && !trainingTest && !needsWorkCapture && !rentalCents && setupRouteClass === 'browser' && workflowVersionId && desktopBridge()?.managedBrowserTrialRuntime && <details className="mt-3 rounded-md border border-ink-700 p-3">
         <summary className="cursor-pointer text-ui text-ink-500">Advanced beta browser diagnostics</summary>
         <label className="flex items-start gap-2 text-ui text-ink-300"><input type="checkbox" checked={betaTrial} onChange={event => setBetaTrial(event.target.checked)} />Review a one-run Codex beta browser trial (unqualified)</label>
         {betaTrial && <>
@@ -2285,7 +2304,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           Shown here so it's visibly in effect and an edit made in Setup right before
           clicking Run isn't lost. Saving here writes the standing note — distinct
           from the one-off field below. */}
-      {!proposal && <div className={setupFields.length ? 'mt-4' : ''}>
+      {!proposal && !publishedTarget && <div className={setupFields.length ? 'mt-4' : ''}>
         <label className="block text-ui text-ink-200 mb-1">Notes for this agent <span className="text-ink-500 font-normal">(every run)</span></label>
         <p className="text-reading text-ink-500 mb-1.5">Standing instructions the agent follows on every run. Editing here updates them for good.</p>
         <textarea
@@ -2356,7 +2375,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           Start with settings collapsed next time (they stay one click away)
         </label>
       )}
-      {!proposal&&presentation==='dock'&&!selectedSpecialists.length&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&!needsWorkCapture&&!rentalCents&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
+      {!publishedTarget&&!proposal&&presentation==='dock'&&!selectedSpecialists.length&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&!needsWorkCapture&&!rentalCents&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
       </fieldset>
       {statusUnavailable && <p role="status" className="mt-3 text-reading text-ink-300">You can run once Setup is ready. Your inputs are still here.</p>}
       {!workCaptureRuntimeReady && <p role="status" className="mt-3 text-reading text-ink-300">Open this agent in the updated Tukido Desktop app to capture a Work delivery.</p>}
