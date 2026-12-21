@@ -9,6 +9,15 @@ import fixture from '../test-fixtures/generated/capability-admission.v1.json' wi
 
 const scenario = (name: string) => (fixture as { scenarios: Record<string, { verdict: { ok: boolean; setupRequired?: unknown } }> }).scenarios[name];
 
+test('the admission check identifies the workspace without assuming it also holds the tool cache', () => {
+  const card = setupRequiredFromBody({ setupRequired: scenario('workspace_disk_short').verdict.setupRequired })!;
+  assert.match(setupReasonCopy(card), /agent workspace/);
+  const toolDrive = { ...card, items: card.items.map(item => item.id === 'disk_capacity'
+    ? { ...item, reason: 'insufficient_disk_space' } : item) };
+  assert.match(setupReasonCopy(toolDrive), /affected drive/);
+  assert.doesNotMatch(setupReasonCopy(toolDrive), /workspace/);
+});
+
 test('a 409 with the typed card parses; any other error, status or body does not', () => {
   const card = scenario('required_cli_missing').verdict.setupRequired;
   const parsed = parseSetupRequired(new BackendError('Setup required', 409, { ok: false, setupRequired: card }));

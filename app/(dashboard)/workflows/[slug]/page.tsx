@@ -23,6 +23,8 @@
 
 import AgentDisplayMetrics from '../../_components/agent-display-metrics';
 import Link from 'next/link';
+import { BackendError, callBackend } from '@/lib/api';
+import { publishedRunOption } from '@/lib/manager-training-run-preflight';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { readUserProfile } from '@/lib/profile-read';
@@ -101,7 +103,7 @@ export default async function WorkflowDetailPage({
   searchParams,
 }: {
   params: { slug: string };
-  searchParams: { source?: string; shared?: string; run?:string; fromApp?: string; tab?: string; legacy?: string; trainingPreparationId?:string;trainingPreparationDigest?:string };
+  searchParams: { checkPublished?: string; source?: string; shared?: string; run?:string; fromApp?: string; tab?: string; legacy?: string; trainingPreparationId?:string;trainingPreparationDigest?:string };
 }) {
   if(searchParams.legacy){const query=new URLSearchParams(Object.entries(searchParams).filter(([key,value])=>key!=='legacy'&&typeof value==='string') as Array<[string,string]>);redirect(`/workflows/${encodeURIComponent(params.slug)}${query.size?'?'+query:''}`);}
   const supabase = createClient();
@@ -133,6 +135,14 @@ export default async function WorkflowDetailPage({
     ? { status: 'not_found' as const }
     : detailResult;
   const readMode=agentPageReadMode(scopedDetail,resume);
+  if (searchParams.checkPublished !== undefined && (searchParams.checkPublished !== '1'
+      || searchParams.source !== 'generated' || sharedId !== undefined || searchParams.run !== undefined
+      || searchParams.fromApp !== undefined || trainingTest.state === 'prepared'
+      || readMode.mode !== 'detail' || (resume?.status === 'found' && resume.agent.blockedByBuyer))) {
+    return <main className="app-page"><h1>Published version unavailable</h1>
+      <p role="alert">Reopen the agent from Setup to check its published version. Nothing has started.</p>
+      <BackLink fallback="/workflows" label="Back to your agents"/></main>;
+  }
   if (resume?.status === 'found' && resume.agent.blockedByBuyer) {
     return <main className="app-page agent-resume-page"><h1>{resume.agent.name}</h1>
       <AgentResume agent={resume.agent}/><BackLink fallback="/workflows" label="Back to your agents"/>
@@ -363,6 +373,48 @@ export default async function WorkflowDetailPage({
   const canTrain = detail!.canInspectOwnLearningInfluence === true;
   const setupHref=`/workflows/${encodeURIComponent(workflow.slug)}?${new URLSearchParams({...(searchParams.source?{source:searchParams.source}:{}),tab:'setup'})}`;
 
+  const canCheckPublication = canTrain && workflow.source === 'generated' && !!workflow.workflow_version_id
+    && !workflow.recipient_private_install && (!marketplaceAgent || marketplaceAgent.ownership === 'Owned');
+  if (searchParams.checkPublished === '1') {
+    const publishedPage = (content: React.ReactNode) => <main className="app-page mx-auto max-w-3xl">
+      <Link href={setupHref} className="text-reading text-ink-300 underline">Back to Setup</Link>
+      <h1 className="mt-6 text-2xl font-medium">{workflow.name}</h1>
+      <div className="card mt-5 space-y-4">{content}</div>
+    </main>;
+    if (!canCheckPublication) return publishedPage(<p role="alert">Only the publisher can check this version.</p>);
+    if (actionsBlocked || runsUnavailable || judgeUnavailable || outputReadiness === 'unavailable' || !checklist) {
+      return publishedPage(<p role="alert">Tukido couldn’t check setup and recent work. Refresh to try again.</p>);
+    }
+    if (inFlight || revisePending) return publishedPage(<p role="status">Wait for the current work or edit to finish before testing another version.</p>);
+    if (!isActive || outputReadiness || blockingQuestions || missingServices.length
+        || managedRuntimeSetup || workflow.update_available) {
+      return publishedPage(<p role="alert">Check this agent’s setup and version before testing the published release. Nothing has started.</p>);
+    }
+    let option;
+    try {
+      const result = await callBackend(`/api/v2/agent-training/agents/${encodeURIComponent(workflow.slug)}?scope=published`,
+        { jwt: session.access_token, signal: AbortSignal.timeout(30000) });
+      option = publishedRunOption(result, workflow.id, workflow.workflow_version_id!);
+    } catch (error) {
+      if (error instanceof BackendError && error.status === 404 && error.body?.reason === 'not_found') {
+        return publishedPage(<p role="status">There’s no separate published release eligible for this check.</p>);
+      }
+    }
+    if (!option) return publishedPage(<p role="alert">Tukido couldn’t verify the published version. Refresh to try again. Nothing has started.</p>);
+    return publishedPage(<>
+      <h2 className="text-xl font-medium">Test published version {option.versionNumber}</h2>
+      <p className="text-reading">This run uses the release available to customers. Your installed version {workflow.version} and its training stay in place.</p>
+      <p className="text-reading text-ink-300">Choose fresh inputs. Existing agent permissions and standing instructions still apply. You’ll review the inputs before starting.</p>
+      <AgentActions key={session.user.id + option.publishedRunCheck.snapshotDigest} align="start"
+        slug={workflow.slug} name={workflow.name} source={workflow.source} isActive={isActive}
+        presentation="dock" runLabel="Review inputs" requiresLocal={checklist.requiresLocal}
+        pendingQuestions={pendingQuestions} blockingQuestions={blockingQuestions}
+        workflowVersionId={option.publishedRunCheck.versionId} activeVersionNumber={option.versionNumber}
+        inputContract={option.inputContract} inputContractDigest={option.inputContractDigest}
+        publishedTarget={{ accountId: session.user.id, agentFamilyId: option.agentFamilyId, pin: option.publishedRunCheck }}/>
+    </>);
+  }
+
   const hasTrackRecord=!!grade&&grade.runs>0||Number(workflow.build_evidence?.provenSteps)>0||Number(workflow.build_evidence?.verifiedSteps)>0;
   const trustDetails=<>      <details className="proof-disclosure mb-6"><summary><span>Run history and checks</span><span className="ml-3 inline-flex flex-wrap items-center gap-2 text-secondary font-normal text-ink-300">{grade && <span>Delivered {Math.round(grade.rate * 100)}% across {grade.runs} real run{grade.runs === 1 ? '' : 's'}</span>}<RemoteSafetyBadge safety={safety} size="xs" /></span></summary><div className="mt-5">
       {/* Build evidence — whether this agent was assembled from parts that
@@ -577,6 +629,11 @@ export default async function WorkflowDetailPage({
 
 
       <details className="proof-disclosure agent-how-it-runs"><summary>AI engine and quality check</summary><AgentExecutorPreference slug={workflow.slug}/><ImplexaJudgePolicy slug={workflow.slug} required={checklist?.creativeReviewRequired}/></details>
+      {canCheckPublication && (workflow.version ?? 0) > 1 &&
+        <Link className="block mb-5 text-reading underline"
+          href={`/workflows/${encodeURIComponent(workflow.slug)}?source=generated&checkPublished=1`}>
+          Check published version
+        </Link>}
       <details className="proof-disclosure mb-6"><summary>Technical details</summary><code className="mt-3 block break-all">{workflow.slug}</code>{workflow.vertical&&<p>Category: {workflow.vertical}</p>}{workflow.cadence&&<p>Cadence: {workflow.cadence}</p>}</details>
 
       {!hasTrackRecord&&trustDetails}

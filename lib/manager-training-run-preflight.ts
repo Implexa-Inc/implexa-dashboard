@@ -1,3 +1,4 @@
+import type { WorkflowInputContract } from './workflow-input-contract.ts';
 import {
   isManagerTrainingRequirements,
   isTrainingSuccessorProjection,
@@ -74,6 +75,46 @@ const exact = (value: unknown, keys: readonly string[]): value is Record<string,
   value && typeof value === 'object' && !Array.isArray(value)
   && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key)),
 );
+
+export type PublishedRunOption = {
+  agentFamilyId: string;
+  installedVersionId: string;
+  versionNumber: number;
+  publishedRunCheck: { versionId: string; snapshotDigest: string };
+  inputContract: WorkflowInputContract;
+  inputContractDigest: string;
+};
+
+// Only the signed-in owner's fresh read can select a different version. Neither
+// the URL nor saved form state is a version selector. The backend validates the
+// canonical contract digest again when preparing inputs and creating the run.
+export function publishedRunOption(value: unknown, family: string, installed: string): PublishedRunOption | null {
+  if (!exact(value, ['ok', 'contractVersion', 'agentFamilyId', 'installedVersionId', 'versionNumber',
+      'publishedRunCheck', 'inputContract', 'inputContractDigest'])
+      || value.ok !== true || value.contractVersion !== 'published-run-check.v1'
+      || !UUID.test(family) || !UUID.test(installed) || value.agentFamilyId !== family
+      || value.installedVersionId !== installed || typeof value.versionNumber !== 'number'
+      || !Number.isSafeInteger(value.versionNumber) || value.versionNumber < 1
+      || typeof value.inputContractDigest !== 'string' || !/^[a-f0-9]{64}$/.test(value.inputContractDigest)) return null;
+  const pin = value.publishedRunCheck;
+  const input = value.inputContract as WorkflowInputContract | null;
+  if (!exact(pin, ['versionId', 'snapshotDigest']) || typeof pin.versionId !== 'string'
+      || !UUID.test(pin.versionId) || pin.versionId === installed || typeof pin.snapshotDigest !== 'string'
+      || !/^[a-f0-9]{64}$/.test(pin.snapshotDigest) || input?.version !== 1 || !Array.isArray(input.fields)
+      || (input.followUp !== undefined && !Array.isArray(input.followUp))) return null;
+  const list = [...input.fields, ...(input.followUp ?? [])];
+  if (!list.every(field => field && typeof field.key === 'string' && field.key.length > 0
+      && typeof field.label === 'string' && typeof field.required === 'boolean'
+      && ['one','many'].includes(field.cardinality)
+      && (field.kind === 'text'
+        || (field.kind === 'choice' && Array.isArray(field.options) && field.options.length > 0
+          && field.options.every(choice => typeof choice === 'string'))
+        || (field.kind === 'file' && Array.isArray(field.accept?.extensions) && Array.isArray(field.accept?.mediaTypes))))
+      || new Set(list.map(f => f.key)).size !== list.length) return null;
+  return { agentFamilyId: family, installedVersionId: installed, versionNumber: value.versionNumber,
+    inputContract: input, inputContractDigest: value.inputContractDigest,
+    publishedRunCheck: { versionId: pin.versionId, snapshotDigest: pin.snapshotDigest } };
+}
 
 export function trainingSuccessorAdoptionPreview(
   value: unknown,
@@ -359,12 +400,20 @@ export function managerTrainingRunPreflight(
  * not capability procedures or new permissions. SQL owns compatibility and the
  * immutable adoption ledger. One write at most; an uncertain delivery retries
  * with the same owner/target operation identity, including after a reload. */
-export async function prepareTrainingRun({slug,workflowVersionId,trainingTest=null,skipOptionalCarry=false,read,adopt}: {
+export async function prepareTrainingRun({slug,workflowVersionId,trainingTest=null,skipOptionalCarry=false,read,adopt,publishedFamily}: {
+  publishedFamily?: string;
   slug:string;workflowVersionId:string|null;trainingTest?:PreparedTrainingTest|null;skipOptionalCarry?:boolean;
   read:()=>Promise<unknown>;
   adopt:(body:{expectedActiveVersionId:string;expectedAdoptionDigest?:string},key:string)=>Promise<unknown>;
 }):Promise<{preflight:ManagerTrainingRunPreflight;carryError?:string;carried?:true}> {
-  const before=managerTrainingRunPreflight(await read(),workflowVersionId,trainingTest);
+  const gate=await read();
+  const before=managerTrainingRunPreflight(gate,workflowVersionId,trainingTest);
+  if (publishedFamily !== undefined) {
+    const owner = gate as { contractVersion?: unknown; agentFamilyId?: unknown } | null;
+    // Published checks never adopt, prepare or change the installed successor.
+    return { preflight: !trainingTest && owner?.contractVersion === 'owner-agent-training-preflight.v1'
+      && owner.agentFamilyId === publishedFamily && before.state === 'ready' ? before : {state:'unavailable'} };
+  }
   if(trainingTest||before.state!=='training_required'||before.installedCustomer
     ||(before.optional&&skipOptionalCarry)||!trainingSuccessorAdoptionActionAvailable(before.successorAdoption))
     return {preflight:before};

@@ -156,8 +156,12 @@ export function versionContractRefusalFromBody(body: unknown): VersionContractRe
 /** Why the card was raised, in the user's terms. Reason codes are the backend's closed set. */
 export function setupReasonCopy(card: SetupRequiredCard): string {
   if (card.reason === VIDEO_TOOLS_STORAGE_REASON) return 'Free space on this drive, then recheck to continue with the same inputs.';
-  if (card.reason === 'required_capability_not_ready' && blockingItems(card).some(isStorageShortage)) {
-    return 'Free up space on the drive that holds your agent workspace, then choose Recheck.';
+  const disk = blockingItems(card).find(isStorageShortage);
+  if (card.reason === 'required_capability_not_ready' && disk) {
+    // The dependency cache and scratch directory can live on a separate drive.
+    return disk.reason === 'free_bytes_below_minimum'
+      ? 'Free up space on the drive that holds your agent workspace, then choose Recheck.'
+      : 'Free up space on the affected drive shown below, then choose Recheck.';
   }
   switch (card.reason) {
     case 'machine_offline': return 'This computer has not reported to Tukido in the last few minutes. Open the Tukido app on it, then Recheck.';
