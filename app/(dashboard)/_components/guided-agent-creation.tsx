@@ -1,7 +1,8 @@
 'use client';
 
 import {ChatFrame,ChatMessage,ChatComposer,ChatChoices,ChatAttachmentMenu} from './agent-chat';
-import {creationQuestionChoices} from '@/lib/agent-creation-brief';
+import {appendReferences,creationQuestionChoices,hasPublicReferences,isSourceResults,visibleCreationMessage,type PublicReference,type SourceResults,type SuggestedReference} from '@/lib/agent-creation-brief';
+import Modal from './modal';
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import Link from 'next/link';
@@ -42,6 +43,81 @@ async function readDraftDocument(file: File): Promise<string> {
  catch { throw new Error(`Save ${file.name} as UTF-8 text and attach it again.`); }
  if (!content.trim() || /[\u0000-\u0008\u000e-\u001f]/.test(content)) throw new Error(`${file.name} has no readable document text.`);
  return content;
+}
+
+function ReferenceCredit({item}:{item:PublicReference}){
+ return <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+  <a href={item.url} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">{item.name} ↗</a>
+  <p className="text-secondary text-ink-400">{item.kind==='repository'?'GitHub':'Method'} · {item.author} · {item.kind==='repository'?
+   <>{item.stars.toLocaleString('en-US')} stars · {item.license} · <code title={item.commit}>{item.commit.slice(0,8)}</code></>:
+   <>Snapshot <code title={item.digest}>{item.digest.slice(0,8)}</code></>}</p>
+  <p className="text-ui text-ink-300">{item.description}{item.description.length===200&&!/[.!?…]$/.test(item.description)&&'…'}</p>
+ </div>;
+}
+
+function PublicSourcePicker({draftId,onClose,onSelect,replacing}:{
+ draftId:string;onClose:()=>void;onSelect:(items:SuggestedReference[])=>void;replacing:boolean;
+}){
+ const [topic,setTopic]=useState(''),[loading,setLoading]=useState(false),[error,setError]=useState('');
+ const [results,setResults]=useState<SourceResults|null>(null),[picked,setPicked]=useState<SuggestedReference[]>([]);
+ const request=useRef<AbortController|null>(null);
+ useEffect(()=>()=>request.current?.abort(),[]);
+ const search=async()=>{
+  if(request.current)return;
+  const keywords=topic.trim().toLowerCase().replace(/ +/g,' ');
+  if(!/^[a-z]{2,24}( [a-z]{2,24}){0,3}$/.test(keywords)){
+   setError('Use one to four words of 2–24 letters each, such as “video editing”.');return;
+  }
+  const controller=new AbortController();request.current=controller;
+  setLoading(true);setError('');setResults(null);setPicked([]);
+  try{
+   const response=await fetch('/api/agents/creation-draft',{method:'POST',cache:'no-store',
+    headers:{'content-type':'application/json'},body:JSON.stringify({action:'sources',draftId,topic:keywords}),signal:controller.signal});
+   const result=await response.json();
+   if(!response.ok||!isSourceResults(result))throw Error();
+   setResults(result);
+  }catch{
+   if(!controller.signal.aborted)setError('Source search is unavailable. Try again or keep planning without it.');
+  }finally{request.current=null;setLoading(false);}
+ };
+ return createPortal(<Modal open title="Find public sources" onClose={onClose} maxWidth="max-w-xl">
+  <form className="space-y-3" onSubmit={e=>{e.preventDefault();void search();}}>
+   <label className="block text-ui font-medium" htmlFor="build-public-topic">Public topic</label>
+   <div className="flex flex-wrap items-center gap-2">
+    <input id="build-public-topic" aria-describedby="build-public-consent" className="min-w-0 flex-1 basis-44 rounded-lg border border-ink-700 bg-ink-950 p-2"
+     maxLength={99} value={topic} disabled={loading} onChange={e=>{setTopic(e.target.value);setError('');setResults(null);setPicked([]);}}
+     placeholder="SEO, for example" autoComplete="off" spellCheck={false}/>
+    <button type="submit" className="btn-primary" disabled={loading||!topic.trim()}>Search</button>
+   </div>
+   <p id="build-public-consent" className="text-secondary text-ink-300">Search checks Tukido’s methods and sends only this topic to GitHub. Keep names, links and private details out.</p>
+  </form>
+  {loading&&<p className="mt-4 flex items-center gap-2 text-ui" role="status"><span aria-hidden className="h-4 w-4 rounded-full border-2 border-ink-600 border-t-brand-500 motion-safe:animate-spin"/>Finding methods and repositories…</p>}
+  {error&&<p role="alert" className="mt-4 text-ui text-state-needs">{error}</p>}
+  {results&&<div className="mt-5 space-y-3">
+   <div role="status" className="text-ui text-ink-300">
+    {results.methods==='unavailable'&&<p>Method search is unavailable.</p>}
+    {results.repositories==='unavailable'&&<p>GitHub search is unavailable.</p>}
+    {!results.items.length&&results.methods==='ok'&&results.repositories==='ok'&&<p>No matching public sources. Try a broader topic.</p>}
+    {!results.items.length&&(results.methods==='unavailable'||results.repositories==='unavailable')&&<p>Try again or keep planning without sources.</p>}
+   </div>
+   {!!results.items.length&&<>
+    <p className="text-ui"><strong>{results.items.length} {results.items.length===1?'source':'sources'}.</strong> {replacing?'Your selection replaces the previous sources.':'Choose references for your plan.'} Nothing gets installed or run.</p>
+    <ul aria-label="Public sources" className="max-h-[38dvh] space-y-2 overflow-y-auto overscroll-contain px-1">
+     {results.items.map((item,i)=><li key={i} className="flex gap-3 rounded-lg border border-ink-700 p-3 has-[:checked]:border-brand-500">
+      <label className="-m-2 flex shrink-0 cursor-pointer items-start p-2">
+       <input type="checkbox" aria-label={'Use '+item.name} className="mt-1 h-5 w-5 cursor-pointer" checked={picked.includes(item)}
+        onChange={e=>setPicked(e.target.checked?[...picked,item]:picked.filter(source=>source!==item))}/>
+      </label>
+      <ReferenceCredit item={item}/>
+     </li>)}
+    </ul>
+    <div className="flex flex-wrap items-center justify-end gap-4">
+     <button type="button" className="workspace-decision-link" onClick={onClose}>Cancel</button>
+     <button type="button" className="btn-primary" onClick={()=>onSelect(picked)} disabled={!picked.length}>Add to message{picked.length?' ('+picked.length+')':''}</button>
+    </div>
+   </>}
+  </div>}
+ </Modal>,document.body);
 }
 
 /** Prepared cards over the existing plan/build gate. This component grants no
@@ -122,6 +198,13 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  };
  useEffect(()=>{if(draftId)void load(draftId);},[draftId]);
  const selected=data?.turns.find(t=>t.replyId===selectedId&&t.status==='answered')||null;
+ const sourceScope=[ownerId,draftId,selectedId].join(':');
+ const [picker,setPicker]=useState('');
+ const [changes,setChanges]=useState<{scope:string;items:SuggestedReference[]}|null>(null);
+ const staged=changes?.scope===sourceScope?changes.items:null;
+ const savedSources=selected?.brief?.publicReferences;
+ const hasSources=hasPublicReferences(data,selected);
+ useEffect(()=>{setPicker('');setChanges(null);},[sourceScope]);
  const prepared=data?.turns.filter(t=>t.status==='answered'&&t.brief&&t.replyId)||[];
  const pendingTurn=data?.turns.find(t=>t.status==='pending');
  const isPending=!!pendingTurn;
@@ -136,7 +219,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const choose=(turn:CreationTurn)=>{setSelectedId(turn.replyId);try{sessionStorage.setItem(selectionKey(draftId),turn.replyId!);}catch{}};
  const send=async({retry,choice,resume}:{retry?:CreationTurn;choice?:string;resume?:CreationTurn}={})=>{
   const fromComposer=!retry&&!resume&&choice===undefined;
-  if(busy||isBuilt||(isPending&&!resume)||!draftId||(fromComposer&&!text.trim()&&!documents.length&&!files.length&&!attachedRecording))return;
+  if(busy||isBuilt||(isPending&&!resume)||!draftId||(fromComposer&&!text.trim()&&!documents.length&&!files.length&&!attachedRecording&&!(staged&&selected)))return;
   const run=plannerBridge()?.prepareCreationTurn;
   const selection=resume?.planner||(engine?{engine,model:model.trim()||null}:null);
   if(!run||!selection){setError('Open this draft in Tukido Desktop and connect Claude or Codex.');return;}
@@ -157,6 +240,10 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
      .filter(Boolean).join('\n\n');
    }
    if(active.current!==identity)return;
+   if(fromComposer&&usePlan){
+    if(staged&&!message.trim())message=staged.length?'Revise this plan using the selected public references.':'Remove all public references from this plan.';
+    message=appendReferences(message,staged);
+   }
    if(message.length>20000||new Blob([JSON.stringify(message)]).size>24000)throw Error('This message and its documents exceed the planner limit. Send a shorter excerpt (up to 20,000 characters and 24 KB).');
   }catch(e){if(active.current===identity){setError(e instanceof Error?e.message:'Could not read the document.');setBusy(false);setReplyActivity(null);}return;}
   const baseReplyId=resume?resume.requestedBaseReplyId??null:retry?retry.baseReplyId:selected?.replyId||seed.current?.replyId||null;
@@ -167,10 +254,14 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   try{
    const v=await run({...selection,ownerId,phase:resume?'resume':'start',turn:{...turn,consent:true,...(usePlan?{mode:'playbook'}:{})}});
    if(active.current!==identity)return;
+   if((v as {reason?:string}|null)?.reason==='creation_references_invalid'){
+    setChanges(null);setError('These sources could not be verified. Search again before sending.');return;
+   }
    if(!isCreationDraftRead(v,identity))throw Error((v as {reason?:string}|null)?.reason||'creation_brief_unconfirmed');
    apply(v);const answer=v.turns.find(t=>t.turnId===turn.turnId);
    if(answer?.status==='answered'&&answer.replyId){choose(answer);setNotice(answer.brief?'Draft updated. Review it or keep chatting.':'');}
    if(fromComposer){
+    setChanges(null);
     setText('');setDocuments([]);setOfferReference(false);
     if(attachedRecording){setUsedRecording({scope:recordingScope,duration:formatRecordingDuration(attachedRecording.detail.durationMs)});chat?.chooseRecording(recordingScope,null);}
    }pending.current=null;seed.current=null;
@@ -203,7 +294,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  useEffect(()=>{
   if(!newDraftText||busy||!draftId||data?.draftId!==draftId)return;
   onUseNewDraftText?.();
-  if(text.trim())setHeldIndexMessage(newDraftText.text);
+  if(text.trim()||staged||picker)setHeldIndexMessage(newDraftText.text);
   else {
     setText(newDraftText.text);
     if(newDraftText.submit&&!isBuilt&&!isPending&&!data.turns.length)setIndexSubmission(newDraftText.text);
@@ -212,10 +303,10 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  useEffect(()=>{
   if(!indexSubmission||busy||!engine||!canvasTarget||!chatVisible)return;
   setIndexSubmission(null);
-  if(text===indexSubmission&&!isBuilt&&!isPending&&!data?.turns.length)void send();
+  if(text===indexSubmission&&!isBuilt&&!isPending&&!data?.turns.length&&!staged&&!picker)void send();
  },[indexSubmission,busy,engine,canvasTarget,chatVisible]);
  const buildAgent=async()=>{
-  if(!selected?.brief||!selected.replyId||!selected.replyDigest||!selected.buildIntent||busy||isPending||isBuilt)return;
+  if(!selected?.brief||!selected.replyId||!selected.replyDigest||!selected.buildIntent||busy||isPending||isBuilt||staged)return;
   const intent=composeNoteWithFiles(selected.buildIntent,files,ATTACH_BUILD_MARKER);
   if(intent.length>20000){setError('These attachments make the build request too long. Remove some before building; nothing has been truncated.');return;}
   const identity=draftId;setBusy(true);setError('');
@@ -279,12 +370,12 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  // action stays with the conversation and still uses the selected saved draft.
  const openQuestion=!!selected?.questions?.[0];
  const earlierDraft=!!selected?.replyId&&prepared.length>0&&prepared[prepared.length-1].replyId!==selected.replyId;
- const buildButton=<button type="button" className="btn-primary shrink-0" disabled={busy||isPending} onClick={buildAgent}>{buildLabel}</button>;
+ const buildButton=<button type="button" className="btn-primary shrink-0" disabled={busy||isPending||!!staged} onClick={buildAgent}>{buildLabel}</button>;
  const exactRequest=selected?.brief&&<details className="text-secondary text-ink-400"><summary className="cursor-pointer">Exact build request</summary><pre className="mt-3 whitespace-pre-wrap break-words">{composeNoteWithFiles(selected.buildIntent||'',files,ATTACH_BUILD_MARKER)}</pre></details>;
  const buildCue=selected?.brief&&!isBuilt&&!isPending?<section aria-label="Build approval" className="chat-action-block">
-   <strong>Plan ready</strong>
+   <strong>{staged?'Send or discard source changes before building.':'Plan ready'}</strong>
    {attachedRecording&&<p className="text-secondary text-ink-400">Your recording text is not in this plan yet. Send it first.</p>}
-   {openQuestion&&<p className="text-secondary text-ink-400">Answer the open question or build with this plan.</p>}
+   {openQuestion&&!staged&&<p className="text-secondary text-ink-400">Answer the open question or build with this plan.</p>}
    {earlierDraft&&<p className="text-secondary text-ink-400">This uses the earlier saved draft you selected.</p>}
    {buildButton}
  </section>:null;
@@ -294,7 +385,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  // The Desktop deep link opens Build. It cannot transfer a browser's unsent
  // message, attachments or selected draft, so keep that content in this tab.
  const desktopHandoff=<div className="space-y-2">
-  <p role="status">Send messages in Tukido Desktop with Claude or Codex.
+  <p role="status">Send messages in Tukido Desktop with Claude or Codex. Use “Find public sources” there to add planning references.
    {data?.turns.length?' Choose your saved draft in History.':''}
    {text.trim()?' Copy your message and paste it into Build.':''}
    {documents.length>0?' Reattach your files there.':''}
@@ -346,6 +437,14 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   </div>
  </section>;
  const chatComposerWithTools=(tools?:RecorderComposerTools)=><>{!canvasTarget&&ideaCard}{plannerOptions}
+  {!!planner?.prepareCreationTurn&&!!draftId&&data?.draftId===draftId&&!isPending&&!isBuilt&&<div className="mb-1 flex flex-wrap items-center gap-x-3 px-1 text-secondary">
+   <button type="button" className="workspace-decision-link" disabled={busy} aria-haspopup="dialog" onClick={()=>setPicker(sourceScope)}>Find public sources</button>
+   {staged?<><span role="status" className="max-w-full truncate text-ink-300">{staged.length?'Next message · '+staged.map(item=>item.name).join(', '):'Remove sources on Send'}</span>
+    <button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>setChanges(null)}>Discard changes</button></>:
+    hasSources&&<button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>setChanges({scope:sourceScope,items:[]})}>Remove public sources</button>}
+   {picker===sourceScope&&chatVisible&&<PublicSourcePicker draftId={draftId} onClose={()=>setPicker('')} replacing={hasSources||!!staged?.length}
+    onSelect={items=>{setChanges({scope:sourceScope,items});setPicker('');}}/>}
+  </div>}
   {usedRecording?.scope===recordingScope&&<p className="text-secondary">Recording · {usedRecording.duration} · Text used in this plan</p>}
   {recordingId&&<section className="chat-action-block chat-build-recording-context" aria-label="Recording context" tabIndex={0}>
     <strong>Recording context</strong>
@@ -365,7 +464,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
     </>}
     <button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>chat?.chooseRecording(recordingScope,null)}>Remove recording</button>
   </section>}
-  <ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0||!!attachedRecording?.text.trim()} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={!chatLayout&&starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'}
+  <ChatComposer micIcon inlineAttachments attachmentPreview={attachmentPreview} attachedMessage={documents.length>0||files.length>0||!!attachedRecording?.text.trim()||!!(selected&&staged)} maxLength={Infinity} voiceScope={draftId||'creation-start'} standalone={starting} details={!chatLayout&&starting?draftDetails:undefined} value={text} onChange={setText} onSend={()=>void send()} disabled={isBuilt||isPending} sending={busy} sendDisabled={!draftId||!engine} textareaRef={composer} placeholder={starting?'Describe the job, paste the steps, or attach a playbook…':'Add a detail or ask for a change…'}
     recordScreen={tools?.recordScreen} toolNotice={tools?.recordingStatus}
     attachments={attachmentControls(tools?.recordingOptions)}/></>;
  const chatComposer=chatLayout&&chatVisible&&draftId&&!isBuilt&&!isPending&&chat?<NewReview key={recordingScope} presentation="training" chatPurpose="Build" ownerId={ownerId}
@@ -381,8 +480,11 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    {chatLayout&&starting&&engine&&<p className="mb-3 text-secondary text-ink-400">Describe the job or paste a playbook to start a plan.</p>}
 
    {data&&!data.withdrawn&&data.totalTurns>data.turns.length&&<p className="text-secondary text-ink-500">Showing recent exchanges. Earlier messages are saved in this draft.</p>}
-   <ol aria-label="Agent creation conversation" className="space-y-6">{data?.turns.map(t=><li key={t.turnId} className="space-y-3">
-    <ChatMessage role="user"><>{t.mode==='playbook'&&t.message.length>600?<details><summary>View full message</summary><p className="whitespace-pre-wrap">{t.message}</p></details>:<p className="text-reading whitespace-pre-wrap">{t.message}</p>}</></ChatMessage>{t.reply&&<ChatMessage role="assistant"><p className="text-reading whitespace-pre-wrap">{t.reply}</p></ChatMessage>}
+   <ol aria-label="Agent creation conversation" className="space-y-6">{data?.turns.map(t=>{const message=visibleCreationMessage(t.message);return <li key={t.turnId} className="space-y-3">
+    <ChatMessage role="user"><>{t.mode==='playbook'&&message.length>600?<details><summary>View full message</summary><p className="whitespace-pre-wrap">{message}</p></details>:<p className="text-reading whitespace-pre-wrap">{message}</p>}</></ChatMessage>{t.reply&&<ChatMessage role="assistant"><p className="text-reading whitespace-pre-wrap">{t.reply}</p></ChatMessage>}
+    {!!t.brief?.publicReferences?.length&&<details className="text-secondary"><summary>Sources for this plan</summary>
+     <ul className="mt-2 space-y-3">{t.brief.publicReferences.map((item,i)=><li key={i}>Step {item.step}<ReferenceCredit item={item}/></li>)}</ul>
+    </details>}
     {t.status==='pending'&&<div className="space-y-2 text-reading text-ink-400">
      <p>Your message is saved. {!replyMessage&&'There’s no reply yet.'}</p>
      <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -392,9 +494,9 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
     </div>}
     {t.status==='failed'&&<p role="status" className="text-reading text-state-needs">Your message is saved. {t.reason==='creation_model_unavailable'?'Your connected account couldn’t use that model. Choose another model and retry.':'The reply couldn’t be prepared.'} {t===data.turns.at(-1)&&!isBuilt&&<button type="button" className="underline" disabled={busy||isPending} onClick={()=>void send({retry:t})}>Retry message</button>}</p>}
     {t.brief&&t.replyId!==selectedId&&<button type="button" className="text-ui text-ink-400 underline" disabled={busy||isBuilt} onClick={()=>choose(t)}>Use this saved draft</button>}
-   </li>)}</ol>
+   </li>})}</ol>
    {replyStatus}
-   {selected?.questions?.[0]&&!isBuilt&&<ChatChoices question={selected.questions[0]} choices={creationQuestionChoices(selected.answerOptions)} disabled={busy||isPending} onChoose={value=>{if(value)void send({choice:value});else composer.current?.focus();}}/>}
+   {selected?.questions?.[0]&&!isBuilt&&<ChatChoices question={selected.questions[0]} choices={creationQuestionChoices(selected.answerOptions)} disabled={busy||isPending||!!staged} onChoose={value=>{if(value)void send({choice:value});else composer.current?.focus();}}/>}
   </ChatFrame>}</aside>;
  const plan = <div className={chatLayout?"build-plan-document":"min-w-0 space-y-5"}>
    {!chatLayout&&!starting&&<div className="flex items-center justify-between gap-4"><p className="text-reading uppercase tracking-[.18em] text-ink-500">Your agent, prepared with you{selected?.brief&&!isBuilt&&<span className="ml-3 rounded border border-ink-700 px-2 py-1 normal-case tracking-normal">Draft</span>}</p>
@@ -428,6 +530,13 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
        </ul></div>;
      })}
      <h4>Checks before delivery</h4><ul className="list-disc pl-5">{selected.brief.plan.checks.map((check,i)=><li key={i}>{check}</li>)}</ul>
+    </section>}
+    {!!savedSources?.length&&<section className="build-plan-row space-y-3" aria-label="Public sources">
+     <h3>Public sources</h3>
+     <p className="text-secondary text-ink-400">Planning references only. These credits grant no access and install no software.</p>
+     <ul className="space-y-4">{savedSources.map((item,i)=><li className="space-y-1" key={i}>
+      <strong className="text-secondary">Step {item.step}</strong><ReferenceCredit item={item}/>
+     </li>)}</ul>
     </section>}
     {selected.brief.plan?.githubSource&&<section className="build-plan-row space-y-2"
      aria-label={selected.brief.plan.githubSource.selection?'Optional project files':'Required project files'}>
