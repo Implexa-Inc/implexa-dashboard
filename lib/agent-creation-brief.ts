@@ -1,7 +1,8 @@
 export type GithubProjectSource={contractVersion:'github-project-source.v1';owner:string;repository:string;commit:string;
  license:string;licensePath:string;files:Array<{path:string;sha256:string}>;
  selection?:{label:string;defaultOption:string;repositoryOption:string}};
-export type PlaybookPlan={steps:string[];operations?:string[];localRuntime?:'none'|'python-image-processing.v1';githubSource?:GithubProjectSource|null;runInputs?:Array<{key:string;label:string;collection:'start'|'after_review';kind:string;required?:boolean}>;reviewAfterStep?:number;reviewPoints?:Array<{afterStep:number;question:string}>;sources:Array<{name:string;purpose:string;domain:string;routes:string[];browserRead?:{url:string;visibleText:string[]}}>;checks:string[]};
+export type EvaluationCase={step:number;check:number;setup:string;fact:string;expected:string;changedFact:string;changedExpected:string;missingExpected:string};
+export type PlaybookPlan={steps:string[];decisions?:PlanDecision[];evaluations?:EvaluationCase[];operations?:string[];localRuntime?:'none'|'python-image-processing.v1';githubSource?:GithubProjectSource|null;runInputs?:Array<{key:string;label:string;collection:'start'|'after_review';kind:string;required?:boolean}>;reviewAfterStep?:number;reviewPoints?:Array<{afterStep:number;question:string}>;sources:Array<{name:string;purpose:string;domain:string;routes:string[];browserRead?:{url:string;visibleText:string[]}}>;checks:string[]};
 export type PublicReference={name:string;author:string;description:string;url:string} & (
  | {kind:'method';digest:string}
  | {kind:'repository';license:string;stars:number;commit:string}
@@ -9,7 +10,9 @@ export type PublicReference={name:string;author:string;description:string;url:st
 export type SuggestedReference=PublicReference & {receipt:string};
 type SourceStatus='ok'|'unavailable'|'skipped';
 export type SourceResults={ok:true;methods:SourceStatus;repositories:SourceStatus;items:SuggestedReference[]};
-export type CreationBrief={name:string;goal:string;inputs:string[];outputs:string[];plan?:PlaybookPlan;publicReferences?:Array<PublicReference & {step:number}>;tools:Array<{name:string;requirement:'required'|'preferred'}>};
+export type PlanDecision={step:number;appliesWhen?:string;requires:string;when:string;then:string;otherwise:string;unknown:string;check:number};
+type GuideEvidence={path:string|null;digest:string;uses:{line:number;step:number;check:number}[]};
+export type CreationBrief={name:string;goal:string;inputs:string[];outputs:string[];plan?:PlaybookPlan;publicReferences?:Array<PublicReference & {step:number;evidence?:GuideEvidence}>;tools:Array<{name:string;requirement:'required'|'preferred'}>};
 export type CreationDraftBinding={draftId:string;replyId:string;replyDigest:string};
 export type CreationEngine = 'claude' | 'codex';
 export type CreationPlanner = {engine:CreationEngine;model:string|null};
@@ -51,16 +54,16 @@ export function isPrivatePlan(value:any):value is PrivatePlan{
 }
 // Keep the signed appendix on the wire for retries. It never belongs in display text.
 const appendix='\n\nTukido public references v1 ';
-export function appendReferences(message:string,items:SuggestedReference[]|null){
+export function appendReferences(message:string,items:SuggestedReference[]|null,readGuides=false){
  if(message.includes(appendix))throw Error('Remove the reserved public references line and use Find public sources.');
  if(!items)return message;
- return message+appendix+(items.length?items.map(item=>item.receipt).join('.'):'clear');
+ return message+appendix+(items.length?(readGuides?'guide.':'')+items.map(item=>item.receipt).join('.'):'clear');
 }
 export function visibleCreationMessage(message:string){
  const start=message.lastIndexOf(appendix);
  if(start<0)return message;
  const suffix=message.slice(start+appendix.length);
- return suffix==='clear'||/^[A-Za-z0-9_-]{100,4096}(?:\.[A-Za-z0-9_-]{100,4096})*$/.test(suffix)?message.slice(0,start):message;
+ return suffix==='clear'||/^(?:guide\.)?[A-Za-z0-9_-]{100,4096}(?:\.[A-Za-z0-9_-]{100,4096})*$/.test(suffix)?message.slice(0,start):message;
 }
 // A clarifying question has no brief. Follow that branch back to the last
 // selection so it is still possible to clear it before sending an answer.
@@ -92,11 +95,46 @@ function validGithubSelection(value:any) {
  return !!value&&Object.keys(value).length===3&&label(value.label,100)&&label(value.defaultOption,120)
   &&label(value.repositoryOption,120)&&value.defaultOption!==value.repositoryOption;
 }
+function validEvaluations(plan:PlaybookPlan){
+ const rows=plan.evaluations;
+ if(rows===undefined)return plan.decisions===undefined;
+ if(plan.decisions&&rows?.length!==Math.max(1,plan.decisions.length))return false;
+ if(!Array.isArray(rows)||!rows.length||rows.length>plan.steps.length*plan.checks.length||new Set(rows.map(r=>r?.step+"/"+r?.check)).size!==rows.length)return false;
+ const norm=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[\s.!?]+/g,'');
+ return rows.every(r=>Number.isSafeInteger(r?.step)&&r.step>0&&r.step<=plan.steps.length
+  &&Number.isSafeInteger(r.check)&&r.check>0&&r.check<=plan.checks.length
+  &&[r.setup,r.fact,r.expected,r.changedFact,r.changedExpected,r.missingExpected].every(v=>text(v,180)&&/[\p{L}\p{N}]/u.test(v)&&!/\p{C}/u.test(v))
+  &&r.setup.split('[VALUE]').length===2&&![r.fact,r.expected,r.changedFact,r.changedExpected,r.missingExpected].some(v=>v.includes('[VALUE]'))
+  &&norm(r.fact)!=='unknown'&&norm(r.changedFact)!=='unknown'
+  &&norm(r.fact)!==norm(r.changedFact)&&norm(r.expected)!==norm(r.changedExpected))
+  &&(plan.decisions||[]).every(d=>rows.some(row=>row.step===d.step&&row.check===d.check));
+}
+function validDecisions(plan:PlaybookPlan){
+ const rules=plan.decisions;
+ return rules===undefined||Array.isArray(rules)&&rules.length<=plan.steps.length*plan.checks.length&&new Set(rules.map(r=>r?.step+"/"+r?.check)).size===rules.length
+  &&rules.every(r=>Number.isSafeInteger(r?.step)&&r.step>0&&r.step<=plan.steps.length
+   &&Number.isSafeInteger(r.check)&&r.check>0&&r.check<=plan.checks.length
+   &&(r.appliesWhen===undefined||text(r.appliesWhen,200)&&r.appliesWhen.trim())
+   &&[r.requires,r.when,r.then,r.otherwise,r.unknown].every(t=>text(t,200)&&t.trim()));
+}
+function validEvidence(ref:any,plan:PlaybookPlan){
+ const e=ref.evidence;
+ if(e===undefined)return true;
+ if(!e||!text(e.digest,64)||!/^[a-f0-9]{64}$/.test(e.digest))return false;
+ if(ref.kind==='method'){
+  if(e.path!==null||e.digest!==ref.digest)return false;
+ }else if(!text(e.path,200)||e.path.includes('..')||!/^(?:[a-z0-9_-][a-z0-9_.-]*\/)*[a-z0-9_-][a-z0-9_.-]*\.md$/i.test(e.path))return false;
+ return Array.isArray(e.uses)&&e.uses.length>0&&e.uses[0]?.step===ref.step&&e.uses.every((use:any)=>
+   Number.isSafeInteger(use?.line)&&use.line>0&&Number.isSafeInteger(use.step)&&use.step>0&&use.step<=plan.steps.length
+   &&plan.decisions?.some(d=>d.appliesWhen&&d.step===use.step&&d.check===use.check));
+}
 export function isCreationBrief(v:any):v is CreationBrief{return !!v&&typeof v==='object'&&text(v.name,80)&&text(v.goal,1200)&&strings(v.inputs,240)&&strings(v.outputs,240)
  &&(v.plan===undefined||(v.plan&&(v.plan.operations===undefined||strings(v.plan.operations,40))&&(v.plan.runInputs===undefined||(Array.isArray(v.plan.runInputs)&&v.plan.runInputs.every((f:any)=>f&&text(f.key,48)&&text(f.label,100)&&['start','after_review'].includes(f.collection))))&&strings(v.plan.steps,400)&&strings(v.plan.checks,200)&&Array.isArray(v.plan.sources)&&v.plan.sources.every((s:any)=>s&&text(s.name,60)&&text(s.purpose,160)&&text(s.domain,253)&&strings(s.routes,30)&&(s.browserRead===undefined||(/^https:\/\//.test(s.browserRead?.url||'')&&text(s.browserRead.url,512)&&strings(s.browserRead.visibleText,64))))))
- &&reviewPoints(v.plan?.reviewPoints)&&validGithubSource(v.plan?.githubSource)
+ &&(!v.plan||validDecisions(v.plan)&&validEvaluations(v.plan))&&reviewPoints(v.plan?.reviewPoints)&&validGithubSource(v.plan?.githubSource)
  &&(v.publicReferences===undefined||(validPublicReferences(v.publicReferences)&&v.publicReferences.every((r:any)=>
-   Number.isSafeInteger(r.step)&&r.step>0&&r.step<=v.plan?.steps.length)))
+   Number.isSafeInteger(r.step)&&r.step>0&&r.step<=v.plan?.steps.length&&validEvidence(r,v.plan))))
+ &&(!v.plan?.decisions||v.plan.decisions.every((d:PlanDecision)=>!d.appliesWhen||
+   v.publicReferences?.some((r:{evidence?:GuideEvidence})=>r.evidence?.uses.some(use=>use.step===d.step&&use.check===d.check))))
  &&Array.isArray(v.tools)&&v.tools.every((t:any)=>text(t.name,80)&&['required','preferred'].includes(t.requirement));}
 export function isCreationDraftRead(v:any,draftId:string):v is CreationDraftRead{
  return v?.ok===true&&v.contractVersion==='agent-creation-brief.v1'&&v.draftId===draftId&&Number.isSafeInteger(v.totalTurns)&&v.totalTurns>=0
