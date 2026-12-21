@@ -21,7 +21,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import Modal from './modal';
 import SetupRequiredCard from './setup-required-card';
-import { parseSetupRequired, type SetupRequiredCard as Card } from '@/lib/setup-required';
+import { isStorageShortage, parseSetupRequired, type SetupRequiredCard as Card } from '@/lib/setup-required';
 
 export const SETUP_REQUIRED_TITLE = 'Setup required before this agent can run.';
 
@@ -36,10 +36,16 @@ export function SetupRequiredModal({ card, slug = null, workflowVersionId = null
   onAdmitted: (machineId: string | null) => void | Promise<void>;
   onCancel: () => void;
 }) {
+  // A new probe can replace a storage blocker with a different requirement.
+  // Keep the title and actions tied to that same response.
+  const [revision, setRevision] = useState<{ initial: Card; result: Card } | null>(null);
+  const current = revision?.initial === card ? revision.result : card;
   return (
-    <Modal open={!!card} onClose={onCancel} title={SETUP_REQUIRED_TITLE}>
-      {card && (
-        <SetupRequiredCard card={card} slug={slug} workflowVersionId={workflowVersionId} preAdmit={preAdmit} onAdmitted={onAdmitted} onCancel={onCancel} />
+    <Modal open={!!current} onClose={onCancel} title={current?.reason === 'required_capability_not_ready' && current.machine.online && current.items.some(isStorageShortage)
+      ? 'More disk space needed' : SETUP_REQUIRED_TITLE}>
+      {card && current && (
+        <SetupRequiredCard card={current} onUpdated={result => setRevision({ initial: card, result })}
+          slug={slug} workflowVersionId={workflowVersionId} preAdmit={preAdmit} onAdmitted={onAdmitted} onCancel={onCancel} />
       )}
     </Modal>
   );

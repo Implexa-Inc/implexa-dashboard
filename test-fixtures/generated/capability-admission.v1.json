@@ -11,7 +11,7 @@
     "requiredMachine": "required_machine_id"
   },
   "contract": {
-    "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+    "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
     "value": {
       "contract_type": "machine_capability_requirements",
       "contract_version": 1,
@@ -42,7 +42,7 @@
         },
         {
           "disk_capacity": {
-            "min_free_bytes": 21474836480
+            "min_free_bytes": 10737418240
           },
           "id": "disk_capacity",
           "kind": "disk_capacity",
@@ -54,7 +54,7 @@
               "recheck"
             ],
             "instructions": [
-              "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+              "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
             ],
             "title": "Free up disk space"
           }
@@ -377,7 +377,7 @@
         ],
         "code": "setup_required",
         "contract": {
-          "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+          "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
           "profile_id": "visual-evidence-remotion-compositor.machine.v1"
         },
         "items": [
@@ -407,7 +407,7 @@
             "fallback": null,
             "id": "disk_capacity",
             "instructions": [
-              "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+              "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
             ],
             "label": "Free disk space",
             "reason": "ready",
@@ -578,7 +578,7 @@
         "attestation_digest": "8c8c5de92732eab156571d08cdfe2abc6b2c56e8cad6d7324f54f278a7d64ee4",
         "attestation_expires_at": "2026-09-10T12:09:30.000Z",
         "ca_trust_mode": "bundled",
-        "contract_digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+        "contract_digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
         "executor_env_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
         "fallbacks_used": [],
         "items": {
@@ -770,7 +770,7 @@
           },
           "code": "setup_required",
           "contract": {
-            "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+            "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
             "profile_id": "visual-evidence-remotion-compositor.machine.v1"
           },
           "items": [
@@ -800,7 +800,7 @@
               "fallback": null,
               "id": "disk_capacity",
               "instructions": [
-                "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+                "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
               ],
               "label": "Free disk space",
               "reason": "ready",
@@ -1065,7 +1065,7 @@
           },
           "code": "setup_required",
           "contract": {
-            "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+            "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
             "profile_id": "visual-evidence-remotion-compositor.machine.v1"
           },
           "items": [
@@ -1095,7 +1095,7 @@
               "fallback": null,
               "id": "disk_capacity",
               "instructions": [
-                "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+                "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
               ],
               "label": "Free disk space",
               "reason": "not_checked",
@@ -1361,7 +1361,7 @@
           },
           "code": "setup_required",
           "contract": {
-            "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+            "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
             "profile_id": "visual-evidence-remotion-compositor.machine.v1"
           },
           "items": [
@@ -1391,7 +1391,7 @@
               "fallback": null,
               "id": "disk_capacity",
               "instructions": [
-                "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+                "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
               ],
               "label": "Free disk space",
               "reason": "ready",
@@ -1657,7 +1657,7 @@
           },
           "code": "setup_required",
           "contract": {
-            "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+            "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
             "profile_id": "visual-evidence-remotion-compositor.machine.v1"
           },
           "items": [
@@ -1687,7 +1687,7 @@
               "fallback": null,
               "id": "disk_capacity",
               "instructions": [
-                "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+                "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
               ],
               "label": "Free disk space",
               "reason": "ready",
@@ -1952,7 +1952,7 @@
           },
           "code": "setup_required",
           "contract": {
-            "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+            "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
             "profile_id": "visual-evidence-remotion-compositor.machine.v1"
           },
           "items": [
@@ -1982,7 +1982,7 @@
               "fallback": null,
               "id": "disk_capacity",
               "instructions": [
-                "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+                "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
               ],
               "label": "Free disk space",
               "reason": "ready",
@@ -2247,7 +2247,7 @@
           },
           "code": "setup_required",
           "contract": {
-            "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+            "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
             "profile_id": "visual-evidence-remotion-compositor.machine.v1"
           },
           "items": [
@@ -2277,7 +2277,7 @@
               "fallback": null,
               "id": "disk_capacity",
               "instructions": [
-                "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+                "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
               ],
               "label": "Free disk space",
               "reason": "not_checked",
@@ -2543,7 +2543,7 @@
           },
           "code": "setup_required",
           "contract": {
-            "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+            "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
             "profile_id": "visual-evidence-remotion-compositor.machine.v1"
           },
           "items": [
@@ -2573,7 +2573,7 @@
               "fallback": null,
               "id": "disk_capacity",
               "instructions": [
-                "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+                "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
               ],
               "label": "Free disk space",
               "reason": "ready",
@@ -2833,7 +2833,7 @@
           "attestation_digest": "3311a842a3253eff3885557058a0007da990676df62caac30162ef41e1b1ba68",
           "attestation_expires_at": "2026-09-10T12:09:30.000Z",
           "ca_trust_mode": "bundled",
-          "contract_digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+          "contract_digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
           "executor_env_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
           "fallbacks_used": [
             {
@@ -3030,7 +3030,7 @@
           "attestation_digest": "8c8c5de92732eab156571d08cdfe2abc6b2c56e8cad6d7324f54f278a7d64ee4",
           "attestation_expires_at": "2026-09-10T12:09:30.000Z",
           "ca_trust_mode": "bundled",
-          "contract_digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+          "contract_digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
           "executor_env_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
           "fallbacks_used": [],
           "items": {
@@ -3216,7 +3216,7 @@
           "attestation_digest": "94699665b6491c8ec03a2cdd9447f9d0943343a6c4b7a38e2d31cbc15385940f",
           "attestation_expires_at": "2026-09-10T12:09:30.000Z",
           "ca_trust_mode": "bundled",
-          "contract_digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+          "contract_digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
           "executor_env_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
           "fallbacks_used": [],
           "items": {
@@ -3406,7 +3406,7 @@
           },
           "code": "setup_required",
           "contract": {
-            "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+            "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
             "profile_id": "visual-evidence-remotion-compositor.machine.v1"
           },
           "items": [
@@ -3436,7 +3436,7 @@
               "fallback": null,
               "id": "disk_capacity",
               "instructions": [
-                "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+                "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
               ],
               "label": "Free disk space",
               "reason": "ready",
@@ -3694,7 +3694,7 @@
           "attestation_digest": "c913888c1193702aaee8438920ec88af24290b43ef5087083f4c627f8a4f5e55",
           "attestation_expires_at": "2026-09-10T12:09:30.000Z",
           "ca_trust_mode": "system",
-          "contract_digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+          "contract_digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
           "executor_env_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
           "fallbacks_used": [],
           "items": {
@@ -3886,7 +3886,7 @@
           },
           "code": "setup_required",
           "contract": {
-            "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+            "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
             "profile_id": "visual-evidence-remotion-compositor.machine.v1"
           },
           "items": [
@@ -3916,7 +3916,7 @@
               "fallback": null,
               "id": "disk_capacity",
               "instructions": [
-                "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+                "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
               ],
               "label": "Free disk space",
               "reason": "ready",
@@ -4181,7 +4181,7 @@
           },
           "code": "setup_required",
           "contract": {
-            "digest": "1289aa4fee74f1f7109a937e61b1c3c7440a3742ea7f01fc7a1dd1b8a619b07c",
+            "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
             "profile_id": "visual-evidence-remotion-compositor.machine.v1"
           },
           "items": [
@@ -4211,7 +4211,7 @@
               "fallback": null,
               "id": "disk_capacity",
               "instructions": [
-                "At least 20 GB must be free on the drive that holds the Implexa Agents folder."
+                "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
               ],
               "label": "Free disk space",
               "reason": "stale",
@@ -4371,6 +4371,304 @@
             "online": true
           },
           "reason": "attestation_stale",
+          "title": "Setup required before this agent can run."
+        }
+      }
+    },
+    "workspace_disk_short": {
+      "attestation": {
+        "attestation_type": "machine_capability_readiness",
+        "attestation_version": 1,
+        "checked_at": "2026-09-10T11:59:30.000Z",
+        "executor_env_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "items": {
+          "cli_auth:higgsfield": {
+            "checked_at": "2026-09-10T11:59:30.000Z",
+            "kind": "cli_auth",
+            "status": "ready"
+          },
+          "dependency_cache": {
+            "checked_at": "2026-09-10T11:59:30.000Z",
+            "kind": "dependency_cache",
+            "status": "ready"
+          },
+          "disk_capacity": {
+            "checked_at": "2026-09-10T12:00:00.000Z",
+            "free_bytes": 7228882944,
+            "kind": "disk_capacity",
+            "status": "ready"
+          },
+          "local_cli:higgsfield": {
+            "checked_at": "2026-09-10T11:59:30.000Z",
+            "executable_identity_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "kind": "local_cli",
+            "status": "ready",
+            "version": "1.1.20"
+          },
+          "managed_node_runtime": {
+            "checked_at": "2026-09-10T11:59:30.000Z",
+            "kind": "managed_node_runtime",
+            "source": "ambient",
+            "status": "ready",
+            "supports_system_ca": true,
+            "version": "22.23.2"
+          },
+          "media_tool:ffmpeg": {
+            "checked_at": "2026-09-10T11:59:30.000Z",
+            "kind": "media_tool",
+            "status": "ready",
+            "version": "8.1.1"
+          },
+          "media_tool:ffprobe": {
+            "checked_at": "2026-09-10T11:59:30.000Z",
+            "kind": "media_tool",
+            "status": "ready",
+            "version": "8.1.1"
+          },
+          "npm_registry_tls": {
+            "ca_trust_mode": "bundled",
+            "checked_at": "2026-09-10T11:59:30.000Z",
+            "kind": "npm_registry_tls",
+            "npm_config_policy": "default",
+            "npm_registry_verified": true,
+            "npm_strict_ssl": true,
+            "status": "ready"
+          },
+          "npm_runtime": {
+            "checked_at": "2026-09-10T11:59:30.000Z",
+            "kind": "npm_runtime",
+            "status": "ready",
+            "version": "10.9.8"
+          },
+          "provider_model_access:higgsfield": {
+            "checked_at": "2026-09-10T11:59:30.000Z",
+            "kind": "provider_model_access",
+            "models_available": [
+              "kling3_0",
+              "minimax-2"
+            ],
+            "status": "ready"
+          }
+        },
+        "machine_id": "mac-mini-a",
+        "worker_version": "0.4.7"
+      },
+      "expect": {
+        "item": "disk_capacity",
+        "ok": false,
+        "reason": "required_capability_not_ready",
+        "state": "insufficient"
+      },
+      "machine": {
+        "id": "mac-mini-a",
+        "label": "Mac mini (studio)",
+        "online": true
+      },
+      "verdict": {
+        "ok": false,
+        "setupRequired": {
+          "actions": [
+            "open_setup",
+            "recheck",
+            "cancel"
+          ],
+          "agent": {
+            "slug": "visual-evidence-remotion-compositor",
+            "workflow_version_id": "33333333-3333-4333-8333-333333333333"
+          },
+          "code": "setup_required",
+          "contract": {
+            "digest": "da705bb67df7031bcd0c3897fe03bb40ddaed2f99c18dec75d31b82e171e8ce4",
+            "profile_id": "visual-evidence-remotion-compositor.machine.v1"
+          },
+          "items": [
+            {
+              "actions": [
+                "recheck"
+              ],
+              "capability_key": "dependency_cache",
+              "fallback": "Dependencies will be downloaded from the registry during the run",
+              "id": "dependency_cache",
+              "instructions": [
+                "Optional: a verified npm cache lets the project install offline."
+              ],
+              "label": "Offline dependency cache",
+              "reason": "ready",
+              "required": false,
+              "setupTitle": "Warm the npm cache",
+              "state": "ready",
+              "stateLabel": "Ready"
+            },
+            {
+              "actions": [
+                "free_disk",
+                "recheck"
+              ],
+              "capability_key": "disk_capacity",
+              "diskShortfall": "3.3 GiB",
+              "fallback": null,
+              "id": "disk_capacity",
+              "instructions": [
+                "At least 10 GB must be free on the drive that holds the Implexa Agents folder."
+              ],
+              "label": "Free disk space",
+              "reason": "free_bytes_below_minimum",
+              "required": true,
+              "setupTitle": "Free up disk space",
+              "state": "insufficient",
+              "stateLabel": "6.7 GiB free · 10 GiB minimum"
+            },
+            {
+              "actions": [
+                "install_media_tools",
+                "recheck"
+              ],
+              "capability_key": "media_tool:ffmpeg",
+              "fallback": null,
+              "id": "ffmpeg",
+              "instructions": [
+                "ffmpeg is required to encode the final video."
+              ],
+              "label": "ffmpeg",
+              "reason": "ready",
+              "required": true,
+              "setupTitle": "Install ffmpeg",
+              "state": "ready",
+              "stateLabel": "Ready"
+            },
+            {
+              "actions": [
+                "install_media_tools",
+                "recheck"
+              ],
+              "capability_key": "media_tool:ffprobe",
+              "fallback": null,
+              "id": "ffprobe",
+              "instructions": [
+                "ffprobe is required to verify the final video."
+              ],
+              "label": "ffprobe",
+              "reason": "ready",
+              "required": true,
+              "setupTitle": "Install ffprobe",
+              "state": "ready",
+              "stateLabel": "Ready"
+            },
+            {
+              "actions": [
+                "sign_in_cli",
+                "recheck"
+              ],
+              "capability_key": "cli_auth:higgsfield",
+              "fallback": null,
+              "id": "higgsfield_auth",
+              "instructions": [
+                "Sign in to the Higgsfield CLI on this Mac. Implexa only checks account status; it never signs in for you or reads the credential."
+              ],
+              "label": "Higgsfield account",
+              "reason": "ready",
+              "required": true,
+              "setupTitle": "Sign in to Higgsfield",
+              "state": "ready",
+              "stateLabel": "Ready"
+            },
+            {
+              "actions": [
+                "install_cli",
+                "recheck"
+              ],
+              "capability_key": "local_cli:higgsfield",
+              "fallback": null,
+              "id": "higgsfield_cli",
+              "instructions": [
+                "Install the Higgsfield CLI so it is on the PATH Implexa gives agents (not only your terminal)."
+              ],
+              "label": "Higgsfield CLI",
+              "reason": "ready",
+              "required": true,
+              "setupTitle": "Install the Higgsfield CLI",
+              "state": "ready",
+              "stateLabel": "Ready"
+            },
+            {
+              "actions": [
+                "sign_in_cli",
+                "recheck"
+              ],
+              "capability_key": "provider_model_access:higgsfield",
+              "fallback": null,
+              "id": "higgsfield_model_access",
+              "instructions": [
+                "Your Higgsfield account must be able to see the Kling 3.0 model. Readiness only lists models; it never generates."
+              ],
+              "label": "Required model access",
+              "reason": "ready",
+              "required": true,
+              "setupTitle": "Confirm Kling model access",
+              "state": "ready",
+              "stateLabel": "Ready"
+            },
+            {
+              "actions": [
+                "install_runtime",
+                "recheck"
+              ],
+              "capability_key": "managed_node_runtime",
+              "fallback": null,
+              "id": "managed_node_runtime",
+              "instructions": [
+                "Install the Implexa-managed Node runtime, or Node 22.19+ / 24.6+ on this Mac."
+              ],
+              "label": "Node runtime",
+              "reason": "ready",
+              "required": true,
+              "setupTitle": "Install a supported Node runtime",
+              "state": "ready",
+              "stateLabel": "Ready"
+            },
+            {
+              "actions": [
+                "recheck"
+              ],
+              "capability_key": "npm_registry_tls",
+              "fallback": null,
+              "id": "npm_registry_tls",
+              "instructions": [
+                "This Mac must reach registry.npmjs.org over strictly verified TLS from the exact Node runtime the agent uses.",
+                "Implexa tries Node's bundled certificates first, then the macOS system trust store. Neither may be disabled."
+              ],
+              "label": "npm registry connection",
+              "reason": "ready",
+              "required": true,
+              "setupTitle": "Fix the npm registry connection",
+              "state": "ready",
+              "stateLabel": "Ready"
+            },
+            {
+              "actions": [
+                "install_runtime",
+                "recheck"
+              ],
+              "capability_key": "npm_runtime",
+              "fallback": null,
+              "id": "npm_runtime",
+              "instructions": [
+                "npm 10.8 or newer must ship with the selected Node runtime."
+              ],
+              "label": "npm",
+              "reason": "ready",
+              "required": true,
+              "setupTitle": "Install a supported npm",
+              "state": "ready",
+              "stateLabel": "Ready"
+            }
+          ],
+          "machine": {
+            "id": "mac-mini-a",
+            "label": "Mac mini (studio)",
+            "online": true
+          },
+          "reason": "required_capability_not_ready",
           "title": "Setup required before this agent can run."
         }
       }

@@ -233,6 +233,72 @@ test('a cold Mac renews readiness and prepares video tools before creating one r
   } finally { r.cleanup(); }
 });
 
+test('a disk review is read-only and only a fresh same-Mac recheck continues the original run', async () => {
+  const card = fixture.scenarios.workspace_disk_short.verdict.setupRequired;
+  const state = { admitAfter: 0, admissionCalls: 0, runRequests: [] as Array<Record<string, unknown>>, rechecks: 0 };
+  const base = backendFor(state);
+  const opens: string[] = [];
+  const r = await render('agent-actions.tsx', props, {
+    backend: (path: string, init: { method?: string; body?: Record<string, unknown> }) => {
+      if (path === '/api/v2/me/run-admission' && !state.admissionCalls) {
+        state.admissionCalls++;
+        throw refusal({ ok: false, setupRequired: card });
+      }
+      return base(path, init);
+    },
+    bridge: {
+      executionMachineId: async () => card.machine.id,
+      openStorageReview: async (id: string) => { opens.push(id); return { ok: true }; },
+      recheckMachineCapabilities: async () => ({ ok: true, machineId: ++state.rechecks === 1 ? 'other-mac' : card.machine.id }),
+    },
+  });
+  try {
+    await r.click(r.getByText('▶ Run now'));
+    await r.click(r.getByText('▶ Run now'));
+    assert.match(r.text(), /Free at least 3.3 GiB more/);
+    assert.match(r.text(), /9 other checks passed/);
+    assert.equal(r.document.querySelectorAll('[data-testid="setup-required-items"] > li').length, 1);
+    await r.click(r.getByText('Find removable Tukido files'));
+    assert.deepEqual(opens, [card.machine.id]);
+    assert.equal(state.runRequests.length, 0);
+    await r.click(r.getByText('Recheck'));
+    assert.equal(state.admissionCalls, 1);
+    assert.equal(state.runRequests.length, 0);
+    const button = r.getByText('Recheck') as HTMLButtonElement;
+    await r.act(async () => { button.click(); button.click(); });
+    assert.equal(state.admissionCalls, 2);
+    assert.equal(state.runRequests.length, 1);
+    assert.equal(state.runRequests[0].executionMachineId, card.machine.id);
+  } finally { r.cleanup(); }
+});
+
+test('a different blocker after the disk recheck replaces the heading and removes the cleanup controls', async () => {
+  const card = fixture.scenarios.workspace_disk_short.verdict.setupRequired;
+  const r = await render('setup-required-gate.tsx', { card, ...props, preAdmit: true }, {
+    exportName: 'SetupRequiredModal',
+    bridge: { executionMachineId: async () => card.machine.id,
+      recheckMachineCapabilities: async () => ({ ok: true, machineId: card.machine.id }) },
+    backend: () => { throw refusal({ ok: false, setupRequired: CARD }); },
+  });
+  try {
+    assert.match(r.text(), /More disk space needed/);
+    await r.click(r.getByText('Recheck'));
+    assert.match(r.text(), /Setup required before this agent can run/);
+    assert.doesNotMatch(r.text(), /More disk space needed|Find removable Tukido files/);
+  } finally { r.cleanup(); }
+});
+
+test('a Desktop without the new bridge gives menu instructions without retrying or deleting', async () => {
+  const card = fixture.scenarios.workspace_disk_short.verdict.setupRequired;
+  const r = await render('setup-required-card.tsx', { card, ...props, preAdmit: true }, {
+    bridge: { executionMachineId: async () => card.machine.id },
+  });
+  try {
+    await r.click(r.getByText('Find removable Tukido files'));
+    assert.match(r.text(), /Storage… → Show what would be removed/);
+  } finally { r.cleanup(); }
+});
+
 test('video tools show the measured shortfall and Recheck prepares the same version before first birth', async () => {
   const state = { admitAfter: 0, admissionCalls: 0, runRequests: [] as Array<Record<string, unknown>>, rechecks: 0 };
   const base = backendFor(state);
