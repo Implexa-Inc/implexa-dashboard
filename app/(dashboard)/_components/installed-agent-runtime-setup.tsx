@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { appDeepLink } from '@/lib/desktop';
+import { StorageRecovery } from './setup-required-card';
 import {
   installedRuntimeSetupHref, prepareInstalledRuntime,
   type InstalledRuntimeSetupResult, type InstalledRuntimeTarget,
@@ -52,6 +53,7 @@ export function InstalledAgentRuntimeSetup({ target, result, recheck }: {
   })();
   return <div className="my-3 text-reading text-ink-300">
     <p role="status">{message}</p>
+    {result.reason === 'disk_space_required' && <StorageRecovery machineId={target.machineId} />}
     {result.reason === 'desktop_required'
       ? <a className="btn-primary mt-3 inline-flex" href={appDeepLink(installedRuntimeSetupHref(target))}>Open Setup in Tukido</a>
       : !['platform_unsupported', 'desktop_update_required'].includes(result.reason)

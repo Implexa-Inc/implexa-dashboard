@@ -16,10 +16,10 @@
  *   • sign_in_cli         → the vendor's own sign-in in a terminal; Implexa
  *                           only re-checks account STATUS afterwards, never
  *                           the credential;
- *   • free_disk           → Finder on this computer, then Recheck;
+ *   • free_disk           → local review on the selected computer, then Recheck;
  *   • recheck             → Desktop re-probes + re-attests (only when it IS
  *                           the selected computer), then the backend re-decides.
- * The backend's own instructions are rendered verbatim under each item. The
+ * For storage, use measured state instead of historical static instructions. The
  * page never decides readiness from the bridge; it renders the backend's
  * answer — and when that answer cannot be refreshed, it shows NO readiness at
  * all rather than a stale "Ready to run".
@@ -28,7 +28,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
-import { SETUP_ACTION_COPY, type SetupRequiredCard } from '@/lib/setup-required';
+import { isStorageShortage, SETUP_ACTION_COPY, type SetupRequiredCard } from '@/lib/setup-required';
+import { StorageRecovery } from '../../../_components/setup-required-card';
 
 type InstallResult = { ok: boolean; installed?: boolean; error?: string; message?: string; installUrl?: string | null };
 type RuntimeResult = { ok: boolean; error?: string; message?: string };
@@ -37,7 +38,6 @@ type Bridge = {
   executionMachineId?: () => Promise<string>;
   installTool?: (key: string) => Promise<InstallResult>;
   requestInstallMediaRuntime?: () => Promise<RuntimeResult>;
-  revealPath?: (absPath: string) => Promise<{ ok: boolean; error?: string }> | void;
 };
 function bridge(): Bridge | null {
   if (typeof window === 'undefined') return null;
@@ -53,7 +53,7 @@ export type Read = {
   ok: boolean; classified: boolean; admitted?: boolean;
   requirements: { requirements: Requirement[] } | null;
   machine?: { id: string | null; label?: string | null; online?: boolean } | null;
-  items?: Array<{ id: string; required?: boolean; state: string; stateLabel?: string; reason?: string }>;
+  items?: Array<{ id: string; required?: boolean; state: string; stateLabel?: string; reason?: string; diskShortfall?: string }>;
   setupRequired?: SetupRequiredCard | null;
 };
 
@@ -65,7 +65,7 @@ const STATE_LABELS: Record<string, string> = {
   insufficient: 'Not enough free space', probe_failed: 'Could not be checked', probe_unsupported: 'Not verified', degraded: 'Available with limits',
   not_checked: 'Not checked yet', stale: 'Check expired', fallback: 'Using fallback',
 };
-const ACTION_ORDER = ['install_runtime', 'install_cli', 'install_media_tools', 'sign_in_cli', 'free_disk'];
+const ACTION_ORDER = ['install_runtime', 'install_cli', 'install_media_tools', 'sign_in_cli'];
 
 export default function MachineSetupClient({ slug, machineId = null, workflowVersionId = null }: { slug: string; machineId?: string | null; workflowVersionId?: string | null }) {
   const [read, setRead] = useState<Read | null>(null);
@@ -91,6 +91,9 @@ export default function MachineSetupClient({ slug, machineId = null, workflowVer
       // The FROZEN version when a continuation opened this page; the agent's
       // current version otherwise. (The backend refuses a version of another agent.)
       const res = await callBackend(`/api/v2/me/machine-capabilities?slug=${encodeURIComponent(slug)}${target ? `&machineId=${encodeURIComponent(target)}` : ''}${workflowVersionId ? `&workflowVersionId=${encodeURIComponent(workflowVersionId)}` : ''}`, { jwt: session?.access_token });
+      if (res?.ok !== true || (target && res.machine?.id && res.machine.id !== target)) {
+        throw new Error('Couldn’t confirm the requirements for the selected computer.');
+      }
       setRead(res as Read);
       setStale(false);
     } catch (e) {
@@ -145,11 +148,6 @@ export default function MachineSetupClient({ slug, machineId = null, workflowVer
         setNote(`Sign in with the vendor’s CLI in a terminal on this computer (Tukido never captures the credential), then Recheck. ${(req.setup.instructions || []).join(' ')}`.trim());
         return;
       }
-      if (action === 'free_disk') {
-        if (native?.revealPath) { try { await native.revealPath('/'); } catch { /* Finder unavailable */ } }
-        setNote('Free up space on this computer, then Recheck.');
-        return;
-      }
     } finally { setBusy(null); }
   }
 
@@ -182,14 +180,17 @@ export default function MachineSetupClient({ slug, machineId = null, workflowVer
           const st = stateFor.get(req.id);
           const state = stale ? 'not_checked' : (st?.state || 'not_checked');
           const ready = state === 'ready';
+          const isDisk = req.kind === 'disk_capacity';
+          const shortage = isDisk && req.required && !stale && read.machine?.online === true && st &&
+            isStorageShortage(st) && req.setup.actions.some(action => action === 'free_disk');
           const label = stale ? 'Not verified' : ((st as { stateLabel?: string } | undefined)?.stateLabel || STATE_LABELS[state] || 'Not verified');
           const actions = ACTION_ORDER.filter((a) => req.setup.actions.includes(a));
           return (
-            <li key={req.id} className="card px-4 py-3 flex items-start justify-between gap-4" data-testid={`machine-setup-item-${req.id}`}>
+            <li key={req.id} className="card px-4 py-3 flex flex-wrap items-start justify-between gap-3" data-testid={`machine-setup-item-${req.id}`}>
               <div className="min-w-0">
                 <div className="text-secondary text-ink-100">{req.label}{req.required ? '' : <span className="ml-1 text-secondary text-ink-500">optional{req.fallback ? ` · fallback: ${req.fallback.mode_label}` : ''}</span>}</div>
-                <div className="text-secondary text-ink-500">{req.setup.title}</div>
-                {!ready && Array.isArray(req.setup.instructions) && req.setup.instructions.length ? (
+                <div className="text-secondary text-ink-500">{isDisk ? 'Drive holding the agent workspace' : req.setup.title}</div>
+                {!isDisk && !ready && Array.isArray(req.setup.instructions) && req.setup.instructions.length ? (
                   <ol className="mt-1.5 list-decimal pl-4 text-secondary text-ink-400 flex flex-col gap-0.5" data-testid={`machine-setup-instructions-${req.id}`}>
                     {req.setup.instructions.map((step, index) => <li key={index}>{step}</li>)}
                   </ol>
@@ -205,7 +206,9 @@ export default function MachineSetupClient({ slug, machineId = null, workflowVer
                   </div>
                 ) : null}
               </div>
-              <div className={`flex-none text-secondary ${ready ? 'text-success-600 dark:text-success-400' : req.required ? 'text-state-fail' : 'text-ink-400'}`}>{req.label} — {label}</div>
+              <div className={`min-w-0 text-secondary ${ready ? 'text-success-600 dark:text-success-400' : req.required ? 'text-state-fail' : 'text-ink-400'}`}>{isDisk ? label : `${req.label} — ${label}`}</div>
+              {shortage && <div className="basis-full"><StorageRecovery machineId={read.machine?.id ?? null}
+                shortfall={st.diskShortfall} disabled={!!busy} /></div>}
             </li>
           );
         })}

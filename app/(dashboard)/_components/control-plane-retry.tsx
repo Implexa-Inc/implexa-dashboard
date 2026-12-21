@@ -18,7 +18,8 @@ import { useRouter } from 'next/navigation';
 import { callBackend } from '@/lib/api';
 import { createClient } from '@/lib/supabase/client';
 import { prepareInstalledRuntime, installedRuntimeSetupHref } from '@/lib/installed-agent-runtime';
-import { setupRequiredFromBody } from '@/lib/setup-required';
+import { isStorageShortage, machineCopy, setupRequiredFromBody, setupTargetFor } from '@/lib/setup-required';
+import { StorageRecovery } from './setup-required-card';
 import {
   describeControlPlaneRetry, retryConfirmed, mayClaimNoWork,
   RETRY_SAFELY_LABEL, RETRY_SAFELY_DISTINCTION, RUN_AGAIN_DISTINCTION, NO_WORK_CLAIM, QUEUED_RECEIPT,
@@ -81,6 +82,10 @@ export function ControlPlaneRetry({ requestId, runId }: { requestId: string; run
   const presentation = describeControlPlaneRetry(eligibility);
   const setupCard = setupRequiredFromBody(eligibility);
   const runtimeSetup = setupCard?.reason === 'managed_runtime_setup_required' ? setupCard : null;
+  const disk = presentation.state === 'available' && setupCard?.reason === 'required_capability_not_ready'
+    && setupCard.agent?.workflow_version_id === presentation.workflowVersionId && setupCard.machine.id
+    ? setupCard.items.find(isStorageShortage) : null;
+  const diskSetup = disk && setupCard ? setupTargetFor(setupCard) : null;
   const judgeReview = 'judgeReview' in presentation && presentation.judgeReview === true;
   if (queued || presentation.state === 'queued') {
     return (
@@ -198,6 +203,12 @@ export function ControlPlaneRetry({ requestId, runId }: { requestId: string; run
       {mayClaimNoWork(presentation) && !judgeReview && (
         <p className="mt-1 text-secondary text-ink-300 leading-relaxed">{NO_WORK_CLAIM}</p>
       )}
+      {disk && setupCard && diskSetup && <div className="mt-2 text-secondary text-ink-300">
+        <p>At the last check on {machineCopy(setupCard)}, the drive was low on space. {disk.stateLabel}
+          {disk.diskShortfall && ` · ${disk.diskShortfall} short at that time`}</p>
+        <StorageRecovery machineId={setupCard.machine.id} disabled={busy || confirming} />
+        <a className="underline" href={diskSetup.path}>Check current space in Setup</a>
+      </div>}
       {runtimeSetup?.agent?.slug && <p className="mt-2 text-secondary text-ink-300">
         Prepare the agent’s tools on the original Mac before retrying.{' '}
         <a className="underline" href={installedRuntimeSetupHref({ slug: runtimeSetup.agent.slug })}>Open agent Setup</a>

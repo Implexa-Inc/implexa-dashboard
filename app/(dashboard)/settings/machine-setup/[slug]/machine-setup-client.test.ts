@@ -71,7 +71,7 @@ test('the page reads THE selected machine (segment) — never the bridge’s —
   } finally { r.cleanup(); }
 });
 
-test('every backend action kind is routed to an explicit control (runtime, media tools, sign-in, free disk)', async () => {
+test('tool actions are explicit and a missing disk reading cannot prompt cleanup', async () => {
   const state = { reads: [] as string[] };
   const calls: string[] = [];
   const notReady = { ...CARD, items: CARD.items.map((item) => ({ ...item, state: item.id === 'dependency_cache' ? 'ready' : 'missing', stateLabel: 'Not installed' })) };
@@ -90,15 +90,49 @@ test('every backend action kind is routed to an explicit control (runtime, media
   try {
     await settle(r);
     const actions = new Set(Array.from(r.document.querySelectorAll('[data-action]')).map((el) => el.getAttribute('data-action')));
-    assert.deepEqual([...actions].sort(), ['free_disk', 'install_cli', 'install_media_tools', 'install_runtime', 'sign_in_cli']);
+    assert.deepEqual([...actions].sort(), ['install_cli', 'install_media_tools', 'install_runtime', 'sign_in_cli']);
     await r.click(r.document.querySelector('[data-action="install_runtime"]')!); await settle(r);
     await r.click(r.document.querySelector('[data-action="install_media_tools"]')!); await settle(r);
     await r.click(r.document.querySelector('[data-action="sign_in_cli"]')!); await settle(r);
     assert.match(r.text(), /Sign in with the vendor’s CLI in a terminal on this computer \(Tukido never captures the credential\)/);
-    await r.click(r.document.querySelector('[data-action="free_disk"]')!); await settle(r);
-    assert.deepEqual(calls, ['runtime', 'install:ffmpeg', 'reveal']);
+    assert.equal(r.document.querySelector('[data-action="free_disk"]'), null);
+    assert.deepEqual(calls, ['runtime', 'install:ffmpeg']);
     await r.click(recheckButton(r)); await settle(r);
     assert.equal(calls[calls.length - 1], 'recheck', 'same machine → the bridge re-probes');
+  } finally { r.cleanup(); }
+});
+
+test('measured disk shortage opens a local review only on the selected computer and disappears on refresh failure', async () => {
+  const card = fixture.scenarios.workspace_disk_short.verdict.setupRequired;
+  const calls: string[] = [];
+  let here = 'other-computer';
+  let failed = false;
+  const r = await render(COMPONENT, { slug: fixture.agentSlug, machineId: card.machine.id }, {
+    backend: () => {
+      if (failed) throw new Error('offline');
+      return { ok: true, classified: true, requirements: view, admitted: false, machine: card.machine, items: card.items, setupRequired: card };
+    },
+    bridge: {
+      executionMachineId: async () => here,
+      openStorageReview: async (id: string) => { calls.push(id); return { ok: true }; },
+    },
+  });
+  try {
+    await settle(r);
+    assert.match(r.text(), /6.7 GiB free · 10 GiB minimum/);
+    assert.match(r.text(), /Free at least 3.3 GiB more/);
+    assert.match(r.text(), /Free space manually/);
+    assert.doesNotMatch(r.text(), /10 GB must be free/);
+    await r.click(r.document.querySelector('[data-action="free_disk"]')!); await settle(r);
+    assert.match(r.text(), /Mac named above/);
+    assert.deepEqual(calls, []);
+    here = card.machine.id;
+    await r.click(r.document.querySelector('[data-action="free_disk"]')!); await settle(r);
+    assert.deepEqual(calls, [here]);
+    failed = true;
+    await r.click(recheckButton(r)); await settle(r);
+    assert.equal(r.document.querySelector('[data-action="free_disk"]'), null);
+    assert.doesNotMatch(r.text(), /3.3 GiB/);
   } finally { r.cleanup(); }
 });
 

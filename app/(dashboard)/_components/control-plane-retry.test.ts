@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { render } from '../../../lib/test/render.ts';
+import fixture from '../../../test-fixtures/generated/capability-admission.v1.json' with { type: 'json' };
 
 const REQUEST = '414249d0-3715-4493-a45c-1f070724b502';
 const RUN = 'f2eb0cae-2093-4626-8c49-f84bf4b71383';
@@ -25,6 +26,27 @@ const backend = (opts: { eligibility?: unknown; post?: (init: unknown) => unknow
   if (method === 'GET') return opts.eligibility ?? ELIGIBLE;
   return opts.post ? opts.post(init) : { ok: true, requeued: true, alreadyQueued: false, drainRetryEpoch: 3, grantId: GRANT };
 };
+
+test('a saved prelaunch storage refusal offers a local review without redeeming the retry grant', async () => {
+  const card = fixture.scenarios.workspace_disk_short.verdict.setupRequired;
+  let posts = 0;
+  const opened: string[] = [];
+  const r = await render('control-plane-retry.tsx', { requestId: REQUEST, runId: RUN }, {
+    backend: backend({ eligibility: { ...ELIGIBLE, failureCode: 'capability_setup_required',
+      workflowVersionId: card.agent.workflow_version_id, setupRequired: card }, post: () => { posts++; } }),
+    bridge: { ...NO_LOCAL_BRIDGE, executionMachineId: async () => card.machine.id,
+      openStorageReview: async (id: string) => { opened.push(id); return { ok: true }; } },
+  });
+  try {
+    await settle(r);
+    assert.match(r.text(), /At the last check on Mac mini/);
+    const link = r.getByText('Check current space in Setup').getAttribute('href');
+    assert.ok(link?.includes('/machine/' + card.machine.id + '/version/' + card.agent.workflow_version_id));
+    await r.click(button(r, 'Find removable Tukido files'));
+    assert.deepEqual(opened, [card.machine.id]);
+    assert.equal(posts, 0);
+  } finally { r.cleanup(); }
+});
 
 test('paid prelaunch recovery uses the same owner grant, without a parent no-work claim', async () => {
   const r = await render('control-plane-retry.tsx', { requestId: REQUEST, runId: RUN }, {

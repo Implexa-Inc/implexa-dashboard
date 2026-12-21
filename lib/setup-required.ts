@@ -25,6 +25,8 @@ export type SetupRequiredItem = {
   state: SetupItemState | string;
   /** Customer-safe state label, rendered verbatim ("Not installed"). */
   stateLabel: string;
+  /** Rounded up by the producer, separately from the two display labels. */
+  diskShortfall?: string;
   reason?: string;
   actions?: SetupAction[] | string[];
   setupTitle?: string;
@@ -154,6 +156,9 @@ export function versionContractRefusalFromBody(body: unknown): VersionContractRe
 /** Why the card was raised, in the user's terms. Reason codes are the backend's closed set. */
 export function setupReasonCopy(card: SetupRequiredCard): string {
   if (card.reason === VIDEO_TOOLS_STORAGE_REASON) return 'Free space on this drive, then recheck to continue with the same inputs.';
+  if (card.reason === 'required_capability_not_ready' && blockingItems(card).some(isStorageShortage)) {
+    return 'Free up space on the drive that holds your agent workspace, then choose Recheck.';
+  }
   switch (card.reason) {
     case 'machine_offline': return 'This computer has not reported to Tukido in the last few minutes. Open the Tukido app on it, then Recheck.';
     case 'machine_unavailable': return 'No computer has reported to Tukido yet. Open the Tukido app on the Mac that should run this agent.';
@@ -164,6 +169,11 @@ export function setupReasonCopy(card: SetupRequiredCard): string {
     case 'attestation_foreign_machine': return 'The setup check on file belongs to a different computer. Recheck on the selected one.';
     default: return 'Some requirements are not ready on the selected computer. Set them up, then Recheck to continue the same run.';
   }
+}
+
+/** Never turn a stale or missing measurement into a request to delete files. */
+export function isStorageShortage(item: { id: string; state: string; required?: boolean }) {
+  return item.id === 'disk_capacity' && item.state === 'insufficient' && item.required === true;
 }
 
 /** "Checking: Mac mini (studio)" — which computer readiness belongs to. */
