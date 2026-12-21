@@ -411,7 +411,7 @@ export default async function WorkflowDetailPage({
         pendingQuestions={pendingQuestions} blockingQuestions={blockingQuestions}
         workflowVersionId={option.publishedRunCheck.versionId} activeVersionNumber={option.versionNumber}
         inputContract={option.inputContract} inputContractDigest={option.inputContractDigest}
-        publishedTarget={{ accountId: session.user.id, agentFamilyId: option.agentFamilyId, pin: option.publishedRunCheck }}/>
+        publishedTarget={{ judgePolicy, accountId: session.user.id, agentFamilyId: option.agentFamilyId, pin: option.publishedRunCheck }}/>
     </>);
   }
 

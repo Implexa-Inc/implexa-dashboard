@@ -35,14 +35,14 @@ test('a buyer or wrong-family read cannot authorize a publisher check or trigger
   }
 });
 
-async function openCheck() {
+async function openCheck(judgePolicy = 'observe') {
   const starts: unknown[] = [];
   let account = accountId;
   const r = await render('agent-actions.tsx', {
     name: 'Synthetic test', slug, isActive:true, presentation:'dock', runLabel:'Review inputs',
     activeVersionNumber:option.versionNumber, workflowVersionId:pin.versionId,
     inputContract:option.inputContract, inputContractDigest:option.inputContractDigest,
-    publishedTarget:{accountId, agentFamilyId:parent.agentFamilyId, pin},
+    publishedTarget:{judgePolicy, accountId, agentFamilyId:parent.agentFamilyId, pin},
   }, {
     auth:{getSession:async()=>({data:{session:{access_token:'synthetic', user:{id:account}}}})},
     bridge:{
@@ -81,4 +81,18 @@ for (const changed of [false,true]) test(changed ? 'account switch stops the han
   assert.equal(body.requiredMachineId,f.selection.requiredMachineId);
   assert.equal(body.trainingTest,undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(starts)),[{preparationId:f.posted.body.preparation.id,selectionIds:[f.selection.selectionId]}]);
+});
+
+for (const [mode, label] of [
+  ['observe', 'Judge on. Automatic repairs are off.'],
+  ['every_run', 'Judge on. Automatic repairs may use more of your subscription.'],
+  ['off', 'Automatic repairs are off. This version may still require a Judge review.'],
+  ['unknown', 'Judge and repair settings could not be verified.'],
+]) test('published input review shows the existing quality setting for '+mode, async t => {
+  const {r, starts} = await openCheck(mode);
+  t.after(r.cleanup);
+  await r.click(r.getByText('Review inputs'));
+  assert.ok(r.document.body.textContent!.includes(label));
+  assert.equal(r.calls.backend.filter(c => (c.init as {method?:string}).method==='POST').length, 0);
+  assert.equal(starts.length, 0);
 });
