@@ -1,0 +1,276 @@
+{
+  "proposal": {
+    "draftId": "3bf99268-27e9-42a3-a6df-297d21f60b9b",
+    "brief": "Audit local SEO visibility, profiles, business listings, rank tracking, metadata, geo, local maps, sitemap, links, templates, schema, wordpress, competitor gaps and HTML. Provide a ranked list of improvements.",
+    "topic": "local seo",
+    "items": [
+      {
+        "kind": "repository",
+        "name": "seo-command-center",
+        "author": "testedmedia",
+        "description": "Self-hosted SEO platform: rank tracking, keyword research, competitor gaps, AI Overview visibility, site audits, link gaps, and local map-pack grids — for ~$4/month on DataForSEO instead of $139/month",
+        "license": "MIT",
+        "stars": 32,
+        "commit": "41b9603968588d9a6175248c653107b82173391a",
+        "url": "https://github.com/testedmedia/seo-command-center/tree/41b9603968588d9a6175248c653107b82173391a",
+        "receipt": "-sk9siVXXNxOP01_g0hF9O7pFe1EHv-YZfgv90sq8hjMl3ILGUq8UUwkKX4TkK9qUfe6hHUaz2uqwQvhy0sUDFsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJzZW8tY29tbWFuZC1jZW50ZXIiLCJhdXRob3IiOiJ0ZXN0ZWRtZWRpYSIsImRlc2NyaXB0aW9uIjoiU2VsZi1ob3N0ZWQgU0VPIHBsYXRmb3JtOiByYW5rIHRyYWNraW5nLCBrZXl3b3JkIHJlc2VhcmNoLCBjb21wZXRpdG9yIGdhcHMsIEFJIE92ZXJ2aWV3IHZpc2liaWxpdHksIHNpdGUgYXVkaXRzLCBsaW5rIGdhcHMsIGFuZCBsb2NhbCBtYXAtcGFjayBncmlkcyDigJQgZm9yIH4kNC9tb250aCBvbiBEYXRhRm9yU0VPIGluc3RlYWQgb2YgJDEzOS9tb250aCIsImxpY2Vuc2UiOiJNSVQiLCJzdGFycyI6MzIsImNvbW1pdCI6IjQxYjk2MDM5Njg1ODhkOWE2MTc1MjQ4YzY1MzEwN2I4MjE3MzM5MWEiLCJ1cmwiOiJodHRwczovL2dpdGh1Yi5jb20vdGVzdGVkbWVkaWEvc2VvLWNvbW1hbmQtY2VudGVyL3RyZWUvNDFiOTYwMzk2ODU4OGQ5YTYxNzUyNDhjNjUzMTA3YjgyMTczMzkxYSJ9XQ"
+      },
+      {
+        "kind": "repository",
+        "name": "local-seo-and-business-listings",
+        "author": "rgelhausen",
+        "description": "Local SEO and Business Listings Wordpress Plugin - Optimize your website with a Step By Step Actionable Local SEO Guide, a host of Local SEO Tools, and identify missing or incorrect business listings.",
+        "license": "GPL-2.0",
+        "stars": 10,
+        "commit": "8c38ed5c4c8b74926b75e5e75181fca7b9b979a5",
+        "url": "https://github.com/rgelhausen/local-seo-and-business-listings/tree/8c38ed5c4c8b74926b75e5e75181fca7b9b979a5",
+        "receipt": "6gqJ2rNHp38fjBIa4Os66MbizT-zDlh7B77Rg8snBPYDSaryvZheGXgOffkPX-Ar4QQXPYcogBoEyE6H_pFkCVsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJsb2NhbC1zZW8tYW5kLWJ1c2luZXNzLWxpc3RpbmdzIiwiYXV0aG9yIjoicmdlbGhhdXNlbiIsImRlc2NyaXB0aW9uIjoiTG9jYWwgU0VPIGFuZCBCdXNpbmVzcyBMaXN0aW5ncyBXb3JkcHJlc3MgUGx1Z2luIC0gT3B0aW1pemUgeW91ciB3ZWJzaXRlIHdpdGggYSBTdGVwIEJ5IFN0ZXAgQWN0aW9uYWJsZSBMb2NhbCBTRU8gR3VpZGUsIGEgaG9zdCBvZiBMb2NhbCBTRU8gVG9vbHMsIGFuZCBpZGVudGlmeSBtaXNzaW5nIG9yIGluY29ycmVjdCBidXNpbmVzcyBsaXN0aW5ncy4iLCJsaWNlbnNlIjoiR1BMLTIuMCIsInN0YXJzIjoxMCwiY29tbWl0IjoiOGMzOGVkNWM0YzhiNzQ5MjZiNzVlNWU3NTE4MWZjYTdiOWI5NzlhNSIsInVybCI6Imh0dHBzOi8vZ2l0aHViLmNvbS9yZ2VsaGF1c2VuL2xvY2FsLXNlby1hbmQtYnVzaW5lc3MtbGlzdGluZ3MvdHJlZS84YzM4ZWQ1YzRjOGI3NDkyNmI3NWU1ZTc1MTgxZmNhN2I5Yjk3OWE1In1d"
+      },
+      {
+        "kind": "repository",
+        "name": "seo-agent-tools",
+        "author": "loophalt",
+        "description": "14 AI SEO agents + free clickable SEO checker tools — Technical, Schema, Sitemap, On-Page, Meta Tags, Robots.txt, AI Readiness, Images, Local, Backlinks, Competitor, Internal Links, Content Brief and ",
+        "license": "MIT",
+        "stars": 47,
+        "commit": "978bfdd9968b38e0514bdf07272dca78af72675b",
+        "url": "https://github.com/loophalt/seo-agent-tools/tree/978bfdd9968b38e0514bdf07272dca78af72675b",
+        "receipt": "PcQpUy1rjpikcPT2pg_DL78Eb1I5wc7kobN5UWyxt-k4I09fmHgdKhP_VeH52v84hPrEpUpg5yC2a4a8EzpbC1siZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJzZW8tYWdlbnQtdG9vbHMiLCJhdXRob3IiOiJsb29waGFsdCIsImRlc2NyaXB0aW9uIjoiMTQgQUkgU0VPIGFnZW50cyArIGZyZWUgY2xpY2thYmxlIFNFTyBjaGVja2VyIHRvb2xzIOKAlCBUZWNobmljYWwsIFNjaGVtYSwgU2l0ZW1hcCwgT24tUGFnZSwgTWV0YSBUYWdzLCBSb2JvdHMudHh0LCBBSSBSZWFkaW5lc3MsIEltYWdlcywgTG9jYWwsIEJhY2tsaW5rcywgQ29tcGV0aXRvciwgSW50ZXJuYWwgTGlua3MsIENvbnRlbnQgQnJpZWYgYW5kICIsImxpY2Vuc2UiOiJNSVQiLCJzdGFycyI6NDcsImNvbW1pdCI6Ijk3OGJmZGQ5OTY4YjM4ZTA1MTRiZGYwNzI3MmRjYTc4YWY3MjY3NWIiLCJ1cmwiOiJodHRwczovL2dpdGh1Yi5jb20vbG9vcGhhbHQvc2VvLWFnZW50LXRvb2xzL3RyZWUvOTc4YmZkZDk5NjhiMzhlMDUxNGJkZjA3MjcyZGNhNzhhZjcyNjc1YiJ9XQ"
+      },
+      {
+        "kind": "repository",
+        "name": "open-seo-auditor",
+        "author": "darkzOGx",
+        "description": "Open-source Python SEO auditor for local HTML, templates and content. Run 22 technical SEO, GEO, AIO and AEO checks, explore offline reports and catch regressions in CI.",
+        "license": "MIT",
+        "stars": 14,
+        "commit": "c22271b711f254f78f7b83ef9e54fc9f81529600",
+        "url": "https://github.com/darkzOGx/open-seo-auditor/tree/c22271b711f254f78f7b83ef9e54fc9f81529600",
+        "receipt": "4Pspbs0-P86iD1_Pb_zgS98bjoGN8AURTcKbdP025P8OOf290zZpxozBBNtQ9R1apirURas6stUBCuv0aU35BVsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJvcGVuLXNlby1hdWRpdG9yIiwiYXV0aG9yIjoiZGFya3pPR3giLCJkZXNjcmlwdGlvbiI6Ik9wZW4tc291cmNlIFB5dGhvbiBTRU8gYXVkaXRvciBmb3IgbG9jYWwgSFRNTCwgdGVtcGxhdGVzIGFuZCBjb250ZW50LiBSdW4gMjIgdGVjaG5pY2FsIFNFTywgR0VPLCBBSU8gYW5kIEFFTyBjaGVja3MsIGV4cGxvcmUgb2ZmbGluZSByZXBvcnRzIGFuZCBjYXRjaCByZWdyZXNzaW9ucyBpbiBDSS4iLCJsaWNlbnNlIjoiTUlUIiwic3RhcnMiOjE0LCJjb21taXQiOiJjMjIyNzFiNzExZjI1NGY3OGY3YjgzZWY5ZTU0ZmM5ZjgxNTI5NjAwIiwidXJsIjoiaHR0cHM6Ly9naXRodWIuY29tL2Rhcmt6T0d4L29wZW4tc2VvLWF1ZGl0b3IvdHJlZS9jMjIyNzFiNzExZjI1NGY3OGY3YjgzZWY5ZTU0ZmM5ZjgxNTI5NjAwIn1d"
+      },
+      {
+        "kind": "repository",
+        "name": "legends-geogrid",
+        "author": "avalonreset",
+        "description": "legends-geogrid: Open-source Google Maps rank checker, circular-lattice local rank tracker, Street View signage audit studio & vector PDF local SEO reports",
+        "license": "MIT",
+        "stars": 76,
+        "commit": "e704908101bb435a1c4751d3f2bf32b3afeed3ea",
+        "url": "https://github.com/avalonreset/legends-geogrid/tree/e704908101bb435a1c4751d3f2bf32b3afeed3ea",
+        "receipt": "h74EzgDtfnA-AJ8y1JKfAMBPI51iePgdTi56M2f6dz5Xwd_pAP2871HJincSGOYzYJXLK-vs4DtzXp-54DRJCFsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJsZWdlbmRzLWdlb2dyaWQiLCJhdXRob3IiOiJhdmFsb25yZXNldCIsImRlc2NyaXB0aW9uIjoibGVnZW5kcy1nZW9ncmlkOiBPcGVuLXNvdXJjZSBHb29nbGUgTWFwcyByYW5rIGNoZWNrZXIsIGNpcmN1bGFyLWxhdHRpY2UgbG9jYWwgcmFuayB0cmFja2VyLCBTdHJlZXQgVmlldyBzaWduYWdlIGF1ZGl0IHN0dWRpbyAmIHZlY3RvciBQREYgbG9jYWwgU0VPIHJlcG9ydHMiLCJsaWNlbnNlIjoiTUlUIiwic3RhcnMiOjc2LCJjb21taXQiOiJlNzA0OTA4MTAxYmI0MzVhMWM0NzUxZDNmMmJmMzJiM2FmZWVkM2VhIiwidXJsIjoiaHR0cHM6Ly9naXRodWIuY29tL2F2YWxvbnJlc2V0L2xlZ2VuZHMtZ2VvZ3JpZC90cmVlL2U3MDQ5MDgxMDFiYjQzNWExYzQ3NTFkM2YyYmYzMmIzYWZlZWQzZWEifV0"
+      },
+      {
+        "kind": "repository",
+        "name": "local-seo-agent",
+        "author": "youtube-jono",
+        "description": "Eleven Claude Code commands that take a local business from an empty Google Business Profile to a live website, ranked pages and scheduled social posts. Free.",
+        "license": "MIT",
+        "stars": 25,
+        "commit": "ac182a0fa363fa92b0824da664ef3975ad47014c",
+        "url": "https://github.com/youtube-jono/local-seo-agent/tree/ac182a0fa363fa92b0824da664ef3975ad47014c",
+        "receipt": "BijtBjMrZOAuYD5dYVDQHI8JZ3IilG_r5zKDVo9OncSBjgvuOYJhT0-ql0e2mZ1NJW5yuQZnJMn97-FmJYz-DVsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJsb2NhbC1zZW8tYWdlbnQiLCJhdXRob3IiOiJ5b3V0dWJlLWpvbm8iLCJkZXNjcmlwdGlvbiI6IkVsZXZlbiBDbGF1ZGUgQ29kZSBjb21tYW5kcyB0aGF0IHRha2UgYSBsb2NhbCBidXNpbmVzcyBmcm9tIGFuIGVtcHR5IEdvb2dsZSBCdXNpbmVzcyBQcm9maWxlIHRvIGEgbGl2ZSB3ZWJzaXRlLCByYW5rZWQgcGFnZXMgYW5kIHNjaGVkdWxlZCBzb2NpYWwgcG9zdHMuIEZyZWUuIiwibGljZW5zZSI6Ik1JVCIsInN0YXJzIjoyNSwiY29tbWl0IjoiYWMxODJhMGZhMzYzZmE5MmIwODI0ZGE2NjRlZjM5NzVhZDQ3MDE0YyIsInVybCI6Imh0dHBzOi8vZ2l0aHViLmNvbS95b3V0dWJlLWpvbm8vbG9jYWwtc2VvLWFnZW50L3RyZWUvYWMxODJhMGZhMzYzZmE5MmIwODI0ZGE2NjRlZjM5NzVhZDQ3MDE0YyJ9XQ"
+      },
+      {
+        "kind": "repository",
+        "name": "claude-code-seo",
+        "author": "huifer",
+        "description": "Next.js SEO assistant plugin for Claude Code CLI. Automated SEO audits with 100-point scoring across 6 dimensions. Covers metadata, structured data, E-E-A-T, content strategy, local SEO, and backlink ",
+        "license": "MIT",
+        "stars": 111,
+        "commit": "8b723e417c1c7a5db829f211ae3f9e782e04e32a",
+        "url": "https://github.com/huifer/claude-code-seo/tree/8b723e417c1c7a5db829f211ae3f9e782e04e32a",
+        "receipt": "ECRJl7e5FQbwVV-GMGa7dHGtKDsfETG46Hdwi_4cE9chgjGLdO9Cmw_9rPjRhUdPvagPyYA9vC9cifAguGOIClsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJjbGF1ZGUtY29kZS1zZW8iLCJhdXRob3IiOiJodWlmZXIiLCJkZXNjcmlwdGlvbiI6Ik5leHQuanMgU0VPIGFzc2lzdGFudCBwbHVnaW4gZm9yIENsYXVkZSBDb2RlIENMSS4gQXV0b21hdGVkIFNFTyBhdWRpdHMgd2l0aCAxMDAtcG9pbnQgc2NvcmluZyBhY3Jvc3MgNiBkaW1lbnNpb25zLiBDb3ZlcnMgbWV0YWRhdGEsIHN0cnVjdHVyZWQgZGF0YSwgRS1FLUEtVCwgY29udGVudCBzdHJhdGVneSwgbG9jYWwgU0VPLCBhbmQgYmFja2xpbmsgIiwibGljZW5zZSI6Ik1JVCIsInN0YXJzIjoxMTEsImNvbW1pdCI6IjhiNzIzZTQxN2MxYzdhNWRiODI5ZjIxMWFlM2Y5ZTc4MmUwNGUzMmEiLCJ1cmwiOiJodHRwczovL2dpdGh1Yi5jb20vaHVpZmVyL2NsYXVkZS1jb2RlLXNlby90cmVlLzhiNzIzZTQxN2MxYzdhNWRiODI5ZjIxMWFlM2Y5ZTc4MmUwNGUzMmEifV0"
+      }
+    ]
+  },
+  "saved": {
+    "ok": true,
+    "contractVersion": "agent-creation-brief.v1",
+    "draftId": "3bf99268-27e9-42a3-a6df-297d21f60b9b",
+    "turns": [
+      {
+        "turnId": "f905b02a-6fae-4e5f-87c5-99035ea67a85",
+        "message": "Audit local SEO visibility, profiles, business listings, rank tracking, metadata, geo, local maps, sitemap, links, templates, schema, wordpress, competitor gaps and HTML. Provide a ranked list of improvements.\nFor a text-only QA exercise, accept only the pasted page text and public listing notes supplied by the user at run time. Flag checks that need external evidence. Deliver one short Markdown report. Do not use websites, tools, commands, provider services or scheduling.\n\nTukido public references v1 -sk9siVXXNxOP01_g0hF9O7pFe1EHv-YZfgv90sq8hjMl3ILGUq8UUwkKX4TkK9qUfe6hHUaz2uqwQvhy0sUDFsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJzZW8tY29tbWFuZC1jZW50ZXIiLCJhdXRob3IiOiJ0ZXN0ZWRtZWRpYSIsImRlc2NyaXB0aW9uIjoiU2VsZi1ob3N0ZWQgU0VPIHBsYXRmb3JtOiByYW5rIHRyYWNraW5nLCBrZXl3b3JkIHJlc2VhcmNoLCBjb21wZXRpdG9yIGdhcHMsIEFJIE92ZXJ2aWV3IHZpc2liaWxpdHksIHNpdGUgYXVkaXRzLCBsaW5rIGdhcHMsIGFuZCBsb2NhbCBtYXAtcGFjayBncmlkcyDigJQgZm9yIH4kNC9tb250aCBvbiBEYXRhRm9yU0VPIGluc3RlYWQgb2YgJDEzOS9tb250aCIsImxpY2Vuc2UiOiJNSVQiLCJzdGFycyI6MzIsImNvbW1pdCI6IjQxYjk2MDM5Njg1ODhkOWE2MTc1MjQ4YzY1MzEwN2I4MjE3MzM5MWEiLCJ1cmwiOiJodHRwczovL2dpdGh1Yi5jb20vdGVzdGVkbWVkaWEvc2VvLWNvbW1hbmQtY2VudGVyL3RyZWUvNDFiOTYwMzk2ODU4OGQ5YTYxNzUyNDhjNjUzMTA3YjgyMTczMzkxYSJ9XQ.6gqJ2rNHp38fjBIa4Os66MbizT-zDlh7B77Rg8snBPYDSaryvZheGXgOffkPX-Ar4QQXPYcogBoEyE6H_pFkCVsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJsb2NhbC1zZW8tYW5kLWJ1c2luZXNzLWxpc3RpbmdzIiwiYXV0aG9yIjoicmdlbGhhdXNlbiIsImRlc2NyaXB0aW9uIjoiTG9jYWwgU0VPIGFuZCBCdXNpbmVzcyBMaXN0aW5ncyBXb3JkcHJlc3MgUGx1Z2luIC0gT3B0aW1pemUgeW91ciB3ZWJzaXRlIHdpdGggYSBTdGVwIEJ5IFN0ZXAgQWN0aW9uYWJsZSBMb2NhbCBTRU8gR3VpZGUsIGEgaG9zdCBvZiBMb2NhbCBTRU8gVG9vbHMsIGFuZCBpZGVudGlmeSBtaXNzaW5nIG9yIGluY29ycmVjdCBidXNpbmVzcyBsaXN0aW5ncy4iLCJsaWNlbnNlIjoiR1BMLTIuMCIsInN0YXJzIjoxMCwiY29tbWl0IjoiOGMzOGVkNWM0YzhiNzQ5MjZiNzVlNWU3NTE4MWZjYTdiOWI5NzlhNSIsInVybCI6Imh0dHBzOi8vZ2l0aHViLmNvbS9yZ2VsaGF1c2VuL2xvY2FsLXNlby1hbmQtYnVzaW5lc3MtbGlzdGluZ3MvdHJlZS84YzM4ZWQ1YzRjOGI3NDkyNmI3NWU1ZTc1MTgxZmNhN2I5Yjk3OWE1In1d.PcQpUy1rjpikcPT2pg_DL78Eb1I5wc7kobN5UWyxt-k4I09fmHgdKhP_VeH52v84hPrEpUpg5yC2a4a8EzpbC1siZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJzZW8tYWdlbnQtdG9vbHMiLCJhdXRob3IiOiJsb29waGFsdCIsImRlc2NyaXB0aW9uIjoiMTQgQUkgU0VPIGFnZW50cyArIGZyZWUgY2xpY2thYmxlIFNFTyBjaGVja2VyIHRvb2xzIOKAlCBUZWNobmljYWwsIFNjaGVtYSwgU2l0ZW1hcCwgT24tUGFnZSwgTWV0YSBUYWdzLCBSb2JvdHMudHh0LCBBSSBSZWFkaW5lc3MsIEltYWdlcywgTG9jYWwsIEJhY2tsaW5rcywgQ29tcGV0aXRvciwgSW50ZXJuYWwgTGlua3MsIENvbnRlbnQgQnJpZWYgYW5kICIsImxpY2Vuc2UiOiJNSVQiLCJzdGFycyI6NDcsImNvbW1pdCI6Ijk3OGJmZGQ5OTY4YjM4ZTA1MTRiZGYwNzI3MmRjYTc4YWY3MjY3NWIiLCJ1cmwiOiJodHRwczovL2dpdGh1Yi5jb20vbG9vcGhhbHQvc2VvLWFnZW50LXRvb2xzL3RyZWUvOTc4YmZkZDk5NjhiMzhlMDUxNGJkZjA3MjcyZGNhNzhhZjcyNjc1YiJ9XQ.4Pspbs0-P86iD1_Pb_zgS98bjoGN8AURTcKbdP025P8OOf290zZpxozBBNtQ9R1apirURas6stUBCuv0aU35BVsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJvcGVuLXNlby1hdWRpdG9yIiwiYXV0aG9yIjoiZGFya3pPR3giLCJkZXNjcmlwdGlvbiI6Ik9wZW4tc291cmNlIFB5dGhvbiBTRU8gYXVkaXRvciBmb3IgbG9jYWwgSFRNTCwgdGVtcGxhdGVzIGFuZCBjb250ZW50LiBSdW4gMjIgdGVjaG5pY2FsIFNFTywgR0VPLCBBSU8gYW5kIEFFTyBjaGVja3MsIGV4cGxvcmUgb2ZmbGluZSByZXBvcnRzIGFuZCBjYXRjaCByZWdyZXNzaW9ucyBpbiBDSS4iLCJsaWNlbnNlIjoiTUlUIiwic3RhcnMiOjE0LCJjb21taXQiOiJjMjIyNzFiNzExZjI1NGY3OGY3YjgzZWY5ZTU0ZmM5ZjgxNTI5NjAwIiwidXJsIjoiaHR0cHM6Ly9naXRodWIuY29tL2Rhcmt6T0d4L29wZW4tc2VvLWF1ZGl0b3IvdHJlZS9jMjIyNzFiNzExZjI1NGY3OGY3YjgzZWY5ZTU0ZmM5ZjgxNTI5NjAwIn1d.h74EzgDtfnA-AJ8y1JKfAMBPI51iePgdTi56M2f6dz5Xwd_pAP2871HJincSGOYzYJXLK-vs4DtzXp-54DRJCFsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJsZWdlbmRzLWdlb2dyaWQiLCJhdXRob3IiOiJhdmFsb25yZXNldCIsImRlc2NyaXB0aW9uIjoibGVnZW5kcy1nZW9ncmlkOiBPcGVuLXNvdXJjZSBHb29nbGUgTWFwcyByYW5rIGNoZWNrZXIsIGNpcmN1bGFyLWxhdHRpY2UgbG9jYWwgcmFuayB0cmFja2VyLCBTdHJlZXQgVmlldyBzaWduYWdlIGF1ZGl0IHN0dWRpbyAmIHZlY3RvciBQREYgbG9jYWwgU0VPIHJlcG9ydHMiLCJsaWNlbnNlIjoiTUlUIiwic3RhcnMiOjc2LCJjb21taXQiOiJlNzA0OTA4MTAxYmI0MzVhMWM0NzUxZDNmMmJmMzJiM2FmZWVkM2VhIiwidXJsIjoiaHR0cHM6Ly9naXRodWIuY29tL2F2YWxvbnJlc2V0L2xlZ2VuZHMtZ2VvZ3JpZC90cmVlL2U3MDQ5MDgxMDFiYjQzNWExYzQ3NTFkM2YyYmYzMmIzYWZlZWQzZWEifV0.BijtBjMrZOAuYD5dYVDQHI8JZ3IilG_r5zKDVo9OncSBjgvuOYJhT0-ql0e2mZ1NJW5yuQZnJMn97-FmJYz-DVsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJsb2NhbC1zZW8tYWdlbnQiLCJhdXRob3IiOiJ5b3V0dWJlLWpvbm8iLCJkZXNjcmlwdGlvbiI6IkVsZXZlbiBDbGF1ZGUgQ29kZSBjb21tYW5kcyB0aGF0IHRha2UgYSBsb2NhbCBidXNpbmVzcyBmcm9tIGFuIGVtcHR5IEdvb2dsZSBCdXNpbmVzcyBQcm9maWxlIHRvIGEgbGl2ZSB3ZWJzaXRlLCByYW5rZWQgcGFnZXMgYW5kIHNjaGVkdWxlZCBzb2NpYWwgcG9zdHMuIEZyZWUuIiwibGljZW5zZSI6Ik1JVCIsInN0YXJzIjoyNSwiY29tbWl0IjoiYWMxODJhMGZhMzYzZmE5MmIwODI0ZGE2NjRlZjM5NzVhZDQ3MDE0YyIsInVybCI6Imh0dHBzOi8vZ2l0aHViLmNvbS95b3V0dWJlLWpvbm8vbG9jYWwtc2VvLWFnZW50L3RyZWUvYWMxODJhMGZhMzYzZmE5MmIwODI0ZGE2NjRlZjM5NzVhZDQ3MDE0YyJ9XQ.ECRJl7e5FQbwVV-GMGa7dHGtKDsfETG46Hdwi_4cE9chgjGLdO9Cmw_9rPjRhUdPvagPyYA9vC9cifAguGOIClsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJjbGF1ZGUtY29kZS1zZW8iLCJhdXRob3IiOiJodWlmZXIiLCJkZXNjcmlwdGlvbiI6Ik5leHQuanMgU0VPIGFzc2lzdGFudCBwbHVnaW4gZm9yIENsYXVkZSBDb2RlIENMSS4gQXV0b21hdGVkIFNFTyBhdWRpdHMgd2l0aCAxMDAtcG9pbnQgc2NvcmluZyBhY3Jvc3MgNiBkaW1lbnNpb25zLiBDb3ZlcnMgbWV0YWRhdGEsIHN0cnVjdHVyZWQgZGF0YSwgRS1FLUEtVCwgY29udGVudCBzdHJhdGVneSwgbG9jYWwgU0VPLCBhbmQgYmFja2xpbmsgIiwibGljZW5zZSI6Ik1JVCIsInN0YXJzIjoxMTEsImNvbW1pdCI6IjhiNzIzZTQxN2MxYzdhNWRiODI5ZjIxMWFlM2Y5ZTc4MmUwNGUzMmEiLCJ1cmwiOiJodHRwczovL2dpdGh1Yi5jb20vaHVpZmVyL2NsYXVkZS1jb2RlLXNlby90cmVlLzhiNzIzZTQxN2MxYzdhNWRiODI5ZjIxMWFlM2Y5ZTc4MmUwNGUzMmEifV0",
+        "mode": "playbook",
+        "planner": {
+          "engine": "codex",
+          "model": null
+        },
+        "baseReplyId": null,
+        "baseDraftId": null,
+        "requestedBaseReplyId": null,
+        "requestedBaseDraftId": null,
+        "status": "answered",
+        "replyId": "47b653fc-fa67-42a4-a2a9-24905dc183d0",
+        "replyDigest": "f5fac06d18c3444fbaf0d1e7133f65b96787133f0c7a624275cdc883e197e6dd",
+        "messageEventId": "2cd8e760-087d-48b6-b111-d76df9392787",
+        "contextDigest": "ddf177d71be82a66b16e4bedad19ef9ce7fef9fabd2ca1d3a80d936820c4be60",
+        "model": "codex:default",
+        "reply": "I’ve prepared a text-only local SEO audit plan using only the two supplied pasted inputs, with external-evidence gaps clearly flagged and a ranked Markdown report as the result.",
+        "brief": {
+          "name": "Local SEO Evidence Auditor",
+          "goal": "Audit local SEO visibility, profiles, business listings, rank tracking, metadata, geo signals, local maps, sitemap, links, templates, schema, WordPress, competitor gaps and HTML using only pasted page text and public listing notes supplied at run time. Flag checks requiring external evidence and provide a ranked list of improvements in one short Markdown report.",
+          "inputs": [
+            "Pasted page text, including HTML or extracted page content",
+            "Pasted public listing notes"
+          ],
+          "outputs": [
+            "One short Markdown report with findings, evidence status and a ranked list of improvements"
+          ],
+          "tools": [],
+          "plan": {
+            "steps": [
+              "Accept only the pasted page text and public listing notes; define the audit scope and separate observed evidence from unavailable external evidence.",
+              "Review the supplied content for metadata, HTML structure, templates, schema, sitemap references, links, WordPress indicators, profiles, listings and local SEO signals.",
+              "Assess geo, local-map, rank-tracking and competitor-gap checks only where the supplied text supports them; mark all checks needing external evidence as unverified.",
+              "Prioritize improvements by likely local SEO impact, evidence confidence and practical sequencing, without inventing measurements or provider results.",
+              "Deliver one short Markdown report containing the ranked improvements, supporting observations, unverified checks and recommended next evidence."
+            ],
+            "sources": [],
+            "checks": [
+              "Only the two pasted text inputs are used.",
+              "Every requested audit area is addressed or explicitly marked as requiring external evidence.",
+              "Findings distinguish observed facts, inferred risks and unverified checks.",
+              "The report contains a ranked improvement list.",
+              "The final report is short Markdown."
+            ],
+            "runInputs": [
+              {
+                "key": "page_text",
+                "label": "Pasted page text",
+                "source": -1,
+                "kind": "text",
+                "collection": "start",
+                "cardinality": "one",
+                "mediaType": "",
+                "required": true
+              },
+              {
+                "key": "listing_notes",
+                "label": "Public listing notes",
+                "source": -1,
+                "kind": "text",
+                "collection": "start",
+                "cardinality": "one",
+                "mediaType": "",
+                "required": true
+              }
+            ],
+            "orderedIntervals": [],
+            "reviewAfterStep": 0,
+            "operations": [
+              "Write result files"
+            ],
+            "reviewPoints": [],
+            "reviewArtifacts": [],
+            "localRuntime": "none",
+            "githubSource": null
+          },
+          "publicReferences": [
+            {
+              "kind": "repository",
+              "name": "seo-command-center",
+              "author": "testedmedia",
+              "description": "Self-hosted SEO platform: rank tracking, keyword research, competitor gaps, AI Overview visibility, site audits, link gaps, and local map-pack grids — for ~$4/month on DataForSEO instead of $139/month",
+              "license": "MIT",
+              "stars": 32,
+              "commit": "41b9603968588d9a6175248c653107b82173391a",
+              "url": "https://github.com/testedmedia/seo-command-center/tree/41b9603968588d9a6175248c653107b82173391a",
+              "step": 2
+            },
+            {
+              "kind": "repository",
+              "name": "local-seo-and-business-listings",
+              "author": "rgelhausen",
+              "description": "Local SEO and Business Listings Wordpress Plugin - Optimize your website with a Step By Step Actionable Local SEO Guide, a host of Local SEO Tools, and identify missing or incorrect business listings.",
+              "license": "GPL-2.0",
+              "stars": 10,
+              "commit": "8c38ed5c4c8b74926b75e5e75181fca7b9b979a5",
+              "url": "https://github.com/rgelhausen/local-seo-and-business-listings/tree/8c38ed5c4c8b74926b75e5e75181fca7b9b979a5",
+              "step": 2
+            },
+            {
+              "kind": "repository",
+              "name": "seo-agent-tools",
+              "author": "loophalt",
+              "description": "14 AI SEO agents + free clickable SEO checker tools — Technical, Schema, Sitemap, On-Page, Meta Tags, Robots.txt, AI Readiness, Images, Local, Backlinks, Competitor, Internal Links, Content Brief and ",
+              "license": "MIT",
+              "stars": 47,
+              "commit": "978bfdd9968b38e0514bdf07272dca78af72675b",
+              "url": "https://github.com/loophalt/seo-agent-tools/tree/978bfdd9968b38e0514bdf07272dca78af72675b",
+              "step": 2
+            },
+            {
+              "kind": "repository",
+              "name": "open-seo-auditor",
+              "author": "darkzOGx",
+              "description": "Open-source Python SEO auditor for local HTML, templates and content. Run 22 technical SEO, GEO, AIO and AEO checks, explore offline reports and catch regressions in CI.",
+              "license": "MIT",
+              "stars": 14,
+              "commit": "c22271b711f254f78f7b83ef9e54fc9f81529600",
+              "url": "https://github.com/darkzOGx/open-seo-auditor/tree/c22271b711f254f78f7b83ef9e54fc9f81529600",
+              "step": 3
+            },
+            {
+              "kind": "repository",
+              "name": "legends-geogrid",
+              "author": "avalonreset",
+              "description": "legends-geogrid: Open-source Google Maps rank checker, circular-lattice local rank tracker, Street View signage audit studio & vector PDF local SEO reports",
+              "license": "MIT",
+              "stars": 76,
+              "commit": "e704908101bb435a1c4751d3f2bf32b3afeed3ea",
+              "url": "https://github.com/avalonreset/legends-geogrid/tree/e704908101bb435a1c4751d3f2bf32b3afeed3ea",
+              "step": 3
+            },
+            {
+              "kind": "repository",
+              "name": "local-seo-agent",
+              "author": "youtube-jono",
+              "description": "Eleven Claude Code commands that take a local business from an empty Google Business Profile to a live website, ranked pages and scheduled social posts. Free.",
+              "license": "MIT",
+              "stars": 25,
+              "commit": "ac182a0fa363fa92b0824da664ef3975ad47014c",
+              "url": "https://github.com/youtube-jono/local-seo-agent/tree/ac182a0fa363fa92b0824da664ef3975ad47014c",
+              "step": 2
+            },
+            {
+              "kind": "repository",
+              "name": "claude-code-seo",
+              "author": "huifer",
+              "description": "Next.js SEO assistant plugin for Claude Code CLI. Automated SEO audits with 100-point scoring across 6 dimensions. Covers metadata, structured data, E-E-A-T, content strategy, local SEO, and backlink ",
+              "license": "MIT",
+              "stars": 111,
+              "commit": "8b723e417c1c7a5db829f211ae3f9e782e04e32a",
+              "url": "https://github.com/huifer/claude-code-seo/tree/8b723e417c1c7a5db829f211ae3f9e782e04e32a",
+              "step": 3
+            }
+          ]
+        },
+        "questions": [],
+        "trainingNotes": [],
+        "reason": "",
+        "buildIntent": "Proposed agent name: Local SEO Evidence Auditor\n\nAudit local SEO visibility, profiles, business listings, rank tracking, metadata, geo signals, local maps, sitemap, links, templates, schema, WordPress, competitor gaps and HTML using only pasted page text and public listing notes supplied at run time. Flag checks requiring external evidence and provide a ranked list of improvements in one short Markdown report.\n\nInputs:\n- Pasted page text, including HTML or extracted page content\n- Pasted public listing notes\n\nDeliver:\n- One short Markdown report with findings, evidence status and a ranked list of improvements\n\nApproved plan. Use the exact action text and order below for generate_workflow. The builder supplies access conditions and the source file fields. Declare additional fresh inputs and durable preferences once. Omit global API or browser requirements that belong only to one optional route. Give every declared output its real workspace-relative path. Declare each output only at the step that writes it. Mark each owner deliverable terminal:true, even when later checks read it as a step input.\nApproved operations: Write result files\nThe approved input roles are supplied by the builder. Do not duplicate them in configSchema or input_contract.\nstart · page_text · Pasted page text\nstart · listing_notes · Public listing notes\n1. Accept only the pasted page text and public listing notes; define the audit scope and separate observed evidence from unavailable external evidence.\n2. Review the supplied content for metadata, HTML structure, templates, schema, sitemap references, links, WordPress indicators, profiles, listings and local SEO signals.\n3. Assess geo, local-map, rank-tracking and competitor-gap checks only where the supplied text supports them; mark all checks needing external evidence as unverified.\n4. Prioritize improvements by likely local SEO impact, evidence confidence and practical sequencing, without inventing measurements or provider results.\n5. Deliver one short Markdown report containing the ranked improvements, supporting observations, unverified checks and recommended next evidence. Before delivery: Only the two pasted text inputs are used. Every requested audit area is addressed or explicitly marked as requiring external evidence. Findings distinguish observed facts, inferred risks and unverified checks. The report contains a ranked improvement list. The final report is short Markdown.\nAcceptance checks:\nOnly the two pasted text inputs are used.\nEvery requested audit area is addressed or explicitly marked as requiring external evidence.\nFindings distinguish observed facts, inferred risks and unverified checks.\nThe report contains a ranked improvement list.\nThe final report is short Markdown.",
+        "toolPreferences": [],
+        "tools": [],
+        "answerOptions": []
+      }
+    ],
+    "totalTurns": 1,
+    "buildRequestId": null,
+    "buildCanRetry": false,
+    "withdrawn": false,
+    "recentDrafts": []
+  },
+  "initial": {
+    "ok": true,
+    "contractVersion": "agent-creation-brief.v1",
+    "draftId": "3bf99268-27e9-42a3-a6df-297d21f60b9b",
+    "turns": [],
+    "totalTurns": 0,
+    "buildRequestId": null,
+    "buildCanRetry": false,
+    "withdrawn": false,
+    "recentDrafts": []
+  },
+  "prompt": "Audit local SEO visibility, profiles, business listings, rank tracking, metadata, geo, local maps, sitemap, links, templates, schema, wordpress, competitor gaps and HTML. Provide a ranked list of improvements.\nFor a text-only QA exercise, accept only the pasted page text and public listing notes supplied by the user at run time. Flag checks that need external evidence. Deliver one short Markdown report. Do not use websites, tools, commands, provider services or scheduling."
+}

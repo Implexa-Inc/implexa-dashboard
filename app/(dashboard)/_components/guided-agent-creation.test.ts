@@ -332,13 +332,13 @@ test('source review sends only the approved topic and credits the selected steps
  await type(r,prompt);
  await r.click(r.getByText('Find public sources'));
  await search('https://example.invalid/private');
- assert.match(r.text(),/one to four words/);
+ assert.match(r.text(),/short public topic/);
  assert.deepEqual(searches,[]);
  await search(' SEO ');
  assert.deepEqual(searches,[{action:'sources',draftId:saved.draftId,topic:'seo'}]);
  const boxes=r.document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
  assert.equal(boxes.length,review.items.length);
- for(const box of boxes){assert.equal(box.checked,false);await r.click(box);}
+ for(const box of boxes)assert.equal(box.checked,true);
  await r.click(r.getByText('Add to message'));
  assert.deepEqual(turns,[]);
  assert.equal(r.document.querySelector('textarea')!.value,prompt);
@@ -374,7 +374,7 @@ test('copying a draft drops unsent replacements',async t=>{
   await r.click(r.getByText('Find public sources'));
   await search('seo');
   const boxes=r.document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-  if(index===0){for(const box of boxes)await r.click(box);}else await r.click(boxes[index]);
+  if(index===1)for(const [i,box] of Array.from(boxes).entries())if(i!==index)await r.click(box);
   await r.click(r.getByText('Add to message'));
   if(index===0)await r.click(r.getByText('Send'));
  }
@@ -412,4 +412,83 @@ test('source cards validate links, stamps and step indices before display',()=>{
  assert.equal(isSourceResults(changed),false);
  const wrongStep=structuredClone(saved);wrongStep.turns[0].brief.publicReferences[0].step=0;
  assert.equal(isCreationDraftRead(wrongStep,saved.draftId),false);
+});
+
+// Captured with real discovery receipts, Desktop Codex planning and Backend
+// projection using an ephemeral owner and synthetic public QA brief.
+const adaptive=JSON.parse(readFileSync(new URL('../../../test/fixtures/adaptive-planning.json',import.meta.url),'utf8'));
+async function fromMenu(t:any,expired=false){
+ const {initial,proposal}=adaptive;
+ const calls:any[]=[],unexpected:string[]=[];
+ const reference='td_AAAABBBBCCCC';
+ const r=await render('guided-agent-creation.tsx',{ownerId:OWNER},{
+  path:'/create?proposal='+reference,webCrypto:{randomUUID:()=>captures.initial.draftId} as Crypto,
+  bridge:{
+   creationPlannerOptions:async()=>({ok:true,engines:[{engine:'codex',connected:true,defaultModel:null}]}),
+   readAgentProposal:async(input:any)=>{
+    assert.equal(input.ownerId,OWNER);assert.equal(input.reference,reference);
+    return expired?{ok:false}:{ok:true,privatePlan:proposal};
+   },
+   prepareCreationTurn:async({turn}:any)=>{calls.push(turn);return adaptive.saved;},
+  },
+  fetch:async(url:any,init:any={})=>{
+   for(const doc of [initial,captures.initial])if(url==='/api/agents/creation-draft?draftId='+doc.draftId&&!init.method)return Response.json(doc);
+   unexpected.push(url);throw Error('Unexpected request');
+  },
+ });
+ t.after(()=>{r.cleanup();assert.deepEqual(unexpected,[]);});
+ return {r,calls};
+}
+test('a menu recommendation keeps its pinned sources when steered and requires explicit planning before Build',async t=>{
+ const {r,calls}=await fromMenu(t);
+ const {proposal,prompt}=adaptive;
+ assert.ok(proposal.items.length>5);
+ assert.ok(proposal.items.some((v:any)=>v.stars<1000));
+ assert.equal(calls.length,0);
+ assert.equal(r.document.querySelector('textarea')!.value,proposal.brief);
+ assert.ok(!r.text().includes(proposal.items[0].receipt));
+ assert.equal(r.document.querySelectorAll('section[aria-label="Private agent recommendation"] a').length,proposal.items.length);
+ await r.click(r.getByText('Suggest a change'));
+ assert.equal(r.document.activeElement?.tagName,'TEXTAREA');
+ await type(r,prompt);
+ await r.click(r.getByText(/^Make it$/));
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].draftId,proposal.draftId);
+ assert.equal(calls[0].message,adaptive.saved.turns[0].message);
+ assert.equal(visibleCreationMessage(calls[0].message),prompt);
+ assert.ok(!r.text().includes(proposal.items[6].receipt));
+ assert.ok(isCreationDraftRead(adaptive.saved,proposal.draftId));
+});
+test('skipping a menu proposal leaves the planner idle and removes the brief',async t=>{
+ const {r,calls}=await fromMenu(t);
+ await r.click(r.getByText('Skip it'));
+ assert.equal(r.document.querySelector('textarea')!.value,'');
+ assert.ok(!r.text().includes(adaptive.proposal.items[0].name));
+ assert.equal(calls.length,0);
+});
+test('an unavailable proposal never supplies text or silently enables Make it',async t=>{
+ const {r,calls}=await fromMenu(t,true);
+ assert.match(r.text(),/recommendation is unavailable/);
+ assert.ok(!r.queryByText('Make it'));
+ assert.equal(calls.length,0);
+});
+test('skipping public sources preserves an existing unsent message',async t=>{
+ const {r,turns,search}=await sourceView(t);
+ const original='Audit the local business listing and prioritize fixes.';
+ await type(r,original);
+ await r.click(r.getByText('Find public sources'));
+ await search('seo');
+ await r.click(r.getByText('Skip it'));
+ assert.equal(r.document.querySelector('textarea')!.value,original);
+ assert.equal(turns.length,0);
+ assert.ok(!r.queryByText('Discard changes'));
+});
+test('Make it uses the exact offered set in one planner message and never calls create',async t=>{
+ const {r,turns,search}=await sourceView(t);
+ await type(r,visibleCreationMessage(saved.turns[0].message));
+ await r.click(r.getByText('Find public sources'));
+ await search('seo');
+ await r.click(r.getByText(/^Make it$/));
+ assert.equal(turns.length,1);
+ assert.equal(turns[0].message,saved.turns[0].message);
 });

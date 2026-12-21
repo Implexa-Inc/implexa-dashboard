@@ -1,7 +1,7 @@
 'use client';
 
 import {ChatFrame,ChatMessage,ChatComposer,ChatChoices,ChatAttachmentMenu} from './agent-chat';
-import {appendReferences,creationQuestionChoices,hasPublicReferences,isSourceResults,visibleCreationMessage,type PublicReference,type SourceResults,type SuggestedReference} from '@/lib/agent-creation-brief';
+import {isPrivatePlan,type PrivatePlan,appendReferences,creationQuestionChoices,hasPublicReferences,isSourceResults,visibleCreationMessage,type PublicReference,type SourceResults,type SuggestedReference} from '@/lib/agent-creation-brief';
 import Modal from './modal';
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -20,6 +20,7 @@ type PlannerEngine = {engine:CreationEngine;connected:boolean;defaultModel:strin
 type ReplyActivity = {draftId:string;message:string};
 type DraftTurn = {draftId:string;turnId:string;message:string;baseReplyId:string|null;baseDraftId:string|null;consent:true;mode?:'playbook'};
 type PlannerBridge = {
+ readAgentProposal?:(input:{ownerId:string;reference:string})=>Promise<{ok:boolean;privatePlan?:unknown}>;
  creationPlannerOptions?: (ownerId:string) => Promise<{ok:boolean;engines?:PlannerEngine[];defaultEngine?:CreationEngine|null}>;
  prepareCreationTurn?: (input:CreationPlanner & {ownerId:string;phase:'start'|'resume';turn:DraftTurn}) => Promise<unknown>;
 };
@@ -55,70 +56,120 @@ function ReferenceCredit({item}:{item:PublicReference}){
  </div>;
 }
 
-function PublicSourcePicker({draftId,onClose,onSelect,replacing}:{
- draftId:string;onClose:()=>void;onSelect:(items:SuggestedReference[])=>void;replacing:boolean;
+function sourceSummary(items:PublicReference[]){
+ const methods=items.filter(i=>i.kind==='method').length,projects=items.length-methods;
+ return [methods&&methods+' '+(methods===1?'method':'methods'),projects&&projects+' GitHub '+(projects===1?'project':'projects')].filter(Boolean).join(' and ');
+}
+function SourceOffer({items,disabled,make,skip,steer,canMake=true,subject}:{
+ items:SuggestedReference[];disabled:boolean;make:()=>void;skip:()=>void;steer:()=>void;canMake?:boolean;subject:string;
 }){
- const [topic,setTopic]=useState(''),[loading,setLoading]=useState(false),[error,setError]=useState('');
+ return <section aria-label="Private agent recommendation" className="min-w-0 space-y-3 rounded-xl border border-ink-700 bg-ink-900 p-4 text-ui">
+  <div><p className="text-secondary text-ink-400">Private agent · {subject}</p>
+   <p className="mt-1 font-medium">I recommend {sourceSummary(items)} for this job.</p></div>
+  <details><summary className="cursor-pointer underline underline-offset-2">View sources and contributors</summary>
+   <ul className="mt-2 max-h-[30dvh] divide-y divide-ink-700 overflow-auto overscroll-contain">
+    {items.map(item=><li key={item.url} className="py-2"><ReferenceCredit item={item}/></li>)}
+   </ul>
+  </details>
+  <p className="text-secondary text-ink-300">I’ll use the source descriptions to draft a plan. You review it before building. Nothing gets installed or run.</p>
+  <div className="flex flex-wrap items-center gap-4">
+   <button type="button" className="btn-primary" onClick={make} disabled={disabled||!canMake}>Make it</button>
+   <button type="button" className="workspace-decision-link" onClick={skip} disabled={disabled}>Skip it</button>
+   <button type="button" className="workspace-decision-link" onClick={steer} disabled={disabled}>Suggest a change</button>
+  </div>
+ </section>;
+}
+
+function PublicSourcePicker({draftId,onClose,onSelect,replacing,brief,initialTopic='',onMake,canMake}:{
+ draftId:string;onClose:()=>void;onSelect:(items:SuggestedReference[],steering:string)=>void;replacing:boolean;brief:string;initialTopic?:string;
+ onMake:(items:SuggestedReference[],steering:string)=>void;canMake:boolean;
+}){
+ const [topic,setTopic]=useState(initialTopic),[loading,setLoading]=useState(false),[error,setError]=useState('');
  const [results,setResults]=useState<SourceResults|null>(null),[picked,setPicked]=useState<SuggestedReference[]>([]);
+ const [adjust,setAdjust]=useState(''),[include,setInclude]=useState('all'),[project,setProject]=useState('');
+ const feedback=useRef<HTMLInputElement>(null);
  const request=useRef<AbortController|null>(null);
  useEffect(()=>()=>request.current?.abort(),[]);
+ const reset=()=>{setError('');setResults(null);setPicked([]);};
  const search=async()=>{
   if(request.current)return;
   const keywords=topic.trim().toLowerCase().replace(/ +/g,' ');
-  if(!/^[a-z]{2,24}( [a-z]{2,24}){0,3}$/.test(keywords)){
-   setError('Use one to four words of 2–24 letters each, such as “video editing”.');return;
+  if(!/^[a-z][a-z0-9]+( [a-z0-9]+)*$/.test(keywords)){
+   setError('Enter a short public topic such as “video editing”. Leave out private details and URLs.');return;
+  }
+  const repo=project.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'');
+  if(project.trim()&&(!/^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_][a-z0-9_.-]{0,99}$/i.test(repo)||repo.includes('..'))){
+   setError('Use the public GitHub project name in owner/repository format.');return;
   }
   const controller=new AbortController();request.current=controller;
-  setLoading(true);setError('');setResults(null);setPicked([]);
+  setLoading(true);reset();
   try{
    const response=await fetch('/api/agents/creation-draft',{method:'POST',cache:'no-store',
-    headers:{'content-type':'application/json'},body:JSON.stringify({action:'sources',draftId,topic:keywords}),signal:controller.signal});
+    headers:{'content-type':'application/json'},body:JSON.stringify({action:'sources',draftId,topic:keywords,
+     ...(adjust.trim()?{focus:adjust.trim()}:{}),...(include!=='all'?{include}:{}),...(repo?{project:repo}:{})}),signal:controller.signal});
    const result=await response.json();
+   if(controller.signal.aborted)return;
+   if(result?.reason==='creation_sources_too_large'){setError('These references exceed the planner’s message size. Narrow the topic and try again.');return;}
    if(!response.ok||!isSourceResults(result))throw Error();
-   setResults(result);
+   setResults(result);setPicked(result.items);
   }catch{
    if(!controller.signal.aborted)setError('Source search is unavailable. Try again or keep planning without it.');
-  }finally{request.current=null;setLoading(false);}
+  }finally{request.current=null;if(!controller.signal.aborted)setLoading(false);}
  };
+ const incomplete=results&&(results.methods==='unavailable'||results.repositories==='unavailable');
+ const missing=results&&project.trim()&&!results.items.some(i=>i.kind==='repository');
+ const change=()=>feedback.current?.focus();
  return createPortal(<Modal open title="Find public sources" onClose={onClose} maxWidth="max-w-xl">
   <form className="space-y-3" onSubmit={e=>{e.preventDefault();void search();}}>
-   <label className="block text-ui font-medium" htmlFor="build-public-topic">Public topic</label>
+   <label htmlFor="build-public-topic" className="block text-ui font-medium">What should this agent specialize in?</label>
    <div className="flex flex-wrap items-center gap-2">
     <input id="build-public-topic" aria-describedby="build-public-consent" className="min-w-0 flex-1 basis-44 rounded-lg border border-ink-700 bg-ink-950 p-2"
-     maxLength={99} value={topic} disabled={loading} onChange={e=>{setTopic(e.target.value);setError('');setResults(null);setPicked([]);}}
-     placeholder="SEO, for example" autoComplete="off" spellCheck={false}/>
-    <button type="submit" className="btn-primary" disabled={loading||!topic.trim()}>Search</button>
+     maxLength={99} value={topic} disabled={loading} onChange={e=>{setTopic(e.target.value);reset();}}
+     placeholder="Local SEO" autoComplete="off" spellCheck={false}/>
+    <button type="submit" className="btn-primary" disabled={loading||!topic.trim()}>Recommend</button>
    </div>
-   <p id="build-public-consent" className="text-secondary text-ink-300">Search checks Tukido’s methods and sends only this topic to GitHub. Keep names, links and private details out.</p>
+   <input ref={feedback} aria-label="Steer the recommendation" className="w-full rounded-lg border border-ink-700 bg-ink-950 p-2 text-ui"
+     maxLength={2000} value={adjust} disabled={loading} onChange={e=>{setAdjust(e.target.value);reset();}} placeholder="Tell me what to prioritize…"/>
+   <details><summary className="cursor-pointer text-secondary">Choose which sources to consider</summary>
+    <select aria-label="Sources to consider" className="my-2 w-full rounded-lg border border-ink-700 bg-ink-950 p-2" value={include}
+      disabled={loading} onChange={e=>{setInclude(e.target.value);setProject('');reset();}}>
+     <option value="all">Recommend the best mix</option><option value="methods">Methods only</option><option value="repositories">GitHub only</option>
+    </select>
+    {include!=='methods'&&<input value={project} maxLength={160} aria-label="Use a specific public GitHub project" className="w-full rounded-lg border border-ink-700 bg-ink-950 p-2"
+     placeholder="Optional GitHub project · owner/repository" disabled={loading} onChange={e=>{setProject(e.target.value);reset();}}/>}
+   </details>
+   <p id="build-public-consent" className="text-secondary text-ink-300">{include==='methods'?'Search stays in Tukido.':project.trim()?'Only the public project name goes to GitHub.':'Only the public topic goes to GitHub.'} Preferences stay out of public searches.</p>
   </form>
-  {loading&&<p className="mt-4 flex items-center gap-2 text-ui" role="status"><span aria-hidden className="h-4 w-4 rounded-full border-2 border-ink-600 border-t-brand-500 motion-safe:animate-spin"/>Finding methods and repositories…</p>}
+  {loading&&<p className="mt-4 flex items-center gap-2 text-ui" role="status"><span aria-hidden className="h-4 w-4 rounded-full border-2 border-ink-600 border-t-brand-500 motion-safe:animate-spin"/>Finding relevant sources…</p>}
   {error&&<p role="alert" className="mt-4 text-ui text-state-needs">{error}</p>}
-  {results&&<div className="mt-5 space-y-3">
+  {results&&<div className="mt-4 space-y-3">
    <div role="status" className="text-ui text-ink-300">
     {results.methods==='unavailable'&&<p>Method search is unavailable.</p>}
     {results.repositories==='unavailable'&&<p>GitHub search is unavailable.</p>}
-    {!results.items.length&&results.methods==='ok'&&results.repositories==='ok'&&<p>No matching public sources. Try a broader topic.</p>}
-    {!results.items.length&&(results.methods==='unavailable'||results.repositories==='unavailable')&&<p>Try again or keep planning without sources.</p>}
+    {missing&&!incomplete&&<p>That project could not be verified. Change the project or remove it before continuing.</p>}
+    {!results.items.length&&!incomplete&&!missing&&<p>No matching public sources. Try a broader topic.</p>}
+    {incomplete&&<p>These results are incomplete. Retry or choose a different source type.</p>}
    </div>
-   {!!results.items.length&&<>
-    <p className="text-ui"><strong>{results.items.length} {results.items.length===1?'source':'sources'}.</strong> {replacing?'Your selection replaces the previous sources.':'Choose references for your plan.'} Nothing gets installed or run.</p>
-    <ul aria-label="Public sources" className="max-h-[38dvh] space-y-2 overflow-y-auto overscroll-contain px-1">
-     {results.items.map((item,i)=><li key={i} className="flex gap-3 rounded-lg border border-ink-700 p-3 has-[:checked]:border-brand-500">
-      <label className="-m-2 flex shrink-0 cursor-pointer items-start p-2">
-       <input type="checkbox" aria-label={'Use '+item.name} className="mt-1 h-5 w-5 cursor-pointer" checked={picked.includes(item)}
-        onChange={e=>setPicked(e.target.checked?[...picked,item]:picked.filter(source=>source!==item))}/>
-      </label>
-      <ReferenceCredit item={item}/>
-     </li>)}
-    </ul>
-    <div className="flex flex-wrap items-center justify-end gap-4">
-     <button type="button" className="workspace-decision-link" onClick={onClose}>Cancel</button>
-     <button type="button" className="btn-primary" onClick={()=>onSelect(picked)} disabled={!picked.length}>Add to message{picked.length?' ('+picked.length+')':''}</button>
-    </div>
+   {!!results.items.length&&!missing&&!incomplete&&<>
+    {replacing&&<p className="text-secondary">This selection will replace the previous sources.</p>}
+    {!!picked.length&&<SourceOffer items={picked} subject={topic} disabled={loading} canMake={canMake&&!!brief.trim()}
+      make={()=>onMake(picked,adjust.trim())} skip={onClose} steer={change}/>}
+    {!brief.trim()&&<p className="text-secondary">Add these to a message and describe the job before making a plan.</p>}
+    <details><summary className="cursor-pointer text-secondary">Adjust individual sources</summary>
+     <ul aria-label="Public sources" className="max-h-[24dvh] space-y-1 overflow-y-auto p-1">
+      {results.items.map(item=><li key={item.url}><label className="flex cursor-pointer items-center gap-2 p-1 text-ui">
+       <input type="checkbox" aria-label={'Use '+item.name} checked={picked.includes(item)}
+        onChange={e=>setPicked(e.target.checked?results.items.filter(x=>x===item||picked.includes(x)):picked.filter(source=>source!==item))}/>
+       {item.name} · {item.author}
+      </label></li>)}
+     </ul>
+    </details>
+    <button type="button" className="workspace-decision-link" onClick={()=>onSelect(picked,adjust.trim())} disabled={!picked.length}>Add to message</button>
    </>}
   </div>}
  </Modal>,document.body);
 }
+
 
 /** Prepared cards over the existing plan/build gate. This component grants no
  * tools, starts no runs and stores no private conversation in a definition. */
@@ -200,8 +251,34 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const selected=data?.turns.find(t=>t.replyId===selectedId&&t.status==='answered')||null;
  const sourceScope=[ownerId,draftId,selectedId].join(':');
  const [picker,setPicker]=useState('');
+ const [incoming,setIncoming]=useState<PrivatePlan|null>(null);
+ const offer=incoming?.draftId===draftId&&data?.draftId===draftId&&!data.turns.length&&!data.buildRequestId&&!data.withdrawn?incoming:null;
  const [changes,setChanges]=useState<{scope:string;items:SuggestedReference[]}|null>(null);
- const staged=changes?.scope===sourceScope?changes.items:null;
+ const staged=changes?.scope===sourceScope?changes.items:offer?.items??null;
+ // The native menu navigates only after a click. Never take the brief or
+ // receipts from a URL, overwrite the last saved draft, or submit on load.
+ useEffect(()=>{
+  const reference=new URLSearchParams(window.location.search).get('proposal');
+  if(!reference||window.location.pathname!=='/create')return;
+  let current=true;
+  const read=plannerBridge()?.readAgentProposal;
+  void (async()=>{
+   try{
+    const result=/^td_[A-HJ-NP-Z2-9]{12}$/.test(reference)&&read&&await read({ownerId,reference});
+    if(!current)return;
+    if(!result||!result.ok||!isPrivatePlan(result.privatePlan))throw Error();
+    const plan=result.privatePlan;
+    active.current=plan.draftId;setDraftId(plan.draftId);setData(null);setSelectedId(null);
+    setIncoming(plan);setBusy(true);setError('');
+   }catch{if(current)setNotice('This recommendation is unavailable. Ask for it again in the original chat.');}
+  })();
+  return()=>{current=false;};
+ },[ownerId]);
+ useEffect(()=>{
+  if(!incoming||incoming.draftId!==draftId||data?.draftId!==draftId)return;
+  if(!offer){setIncoming(null);return;}
+  setText(offer.brief);
+ },[incoming,draftId,data?.draftId]);
  const savedSources=selected?.brief?.publicReferences;
  const hasSources=hasPublicReferences(data,selected);
  useEffect(()=>{setPicker('');setChanges(null);},[sourceScope]);
@@ -217,16 +294,16 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   area.focus({preventScroll:true});focusedDraft.current=draftId;
  },[draftId,data?.draftId,busy,isBuilt,isPending,chatVisible,chatLayout]);
  const choose=(turn:CreationTurn)=>{setSelectedId(turn.replyId);try{sessionStorage.setItem(selectionKey(draftId),turn.replyId!);}catch{}};
- const send=async({retry,choice,resume}:{retry?:CreationTurn;choice?:string;resume?:CreationTurn}={})=>{
+ const send=async({retry,choice,resume,proposal}:{retry?:CreationTurn;choice?:string;resume?:CreationTurn;proposal?:{items:SuggestedReference[];message:string}}={})=>{
   const fromComposer=!retry&&!resume&&choice===undefined;
-  if(busy||isBuilt||(isPending&&!resume)||!draftId||(fromComposer&&!text.trim()&&!documents.length&&!files.length&&!attachedRecording&&!(staged&&selected)))return;
+  if(busy||isBuilt||(isPending&&!resume)||!draftId||(fromComposer&&!proposal&&!text.trim()&&!documents.length&&!files.length&&!attachedRecording&&!(staged&&selected)))return;
   const run=plannerBridge()?.prepareCreationTurn;
   const selection=resume?.planner||(engine?{engine,model:model.trim()||null}:null);
   if(!run||!selection){setError('Open this draft in Tukido Desktop and connect Claude or Codex.');return;}
   if(selection.model&&!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(selection.model)){setError('Enter a model ID or leave it blank to use your default.');return;}
   const identity=draftId;
   const usePlan=resume?resume.mode==='playbook':!retry||retry.mode==='playbook';
-  let message=resume?.message??retry?.message??choice??text;
+  let message=resume?.message??retry?.message??choice??proposal?.message??text;
   setBusy(true);setError('');
   setReplyActivity({draftId:identity,message:`Preparing your plan with ${engineName[selection.engine]}…`});
   try {
@@ -235,14 +312,14 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
     const references=files.length
      ? `Attached references (names only; contents unavailable while drafting this plan): ${JSON.stringify(files.map(fileName))}`
      : '';
-    message=[text, ...parts.map(part=>`Attached document ${JSON.stringify(part.name)}\n${part.content}`),references,
+    message=[message, ...parts.map(part=>`Attached document ${JSON.stringify(part.name)}\n${part.content}`),references,
       attachedRecording&&recordingPlannerText(attachedRecording.text)]
      .filter(Boolean).join('\n\n');
    }
    if(active.current!==identity)return;
    if(fromComposer&&usePlan){
     if(staged&&!message.trim())message=staged.length?'Revise this plan using the selected public references.':'Remove all public references from this plan.';
-    message=appendReferences(message,staged);
+    message=appendReferences(message,proposal?.items??staged);
    }
    if(message.length>20000||new Blob([JSON.stringify(message)]).size>24000)throw Error('This message and its documents exceed the planner limit. Send a shorter excerpt (up to 20,000 characters and 24 KB).');
   }catch(e){if(active.current===identity){setError(e instanceof Error?e.message:'Could not read the document.');setBusy(false);setReplyActivity(null);}return;}
@@ -255,13 +332,14 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    const v=await run({...selection,ownerId,phase:resume?'resume':'start',turn:{...turn,consent:true,...(usePlan?{mode:'playbook'}:{})}});
    if(active.current!==identity)return;
    if((v as {reason?:string}|null)?.reason==='creation_references_invalid'){
-    setChanges(null);setError('These sources could not be verified. Search again before sending.');return;
+    setChanges(null);setIncoming(null);setError('These sources could not be verified. Search again before sending.');return;
    }
    if(!isCreationDraftRead(v,identity))throw Error((v as {reason?:string}|null)?.reason||'creation_brief_unconfirmed');
    apply(v);const answer=v.turns.find(t=>t.turnId===turn.turnId);
    if(answer?.status==='answered'&&answer.replyId){choose(answer);setNotice(answer.brief?'Draft updated. Review it or keep chatting.':'');}
    if(fromComposer){
-    setChanges(null);
+    if(offer)try{sessionStorage.setItem(storageKey,identity);}catch{}
+    setIncoming(null);setChanges(null);
     setText('');setDocuments([]);setOfferReference(false);
     if(attachedRecording){setUsedRecording({scope:recordingScope,duration:formatRecordingDuration(attachedRecording.detail.durationMs)});chat?.chooseRecording(recordingScope,null);}
    }pending.current=null;seed.current=null;
@@ -282,6 +360,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const undo=()=>{if(previousPrepared){choose(previousPrepared);setNotice('Previous saved draft restored. No AI call was made.');}};
  const startNew=(idea?:string)=>{
   if(busy||isPending)return;
+  setIncoming(null);
   setDocuments([]);setOfferReference(false);
   seed.current=!idea&&selected?.replyId?{draftId,replyId:selected.replyId}:null;
   const id=crypto.randomUUID();active.current=id;setDraftId(id);setData(null);setSelectedId(null);
@@ -436,14 +515,25 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    <button type="button" className="underline" onClick={dismissIdea}>Dismiss</button>
   </div>
  </section>;
+ const withChange=(steering:string)=>[text.trim()||(!starting?'Update this plan using the recommended sources.':''),steering].filter(Boolean).join('\n\n');
  const chatComposerWithTools=(tools?:RecorderComposerTools)=><>{!canvasTarget&&ideaCard}{plannerOptions}
   {!!planner?.prepareCreationTurn&&!!draftId&&data?.draftId===draftId&&!isPending&&!isBuilt&&<div className="mb-1 flex flex-wrap items-center gap-x-3 px-1 text-secondary">
    <button type="button" className="workspace-decision-link" disabled={busy} aria-haspopup="dialog" onClick={()=>setPicker(sourceScope)}>Find public sources</button>
-   {staged?<><span role="status" className="max-w-full truncate text-ink-300">{staged.length?'Next message · '+staged.map(item=>item.name).join(', '):'Remove sources on Send'}</span>
+   {offer&&!changes?<div className="my-2 w-full max-h-[42dvh] overflow-auto"><SourceOffer items={offer.items} subject={offer.topic}
+    disabled={busy} canMake={!!engine&&!!text.trim()} make={()=>void send()}
+    skip={()=>{setIncoming(null);if(text===offer.brief)setText('');setNotice('Recommendation skipped. Nothing was sent.');}}
+    steer={()=>{
+      const field=composer.current;
+      if(field){field.focus();field.setSelectionRange(text.length,text.length);}
+      setNotice('Edit the brief below, or choose Find public sources to change the recommendation.');
+    }}/></div>:staged?<><span role="status"  className="max-w-full truncate text-ink-300">{staged.length?'Next message · '+staged.map(item=>item.name).join(', '):'Remove sources on Send'}</span>
     <button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>setChanges(null)}>Discard changes</button></>:
     hasSources&&<button type="button" className="workspace-decision-link" disabled={busy} onClick={()=>setChanges({scope:sourceScope,items:[]})}>Remove public sources</button>}
    {picker===sourceScope&&chatVisible&&<PublicSourcePicker draftId={draftId} onClose={()=>setPicker('')} replacing={hasSources||!!staged?.length}
-    onSelect={items=>{setChanges({scope:sourceScope,items});setPicker('');}}/>}
+    brief={withChange('')} initialTopic={offer?.topic} canMake={!!engine&&!busy}
+    onMake={(items,steering)=>{const message=withChange(steering);setPicker('');setIncoming(null);
+     setChanges({scope:sourceScope,items});setText(message);void send({proposal:{items,message}});}}
+    onSelect={(items,steering)=>{setIncoming(null);setChanges({scope:sourceScope,items});if(steering)setText(withChange(steering));setPicker('');}}/>}
   </div>}
   {usedRecording?.scope===recordingScope&&<p className="text-secondary">Recording · {usedRecording.duration} · Text used in this plan</p>}
   {recordingId&&<section className="chat-action-block chat-build-recording-context" aria-label="Recording context" tabIndex={0}>
@@ -477,7 +567,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    {chatLayout&&history}
    {heldIndexMessage&&<div className="chat-action-block"><p className="whitespace-pre-wrap">{heldIndexMessage}</p><button type="button" className="btn-outline"
     onClick={()=>{setText(previous=>[previous,heldIndexMessage].filter(Boolean).join('\n\n'));setHeldIndexMessage(null);}}>Add to my draft message</button></div>}
-   {chatLayout&&starting&&engine&&<p className="mb-3 text-secondary text-ink-400">Describe the job or paste a playbook to start a plan.</p>}
+   {chatLayout&&starting&&engine&&!offer&&<p className="mb-3 text-secondary text-ink-400">Describe the job or paste a playbook to start a plan.</p>}
 
    {data&&!data.withdrawn&&data.totalTurns>data.turns.length&&<p className="text-secondary text-ink-500">Showing recent exchanges. Earlier messages are saved in this draft.</p>}
    <ol aria-label="Agent creation conversation" className="space-y-6">{data?.turns.map(t=>{const message=visibleCreationMessage(t.message);return <li key={t.turnId} className="space-y-3">
@@ -501,7 +591,13 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const plan = <div className={chatLayout?"build-plan-document":"min-w-0 space-y-5"}>
    {!chatLayout&&!starting&&<div className="flex items-center justify-between gap-4"><p className="text-reading uppercase tracking-[.18em] text-ink-500">Your agent, prepared with you{selected?.brief&&!isBuilt&&<span className="ml-3 rounded border border-ink-700 px-2 py-1 normal-case tracking-normal">Draft</span>}</p>
     {newDraftButton}</div>}
-   {!selected?.brief&&<div className={chatLayout?"p-5":"rounded-xl border border-ink-800 p-6"}><h2 className="text-xl font-medium">{data?.withdrawn?'This draft is withdrawn.':selected?'A few details, then your agent is ready.':'Start with the job you want done.'}</h2>
+   {offer&&<section className="space-y-4 p-5" aria-label="Proposed agent">
+    <p className="text-secondary text-ink-400">Private agent · {offer.topic}</p>
+    <h2 className="font-display text-2xl font-medium">Here’s the job I’d build an agent for</h2>
+    <p className="whitespace-pre-wrap break-words text-reading">{text||offer.brief}</p>
+    <p className="text-ui text-ink-300">You can edit the brief in chat or change the sources. Choose Make it to review the plan.</p>
+   </section>}
+   {!selected?.brief&&!offer&&<div className={chatLayout?"p-5":"rounded-xl border border-ink-800 p-6"}><h2 className="text-xl font-medium">{data?.withdrawn?'This draft is withdrawn.':selected?'A few details, then your agent is ready.':'Start with the job you want done.'}</h2>
     <p className="mt-3 text-reading text-ink-400">{data?.withdrawn?'Choose New draft to start again. This draft can no longer prepare replies or queue a build.':selected?'Answer the next question in chat. Your goal, tools, input and output will appear here.':'Explain it in chat. Tukido will prepare the goal, tools, input and output for you. Nothing is built until you choose Build.'}</p></div>}
    {selected?.brief&&<>
     {([['The goal','goal',<><h2 className="text-lg font-medium">{selected.brief.name}</h2><p className="mt-3">{selected.brief.goal}</p></>],

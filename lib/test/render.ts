@@ -98,6 +98,7 @@ async function bundle(entry: string): Promise<string> {
  */
 export async function render(component: string, props: Record<string, unknown>, options: {
   exportName?:string;
+  path?:string;
   bridge?: Record<string, unknown> | null;
   backend?: (path: string, init: unknown) => unknown;
   fetch?: typeof globalThis.fetch;
@@ -151,7 +152,7 @@ export async function render(component: string, props: Record<string, unknown>, 
 
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     runScripts: 'outside-only',
-    url: 'https://dashboard.test/agents/test-agent',
+    url: 'https://dashboard.test'+(options.path||'/agents/test-agent'),
   });
   const { window } = dom;
   if(options.webCrypto){Object.defineProperty(window,'crypto',{value:options.webCrypto,configurable:true});Object.assign(window,{TextEncoder:globalThis.TextEncoder,TextDecoder:globalThis.TextDecoder});}
