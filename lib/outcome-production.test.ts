@@ -145,7 +145,7 @@ for (const count of [5, 10]) {
     });
     const run = (note: string) => runWithSpecialists({
       primaryVersionId: VERSION_ID, versions: [...versions].reverse(), name: 'Video Studio',
-      input: { artifactId: ARTIFACT_ID, sha256: DIGEST, displayName: 'source.mp4' },
+      inputKey: 'presenter_video', input: { artifactId: ARTIFACT_ID, sha256: DIGEST, displayName: 'source.mp4' },
       inputSessionId: INPUT_SESSION_ID, idempotencyKey: INPUT_SESSION_ID, note,
       rememberPlan: prepared => { saved.push(prepared.digest); },
     });

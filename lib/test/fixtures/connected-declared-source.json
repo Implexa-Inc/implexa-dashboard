@@ -1,0 +1,273 @@
+{
+  "prepared": {
+    "ok": true,
+    "kind": "plan",
+    "productionId": "ec120000-0000-4000-8000-000000000902",
+    "intent": {
+      "contract_version": "outcome-intent.v1",
+      "goal": "Complete the video using Sales editor.",
+      "task_signature": {
+        "outcome": "generated.show_sales_0",
+        "inputs": [
+          "sales_ledger"
+        ]
+      },
+      "input_references": [
+        {
+          "kind": "artifact",
+          "description": "raw.csv",
+          "input_type": "sales_ledger",
+          "id": "ec120000-0000-4000-8000-000000000009",
+          "input_session_id": "ec120000-0000-4000-8000-000000000020",
+          "producer_machine_id": "machine-flow-1",
+          "digest": "29cf462fb400e7e12b7e19675c2d11cecdee1a44757e620e7801c3534c57e9ee"
+        }
+      ],
+      "expected_deliverable": {
+        "kind": "video",
+        "description": "Sales editor delivered as video"
+      },
+      "acceptance_checks": [
+        "the declared deliverable is durable and reviewable"
+      ],
+      "quality": "balanced",
+      "deadline_at": null,
+      "max_budget_credits": 100,
+      "consequential_action_ceiling": {
+        "max_provider_calls": 0,
+        "max_spend_minor": 0,
+        "currency": "USD"
+      },
+      "missing_assets": [
+        {
+          "kind": "specialist_chart_clip",
+          "description": "Chart animator must produce specialist_chart_clip for Sales editor"
+        }
+      ],
+      "agent_handoff": {
+        "producer_version_id": "ec120000-0000-4000-8000-000000000702",
+        "consumer_version_id": "ec120000-0000-4000-8000-000000000701",
+        "input_type": "specialist_chart_clip",
+        "specialist_version_ids": [
+          "ec120000-0000-4000-8000-000000000702"
+        ]
+      }
+    },
+    "plan": {
+      "id": "plan-flow-1",
+      "digest": "0a66901d69f7cc9dba35445a864d6236185e53702efaf4feb668631d34ef5324",
+      "contract_version": "outcome-production-plan.v1",
+      "scorer_version": "outcome-scorer.v1",
+      "weight_set_digest": "a033bd1f860359e298ba3e6f91c7c1275472b1ed187157301f964a06bff90764",
+      "intent_digest": "4705d71e6026609ee543fb74082b976d12c234af90b185663f5648f41aae572c",
+      "quality": "balanced",
+      "deadline_at": null,
+      "nodes": [
+        {
+          "ordinal": 0,
+          "role": "generate_asset",
+          "workflow_id": "ec120000-0000-4000-8000-000000000602",
+          "workflow_version_id": "ec120000-0000-4000-8000-000000000702",
+          "input_contract_digest": "e26fe4f960ca5e6c61440ed0e978948bb800b8db39206b7aa9494f19f0ad250b",
+          "slug": "show-sales-1",
+          "agent": {
+            "name": "Chart animator",
+            "task_key": "generated.show_sales_1",
+            "task_label": "Chart animator",
+            "required_input_types": [
+              "sales_ledger"
+            ],
+            "output_types": [
+              "specialist_chart_clip"
+            ]
+          },
+          "score": 0.5,
+          "inputs": [
+            {
+              "kind": "artifact",
+              "description": "raw.csv",
+              "input_type": "sales_ledger",
+              "id": "ec120000-0000-4000-8000-000000000009",
+              "input_session_id": "ec120000-0000-4000-8000-000000000020",
+              "producer_machine_id": "machine-flow-1",
+              "digest": "29cf462fb400e7e12b7e19675c2d11cecdee1a44757e620e7801c3534c57e9ee"
+            }
+          ],
+          "expected_artifact": {
+            "kind": "specialist_chart_clip",
+            "description": "Chart animator must produce specialist_chart_clip for Sales editor"
+          },
+          "budget_credits": 30,
+          "max_duration_ms": 3600000,
+          "max_retries": 1,
+          "max_invocations": 1000,
+          "verification": {
+            "require_durable_result": true,
+            "acceptance_checks": [
+              "the declared deliverable is durable and reviewable"
+            ],
+            "specialist_direction": "editorial.v1"
+          }
+        },
+        {
+          "ordinal": 1,
+          "role": "produce_outcome",
+          "workflow_id": "ec120000-0000-4000-8000-000000000601",
+          "workflow_version_id": "ec120000-0000-4000-8000-000000000701",
+          "input_contract_digest": "1e0a0955d72febf5dca8fc7b8149f3c7e75b38f9886efc54db44f5454d62ba30",
+          "slug": "show-sales-0",
+          "agent": {
+            "name": "Sales editor",
+            "task_key": "generated.show_sales_0",
+            "task_label": "Sales editor",
+            "required_input_types": [
+              "sales_ledger"
+            ],
+            "output_types": [
+              "video"
+            ]
+          },
+          "score": 0.44,
+          "inputs": [
+            {
+              "kind": "artifact",
+              "description": "raw.csv",
+              "input_type": "sales_ledger",
+              "id": "ec120000-0000-4000-8000-000000000009",
+              "input_session_id": "ec120000-0000-4000-8000-000000000020",
+              "producer_machine_id": "machine-flow-1",
+              "digest": "29cf462fb400e7e12b7e19675c2d11cecdee1a44757e620e7801c3534c57e9ee"
+            },
+            {
+              "kind": "artifact_of_node",
+              "ordinal": 0,
+              "expected_kind": "specialist_chart_clip",
+              "description": "verified specialist_chart_clip produced by plan node 0",
+              "on_failure": "omit"
+            }
+          ],
+          "expected_artifact": {
+            "kind": "video",
+            "description": "Sales editor delivered as video"
+          },
+          "budget_credits": 70,
+          "max_duration_ms": 4200000,
+          "max_retries": 1,
+          "max_invocations": 1000,
+          "verification": {
+            "require_durable_result": true,
+            "acceptance_checks": [
+              "the declared deliverable is durable and reviewable"
+            ],
+            "specialist_direction": "editorial.v1"
+          }
+        }
+      ],
+      "budget": {
+        "max_budget_credits": 100,
+        "allocations": [
+          {
+            "ordinal": 0,
+            "budget_credits": 30
+          },
+          {
+            "ordinal": 1,
+            "budget_credits": 70
+          }
+        ]
+      },
+      "unresolved_missing_assets": [],
+      "stop_conditions": {
+        "max_nodes": 2,
+        "sequential_only": true,
+        "on_child_failure": "omit_optional_clip_or_stop",
+        "on_budget_exhausted": "stop_with_typed_failure",
+        "on_cancel": "release_and_cancel_children"
+      }
+    }
+  },
+  "agents": {
+    "ok": true,
+    "supportsTeamReview": true,
+    "agents": [
+      {
+        "versionId": "ec120000-0000-4000-8000-000000000702",
+        "familyId": "ec120000-0000-4000-8000-000000000602",
+        "name": "Chart animator",
+        "outputs": [
+          "specialist_chart_clip"
+        ],
+        "inputs": [
+          {
+            "type": "sales_ledger",
+            "label": "Sales"
+          }
+        ]
+      },
+      {
+        "versionId": "ec120000-0000-4000-8000-000000000701",
+        "familyId": "ec120000-0000-4000-8000-000000000601",
+        "name": "Sales editor",
+        "outputs": [
+          "video"
+        ],
+        "inputs": [
+          {
+            "type": "sales_ledger",
+            "label": "Sales"
+          }
+        ]
+      }
+    ]
+  },
+  "inputContract": {
+    "version": 1,
+    "fields": [
+      {
+        "key": "sales_ledger",
+        "label": "Sales",
+        "description": "Synthetic totals",
+        "kind": "file",
+        "required": true,
+        "accept": {
+          "mediaTypes": [
+            "text/csv"
+          ],
+          "extensions": [
+            ".csv"
+          ]
+        },
+        "cardinality": "one",
+        "order": 1
+      },
+      {
+        "key": "specialist_chart_clip",
+        "label": "Chart",
+        "description": "Synthetic totals",
+        "kind": "file",
+        "required": false,
+        "accept": {
+          "mediaTypes": [
+            "video/mp4"
+          ],
+          "extensions": [
+            ".mp4"
+          ]
+        },
+        "cardinality": "one",
+        "order": 2
+      }
+    ]
+  },
+  "input": {
+    "inputSessionId": "ec120000-0000-4000-8000-000000000020",
+    "sha256": "29cf462fb400e7e12b7e19675c2d11cecdee1a44757e620e7801c3534c57e9ee",
+    "sizeBytes": 35,
+    "mtime": "2025-01-01T00:00:00.000000Z",
+    "mediaType": "text/csv",
+    "fileExtension": ".csv",
+    "displayName": "raw.csv",
+    "materializationMode": "managed_copy",
+    "machineId": "machine-flow-1"
+  }
+}

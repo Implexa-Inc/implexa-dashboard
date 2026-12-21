@@ -68,7 +68,7 @@ export default async function ProposalPage({ params: { handle } }: { params: { h
   if (!checklist || ctx.statusUnavailable || ctx.pendingUpdate || ctx.revisePending
     || workflow.id !== pin.workflowId || workflow.source !== agent.marketplaceSource
     || ctx.slug !== pin.workflowSlug || ctx.workflowVersionId !== pin.workflowVersionId
-    || ctx.inputContractDigest !== pin.inputContractDigest || !proposalFields(ctx.inputContract)
+    || ctx.inputContractDigest !== pin.inputContractDigest || !proposalFields(ctx.inputContract, pin)
     || checklist.slug !== pin.workflowSlug || checklist.setupContext?.accountId !== pin.accountId
     || checklist.setupContext.versionId !== pin.workflowVersionId
     || checklist.setupContext.requiredRouteClass !== 'headless') return blocked();

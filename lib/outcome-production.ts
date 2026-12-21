@@ -304,6 +304,19 @@ export function declaredOutcomeInputs(agents: OutcomeHandoffAgent[], pair?: Outc
   return labels;
 }
 
+// A connected team shares one source. The connecting clip is an optional
+// output of each specialist and must never become a picker role.
+export function declaredSpecialistInputs(agents: OutcomeHandoffAgent[], primary: string, specialists: string[]) {
+  const labels = new Map<string, string>();
+  const ids = [primary, ...specialists];
+  const team = ids.map(id => agents.find(agent => agent.versionId === id));
+  const source = team[0]?.inputs[0];
+  if (!source || !specialists.length || new Set(team.map(agent => agent?.familyId)).size !== ids.length
+      || team.some(agent => agent?.inputs.length !== 1 || agent.inputs[0].type !== source.type)) return labels;
+  labels.set(source.type, source.label);
+  return labels;
+}
+
 function parseAgentHandoff(value:unknown):OutcomeAgentHandoff|null {
   if(!isObj(value)||!str(value.producer_version_id)||!UUID.test(value.producer_version_id)
     ||!str(value.consumer_version_id)||!UUID.test(value.consumer_version_id)
@@ -352,7 +365,12 @@ export function parseIntent(v: unknown, agents: OutcomeHandoffAgent[] = []): Out
   if(v.agent_handoff!==undefined&&!agentHandoff)return null;
   const specialistHandoffs = v.specialist_handoffs === undefined ? null : parseSpecialistHandoffs(v.specialist_handoffs);
   if (v.specialist_handoffs !== undefined && (!specialistHandoffs || agentHandoff)) return null;
-  const inputReferences = readOutcomeInputRefs(v.input_references, declaredOutcomeInputs(agents, agentHandoff ?? undefined));
+  const declared = specialistHandoffs
+    ? declaredSpecialistInputs(agents, specialistHandoffs[0].consumer_version_id, specialistHandoffs.map(h => h.producer_version_id))
+    : agentHandoff?.specialist_version_ids
+      ? declaredSpecialistInputs(agents, agentHandoff.consumer_version_id, agentHandoff.specialist_version_ids)
+      : declaredOutcomeInputs(agents, agentHandoff ?? undefined);
+  const inputReferences = readOutcomeInputRefs(v.input_references, declared);
   if (!inputReferences || !isObj(ceiling)) return null;
   if (!integer(ceiling.max_provider_calls) || ceiling.max_provider_calls < 0) return null;
   if (!integer(ceiling.max_spend_minor) || ceiling.max_spend_minor < 0 || ceiling.currency !== 'USD') return null;
@@ -491,13 +509,18 @@ export function parsePlanResponse(v: unknown, agents: OutcomeHandoffAgent[] = []
     if (!intent || !plan) return null;
     const extra = intent.input_references.filter(ref => !isStandardOutcomeInput(ref.input_type));
     if (extra.length) {
-      if (intent.specialist_handoffs || intent.agent_handoff?.specialist_version_ids || extra.length > 10
+      const shared = !!(intent.specialist_handoffs || intent.agent_handoff?.specialist_version_ids);
+      if ((shared && intent.input_references.length !== 1) || extra.length > 10
           || new Set(extra.map(ref => ref.input_type)).size !== extra.length) return null;
       const raw = v.plan as {nodes: Array<{inputs?: unknown[]}>};
       const bound = new Set<string>();
       for (const node of plan.nodes) {
         const bindings = raw.nodes[node.ordinal].inputs;
         if (!Array.isArray(bindings)) return null;
+        if (shared) {
+          const sources = bindings.filter(input => isObj(input) && input.kind === 'artifact');
+          if (sources.length !== 1 || !isObj(sources[0]) || sources[0].input_type !== extra[0].input_type) return null;
+        }
         const installed = agents.find(agent => agent.versionId === node.workflow_version_id && agent.familyId === node.workflow_id);
         if (!installed) return null;
         for (const input of bindings) {

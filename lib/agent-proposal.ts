@@ -9,9 +9,12 @@ export const validProposalHandle = (value: unknown): value is string =>
 export type ProposalPin = {
   handle: string; accountId: string; workflowId: string; workflowVersionId: string;
   workflowSlug: string; inputContractDigest: string; expiresAt: string;
+  inputFormats?: Array<[string, string]>;
 };
 
 const outputLabels = new Map([
+  ['csv', 'CSV file'], ['pdf', 'PDF document'], ['xlsx', 'Excel workbook'], ['pptx', 'PowerPoint deck'],
+  ['spreadsheet', 'Spreadsheet'], ['presentation', 'Presentation'],
   ['editable_project', 'Editable project'], ['mp4', 'MP4 video'],
   ['preserve_audio', 'Keep original audio'], ['verification_report', 'Verification report'],
 ]);
@@ -52,8 +55,20 @@ export function readProposal(data: unknown, handle: string, accountId: string, n
       outputs.push(label);
     }
   }
+  // Formats are paired by the server against the pinned input contract.
+  // Older review responses can authorize only the original MP4 picker.
+  const formats: Array<[string, string]> = [];
+  if (p.inputFormats !== undefined) {
+    if (!Array.isArray(p.inputFormats) || !p.inputFormats.length || p.inputFormats.length > 32) return unavailable;
+    for (const pair of p.inputFormats) {
+      if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string' || typeof pair[1] !== 'string'
+          || !/^(?:video|image|audio|text|application)\/[a-z0-9.+-]{1,100}$/.test(pair[0])
+          || !/^\.[a-z0-9]{1,10}$/.test(pair[1]) || pair[1] === '.zip') return unavailable;
+      formats.push([pair[0], pair[1]]);
+    }
+  }
   return { state: 'review', name: p.name, outputs, pin: {
-    handle, accountId, workflowId: p.workflowId, workflowVersionId: p.workflowVersionId,
+    handle, accountId, ...(formats.length ? { inputFormats: formats } : {}), workflowId: p.workflowId, workflowVersionId: p.workflowVersionId,
     workflowSlug: p.workflowSlug, inputContractDigest: p.inputContractDigest, expiresAt: p.expiresAt,
   } };
 }
@@ -72,8 +87,7 @@ export function proposalInstallation(pin: ProposalPin, agent: DiscoveredAgent) {
     ? 'installed' : 'blocked';
 }
 
-// The first slice accepts fresh local MP4 and enumerated choices only.
-export function proposalFields(contract: WorkflowInputContract | null) {
+export function proposalFields(contract: WorkflowInputContract | null, pin: ProposalPin) {
   const fields = contract?.fields;
   if (!Array.isArray(fields) || contract?.version !== 1 || contract.followUp?.length
     || fields.some(f => !f || f.cardinality !== 'one' || f.freshEachRun !== true || !['file','choice'].includes(f.kind)
@@ -81,9 +95,16 @@ export function proposalFields(contract: WorkflowInputContract | null) {
       || (f.kind === 'choice' && (!Array.isArray(f.options) || !f.options.length)))
     || new Set(fields.map(f => f.key)).size !== fields.length) return null;
   const files = fields.filter(f => f.kind === 'file');
-  if (files.length !== 1 || !files[0].required || files[0].accept?.directorySnapshot
-    || !Array.isArray(files[0].accept?.mediaTypes) || !files[0].accept.mediaTypes.includes('video/mp4')) return null;
-  return { file: files[0], choices: fields.filter(f => f.kind === 'choice') };
+  const [file] = files;
+  const accept = file?.accept;
+  if (files.length !== 1 || !file.required || file.key === 'project_bundle' || file.accessKey
+    || accept?.directorySnapshot || accept?.mutable || !Array.isArray(accept?.mediaTypes)
+    || !Array.isArray(accept.extensions) || !(accept.mediaTypes.length || accept.extensions.length)) return null;
+  const formats = (pin.inputFormats ?? [['video/mp4', '.mp4']]).filter(([mime, ext]) =>
+    (!accept.extensions.length || accept.extensions.includes(ext))
+      && (!accept.mediaTypes.length || accept.mediaTypes.some(rule => typeof rule === 'string'
+        && (rule.endsWith('/*') ? mime.startsWith(rule.slice(0, -1)) : rule === mime))));
+  return formats.length ? { file, formats, choices: fields.filter(f => f.kind === 'choice') } : null;
 }
 
 type Selection = {inputSessionId: string; inputKey: string; selectionId: string; requiredMachineId: string;
@@ -94,7 +115,7 @@ export function proposalPost(pin: ProposalPin, data: {
   contract: WorkflowInputContract | null; machineId: string | null; sessionId: string | null;
   bindings: Record<string, unknown>; selections: Record<string, Selection>;
 }) {
-  const fields = proposalFields(data.contract);
+  const fields = proposalFields(data.contract, pin);
   const machineId = data.machineId;
   if (!fields || !validProposalHandle(pin.handle) || !machineId || !id(data.sessionId)
     || data.accountId !== pin.accountId || data.slug !== pin.workflowSlug || data.versionId !== pin.workflowVersionId
@@ -102,15 +123,16 @@ export function proposalPost(pin: ProposalPin, data: {
     throw Error('This proposal changed or expired. Check the proposal again before running.');
   const key = fields.file.key;
   const file = data.selections[key];
-  if (!file || Object.keys(data.selections).length !== 1 || file.inputKey !== key || !id(file.selectionId) || file.fileExtension !== '.mp4'
+  if (!file || Object.keys(data.selections).length !== 1 || file.inputKey !== key || !id(file.selectionId)
     || file.requiredMachineId !== machineId || file.inputSessionId !== data.sessionId
-    || !Number.isSafeInteger(file.sizeBytes) || file.sizeBytes <= 0 || file.mediaType !== 'video/mp4')
-    throw Error('Choose a fresh MP4 on this Mac to continue.');
+    || !Number.isSafeInteger(file.sizeBytes) || file.sizeBytes <= 0
+    || !fields.formats.some(([mime, ext]) => file.mediaType === mime && file.fileExtension === ext))
+    throw Error('Choose a matching file on this Mac to continue.');
   const inputBindings: Record<string, string> = {};
   for (const field of fields.choices) {
     const value = data.bindings[field.key];
     if (!field.required && (value == null || value === '')) continue;
-    if (typeof value !== 'string' || !field.options?.includes(value)) throw Error('Review the motion choice.');
+    if (typeof value !== 'string' || !field.options?.includes(value)) throw Error('Review the selected option.');
     inputBindings[field.key] = value;
   }
   if (Object.keys(data.bindings).some(k => !(k === key && data.bindings[k] === '') && !fields.choices.some(f => f.key === k)))
