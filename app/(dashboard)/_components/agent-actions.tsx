@@ -117,7 +117,7 @@ const POLL_MAX_MS = 5 * 60 * 1000; // stop after 5 min; the run still lands in t
 // channel), never the saved standing note.
 
 export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,rentalCents,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',proposal,runButtonAppearance,publishedTarget }: {
-  publishedTarget?: { accountId: string; agentFamilyId: string; pin: PublishedRunOption['publishedRunCheck'] };
+  publishedTarget?: { judgePolicy: string | null; accountId: string; agentFamilyId: string; pin: PublishedRunOption['publishedRunCheck'] };
   /** Opens the existing input/review gate only; submission remains explicit. */
   openOnArrival?:boolean;
   consumerMarketplace?: boolean;
@@ -1919,7 +1919,16 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       title={publishedTarget ? 'Review published inputs' : proposal ? 'Review this run' : preRunMode === 'watch' ? 'Before it opens in Claude' : setupFields.length ? 'Before it runs' : 'Add a note for this run'}
       maxWidth="max-w-2xl"
     >
-      {publishedTarget && <p className="mb-4 text-reading text-ink-200">Testing published version {activeVersionNumber}. These inputs apply to this run only.</p>}
+      {publishedTarget && <div className="mb-4 space-y-1 text-reading text-ink-200">
+        <p>Testing published version {activeVersionNumber}. These inputs apply to this run only.</p>
+        {/* Setup stores the agent preference. A release may independently require grading. */}
+        <p className={publishedTarget.judgePolicy === 'observe' || publishedTarget.judgePolicy === 'off' ? 'text-ink-300' : 'text-state-needs'}>
+          {publishedTarget.judgePolicy === 'every_run' ? 'Judge on. Automatic repairs may use more of your subscription.'
+            : publishedTarget.judgePolicy === 'observe' ? 'Judge on. Automatic repairs are off.'
+            : publishedTarget.judgePolicy === 'off' ? 'Automatic repairs are off. This version may still require a Judge review.'
+            : 'Judge and repair settings could not be verified.'}
+        </p>
+      </div>}
       {observingOpenRun && preRunMode === 'queue' && (
         <p className="text-reading text-state-needs mb-4">
           Another run of this agent is still open. Starting another runs separately;
