@@ -71,7 +71,7 @@ function SourceOffer({items,disabled,make,skip,steer,canMake=true,subject}:{
     {items.map(item=><li key={item.url} className="py-2"><ReferenceCredit item={item}/></li>)}
    </ul>
   </details>
-  <p className="text-secondary text-ink-300">I’ll use the source descriptions to draft a plan. You review it before building. Nothing gets installed or run.</p>
+  <p className="text-secondary text-ink-300">I’ll read the selected public guides and show which decisions they inform. Review the steps before building. Nothing gets installed or run.</p>
   <div className="flex flex-wrap items-center gap-4">
    <button type="button" className="btn-primary" onClick={make} disabled={disabled||!canMake}>Make it</button>
    <button type="button" className="workspace-decision-link" onClick={skip} disabled={disabled}>Skip it</button>
@@ -319,7 +319,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    if(active.current!==identity)return;
    if(fromComposer&&usePlan){
     if(staged&&!message.trim())message=staged.length?'Revise this plan using the selected public references.':'Remove all public references from this plan.';
-    message=appendReferences(message,proposal?.items??staged);
+    message=appendReferences(message,proposal?.items??staged,true);
    }
    if(message.length>20000||new Blob([JSON.stringify(message)]).size>24000)throw Error('This message and its documents exceed the planner limit. Send a shorter excerpt (up to 20,000 characters and 24 KB).');
   }catch(e){if(active.current===identity){setError(e instanceof Error?e.message:'Could not read the document.');setBusy(false);setReplyActivity(null);}return;}
@@ -333,6 +333,12 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    if(active.current!==identity)return;
    if((v as {reason?:string}|null)?.reason==='creation_references_invalid'){
     setChanges(null);setIncoming(null);setError('These sources could not be verified. Search again before sending.');return;
+   }
+   if((v as {reason?:string}|null)?.reason==='creation_source_material_unavailable'){
+    setError('I couldn’t verify the selected guides. Try again, choose different sources, or remove them to plan from your brief alone.');return;
+   }
+   if((v as {reason?:string}|null)?.reason==='creation_sources_too_large'){
+    setError('These guides and the current conversation exceed the planner’s space. Choose a narrower set of sources or shorten the brief.');return;
    }
    if(!isCreationDraftRead(v,identity))throw Error((v as {reason?:string}|null)?.reason||'creation_brief_unconfirmed');
    apply(v);const answer=v.turns.find(t=>t.turnId===turn.turnId);
@@ -399,7 +405,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    </select></label>;
  const newDraftButton=<button type="button" className="workspace-decision-link" disabled={busy||isPending} onClick={()=>startNew()}>{selected?'Copy to a new draft':'New draft'}</button>;
  const draftDetails=<div className="space-y-3">
-   <p className="text-reading">Your connected Claude or Codex account prepares the plan and uses that account’s included usage. Text files can inform the plan. Reference files and folders stay on this computer for the build.</p>
+   <p className="text-reading">Your connected Claude or Codex account prepares the plan and may use a second pass to review examples. Both use that account’s included usage. Text files can inform the plan. Reference files and folders stay on this computer for the build.</p>
    <button type="button" className="underline" disabled={!draftId||busy} onClick={()=>load(draftId)}>Refresh saved draft</button>
    {!chatLayout&&draftHistory}
    <p className="text-reading">Messages stay in your private history. Withdrawal stops further preparation and builds from this draft; it does not cancel queued work.</p><button type="button" className="underline" disabled={busy||data?.withdrawn||!data?.turns.length} onClick={withdraw}>Withdraw this draft from further use</button>
@@ -573,7 +579,14 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    <ol aria-label="Agent creation conversation" className="space-y-6">{data?.turns.map(t=>{const message=visibleCreationMessage(t.message);return <li key={t.turnId} className="space-y-3">
     <ChatMessage role="user"><>{t.mode==='playbook'&&message.length>600?<details><summary>View full message</summary><p className="whitespace-pre-wrap">{message}</p></details>:<p className="text-reading whitespace-pre-wrap">{message}</p>}</></ChatMessage>{t.reply&&<ChatMessage role="assistant"><p className="text-reading whitespace-pre-wrap">{t.reply}</p></ChatMessage>}
     {!!t.brief?.publicReferences?.length&&<details className="text-secondary"><summary>Sources for this plan</summary>
-     <ul className="mt-2 space-y-3">{t.brief.publicReferences.map((item,i)=><li key={i}>Step {item.step}<ReferenceCredit item={item}/></li>)}</ul>
+     <ul className="mt-2 space-y-3">{t.brief.publicReferences.map((item,i)=><li key={i}>
+      {!item.evidence&&<>Step {item.step}</>}<ReferenceCredit item={item}/>
+      {item.evidence&&<ul className="mt-1 space-y-1">{item.evidence.uses.map(use=><li key={use.step+'-'+use.check+'-'+use.line}>
+       Step {use.step} · Check {use.check} · {item.kind==='repository'?
+        <a className="underline" href={item.url.replace('/tree/','/blob/')+'/'+item.evidence!.path+'#L'+use.line} target="_blank" rel="noopener noreferrer">Guide line {use.line} ↗</a>
+        :<>Snapshot line {use.line}</>}
+      </li>)}</ul>}
+     </li>)}</ul>
     </details>}
     {t.status==='pending'&&<div className="space-y-2 text-reading text-ink-400">
      <p>Your message is saved. {!replyMessage&&'There’s no reply yet.'}</p>
@@ -616,7 +629,19 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
       <div className="mb-3 flex justify-between gap-3"><h3 className="text-ui font-medium uppercase tracking-wide text-ink-500">{title}</h3>{!canvasTarget&&<button type="button" disabled={busy||isBuilt} className="text-ui text-ink-400 underline" onClick={()=>change(field)}>Change in chat</button>}</div>{content}</section>)}
     {selected.brief.plan&&<section className={chatLayout?"build-plan-row space-y-3":"space-y-3 rounded-xl border border-ink-800 p-5"}>
      <div className="flex justify-between"><h3>Execution plan</h3>{!canvasTarget&&<button type="button" className="underline" disabled={busy||isBuilt} onClick={()=>change('the plan or allowed access methods')}>Change in chat</button>}</div>
-     <ol className="list-decimal space-y-2 pl-5">{selected.brief.plan.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
+     <ol className="list-decimal space-y-2 pl-5">{selected.brief.plan.steps.map((step,i)=>{
+      const decisions=selected.brief!.plan!.decisions?.filter(d=>d.step===i+1);
+      return <li key={i}>{step}
+       {decisions?.map(decision=><div key={decision.check} className="my-2 space-y-1 border-l-2 border-ink-600 pl-3 text-secondary">
+        {decision.appliesWhen&&<p><strong>Use this technique only when</strong> {decision.appliesWhen}. Otherwise leave it out of the result.</p>}
+        <p><strong>Requires</strong> {decision.requires}</p>
+        <p><strong>If evidence is missing</strong> {decision.unknown} Skip both branches.</p>
+        <p><strong>If</strong> {decision.when}, {decision.then}</p>
+        <p><strong>Otherwise</strong> {decision.otherwise}</p>
+        <p className="text-ink-300">Check {decision.check} · {selected.brief!.plan!.checks[decision.check-1]}</p>
+       </div>)}
+      </li>;
+     })}</ol>
      {selected.brief.plan.runInputs && (['start','after_review'] as const).map(stage=>{
        const inputs=selected.brief!.plan!.runInputs!.filter(field=>field.collection===stage);
        const approvals=stage==='after_review'?selected.brief!.plan!.reviewPoints||[]:[];
@@ -626,6 +651,19 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
        </ul></div>;
      })}
      <h4>Checks before delivery</h4><ul className="list-disc pl-5">{selected.brief.plan.checks.map((check,i)=><li key={i}>{check}</li>)}</ul>
+     {selected.brief.plan.evaluations?.length&&<details className="rounded-lg border border-ink-700 p-3">
+      <summary className="cursor-pointer font-medium">Review {3*selected.brief.plan.evaluations.length} test cases · Not run</summary>
+      <p className="mt-2 text-secondary text-ink-400">These examples stay in your draft. If an expected result looks wrong, tell Builder what to change before approving.</p>
+      <p className="mt-1 text-secondary text-ink-400">Before delivery the agent will be asked to review its draft against the actual input, check calculations, limits and exceptions, and correct mistakes where permitted.</p>
+      {selected.brief.plan.evaluations.map(row=><section key={row.step+"/"+row.check} className="mt-3 space-y-2 border-t border-ink-700 pt-3 [overflow-wrap:anywhere]">
+       <h4 className="font-medium">Step {row.step} · Check {row.check}</h4>
+       <dl className="space-y-2 text-secondary">
+        {[[row.fact,row.expected],[row.changedFact,row.changedExpected],['unknown',row.missingExpected]].map(([fact,expected],i)=>
+         <div key={i}><dt>{row.setup.split('[VALUE]')[0]}<strong>{fact}</strong>{row.setup.split('[VALUE]')[1]}</dt>
+          <dd className="mt-1 border-l-2 border-ink-600 pl-3">Expected · {expected}</dd></div>)}
+       </dl>
+      </section>)}
+     </details>}
     </section>}
     {!!savedSources?.length&&<section className="build-plan-row space-y-3" aria-label="Public sources">
      <h3>Public sources</h3>

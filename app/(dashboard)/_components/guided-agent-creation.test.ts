@@ -293,6 +293,44 @@ test('connected default, model overrides and input timing reach the existing bui
 // owner and signing identity were disposable. No live services during replay.
 const captures=JSON.parse(readFileSync(new URL('../../../test/fixtures/creation-public-sources.json',import.meta.url),'utf8'));
 const {review,saved}=captures;
+test('review the compiled branches and exact citations before approval',async t=>{
+ // Backend connectedTurn readback on PostgreSQL, ephemeral test signing identity.
+ const data=JSON.parse(readFileSync(new URL('../../../test/fixtures/builder-guide-decision.json',import.meta.url),'utf8'));
+ assert.ok(isCreationDraftRead(data,data.draftId));
+ const r=await render('guided-agent-creation.tsx',{ownerId:OWNER},{
+  webCrypto:{randomUUID:()=>data.draftId} as Crypto,
+  bridge:{creationPlannerOptions:async()=>({ok:true,engines:[{engine:'codex',connected:true,defaultModel:null}]})},
+  fetch:async()=>Response.json(data)
+ });
+ t.after(()=>r.cleanup());
+ const first=data.turns[0],repo=first.brief!.publicReferences![1],rule=first.brief!.plan!.decisions![0];
+ assert.ok(!visibleCreationMessage(first.message).includes('public references v1'));
+ assert.ok(!r.text().includes('public references v1'));
+ for(const clause of [rule.appliesWhen!,rule.requires,rule.when,rule.then,rule.otherwise,rule.unknown,'Snapshot line 9','Guide line 56'])
+  assert.ok(r.text().includes(clause),clause);
+ const cases=first.brief!.plan!.evaluations!;
+ assert.equal(cases.length,2);
+ assert.ok(r.text().includes('Review 6 test cases · Not run'));
+ assert.ok(!r.text().includes('[VALUE]'));
+ for(const c of cases){
+  for(const result of [c.expected,c.changedExpected,c.missingExpected])assert.ok(r.text().includes(result));
+ }
+ const wrong=structuredClone(data);
+ wrong.turns[0].brief!.plan!.evaluations![0].check=999;
+ assert.equal(isCreationDraftRead(wrong,data.draftId),false);
+ const ambiguous=structuredClone(data);
+ ambiguous.turns[0].brief!.plan!.evaluations![0].changedFact='Unknown.';
+ assert.equal(isCreationDraftRead(ambiguous,data.draftId),false);
+ const link=r.document.querySelector('a[href*="/blob/"]');
+ assert.equal(link?.getAttribute('href'),repo.url.replace('/tree/','/blob/')+'/skills/seo-page/SKILL.md#L56');
+ assert.equal(link?.getAttribute('rel'),'noopener noreferrer');
+ for(const change of [{path:'../other.md'},{uses:[{step:rule.step,line:0,check:rule.check}]},
+  {uses:[{step:rule.step,line:56,check:rule.check+1}]}]){
+  const bad=structuredClone(data);
+  Object.assign(bad.turns[0].brief!.publicReferences![1].evidence!,change);
+  assert.equal(isCreationDraftRead(bad,data.draftId),false);
+ }
+});
 async function sourceView(t:any,results=[review]){
  const searches:any[]=[],turns:any[]=[],unexpected:string[]=[];
  const ids=[saved.draftId,saved.turns[0].turnId,captures.other.draftId];
@@ -345,7 +383,7 @@ test('source review sends only the approved topic and credits the selected steps
  assert.ok(!r.text().includes(review.items[0].receipt));
  await r.click(r.getByText('Send'));
  assert.equal(turns.length,1);
- assert.equal(turns[0].message,saved.turns[0].message);
+ assert.equal(turns[0].message,saved.turns[0].message.replace('references v1 ','references v1 guide.'));
  assert.equal(turns[0].turnId,saved.turns[0].turnId);
  assert.equal(turns[0].mode,'playbook');
  assert.ok(!r.text().includes('Tukido public references v1'));
@@ -454,7 +492,7 @@ test('a menu recommendation keeps its pinned sources when steered and requires e
  await r.click(r.getByText(/^Make it$/));
  assert.equal(calls.length,1);
  assert.equal(calls[0].draftId,proposal.draftId);
- assert.equal(calls[0].message,adaptive.saved.turns[0].message);
+ assert.equal(calls[0].message,adaptive.saved.turns[0].message.replace('references v1 ','references v1 guide.'));
  assert.equal(visibleCreationMessage(calls[0].message),prompt);
  assert.ok(!r.text().includes(proposal.items[6].receipt));
  assert.ok(isCreationDraftRead(adaptive.saved,proposal.draftId));
@@ -490,5 +528,24 @@ test('Make it uses the exact offered set in one planner message and never calls 
  await search('seo');
  await r.click(r.getByText(/^Make it$/));
  assert.equal(turns.length,1);
- assert.equal(turns[0].message,saved.turns[0].message);
+ assert.equal(turns[0].message,saved.turns[0].message.replace('references v1 ','references v1 guide.'));
+});
+
+test('two techniques on a single approved action retain separate examples, checks and citations',async t=>{
+ // Real connected-turn readback with captured public guides and disposable signing keys.
+ const data=JSON.parse(readFileSync(new URL('../../../test/fixtures/builder-marketing-decisions.json',import.meta.url),'utf8'));
+ assert.ok(isCreationDraftRead(data,data.draftId));
+ const r=await render('guided-agent-creation.tsx',{ownerId:OWNER},{
+  webCrypto:{randomUUID:()=>data.draftId} as Crypto,
+  bridge:{creationPlannerOptions:async()=>({ok:true,engines:[{engine:'codex',connected:true,defaultModel:null}]})},
+  fetch:async()=>Response.json(data)
+ });
+ t.after(()=>r.cleanup());
+ const plan=data.turns[0].brief!.plan!;
+ assert.deepEqual(plan.decisions!.map(d=>[d.step,d.check]),[[2,1],[2,2]]);
+ for(const d of plan.decisions!)assert.ok(r.text().includes(d.requires));
+ for(const e of plan.evaluations!)assert.ok(r.text().includes(e.changedExpected));
+ const wrong=structuredClone(data);
+ wrong.turns[0].brief!.publicReferences![1].evidence!.uses[0].check=1;
+ assert.equal(isCreationDraftRead(wrong,data.draftId),false);
 });

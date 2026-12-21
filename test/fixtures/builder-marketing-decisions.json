@@ -1,0 +1,173 @@
+{
+  "ok": true,
+  "contractVersion": "agent-creation-brief.v1",
+  "draftId": "e8a7e9f6-42b5-4b49-9425-1277559809e3",
+  "turns": [
+    {
+      "turnId": "496d9442-b070-4491-b2b2-8b18aae971d6",
+      "message": "Create a focused five-day launch campaign for the supplied product and audience. Include publishable copy, daily actions, and a measurable decision about what to do next. Use only approved facts and channels. Create a reusable private, on-demand agent. It receives one pasted text input containing the entire case and delivers one short Markdown response, at most 180 words. No commands, external tools, live access, paid services, sending, or scheduling. Base decisions on the pasted evidence. Only plan the work.\n\nTukido public references v1 guide.2VUPCHrMgDWLDnbpOjfZNnhf79DVHs-NkrEQK5P8rImW6V0MyOcdlyHg5-AKMT7J-dlfHnUfVTZOn3rHwuIPD1siZml4dHVyZSIseyJraW5kIjoibWV0aG9kIiwibmFtZSI6Im1hcmtldGluZy1pZGVhcyIsImF1dGhvciI6ImNvcmV5aGFpbmVzMzEiLCJ1cmwiOiJodHRwczovL3d3dy5za2lsbHMuc2gvY29yZXloYWluZXMzMS9tYXJrZXRpbmdza2lsbHMvbWFya2V0aW5nLWlkZWFzIiwiZGVzY3JpcHRpb24iOiJXaGVuIHRoZSB1c2VyIHdhbnRzIG1hcmtldGluZyBpZGVhcyBvciBncm93dGggdGFjdGljcyBmb3IgYSBzb2Z0d2FyZSBwcm9kdWN0LCBvciBhc2tzIHdoYXQgdG8gdHJ5IHRvIGdldCBhdHRlbnRpb24gb3IgdGhlIG5leHQgY3VzdG9tZXJzIHdpdGggbGl0dGxlIHRpbWUgb3LigKYiLCJkaWdlc3QiOiIzNmMyNzE0MjUwY2Y2MTZhNWVmZDYwN2I0MGFkYmE3NTE1ZTRiNWFhMDY3NjlkYmI2ZmU0ZmJjMmI4YmMyYmY5In1d.MEYgnllUtEh-ojg6cl23VIInCsdf2F38CH50nTi9mSKdclsy9DnnS6cIvLLDAvkhl5Bm-kG3Q8elJnXRkV9hAFsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJtYXJrZXRpbmdza2lsbHMiLCJhdXRob3IiOiJjb3JleWhhaW5lczMxIiwiZGVzY3JpcHRpb24iOiJNYXJrZXRpbmcgc2tpbGxzIGZvciBDbGF1ZGUgQ29kZSBhbmQgQUkgYWdlbnRzLiBDUk8sIGNvcHl3cml0aW5nLCBTRU8sIGFuYWx5dGljcywgYW5kIGdyb3d0aCBlbmdpbmVlcmluZy4iLCJsaWNlbnNlIjoiTUlUIiwic3RhcnMiOjY3NjA0LCJjb21taXQiOiI5MDYwNmFmNzNjMDg0OGJjN2Q4NmUwMTFhMmUzMDVjODM5NjFlMGIzIiwidXJsIjoiaHR0cHM6Ly9naXRodWIuY29tL2NvcmV5aGFpbmVzMzEvbWFya2V0aW5nc2tpbGxzL3RyZWUvOTA2MDZhZjczYzA4NDhiYzdkODZlMDExYTJlMzA1YzgzOTYxZTBiMyJ9XQ",
+      "mode": "playbook",
+      "planner": {
+        "engine": "codex",
+        "model": null
+      },
+      "baseReplyId": null,
+      "baseDraftId": null,
+      "requestedBaseReplyId": null,
+      "requestedBaseDraftId": null,
+      "status": "answered",
+      "replyId": "ac73f0d7-b121-47e8-a56d-e00e72abf884",
+      "replyDigest": "6dfefd94cf2f4ca183fa38ea85f544134e2d45c32bed1a431ff3dc49df0b3c0d",
+      "messageEventId": "663ac1d5-57e9-4674-8d05-aa1489105a08",
+      "contextDigest": "5aeaeec4d1d0792ed49756a66e7d9572902bfda62615de69a3a80dd10033a987",
+      "model": "codex:default",
+      "reply": "The brief now preserves the five-day campaign, publishable copy, daily actions, evidence-only decisions, and the 180-word limit. It also includes measurable channel and resource choices without adding tools or access.",
+      "brief": {
+        "name": "Evidence-Based Five-Day Launch Planner",
+        "goal": "Create a focused five-day launch campaign from one supplied case. Produce publishable copy, daily actions, and one measurable decision for what to do next, using only approved facts and channels.",
+        "inputs": [
+          "One pasted case containing the product, audience, stage, approved facts, approved channels, constraints, and available evidence."
+        ],
+        "outputs": [
+          "One Markdown response of at most 180 words containing five daily actions, publishable copy, and a measurable next-step decision."
+        ],
+        "tools": [],
+        "plan": {
+          "steps": [
+            "Extract the product, audience, stage, goal, approved facts, channels, constraints, and evidence; mark missing items unknown.",
+            "Select a focused channel mix and campaign angle that fit the supplied audience, resources, and approved channels.",
+            "Draft five dated daily actions with concise publishable copy using only supported facts and approved channels.",
+            "Define one measurable decision rule with a metric, threshold, review point, and next action.",
+            "Compress the result to Markdown under 180 words; remove unsupported claims, unapproved channels, sending, scheduling, and execution steps."
+          ],
+          "sources": [],
+          "checks": [
+            "Every factual claim is traceable to the pasted case or clearly marked unknown.",
+            "The campaign has five distinct daily actions and usable copy for each required channel.",
+            "The next-step decision names a metric, threshold, evidence window, and action.",
+            "The final Markdown is at most 180 words and contains no execution or access claims."
+          ],
+          "runInputs": [
+            {
+              "key": "launch_case",
+              "label": "Launch case",
+              "source": -1,
+              "kind": "text",
+              "collection": "start",
+              "cardinality": "one",
+              "mediaType": "",
+              "required": true
+            }
+          ],
+          "orderedIntervals": [],
+          "reviewAfterStep": 0,
+          "operations": [],
+          "reviewPoints": [],
+          "reviewArtifacts": [],
+          "localRuntime": "none",
+          "githubSource": null,
+          "evaluations": [
+            {
+              "setup": "Audience: niche buyers. Approved channels: email, community. Goal: first qualified replies. Community needs 3 staff; evidence favors email replies. Team: [VALUE].",
+              "fact": "one person",
+              "expected": "Choose email as the strongest lower-resource approved tactic; do not use community.",
+              "changedFact": "five people",
+              "changedExpected": "Use email first and community second, ranked by the supplied reply evidence and audience fit.",
+              "missingExpected": "Use email only and label team capacity as uncertain.",
+              "step": 2,
+              "check": 1
+            },
+            {
+              "setup": "Approved channels: email, forum, social. Owned destination: demo-reply inbox. CTA: request a demo reply. Evidence ranks email, forum, social. Activity: [VALUE].",
+              "fact": "email and forum active",
+              "expected": "Use email only with the demo-reply CTA, as the strongest active approved channel.",
+              "changedFact": "email, forum, and social active",
+              "changedExpected": "Select email and forum, the two strongest active channels, and route the CTA to the demo-reply inbox.",
+              "missingExpected": "Use email only, route the CTA to the demo-reply inbox, and label audience activity as uncertain.",
+              "step": 2,
+              "check": 2
+            }
+          ],
+          "decisions": [
+            {
+              "step": 2,
+              "appliesWhen": "time, budget, or team size is supplied",
+              "requires": "A complete case with resource limits and approved channels",
+              "when": "resources rule out a tactic",
+              "then": "Choose the strongest lower-resource approved tactic.",
+              "otherwise": "Rank tactics by evidence and audience fit.",
+              "unknown": "Use the least resource-intensive approved tactic and label uncertainty.",
+              "check": 1
+            },
+            {
+              "step": 2,
+              "appliesWhen": "multiple approved audience channels are listed",
+              "requires": "Audience evidence, approved channels, and a clear owned destination",
+              "when": "more than two active channels are available",
+              "then": "Select one or two strongest channels and route the CTA to the owned destination.",
+              "otherwise": "Use the strongest approved channel with a direct evidence-based CTA.",
+              "unknown": "Use one approved channel and avoid assuming audience activity.",
+              "check": 2
+            }
+          ]
+        },
+        "publicReferences": [
+          {
+            "kind": "method",
+            "name": "marketing-ideas",
+            "author": "coreyhaines31",
+            "url": "https://www.skills.sh/coreyhaines31/marketingskills/marketing-ideas",
+            "description": "When the user wants marketing ideas or growth tactics for a software product, or asks what to try to get attention or the next customers with little time or…",
+            "digest": "36c2714250cf616a5efd607b40adba7515e4b5aa06769dbb6fe4fbc2b8bc2bf9",
+            "step": 2,
+            "evidence": {
+              "path": null,
+              "digest": "36c2714250cf616a5efd607b40adba7515e4b5aa06769dbb6fe4fbc2b8bc2bf9",
+              "uses": [
+                {
+                  "step": 2,
+                  "check": 1,
+                  "line": 18
+                }
+              ]
+            }
+          },
+          {
+            "kind": "repository",
+            "name": "marketingskills",
+            "author": "coreyhaines31",
+            "description": "Marketing skills for Claude Code and AI agents. CRO, copywriting, SEO, analytics, and growth engineering.",
+            "license": "MIT",
+            "stars": 67604,
+            "commit": "90606af73c0848bc7d86e011a2e305c83961e0b3",
+            "url": "https://github.com/coreyhaines31/marketingskills/tree/90606af73c0848bc7d86e011a2e305c83961e0b3",
+            "step": 2,
+            "evidence": {
+              "path": "skills/launch/SKILL.md",
+              "digest": "217d9920634cefd4c1bcec9a39ad3bf9a3940563215fed714c21a67d69f312d3",
+              "uses": [
+                {
+                  "step": 2,
+                  "check": 2,
+                  "line": 69
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "questions": [],
+      "trainingNotes": [],
+      "reason": "",
+      "buildIntent": "Proposed agent name: Evidence-Based Five-Day Launch Planner\n\nCreate a focused five-day launch campaign from one supplied case. Produce publishable copy, daily actions, and one measurable decision for what to do next, using only approved facts and channels.\n\nInputs:\n- One pasted case containing the product, audience, stage, approved facts, approved channels, constraints, and available evidence.\n\nDeliver:\n- One Markdown response of at most 180 words containing five daily actions, publishable copy, and a measurable next-step decision.\n\nApproved plan. Use the exact action text and order below for generate_workflow. The builder supplies access conditions and the source file fields. Declare additional fresh inputs and durable preferences once. Omit global API or browser requirements that belong only to one optional route. Give every declared output its real workspace-relative path. Declare each output only at the step that writes it. Mark each owner deliverable terminal:true, even when later checks read it as a step input.\nApproved operations: \nThe approved input roles are supplied by the builder. Do not duplicate them in configSchema or input_contract.\nstart · launch_case · Launch case\n1. Extract the product, audience, stage, goal, approved facts, channels, constraints, and evidence; mark missing items unknown.\n2. Select a focused channel mix and campaign angle that fit the supplied audience, resources, and approved channels. Only if time, budget, or team size is supplied. Ignore unrelated cases silently. Evidence needed: A complete case with resource limits and approved channels. Without it: Use the least resource-intensive approved tactic and label uncertainty. With it: if resources rule out a tactic, Choose the strongest lower-resource approved tactic. Otherwise: Rank tactics by evidence and audience fit. Only if multiple approved audience channels are listed. Ignore unrelated cases silently. Evidence needed: Audience evidence, approved channels, and a clear owned destination. Without it: Use one approved channel and avoid assuming audience activity. With it: if more than two active channels are available, Select one or two strongest channels and route the CTA to the owned destination. Otherwise: Use the strongest approved channel with a direct evidence-based CTA.\n3. Draft five dated daily actions with concise publishable copy using only supported facts and approved channels.\n4. Define one measurable decision rule with a metric, threshold, review point, and next action.\n5. Compress the result to Markdown under 180 words; remove unsupported claims, unapproved channels, sending, scheduling, and execution steps. Check the draft against the actual input before returning it. Recompute decisive values independently. Test the strongest exception, limits and missing facts. Correct unsupported claims and omissions. Respect the requested size with room to spare. Return only the requested work. Before delivery: Every factual claim is traceable to the pasted case or clearly marked unknown. The campaign has five distinct daily actions and usable copy for each required channel. The next-step decision names a metric, threshold, evidence window, and action. The final Markdown is at most 180 words and contains no execution or access claims.\nAcceptance checks:\nEvery factual claim is traceable to the pasted case or clearly marked unknown.\nThe campaign has five distinct daily actions and usable copy for each required channel.\nThe next-step decision names a metric, threshold, evidence window, and action.\nThe final Markdown is at most 180 words and contains no execution or access claims.",
+      "toolPreferences": [],
+      "tools": [],
+      "answerOptions": []
+    }
+  ],
+  "totalTurns": 1,
+  "buildRequestId": null,
+  "buildCanRetry": false,
+  "withdrawn": false,
+  "recentDrafts": []
+}

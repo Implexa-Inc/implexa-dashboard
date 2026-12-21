@@ -1,0 +1,183 @@
+{
+  "ok": true,
+  "contractVersion": "agent-creation-brief.v1",
+  "draftId": "fa94fb3e-0ad4-4a39-9dd0-a58a92ae95e3",
+  "turns": [
+    {
+      "turnId": "ed8ba8dd-50cc-4310-b4a0-deaa0c3bca05",
+      "message": "Audit the supplied page for SEO. Give the owner a prioritized fix list with evidence, concrete corrections, and what to verify next. Stick to the supplied facts. Create a reusable private, on-demand agent. It receives one pasted text input containing the entire case and delivers one short Markdown response, at most 180 words. No commands, external tools, live access, paid services, sending, or scheduling. Base decisions on the pasted evidence. Only plan the work.\n\nTukido public references v1 guide.JFAzLMytTw1jdFgywN-Mz5NuzqgFpo26zVqx3jEjDqkHHz44K8qpWmxyokuzikD3E63zx2zVs6G_71_aV2KTB1sidGVtcG9yYXJ5Iix7ImtpbmQiOiJtZXRob2QiLCJuYW1lIjoic2VvLWF1ZGl0IiwiYXV0aG9yIjoiY29yZXloYWluZXMzMSIsInVybCI6Imh0dHBzOi8vd3d3LnNraWxscy5zaC9jb3JleWhhaW5lczMxL21hcmtldGluZ3NraWxscy9zZW8tYXVkaXQiLCJkZXNjcmlwdGlvbiI6IldoZW4gdGhlIHVzZXIgd2FudHMgdG8gYXVkaXQgb3IgZGlhZ25vc2UgU0VPLCBvciBhc2tzIHdoeSB0cmFmZmljIGRyb3BwZWQsIGEgcGFnZSB3b24ndCByYW5rLCBvciB3aGV0aGVyIGEgc2V0dXAgbGlrZSBjYW5vbmljYWxzLCBocmVmbGFuZywgb3IgcmVkaXJlY3RzIGlz4oCmIiwiZGlnZXN0IjoiZmRlNTE0ZTZjMzA1MWQzOTg1MThmZDMzNWZiMWU2MmEwZDY1MDM5YjE5Y2JkYzc5M2QxZjQ0ZmJlZTc2NDEzZCJ9XQ.0EeCX4O5TeRPgscnX2euGqjb9gkwRpAq5w06nLd6ZLCQA0wrDmGAr7bF8yIydpArcRa3_SqJLKKOjDGXIArABlsidGVtcG9yYXJ5Iix7ImtpbmQiOiJyZXBvc2l0b3J5IiwibmFtZSI6ImNsYXVkZS1zZW8iLCJhdXRob3IiOiJBZ3JpY2lEYW5pZWwiLCJkZXNjcmlwdGlvbiI6IlVuaXZlcnNhbCBTRU8gc2tpbGwgZm9yIENsYXVkZSBDb2RlLiAzMCBzdWItc2tpbGxzICsgMjAgc3ViLWFnZW50cyBjb3ZlcmluZyB0ZWNobmljYWwgU0VPLCBFLUUtQS1ULCBzY2hlbWEsIEdFTy9BRU8sIGFnZW50IHJlYWRpbmVzcyAoTGlnaHRob3VzZSBBZ2VudGljIEJyb3dzaW5nLCBXZWJNQ1AsIGxsbXMudHh0KSwgYmFja2xpbmtzLCBsb2NhbCBTIiwibGljZW5zZSI6Ik1JVCIsInN0YXJzIjozNjQ5NSwiY29tbWl0IjoiZjU5OWRiN2IxZjRkYmMzMjA4YWUwOTkxNzkyZmM0YjUyMTgxMjkwYSIsInVybCI6Imh0dHBzOi8vZ2l0aHViLmNvbS9BZ3JpY2lEYW5pZWwvY2xhdWRlLXNlby90cmVlL2Y1OTlkYjdiMWY0ZGJjMzIwOGFlMDk5MTc5MmZjNGI1MjE4MTI5MGEifV0",
+      "mode": "playbook",
+      "planner": {
+        "engine": "codex",
+        "model": null
+      },
+      "baseReplyId": null,
+      "baseDraftId": null,
+      "requestedBaseReplyId": null,
+      "requestedBaseDraftId": null,
+      "createdAt": "2026-12-21T13:33:08.771047-08:00",
+      "status": "answered",
+      "replyId": "052a37e4-910d-4094-8495-b9f7246edefb",
+      "replyDigest": "4695e5b85e83e381e4c390679eb7c5ecbbcf6d92a7d856a21be28046811621e6",
+      "brief": {
+        "goal": "Audit the supplied SEO case, prioritize issues by impact, cite only supplied evidence, give concrete corrections, and state what to verify next.",
+        "name": "SEO Evidence Fix List",
+        "plan": {
+          "steps": [
+            "Extract only explicit SEO facts, findings, thresholds, and limitations from the pasted case; never infer missing page data.",
+            "Prioritize issues by likely impact and confidence, then pair each with cited evidence and a concrete correction.",
+            "End with concise verification checks; keep the response in Markdown and at most 180 words."
+          ],
+          "checks": [
+            "Every finding cites evidence present in the pasted case.",
+            "Fixes are ordered by impact and include concrete corrections.",
+            "Missing evidence is labeled unverified rather than treated as passed.",
+            "The final Markdown response is at most 180 words."
+          ],
+          "sources": [],
+          "decisions": [
+            {
+              "step": 1,
+              "then": "cite that result and recommend only corrections supported by it",
+              "when": "a validation result is supplied",
+              "check": 3,
+              "unknown": "label schema status as not verified and name the needed validation evidence",
+              "requires": "supplied evidence identifying the schema type and a validation result or explicit absence of one",
+              "otherwise": "state that schema validity is unverified without inferring an error",
+              "appliesWhen": "the case mentions schema or structured-data validation"
+            },
+            {
+              "step": 2,
+              "then": "preserve its value and explain its relevance without recomputing it",
+              "when": "a supplied result contains the relevant metric or finding",
+              "check": 1,
+              "unknown": "report the check as unavailable rather than as passed",
+              "requires": "the complete supplied result record and its finding or not-checked status",
+              "otherwise": "omit the unsupported metric and request it as a verification check",
+              "appliesWhen": "the case includes machine-produced counts, lengths, IDs, or severity findings"
+            }
+          ],
+          "runInputs": [
+            {
+              "key": "seo_case",
+              "kind": "text",
+              "label": "SEO case",
+              "source": -1,
+              "required": true,
+              "mediaType": "",
+              "collection": "start",
+              "cardinality": "one"
+            }
+          ],
+          "operations": [],
+          "evaluations": [
+            {
+              "fact": "validated JSON-LD is present",
+              "step": 1,
+              "check": 3,
+              "setup": "The case includes structured-data evidence: [VALUE].",
+              "expected": "Report the supplied validation result and avoid unsupported schema fixes.",
+              "changedFact": "no validation result is supplied",
+              "changedExpected": "Mark schema validity unverified and specify validation as a next check.",
+              "missingExpected": "Treat schema status as unverified and do not claim it passed or failed."
+            },
+            {
+              "fact": "2",
+              "step": 2,
+              "check": 1,
+              "setup": "The supplied audit result reports [VALUE] title findings and includes severity labels.",
+              "expected": "Cite two title findings and prioritize them using the supplied severity labels.",
+              "changedFact": "5",
+              "changedExpected": "Report five title findings and adjust the prioritized list accordingly.",
+              "missingExpected": "Do not state a title-finding count; mark it unavailable and identify the needed result record."
+            }
+          ],
+          "githubSource": null,
+          "localRuntime": "none",
+          "reviewPoints": [],
+          "reviewAfterStep": 0,
+          "reviewArtifacts": [],
+          "orderedIntervals": []
+        },
+        "tools": [],
+        "inputs": [
+          "One pasted text containing the complete SEO case and available evidence"
+        ],
+        "outputs": [
+          "One Markdown response of at most 180 words with prioritized fixes, evidence, corrections, and next checks"
+        ],
+        "publicReferences": [
+          {
+            "url": "https://www.skills.sh/coreyhaines31/marketingskills/seo-audit",
+            "kind": "method",
+            "name": "seo-audit",
+            "step": 1,
+            "author": "coreyhaines31",
+            "digest": "fde514e6c3051d398518fd335fb1e62a0d65039b19cbdc793d1f44fbee76413d",
+            "evidence": {
+              "path": null,
+              "uses": [
+                {
+                  "line": 9,
+                  "step": 1,
+                  "check": 3
+                }
+              ],
+              "digest": "fde514e6c3051d398518fd335fb1e62a0d65039b19cbdc793d1f44fbee76413d"
+            },
+            "description": "When the user wants to audit or diagnose SEO, or asks why traffic dropped, a page won't rank, or whether a setup like canonicals, hreflang, or redirects is…"
+          },
+          {
+            "url": "https://github.com/AgriciDaniel/claude-seo/tree/f599db7b1f4dbc3208ae0991792fc4b52181290a",
+            "kind": "repository",
+            "name": "claude-seo",
+            "step": 2,
+            "stars": 36495,
+            "author": "AgriciDaniel",
+            "commit": "f599db7b1f4dbc3208ae0991792fc4b52181290a",
+            "license": "MIT",
+            "evidence": {
+              "path": "skills/seo-page/SKILL.md",
+              "uses": [
+                {
+                  "line": 56,
+                  "step": 2,
+                  "check": 1
+                }
+              ],
+              "digest": "158a99c82a2410250cb89d8479506a60a02de6a44949b80b5484d1ecb0c0eb8e"
+            },
+            "description": "Universal SEO skill for Claude Code. 30 sub-skills + 20 sub-agents covering technical SEO, E-E-A-T, schema, GEO/AEO, agent readiness (Lighthouse Agentic Browsing, WebMCP, llms.txt), backlinks, local S"
+          }
+        ]
+      },
+      "model": "codex:default",
+      "reply": "I’ve prepared a reusable offline SEO triage brief using only the pasted case evidence, with a prioritized Markdown fix list capped at 180 words. No tool preference is needed because the supplied text is sufficient.",
+      "tools": [],
+      "reason": "",
+      "questions": [],
+      "buildIntent": "Proposed agent name: SEO Evidence Fix List\n\nAudit the supplied SEO case, prioritize issues by impact, cite only supplied evidence, give concrete corrections, and state what to verify next.\n\nInputs:\n- One pasted text containing the complete SEO case and available evidence\n\nDeliver:\n- One Markdown response of at most 180 words with prioritized fixes, evidence, corrections, and next checks\n\nApproved plan. Use the exact action text and order below for generate_workflow. The builder supplies access conditions and the source file fields. Declare additional fresh inputs and durable preferences once. Omit global API or browser requirements that belong only to one optional route. Give every declared output its real workspace-relative path. Declare each output only at the step that writes it. Mark each owner deliverable terminal:true, even when later checks read it as a step input.\nApproved operations: \nThe approved input roles are supplied by the builder. Do not duplicate them in configSchema or input_contract.\nstart · seo_case · SEO case\n1. Extract only explicit SEO facts, findings, thresholds, and limitations from the pasted case; never infer missing page data. Only if the case mentions schema or structured-data validation. Ignore unrelated cases silently. Evidence needed: supplied evidence identifying the schema type and a validation result or explicit absence of one. Without it: label schema status as not verified and name the needed validation evidence. With it: if a validation result is supplied, cite that result and recommend only corrections supported by it. Otherwise: state that schema validity is unverified without inferring an error.\n2. Prioritize issues by likely impact and confidence, then pair each with cited evidence and a concrete correction. Only if the case includes machine-produced counts, lengths, IDs, or severity findings. Ignore unrelated cases silently. Evidence needed: the complete supplied result record and its finding or not-checked status. Without it: report the check as unavailable rather than as passed. With it: if a supplied result contains the relevant metric or finding, preserve its value and explain its relevance without recomputing it. Otherwise: omit the unsupported metric and request it as a verification check.\n3. End with concise verification checks; keep the response in Markdown and at most 180 words. Check the draft against the actual input before returning it. Recompute decisive values independently. Test the strongest exception, limits and missing facts. Correct unsupported claims and omissions. Respect the requested size with room to spare. Return only the requested work. Before delivery: Every finding cites evidence present in the pasted case. Fixes are ordered by impact and include concrete corrections. Missing evidence is labeled unverified rather than treated as passed. The final Markdown response is at most 180 words.\nAcceptance checks:\nEvery finding cites evidence present in the pasted case.\nFixes are ordered by impact and include concrete corrections.\nMissing evidence is labeled unverified rather than treated as passed.\nThe final Markdown response is at most 180 words.",
+      "contextDigest": "13aa0106da4248537d8a3cd99193356b0f1bc456b6d2cea59365d837e5f3613e",
+      "trainingNotes": [],
+      "messageEventId": "43c5624f-fe2f-456c-888d-3b2758a0f1e5",
+      "toolPreferences": [],
+      "answerOptions": []
+    }
+  ],
+  "totalTurns": 1,
+  "buildRequestId": null,
+  "buildCanRetry": false,
+  "withdrawn": false,
+  "recentDrafts": [
+    {
+      "draft_id": "fa94fb3e-0ad4-4a39-9dd0-a58a92ae95e3",
+      "withdrawn": false,
+      "updated_at": "2026-12-21T13:33:08.83024-08:00"
+    },
+    {
+      "draft_id": "638183c5-b3f7-4ec6-9305-1ca511968698",
+      "withdrawn": false,
+      "updated_at": "2026-12-21T13:33:08.606535-08:00"
+    }
+  ]
+}
