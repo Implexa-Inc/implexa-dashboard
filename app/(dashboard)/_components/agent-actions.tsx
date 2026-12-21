@@ -62,7 +62,7 @@ import {
 } from '@/lib/manager-training-run-preflight';
 import {TrainingInfo} from '../training/[slug]/training-workspace';
 import { trainingStageLabel } from '@/lib/training-local-ingress';
-import { acceptsSpecialist, loadSpecialists, runWithSpecialists, setSpecialist, type SpecialistOption, type SpecialistRunPlan, type SpecialistWorkTerms } from '@/lib/agent-specialists';
+import { specialistSource, loadSpecialists, runWithSpecialists, setSpecialist, type SpecialistOption, type SpecialistRunPlan, type SpecialistWorkTerms } from '@/lib/agent-specialists';
 import { RunSpecialists } from './specialist-agents';
 
 type RunState = 'idle' | 'queuing' | 'preparing' | 'queued' | 'running' | 'done' | 'error';
@@ -251,8 +251,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const [preRunMode, setPreRunMode] = useState<'queue' | 'watch'>('queue');
   const staleRunForm = openedVersion.current.installedKey !== installedKey
     || (preRunMode === 'watch' && (openedVersion.current !== runVersion || !!pendingUpdate));
+  const specialistKey = specialistSource(inputContract)?.key;
   const specialistRunVersion = !proposal && !rentalCents && presentation !== 'training' && preRunMode === 'queue'
-    && !trainingTest && acceptsSpecialist(inputContract) ? workflowVersionId : null;
+    && !trainingTest && specialistKey ? workflowVersionId : null;
   useEffect(() => {
     if (!showSetupModal || !specialistRunVersion) return;
     let current = true;
@@ -335,6 +336,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const deferredSelections = Object.fromEntries(Object.entries(allDeferredSelections)
     .filter(([key]) => playbookFileSelected(key, inputContract, inputBindings) !== false));
   const brollHeavy = !!higgsfieldBudgetField && inputBindings.creative_direction === 'Cinematic B-roll-heavy';
+  const shared = specialistKey && inputBindings[specialistKey];
+  const specialistFile = shared && typeof shared === 'object' && !Array.isArray(shared) ? shared : null;
   const presenter = inputBindings.presenter_video;
   const presenterFile = presenter && typeof presenter === 'object' && !Array.isArray(presenter) ? presenter : null;
   const hasDeferredInput = Object.keys(deferredSelections).length > 0;
@@ -478,7 +481,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     const bridge = desktopBridge();
     if (!bridge?.pickRunInput) return;
     if (proposal && (!bridge.pickDeferredRunInput || selection !== 'file')) {
-      setInputError(field.key, 'Choose the video in the updated Tukido Desktop app.');
+      setInputError(field.key, 'Choose the file in the updated Tukido Desktop app.');
       return;
     }
     if (preparingInputRef.current[field.key]) return;
@@ -953,7 +956,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     if (specialistStarting.current || reviewLocked) return;
     if (proposal && (preRunMode !== 'queue' || selectedSpecialists.length || !hasDeferredInput
       || pendingUpdate || betaTrial || rentalCents || trainingTest || runNote || runFiles.length)) {
-      setMsg('Review the proposal and choose a fresh MP4 on this Mac.');
+      setMsg('Review the proposal and choose a fresh file on this Mac.');
       return;
     }
     const usingSpecialists = selectedSpecialists.length > 0;
@@ -961,15 +964,11 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       setMsg('Shorten your creative direction to 2,000 characters or fewer.');
       return;
     }
-    if (usingSpecialists && (!specialistRunVersion || betaTrial || pendingUpdate || !presenterFile || !inputSessionId
-        || Object.keys(deferredSelections).length || Object.keys(inputBindings).some(key => key !== 'presenter_video'))) {
-      setMsg(presenterFile && !Object.keys(deferredSelections).length
-        ? 'For this specialist run, use one video with no other run inputs.'
-        : 'Choose your video with the specialists selected so Tukido can verify the handoff.');
-      return;
-    }
-    if (usingSpecialists && presenterFile?.mediaType && presenterFile.mediaType !== 'video/mp4') {
-      setMsg('Choose an MP4 for this specialist run.');
+    if (usingSpecialists && (!specialistRunVersion || betaTrial || pendingUpdate || !specialistKey || !specialistFile || !inputSessionId
+        || Object.keys(deferredSelections).length || Object.keys(inputBindings).some(key => key !== specialistKey))) {
+      setMsg(specialistFile && !Object.keys(deferredSelections).length
+        ? 'For this specialist run, use one file with no other run inputs.'
+        : 'Choose your file with the specialists selected so Tukido can verify the handoff.');
       return;
     }
     if (usingSpecialists) specialistStarting.current = true;
@@ -1006,9 +1005,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         if (dontShowAgain) markSetupCollapsed(slug);
       }
       if (pauseIfVersionChanged() || pauseIfManagedSetupChanged() || runStatusUnavailable.current) return;
-      if (usingSpecialists && specialistRunVersion && presenterFile && inputSessionId) {
+      if (usingSpecialists && specialistRunVersion && specialistKey && specialistFile && inputSessionId) {
         const versions = [...selectedSpecialists].sort();
-        const identity = JSON.stringify([specialistRunVersion, versions, presenterFile.artifactId, presenterFile.sha256, inputSessionId, perRunNote]);
+        const identity = JSON.stringify([specialistRunVersion, versions, specialistKey, specialistFile.artifactId, specialistFile.sha256, inputSessionId, perRunNote]);
         if (specialistAttempt.current?.identity !== identity) {
           specialistAttempt.current = { identity, key: crypto.randomUUID() };
         }
@@ -1036,7 +1035,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         }
         if (pauseIfVersionChanged() || pauseIfManagedSetupChanged()) return;
         const id = await runWithSpecialists({
-          primaryVersionId: specialistRunVersion, versions, name: name || slug, input: presenterFile, inputSessionId,
+          primaryVersionId: specialistRunVersion, versions, name: name || slug, input: specialistFile, inputKey: specialistKey, inputSessionId,
           note: perRunNote || undefined, idempotencyKey: attempt.key, prepared: attempt.plan,
           rememberPlan: plan => { attempt.plan = plan; },
         });
@@ -1909,7 +1908,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           <Link href={`/workflows/${encodeURIComponent(slug)}?tab=runs`} className="underline">View existing runs</Link>
         </p>
       )}
-      {proposal ? <p className="text-reading text-ink-300 mb-4">Choose a local MP4 and review your choice. This runs once with Codex on this Mac. No rental fee or paid media. Work credits may apply.</p> :
+      {proposal ? <p className="text-reading text-ink-300 mb-4">Choose a local file and review your choice. This runs once with Codex on this Mac. No rental fee or paid media. Work credits may apply.</p> :
       <p className="text-reading text-ink-300 mb-4">
         {setupFields.length
           ? <>Confirm or change {setupFields.length === 1 ? 'this preference' : 'these preferences'} — kept and reused on every run{typedFields.length ? ', separate from the inputs this run needs fresh' : ''} — and add anything for just this run below.</>

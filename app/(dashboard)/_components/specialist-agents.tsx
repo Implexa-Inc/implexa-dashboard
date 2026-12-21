@@ -40,7 +40,7 @@ export function RunSpecialists({ primaryVersionId, options, terms = [], selected
     </summary>
     <div className="mt-3 space-y-3 text-secondary">
       {connected.length > 0 && <>
-        <p className="text-ink-300">Each specialist you select runs on your video and uses Work credits. Your editor chooses what fits and can skip an optional clip if it fails.</p>
+        <p className="text-ink-300">Each specialist you select receives the selected file and uses Work credits. Your editor chooses what fits and can skip an optional clip if it fails.</p>
         {!picked.length && <p>Leave all unchecked to use the base editor.</p>}
         {both && picked.length < 2 && <div className="space-y-2">
           <p>For both contributions, the team limit is {SPECIALIST_WORK_LIMIT} Work credits and $0 for paid providers.

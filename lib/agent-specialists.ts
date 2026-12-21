@@ -1,17 +1,22 @@
-import { canStartPlan, parsePlanResponse, parseWorkTerms, startOutcomePlan } from './outcome-production.ts';
+import { canStartPlan, declaredSpecialistInputs, isStandardOutcomeInput, parseHandoffAgents, parsePlanResponse, parseWorkTerms, startOutcomePlan } from './outcome-production.ts';
 import type { ArtifactBinding, WorkflowInputContract } from './workflow-input-contract.ts';
 
 export type SpecialistOption = { agentId: string; name: string; slot: string; connected: boolean } & (
   { available: true; versionId: string; slug: string; slotKey: string } | { available: false; versionId: null }
 );
 
-export function acceptsSpecialist(contract: WorkflowInputContract | null) {
+function specialistSlot(key: string) {
+  return ['map_clip', 'project_bundle'].includes(key) || /^specialist_[a-z0-9]+(?:_[a-z0-9]+)*_clip$/.test(key);
+}
+
+export function specialistSource(contract: WorkflowInputContract | null) {
   const required = contract?.fields.filter(field => field.required);
-  if (required?.length !== 1 || required[0].key !== 'presenter_video'
-      || required[0].kind !== 'file' || required[0].cardinality !== 'one') return false;
+  if (required?.length !== 1) return null;
+  const [source] = required;
+  if (source.kind !== 'file' || source.cardinality !== 'one' || specialistSlot(source.key)
+      || source.accessKey || source.accept?.directorySnapshot || source.accept?.mutable) return null;
   return contract?.fields.some(field => !field.required && field.kind === 'file'
-    && field.cardinality === 'one' && (['map_clip', 'project_bundle'].includes(field.key)
-      || /^specialist_[a-z0-9]+(?:_[a-z0-9]+)*_clip$/.test(field.key))) ?? false;
+    && field.cardinality === 'one' && specialistSlot(field.key)) ? source : null;
 }
 
 export async function specialistAction(body: Record<string, unknown>) {
@@ -51,15 +56,19 @@ export const SPECIALIST_WORK_LIMIT = 100;
 export type SpecialistRunPlan = { productionId: string; digest: string };
 
 export async function runWithSpecialists({
-  primaryVersionId, versions, name, input, inputSessionId, note, idempotencyKey, prepared, rememberPlan,
+  primaryVersionId, versions, name, input, inputKey, inputSessionId, note, idempotencyKey, prepared, rememberPlan,
 }: {
-  primaryVersionId: string; versions: string[]; name: string; input: ArtifactBinding;
+  primaryVersionId: string; versions: string[]; name: string; input: ArtifactBinding; inputKey: string;
   inputSessionId: string; note?: string; idempotencyKey: string;
   prepared?: SpecialistRunPlan;
   rememberPlan: (plan: SpecialistRunPlan) => void;
 }) {
   if (prepared) return startSpecialistPlan(prepared);
   const selected = [...versions].sort();
+  const agents = isStandardOutcomeInput(inputKey) ? [] : parseHandoffAgents(await specialistAction({ action: 'agent_handoffs' }));
+  if (!agents || (!isStandardOutcomeInput(inputKey) && !declaredSpecialistInputs(agents, primaryVersionId, selected).has(inputKey))) {
+    throw new Error('Check the selected agents and choose their shared source file again.');
+  }
   const direction = note?.trim().replace(/\s+/g, ' ') || '';
   const payload = await specialistAction({
     action: 'prepare', idempotency_key: idempotencyKey, goal: `Complete the video using ${name}.`,
@@ -68,11 +77,18 @@ export async function runWithSpecialists({
     consequential_action_ceiling: { max_provider_calls: 0, max_spend_minor: 0, currency: 'USD' },
     input_references: [{
       kind: 'artifact', id: input.artifactId, digest: input.sha256,
-      description: input.displayName, input_type: 'presenter_video', input_session_id: inputSessionId,
+      description: input.displayName, input_type: inputKey, input_session_id: inputSessionId,
     }],
     specialists: { primary_version_id: primaryVersionId, version_ids: selected },
   });
-  const outcome = parsePlanResponse(payload);
+  const outcome = parsePlanResponse(payload, agents);
+  if (outcome?.kind === 'plan') {
+    const [source] = outcome.intent.input_references;
+    if (outcome.intent.input_references.length !== 1 || source.id !== input.artifactId
+        || source.input_type !== inputKey || source.digest !== input.sha256 || source.input_session_id !== inputSessionId) {
+      throw new Error('Tukido could not confirm your selected file. Nothing started.');
+    }
+  }
   if (outcome?.kind === 'plan' && (outcome.intent.run_instructions ?? '') !== direction) {
     throw new Error('Tukido couldn’t confirm your creative direction. Review the note and try again.');
   }

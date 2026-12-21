@@ -1,0 +1,64 @@
+{
+  "handle": "5MKzuVdNCrWeOUWcgx9IDf_6_e5IGVoLL5YdgWlvDVqtb2Au4ctwrpM4NTrJMxwcojV-z2Plbq6D3C4NcrlQC1siZml4dHVyZSIsIjExN2RiZTI1LWNlM2YtNGRmYi04MzU5LWQzYjM2YzhhNWEzZSIsMTc5NzgxNTU2Mzg1MywiMzZkNTQ0ODctZDRkZS00MDgxLTg1M2UtMTJlZTNmMDJiYThiIiwiZmZmZmZmZmYtZmZmZi00ZmZmLThmZmYtZmZmZmZmZmZmZmZmIiwiOTY4M2ZiN2I2OTAxMzQxZDliMjJmODQzNzU4YWZlM2QxZWJjZGJlMzg1NTUyMTE2NGUyNjg5ZWVmNjZjN2U2NCIsIjRlNTc4MDFiMjk5YmE0OTgxMTcxOWNiNzQwMmE2YzY0YzVlZTc3N2JjY2I1MjQ0NmViODEwNWMxZjZlODBjMWQiLFsicGRmIl1d",
+  "review": {
+    "ok": true,
+    "status": "awaiting_review",
+    "proposal": {
+      "workflowId": "36d54487-d4de-4081-853e-12ee3f02ba8b",
+      "workflowVersionId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      "workflowSlug": "synthetic-marketplace-buyer",
+      "inputContractDigest": "9683fb7b6901341d9b22f843758afe3d1ebcdbe3855521164e2689eef66c7e64",
+      "name": "Synthetic Marketplace Agent",
+      "expiresAt": "2026-12-21T01:12:43.853Z",
+      "inputFormats": [
+        [
+          "text/csv",
+          ".csv"
+        ]
+      ],
+      "maxBudgetCredits": 0,
+      "rentalCents": 0,
+      "executionEngines": [
+        "codex"
+      ],
+      "reviewOutputs": [
+        "pdf"
+      ]
+    }
+  },
+  "accountId": "dd984516-e89b-4e0b-bbfc-0d771782238b",
+  "contract": {
+    "fields": [
+      {
+        "key": "ledger",
+        "kind": "file",
+        "label": "Expenses",
+        "order": 1,
+        "accept": {
+          "extensions": [
+            ".csv"
+          ],
+          "mediaTypes": [
+            "text/csv"
+          ]
+        },
+        "required": true,
+        "cardinality": "one",
+        "description": "Quarterly expenses",
+        "freshEachRun": true
+      }
+    ],
+    "version": 1
+  },
+  "selection": {
+    "ok": true,
+    "selectionId": "58428323-5db7-42e8-b65e-4d0080eefba0",
+    "inputSessionId": "9f946855-993f-47c3-9358-bad520ccfa2d",
+    "inputKey": "ledger",
+    "displayName": "ledger.csv",
+    "sizeBytes": 29,
+    "mediaType": "text/csv",
+    "fileExtension": ".csv",
+    "requiredMachineId": "synthetic-buyer-mac"
+  }
+}

@@ -1270,7 +1270,7 @@ function ActivationForm({
         consumerMarketplace={consumerMarketplace}
         pendingUpdate={pendingUpdate}
         inFlight={inFlight}
-        runLabel={proposal ? 'Choose video' : 'Run'}
+        runLabel={proposal ? (proposal.inputFormats?.some(([type]) => !type.startsWith('video/')) ? 'Choose input' : 'Choose video') : 'Run'}
         presentation="dock"
         align="start"
       />}

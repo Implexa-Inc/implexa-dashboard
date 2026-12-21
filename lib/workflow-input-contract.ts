@@ -17,6 +17,7 @@ export type WorkflowInputField = {
      * extension — see `acceptsDirectorySnapshot`.
      */
     directorySnapshot?: boolean;
+    mutable?: true;
   };
   options?: string[];
   cardinality: 'one' | 'many';

@@ -25,7 +25,7 @@ test('a lost start response retries the same prepared production and digest', as
       : Response.json({ ok: true, productionId: PRODUCTION });
   });
   const args = { primaryVersionId: PRIMARY, versions: [MAP], name: 'Raw Video Studio',
-    input: { artifactId: PRIMARY, sha256: DIGEST, displayName: 'source.mp4' },
+    inputKey: 'presenter_video', input: { artifactId: PRIMARY, sha256: DIGEST, displayName: 'source.mp4' },
     inputSessionId: MAP, idempotencyKey: PRIMARY, prepared: { productionId: PRODUCTION, digest: DIGEST },
     rememberPlan: () => assert.fail('retry should use the existing plan'),
   };
@@ -47,4 +47,52 @@ test('incomplete specialist responses and changes of version are unavailable', a
   await assert.rejects(read(), /could not be checked/);
   reply.mock.mockImplementation(async () => Response.json({ ...original, options: [{ ...original.options[0], connected: null }] }));
   await assert.rejects(read(), /could not be checked/);
+});
+
+// Backend's generated sales editor + chart specialist and the Desktop CSV
+// registration from the orchestration integration test. Production ID rebound.
+import sales from './test/fixtures/connected-declared-source.json' with { type: 'json' };
+import { specialistSource } from './agent-specialists.ts';
+import { parseHandoffAgents, parsePlanResponse } from './outcome-production.ts';
+import { CHECK_AGENT_INPUTS } from './outcome-production-actions.ts';
+test('the picker shares one verified CSV across the exact two selected agents', async t => {
+  const { prepared, input, inputContract } = sales;
+  const agents = parseHandoffAgents(sales.agents)!;
+  const [ref] = prepared.intent.input_references;
+  const handoff = prepared.intent.agent_handoff;
+  const source = specialistSource(inputContract as Parameters<typeof specialistSource>[0])!;
+  assert.equal(source.key, ref.input_type);
+  assert.equal(parsePlanResponse(prepared), null);
+  assert.equal(parsePlanResponse(prepared, agents)?.kind, 'plan');
+  const calls: string[] = [];
+  const request = t.mock.method(globalThis, 'fetch', async (_target: string, options: RequestInit) => {
+    const body = JSON.parse(String(options.body));
+    calls.push(body.action);
+    if (body.action === 'agent_handoffs') return Response.json(sales.agents);
+    if (body.action === 'start') {
+      assert.equal(body.expected_plan_digest, prepared.plan.digest);
+      return Response.json({ ok: true, productionId: prepared.productionId });
+    }
+    assert.equal(body.action, 'prepare');
+    assert.equal(body.input_references[0].input_type, source.key);
+    assert.equal(resolveOutcomeProductionAction(body.action, body), CHECK_AGENT_INPUTS);
+    assert.equal(typeof resolveOutcomeProductionAction(body.action, body, agents.slice(1)), 'string');
+    assert.equal(typeof resolveOutcomeProductionAction(body.action, body, agents), 'object');
+    return Response.json(prepared);
+  });
+  const run = (sha256 = input.sha256) => runWithSpecialists({
+    primaryVersionId: handoff.consumer_version_id, versions: handoff.specialist_version_ids,
+    inputKey: source.key, name: agents[1].name, input: { artifactId: ref.id, sha256, displayName: input.displayName },
+    inputSessionId: input.inputSessionId, idempotencyKey: ref.id, rememberPlan: () => {},
+  });
+  assert.equal(await run(), prepared.productionId);
+  assert.deepEqual(calls, ['agent_handoffs', 'prepare', 'start']);
+  for (const node of prepared.plan.nodes) {
+    const wrong = structuredClone(prepared);
+    wrong.plan.nodes[node.ordinal].inputs[0].digest = 'a'.repeat(64);
+    assert.equal(parsePlanResponse(wrong, agents), null);
+  }
+  await assert.rejects(run('b'.repeat(64)), /selected file/);
+  assert.equal(calls.filter(action => action === 'start').length, 1);
+  request.mock.restore();
 });

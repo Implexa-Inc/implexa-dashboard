@@ -230,3 +230,30 @@ test('web handoff uses the proposal path and never renders a runnable form on we
     assert.equal(r.calls.backend.length,0);
   }finally{r.cleanup();}
 });
+
+// Actual in-memory MCP and native publication from Backend's document review
+// PostgreSQL test, plus Desktop pickDeferredRunInput on the synthetic ledger.
+import documentReview from './test/fixtures/document-review.json' with { type: 'json' };
+test('a reviewed ledger accepts only its fresh CSV and shows the exact PDF delivery', t => {
+  const { review, handle, accountId, contract, selection } = documentReview;
+  t.mock.method(Date, 'now', () => Date.parse(review.proposal.expiresAt) - 1000);
+  const opened = readProposal(review, handle, accountId);
+  assert.equal(opened.state, 'review');
+  if (opened.state !== 'review') return;
+  assert.deepEqual(opened.outputs, ['PDF document']);
+  const pin = opened.pin;
+  const data = { accountId, slug: pin.workflowSlug, versionId: pin.workflowVersionId, digest: pin.inputContractDigest,
+    contract: contract as Parameters<typeof proposalPost>[1]['contract'], machineId: selection.requiredMachineId,
+    sessionId: selection.inputSessionId, bindings: {}, selections: { ledger: selection } };
+  const actual = proposalPost(pin, data);
+  assert.equal(actual.deferredInputManifest.ledger.mediaType, 'text/csv');
+  assert.equal(actual.deferredInputManifest.ledger.fileExtension, '.csv');
+  assert.ok(!JSON.stringify(actual).includes(selection.displayName));
+  for (const changed of [{ fileExtension: '.pdf' }, { mediaType: 'application/pdf' }, { inputKey: 'other' }]) {
+    assert.throws(() => proposalPost(pin, { ...data, selections: { ledger: { ...selection, ...changed } } }));
+  }
+  assert.throws(() => proposalPost({ ...pin, inputFormats: undefined }, data));
+  for (const inputFormats of [[], [['text/csv', '.zip']], [['https://example.invalid', '.csv']], [['text/csv']]]) {
+    assert.equal(readProposal({ ...review, proposal: { ...review.proposal, inputFormats } }, handle, accountId).state, 'unavailable');
+  }
+});

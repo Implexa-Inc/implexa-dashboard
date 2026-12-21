@@ -16,7 +16,7 @@ export type OutcomeProductionUpstream = {
   idempotencyKey?: string;
 };
 
-import { declaredOutcomeInputs, isOutcomeInputKey, isOutcomeQuality, isStandardOutcomeInput, type OutcomeHandoffAgent } from './outcome-production.ts';
+import { declaredOutcomeInputs, declaredSpecialistInputs, isOutcomeInputKey, isOutcomeQuality, isStandardOutcomeInput, type OutcomeHandoffAgent } from './outcome-production.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256 = /^[a-f0-9]{64}$/i;
@@ -129,9 +129,11 @@ export function resolveOutcomeProductionAction(action: string, b: Record<string,
       }
       const extra = refs.filter(ref => !isStandardOutcomeInput(ref.input_type));
       if (extra.length) {
-        if (specialists || new Set(extra.map(ref => ref.input_type)).size !== extra.length) return 'Choose one file per required agent input.';
+        if ((specialists && refs.length !== 1) || new Set(extra.map(ref => ref.input_type)).size !== extra.length) return 'Choose one file per required agent input.';
         if (!agents) return CHECK_AGENT_INPUTS;
-        const allowed = declaredOutcomeInputs(agents, agentHandoff);
+        const allowed = specialists
+          ? declaredSpecialistInputs(agents, specialists.primary_version_id, specialists.version_ids)
+          : declaredOutcomeInputs(agents, agentHandoff);
         if (extra.some(ref => !allowed.has(ref.input_type))) return 'Check the selected agents and choose their required files again.';
       }
       return {
