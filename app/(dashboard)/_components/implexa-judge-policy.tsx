@@ -93,10 +93,13 @@ export function ImplexaJudgePolicy({ slug, compact = false, required = false }: 
             : 'An independent AI reviews the result. Repairs are a separate choice.'}</p>
           <details className="mt-2 text-secondary text-ink-500"><summary>How reviews work</summary>
           <p className="text-reading text-ink-400 mt-1 max-w-xl">
-            After every run, a fresh AI session checks the original request, agent criteria, memory, feedback, and actual artifacts. It reports what it finds — nothing is changed and nothing is re-run unless you turn on automatic repair below.
+            A fresh AI session checks the result against your request, agent instructions, memory and feedback. Nothing is changed and nothing is re-run unless you turn on automatic repair.
           </p>
+          {!required && <p className="text-reading text-ink-400 mt-1.5">
+            Your connected model can receive text you entered for this run and the contents of small Markdown, plain text and CSV results. Judge treats “about 100 words” as guidance. It checks a firm limit when you ask for one.
+          </p>}
           <p className="text-reading text-ink-500 mt-1.5 ">
-            Tukido prefers the other engine (Claude reviews Codex, or Codex reviews Claude); if it isn&apos;t ready, a new session on the same engine reviews it. Missing inputs, new permissions, approvals, and consequential actions come back to you instead of being guessed or repeated. Reviews and repairs use your own subscriptions and stay separate from evidence-based “Verified complete.”
+            When both are available, Claude reviews Codex, or Codex reviews Claude. Otherwise, Tukido starts a new session on the same engine. Reviews and repairs use your own subscriptions. The review is separate from the delivery status.
           </p>
           </details>
         </div>

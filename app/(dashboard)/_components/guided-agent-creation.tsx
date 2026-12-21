@@ -654,7 +654,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
      {selected.brief.plan.evaluations?.length&&<details className="rounded-lg border border-ink-700 p-3">
       <summary className="cursor-pointer font-medium">Review {3*selected.brief.plan.evaluations.length} test cases · Not run</summary>
       <p className="mt-2 text-secondary text-ink-400">These examples stay in your draft. If an expected result looks wrong, tell Builder what to change before approving.</p>
-      <p className="mt-1 text-secondary text-ink-400">Before delivery the agent will be asked to review its draft against the actual input, check calculations, limits and exceptions, and correct mistakes where permitted.</p>
+      <p className="mt-1 text-secondary text-ink-400">The agent checks its draft against your input before delivery. For a separate review of the finished work, turn on Tukido Judge in Setup. It uses your connected account. Automatic repairs are optional.</p>
       {selected.brief.plan.evaluations.map(row=><section key={row.step+"/"+row.check} className="mt-3 space-y-2 border-t border-ink-700 pt-3 [overflow-wrap:anywhere]">
        <h4 className="font-medium">Step {row.step} · Check {row.check}</h4>
        <dl className="space-y-2 text-secondary">

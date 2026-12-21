@@ -545,6 +545,8 @@ test('two techniques on a single approved action retain separate examples, check
  assert.deepEqual(plan.decisions!.map(d=>[d.step,d.check]),[[2,1],[2,2]]);
  for(const d of plan.decisions!)assert.ok(r.text().includes(d.requires));
  for(const e of plan.evaluations!)assert.ok(r.text().includes(e.changedExpected));
+ assert.match(r.text(), /separate review of the finished work, turn on Tukido Judge in Setup/);
+ assert.match(r.text(), /Automatic repairs are optional/);
  const wrong=structuredClone(data);
  wrong.turns[0].brief!.publicReferences![1].evidence!.uses[0].check=1;
  assert.equal(isCreationDraftRead(wrong,data.draftId),false);
