@@ -75,7 +75,7 @@ export default function RunStopControl({ runId, runState, cancelRequestedAt, res
           <button type="button" className="ml-3 text-ui" disabled={busy} onClick={() => setConfirm(false)}>Keep open</button>
         </div>
       ))}
-      {error && <p role="alert" className="mt-2 text-reading text-state-fail">{error}</p>}
+      {error && !pending && !ended && <p role="alert" className="mt-2 text-reading text-state-fail">{error}</p>}
     </section>
   );
   return compact && !pending && !ended ? <details className="mb-4 text-secondary text-ink-400">
