@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {appendReferences,isCreationDraftRead,isSourceResults,visibleCreationMessage} from '../../../lib/agent-creation-brief.ts';
 import {render,type Rendered} from '../../../lib/test/render.ts';
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,OWNER=id(1),H='a'.repeat(64);
 const turn=(n:number,patch:any={})=>({turnId:id(n),message:'Create a presenter video editor.',baseReplyId:null,createdAt:'2026-10-31T12:00:00Z',status:'answered',
@@ -284,4 +286,130 @@ test('connected default, model overrides and input timing reach the existing bui
  assert.equal(request.planner.model,'gpt-6.2-astra');
  assert.equal(request.planner.engine,'codex');
  assert.equal(calls.some(call=>call.url==='/api/agents/creation-draft'&&call.init.method==='POST'),false);
+});
+
+// Producer capture from Backend reviewSources and read, then Desktop
+// generateCreationReply (Codex) and Backend connectedTurn. The local ledger,
+// owner and signing identity were disposable. No live services during replay.
+const captures=JSON.parse(readFileSync(new URL('../../../test/fixtures/creation-public-sources.json',import.meta.url),'utf8'));
+const {review,saved}=captures;
+async function sourceView(t:any,results=[review]){
+ const searches:any[]=[],turns:any[]=[],unexpected:string[]=[];
+ const ids=[saved.draftId,saved.turns[0].turnId,captures.other.draftId];
+ const r=await render('guided-agent-creation.tsx',{ownerId:OWNER},{
+  webCrypto:{randomUUID:()=>ids.shift()||crypto.randomUUID()} as Crypto,
+  bridge:{
+   creationPlannerOptions:async()=>({ok:true,engines:[{engine:'codex',connected:true,defaultModel:null}]}),
+   prepareCreationTurn:async({turn}:any)=>{turns.push(turn);return saved;},
+  },
+  fetch:async(url:any,init:any={})=>{
+   if(url==='/api/agents/creation-draft?draftId='+saved.draftId&&!init.method)return Response.json(captures.initial);
+   if(url==='/api/agents/creation-draft?draftId='+captures.other.draftId&&!init.method)return Response.json(captures.other);
+   if(url==='/api/agents/creation-draft'&&init.method==='POST'){
+    searches.push(JSON.parse(init.body));
+    const result=results.shift();
+    if(!result)throw Error('disconnected');
+    return Response.json(result);
+   }
+   unexpected.push(url);
+   throw Error('Unexpected request');
+  },
+ });
+ t.after(()=>{r.cleanup();assert.deepEqual(unexpected,[]);});
+ const search=async(value:string)=>{
+  const field=r.document.querySelector<HTMLInputElement>('#build-public-topic')!;
+  await r.act(()=>{
+   Object.getOwnPropertyDescriptor(r.window.HTMLInputElement.prototype,'value')!.set!.call(field,value);
+   field.dispatchEvent(new r.window.Event('input',{bubbles:true}));
+  });
+  await r.click(r.document.querySelector('[role="dialog"] button[type="submit"]')!);
+ };
+ return {r,search,searches,turns};
+}
+test('source review sends only the approved topic and credits the selected steps without a build',async t=>{
+ const {r,search,turns,searches}=await sourceView(t);
+ const prompt=visibleCreationMessage(saved.turns[0].message);
+ await type(r,prompt);
+ await r.click(r.getByText('Find public sources'));
+ await search('https://example.invalid/private');
+ assert.match(r.text(),/one to four words/);
+ assert.deepEqual(searches,[]);
+ await search(' SEO ');
+ assert.deepEqual(searches,[{action:'sources',draftId:saved.draftId,topic:'seo'}]);
+ const boxes=r.document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+ assert.equal(boxes.length,review.items.length);
+ for(const box of boxes){assert.equal(box.checked,false);await r.click(box);}
+ await r.click(r.getByText('Add to message'));
+ assert.deepEqual(turns,[]);
+ assert.equal(r.document.querySelector('textarea')!.value,prompt);
+ assert.ok(!r.text().includes(review.items[0].receipt));
+ await r.click(r.getByText('Send'));
+ assert.equal(turns.length,1);
+ assert.equal(turns[0].message,saved.turns[0].message);
+ assert.equal(turns[0].turnId,saved.turns[0].turnId);
+ assert.equal(turns[0].mode,'playbook');
+ assert.ok(!r.text().includes('Tukido public references v1'));
+ for(const item of saved.turns[0].brief.publicReferences){
+  const link=r.document.querySelector('section[aria-label="Public sources"] a[href="'+item.url+'"]')!;
+  assert.equal(link.getAttribute('rel'),'noopener noreferrer');
+  assert.ok(link.closest('li')?.textContent?.includes('Step '+item.step));
+  assert.ok(link.closest('li')?.textContent?.includes(item.author));
+ }
+ const build=r.getByText('Approve plan and build') as HTMLButtonElement;
+ await r.click(r.getByText('Remove public sources'));
+ assert.equal(build.disabled,true);
+ await r.click(r.getByText('Discard changes'));
+ assert.equal(build.disabled,false);
+ await r.click(r.getByText('Remove public sources'));
+ await r.click(r.getByText('Send'));
+ assert.equal(turns.length,2);
+ assert.ok(turns[1].message.endsWith('\n\nTukido public references v1 clear'));
+ assert.equal(turns[1].baseReplyId,saved.turns[0].replyId);
+ assert.equal(searches.length,1);
+});
+test('copying a draft drops unsent replacements',async t=>{
+ const {r,search,turns}=await sourceView(t,[review,review]);
+ await type(r,visibleCreationMessage(saved.turns[0].message));
+ for(const index of [0,1]){
+  await r.click(r.getByText('Find public sources'));
+  await search('seo');
+  const boxes=r.document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  if(index===0){for(const box of boxes)await r.click(box);}else await r.click(boxes[index]);
+  await r.click(r.getByText('Add to message'));
+  if(index===0)await r.click(r.getByText('Send'));
+ }
+ assert.ok(r.text().includes('Next message · '+review.items[1].name));
+ await r.click(r.getByText('Copy to a new draft'));
+ assert.ok(!r.queryByText('Discard changes'));
+ assert.ok(!r.queryByText('Remove public sources'));
+ await r.click(r.document.querySelector('button[aria-label="Send message"]')!);
+ assert.equal(turns[1].draftId,captures.other.draftId);
+ assert.doesNotMatch(turns[1].message,/Tukido public references/);
+});
+test('a failed public lookup cannot look like an empty search or send the draft',async t=>{
+ const {r,search,turns}=await sourceView(t,[captures.none,captures.incomplete,null]);
+ await r.click(r.getByText('Find public sources'));
+ await search('seo');
+ assert.match(r.text(),/No matching public sources/);
+ await search('seo');
+ assert.match(r.text(),/GitHub search is unavailable/);
+ assert.doesNotMatch(r.text(),/No matching public sources/);
+ await search('seo');
+ assert.match(r.text(),/Source search is unavailable/);
+ assert.doesNotMatch(r.text(),/No matching public sources/);
+ assert.deepEqual(turns,[]);
+});
+test('source cards validate links, stamps and step indices before display',()=>{
+ assert.equal(appendReferences('SEO',[review.items[0]]),'SEO\n\nTukido public references v1 '+review.items[0].receipt);
+ assert.throws(()=>appendReferences(saved.turns[0].message,null),/reserved/);
+ assert.equal(isSourceResults(review),true);
+ assert.equal(isCreationDraftRead(saved,saved.draftId),true);
+ for(const url of ['https://github.com@other.invalid/page','https://github.com/example?secret=1','javascript:alert(1)']){
+  const altered=structuredClone(review);altered.items[0].url=url;
+  assert.equal(isSourceResults(altered),false);
+ }
+ const changed=structuredClone(review);changed.items[1].commit='0'.repeat(40);
+ assert.equal(isSourceResults(changed),false);
+ const wrongStep=structuredClone(saved);wrongStep.turns[0].brief.publicReferences[0].step=0;
+ assert.equal(isCreationDraftRead(wrongStep,saved.draftId),false);
 });

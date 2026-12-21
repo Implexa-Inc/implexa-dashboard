@@ -1,0 +1,190 @@
+{
+  "initial": {
+    "ok": true,
+    "contractVersion": "agent-creation-brief.v1",
+    "draftId": "981892a0-b672-45f6-968f-b6304455e4fc",
+    "turns": [],
+    "totalTurns": 0,
+    "buildRequestId": null,
+    "buildCanRetry": false,
+    "withdrawn": false,
+    "recentDrafts": []
+  },
+  "review": {
+    "ok": true,
+    "methods": "ok",
+    "repositories": "ok",
+    "items": [
+      {
+        "kind": "method",
+        "name": "seo-audit",
+        "author": "coreyhaines31",
+        "url": "https://www.skills.sh/coreyhaines31/marketingskills/seo-audit",
+        "description": "When the user wants to audit or diagnose SEO, or asks why traffic dropped, a page won't rank, or whether a setup like canonicals, hreflang, or redirects is…",
+        "digest": "fde514e6c3051d398518fd335fb1e62a0d65039b19cbdc793d1f44fbee76413d",
+        "receipt": "S4RSmuNAv9wr0DRcDtlYR6qKYZcIETxONBERXHDleZp_QRjgDRwcFgcWdgi1AIsaCnEySwbX-zsidVQsFEaVD1siZml4dHVyZSIseyJraW5kIjoibWV0aG9kIiwibmFtZSI6InNlby1hdWRpdCIsImF1dGhvciI6ImNvcmV5aGFpbmVzMzEiLCJ1cmwiOiJodHRwczovL3d3dy5za2lsbHMuc2gvY29yZXloYWluZXMzMS9tYXJrZXRpbmdza2lsbHMvc2VvLWF1ZGl0IiwiZGVzY3JpcHRpb24iOiJXaGVuIHRoZSB1c2VyIHdhbnRzIHRvIGF1ZGl0IG9yIGRpYWdub3NlIFNFTywgb3IgYXNrcyB3aHkgdHJhZmZpYyBkcm9wcGVkLCBhIHBhZ2Ugd29uJ3QgcmFuaywgb3Igd2hldGhlciBhIHNldHVwIGxpa2UgY2Fub25pY2FscywgaHJlZmxhbmcsIG9yIHJlZGlyZWN0cyBpc-KApiIsImRpZ2VzdCI6ImZkZTUxNGU2YzMwNTFkMzk4NTE4ZmQzMzVmYjFlNjJhMGQ2NTAzOWIxOWNiZGM3OTNkMWY0NGZiZWU3NjQxM2QifV0"
+      },
+      {
+        "kind": "repository",
+        "name": "claude-seo",
+        "author": "AgriciDaniel",
+        "description": "Universal SEO skill for Claude Code. 30 sub-skills + 20 sub-agents covering technical SEO, E-E-A-T, schema, GEO/AEO, agent readiness (Lighthouse Agentic Browsing, WebMCP, llms.txt), backlinks, local S",
+        "license": "MIT",
+        "stars": 36488,
+        "commit": "f599db7b1f4dbc3208ae0991792fc4b52181290a",
+        "url": "https://github.com/AgriciDaniel/claude-seo/tree/f599db7b1f4dbc3208ae0991792fc4b52181290a",
+        "receipt": "_Ymcnihx2cHRLybrcnsdDALdL40da4AJMxI-Q57NCQgo90TxfSkR9IMfDkXpTi0NmzLzNS8Tn_LG4GJOZZwYCFsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJjbGF1ZGUtc2VvIiwiYXV0aG9yIjoiQWdyaWNpRGFuaWVsIiwiZGVzY3JpcHRpb24iOiJVbml2ZXJzYWwgU0VPIHNraWxsIGZvciBDbGF1ZGUgQ29kZS4gMzAgc3ViLXNraWxscyArIDIwIHN1Yi1hZ2VudHMgY292ZXJpbmcgdGVjaG5pY2FsIFNFTywgRS1FLUEtVCwgc2NoZW1hLCBHRU8vQUVPLCBhZ2VudCByZWFkaW5lc3MgKExpZ2h0aG91c2UgQWdlbnRpYyBCcm93c2luZywgV2ViTUNQLCBsbG1zLnR4dCksIGJhY2tsaW5rcywgbG9jYWwgUyIsImxpY2Vuc2UiOiJNSVQiLCJzdGFycyI6MzY0ODgsImNvbW1pdCI6ImY1OTlkYjdiMWY0ZGJjMzIwOGFlMDk5MTc5MmZjNGI1MjE4MTI5MGEiLCJ1cmwiOiJodHRwczovL2dpdGh1Yi5jb20vQWdyaWNpRGFuaWVsL2NsYXVkZS1zZW8vdHJlZS9mNTk5ZGI3YjFmNGRiYzMyMDhhZTA5OTE3OTJmYzRiNTIxODEyOTBhIn1d"
+      },
+      {
+        "kind": "repository",
+        "name": "open-seo",
+        "author": "every-app",
+        "description": "Open source alternative to Semrush and Ahrefs",
+        "license": "MIT",
+        "stars": 31117,
+        "commit": "90ec204eea64ac7ee6347f01ddd50f3c8edbd246",
+        "url": "https://github.com/every-app/open-seo/tree/90ec204eea64ac7ee6347f01ddd50f3c8edbd246",
+        "receipt": "jTnQZvSz3NvOi9_rNzJRlOTVVlduSaHRTzI2v48mjFE-3PYmPbz5rzJfrV2-VImYwICETXz1qAxrTfc6JgCvAFsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJvcGVuLXNlbyIsImF1dGhvciI6ImV2ZXJ5LWFwcCIsImRlc2NyaXB0aW9uIjoiT3BlbiBzb3VyY2UgYWx0ZXJuYXRpdmUgdG8gU2VtcnVzaCBhbmQgQWhyZWZzIiwibGljZW5zZSI6Ik1JVCIsInN0YXJzIjozMTExNywiY29tbWl0IjoiOTBlYzIwNGVlYTY0YWM3ZWU2MzQ3ZjAxZGRkNTBmM2M4ZWRiZDI0NiIsInVybCI6Imh0dHBzOi8vZ2l0aHViLmNvbS9ldmVyeS1hcHAvb3Blbi1zZW8vdHJlZS85MGVjMjA0ZWVhNjRhYzdlZTYzNDdmMDFkZGQ1MGYzYzhlZGJkMjQ2In1d"
+      }
+    ]
+  },
+  "saved": {
+    "ok": true,
+    "contractVersion": "agent-creation-brief.v1",
+    "draftId": "981892a0-b672-45f6-968f-b6304455e4fc",
+    "turns": [
+      {
+        "turnId": "13e54a59-e600-4b50-8536-67364ade6685",
+        "message": "I want to do SEO on my website. Make me a reusable private agent that takes the homepage copy I paste and gives me a prioritized on-page SEO audit as one short Markdown report. Use only supplied text. No web access, paid tools, integrations, commands or publishing. Do not ask for the copy until I run it.\n\nTukido public references v1 S4RSmuNAv9wr0DRcDtlYR6qKYZcIETxONBERXHDleZp_QRjgDRwcFgcWdgi1AIsaCnEySwbX-zsidVQsFEaVD1siZml4dHVyZSIseyJraW5kIjoibWV0aG9kIiwibmFtZSI6InNlby1hdWRpdCIsImF1dGhvciI6ImNvcmV5aGFpbmVzMzEiLCJ1cmwiOiJodHRwczovL3d3dy5za2lsbHMuc2gvY29yZXloYWluZXMzMS9tYXJrZXRpbmdza2lsbHMvc2VvLWF1ZGl0IiwiZGVzY3JpcHRpb24iOiJXaGVuIHRoZSB1c2VyIHdhbnRzIHRvIGF1ZGl0IG9yIGRpYWdub3NlIFNFTywgb3IgYXNrcyB3aHkgdHJhZmZpYyBkcm9wcGVkLCBhIHBhZ2Ugd29uJ3QgcmFuaywgb3Igd2hldGhlciBhIHNldHVwIGxpa2UgY2Fub25pY2FscywgaHJlZmxhbmcsIG9yIHJlZGlyZWN0cyBpc-KApiIsImRpZ2VzdCI6ImZkZTUxNGU2YzMwNTFkMzk4NTE4ZmQzMzVmYjFlNjJhMGQ2NTAzOWIxOWNiZGM3OTNkMWY0NGZiZWU3NjQxM2QifV0._Ymcnihx2cHRLybrcnsdDALdL40da4AJMxI-Q57NCQgo90TxfSkR9IMfDkXpTi0NmzLzNS8Tn_LG4GJOZZwYCFsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJjbGF1ZGUtc2VvIiwiYXV0aG9yIjoiQWdyaWNpRGFuaWVsIiwiZGVzY3JpcHRpb24iOiJVbml2ZXJzYWwgU0VPIHNraWxsIGZvciBDbGF1ZGUgQ29kZS4gMzAgc3ViLXNraWxscyArIDIwIHN1Yi1hZ2VudHMgY292ZXJpbmcgdGVjaG5pY2FsIFNFTywgRS1FLUEtVCwgc2NoZW1hLCBHRU8vQUVPLCBhZ2VudCByZWFkaW5lc3MgKExpZ2h0aG91c2UgQWdlbnRpYyBCcm93c2luZywgV2ViTUNQLCBsbG1zLnR4dCksIGJhY2tsaW5rcywgbG9jYWwgUyIsImxpY2Vuc2UiOiJNSVQiLCJzdGFycyI6MzY0ODgsImNvbW1pdCI6ImY1OTlkYjdiMWY0ZGJjMzIwOGFlMDk5MTc5MmZjNGI1MjE4MTI5MGEiLCJ1cmwiOiJodHRwczovL2dpdGh1Yi5jb20vQWdyaWNpRGFuaWVsL2NsYXVkZS1zZW8vdHJlZS9mNTk5ZGI3YjFmNGRiYzMyMDhhZTA5OTE3OTJmYzRiNTIxODEyOTBhIn1d.jTnQZvSz3NvOi9_rNzJRlOTVVlduSaHRTzI2v48mjFE-3PYmPbz5rzJfrV2-VImYwICETXz1qAxrTfc6JgCvAFsiZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJvcGVuLXNlbyIsImF1dGhvciI6ImV2ZXJ5LWFwcCIsImRlc2NyaXB0aW9uIjoiT3BlbiBzb3VyY2UgYWx0ZXJuYXRpdmUgdG8gU2VtcnVzaCBhbmQgQWhyZWZzIiwibGljZW5zZSI6Ik1JVCIsInN0YXJzIjozMTExNywiY29tbWl0IjoiOTBlYzIwNGVlYTY0YWM3ZWU2MzQ3ZjAxZGRkNTBmM2M4ZWRiZDI0NiIsInVybCI6Imh0dHBzOi8vZ2l0aHViLmNvbS9ldmVyeS1hcHAvb3Blbi1zZW8vdHJlZS85MGVjMjA0ZWVhNjRhYzdlZTYzNDdmMDFkZGQ1MGYzYzhlZGJkMjQ2In1d",
+        "mode": "playbook",
+        "planner": {
+          "engine": "codex",
+          "model": null
+        },
+        "baseReplyId": null,
+        "baseDraftId": null,
+        "requestedBaseReplyId": null,
+        "requestedBaseDraftId": null,
+        "status": "answered",
+        "replyId": "5e978d29-d026-47d0-9a88-1febf5d123e7",
+        "replyDigest": "5de95a8f3199b65fad2c45142c0a261816bae4eabd20abe5a6864e559a217cdb",
+        "messageEventId": "fb126d90-94a4-43f2-81ed-fe488e0a11b9",
+        "contextDigest": "354b9c8d7d6a4354a7db69f49a1fe201bd4a8351dc16f80941a272031ba613c4",
+        "model": "codex:default",
+        "reply": "I’ve prepared a reusable text-only SEO audit agent using the supplied homepage copy as its sole evidence source. It will return one concise, prioritized Markdown report with clear limits on what copy alone can establish.",
+        "brief": {
+          "name": "Homepage SEO Auditor",
+          "goal": "Analyze supplied homepage copy and produce a prioritized on-page SEO audit as one short Markdown report, using only the provided text and making no claims about unseen page elements or external data.",
+          "inputs": [
+            "Homepage copy pasted at run time, including any visible headings, title, or meta description if available."
+          ],
+          "outputs": [
+            "One short Markdown report with prioritized findings, evidence from the supplied copy, recommended revisions, and stated limitations."
+          ],
+          "tools": [],
+          "plan": {
+            "steps": [
+              "Extract the homepage’s apparent offer, audience, topics, and search intent only from the supplied text; mark any missing page elements as unavailable.",
+              "Audit the copy for topic clarity, keyword alignment, headings and structure, value proposition, searcher intent coverage, duplication or ambiguity, and actionable on-page opportunities. Prioritize findings by likely impact and confidence, citing the relevant supplied text.",
+              "Write one concise Markdown report with prioritized P0/P1/P2 findings, specific recommendations, evidence, and a limitations note stating that technical and external SEO factors were not assessed."
+            ],
+            "sources": [],
+            "checks": [
+              "The report uses only claims and quotations grounded in the supplied homepage copy.",
+              "Findings are prioritized and each includes evidence, rationale, and an actionable recommendation.",
+              "The output is one short Markdown report and explicitly separates unavailable technical or external factors.",
+              "The initial run asks for no additional information beyond the homepage copy."
+            ],
+            "runInputs": [
+              {
+                "key": "homepage_copy",
+                "label": "Homepage copy",
+                "source": -1,
+                "kind": "text",
+                "collection": "start",
+                "cardinality": "one",
+                "mediaType": "",
+                "required": true
+              }
+            ],
+            "orderedIntervals": [],
+            "reviewAfterStep": 0,
+            "operations": [],
+            "reviewPoints": [],
+            "reviewArtifacts": [],
+            "localRuntime": "none",
+            "githubSource": null
+          },
+          "publicReferences": [
+            {
+              "kind": "method",
+              "name": "seo-audit",
+              "author": "coreyhaines31",
+              "url": "https://www.skills.sh/coreyhaines31/marketingskills/seo-audit",
+              "description": "When the user wants to audit or diagnose SEO, or asks why traffic dropped, a page won't rank, or whether a setup like canonicals, hreflang, or redirects is…",
+              "digest": "fde514e6c3051d398518fd335fb1e62a0d65039b19cbdc793d1f44fbee76413d",
+              "step": 2
+            },
+            {
+              "kind": "repository",
+              "name": "claude-seo",
+              "author": "AgriciDaniel",
+              "description": "Universal SEO skill for Claude Code. 30 sub-skills + 20 sub-agents covering technical SEO, E-E-A-T, schema, GEO/AEO, agent readiness (Lighthouse Agentic Browsing, WebMCP, llms.txt), backlinks, local S",
+              "license": "MIT",
+              "stars": 36488,
+              "commit": "f599db7b1f4dbc3208ae0991792fc4b52181290a",
+              "url": "https://github.com/AgriciDaniel/claude-seo/tree/f599db7b1f4dbc3208ae0991792fc4b52181290a",
+              "step": 2
+            },
+            {
+              "kind": "repository",
+              "name": "open-seo",
+              "author": "every-app",
+              "description": "Open source alternative to Semrush and Ahrefs",
+              "license": "MIT",
+              "stars": 31117,
+              "commit": "90ec204eea64ac7ee6347f01ddd50f3c8edbd246",
+              "url": "https://github.com/every-app/open-seo/tree/90ec204eea64ac7ee6347f01ddd50f3c8edbd246",
+              "step": 2
+            }
+          ]
+        },
+        "questions": [],
+        "trainingNotes": [],
+        "reason": "",
+        "buildIntent": "Proposed agent name: Homepage SEO Auditor\n\nAnalyze supplied homepage copy and produce a prioritized on-page SEO audit as one short Markdown report, using only the provided text and making no claims about unseen page elements or external data.\n\nInputs:\n- Homepage copy pasted at run time, including any visible headings, title, or meta description if available.\n\nDeliver:\n- One short Markdown report with prioritized findings, evidence from the supplied copy, recommended revisions, and stated limitations.\n\nApproved plan. Use the exact action text and order below for generate_workflow. The builder supplies access conditions and the source file fields. Declare additional fresh inputs and durable preferences once. Omit global API or browser requirements that belong only to one optional route. Give every declared output its real workspace-relative path. Declare each output only at the step that writes it. Mark each owner deliverable terminal:true, even when later checks read it as a step input.\nApproved operations: \nThe approved input roles are supplied by the builder. Do not duplicate them in configSchema or input_contract.\nstart · homepage_copy · Homepage copy\n1. Extract the homepage’s apparent offer, audience, topics, and search intent only from the supplied text; mark any missing page elements as unavailable.\n2. Audit the copy for topic clarity, keyword alignment, headings and structure, value proposition, searcher intent coverage, duplication or ambiguity, and actionable on-page opportunities. Prioritize findings by likely impact and confidence, citing the relevant supplied text.\n3. Write one concise Markdown report with prioritized P0/P1/P2 findings, specific recommendations, evidence, and a limitations note stating that technical and external SEO factors were not assessed. Before delivery: The report uses only claims and quotations grounded in the supplied homepage copy. Findings are prioritized and each includes evidence, rationale, and an actionable recommendation. The output is one short Markdown report and explicitly separates unavailable technical or external factors. The initial run asks for no additional information beyond the homepage copy.\nAcceptance checks:\nThe report uses only claims and quotations grounded in the supplied homepage copy.\nFindings are prioritized and each includes evidence, rationale, and an actionable recommendation.\nThe output is one short Markdown report and explicitly separates unavailable technical or external factors.\nThe initial run asks for no additional information beyond the homepage copy.",
+        "toolPreferences": [],
+        "tools": [],
+        "answerOptions": []
+      }
+    ],
+    "totalTurns": 1,
+    "buildRequestId": null,
+    "buildCanRetry": false,
+    "withdrawn": false,
+    "recentDrafts": []
+  },
+  "none": {
+    "ok": true,
+    "methods": "ok",
+    "repositories": "ok",
+    "items": []
+  },
+  "incomplete": {
+    "ok": true,
+    "methods": "ok",
+    "repositories": "unavailable",
+    "items": []
+  },
+  "other": {
+    "ok": true,
+    "contractVersion": "agent-creation-brief.v1",
+    "draftId": "ecc4aab1-6f1a-40a2-90d1-e621102e7a9e",
+    "turns": [],
+    "totalTurns": 0,
+    "buildRequestId": null,
+    "buildCanRetry": false,
+    "withdrawn": false,
+    "recentDrafts": []
+  }
+}
