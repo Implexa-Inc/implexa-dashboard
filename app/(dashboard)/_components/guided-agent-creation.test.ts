@@ -551,3 +551,20 @@ test('two techniques on a single approved action retain separate examples, check
  wrong.turns[0].brief!.publicReferences![1].evidence!.uses[0].check=1;
  assert.equal(isCreationDraftRead(wrong,data.draftId),false);
 });
+
+// Backend connectedTurn output on ephemeral PostgreSQL. Both plans were
+// generated and reviewed by Desktop's local planner on fictional requests.
+const offlineTurns=JSON.parse(readFileSync(new URL('../../../test/fixtures/approved-github-tools.json',import.meta.url),'utf8'));
+for(const [name,modules,volume] of [['film',['Pillow','moviepy'],'104 MB'],['seo',['MechanicalSoup'],'35 MB']] as const){
+ test('the owner sees pinned modules and separate command consent before approving '+name,async t=>{
+  const {r,calls}=await setup(t,[offlineTurns[name]]);
+  const text=r.document.body.textContent||'';
+  assert.match(text,/Reviewed tools for this agent/);
+  assert.ok(text.includes(volume));
+  assert.ok(text.includes('Command access is separate'));
+  assert.ok(text.includes('Approve tools and build'));
+  const links=Array.from(r.document.querySelectorAll('a')).map(a=>a.getAttribute('href')||'');
+  for(const mod of modules)assert.ok(links.some(href=>href.includes('/'+mod+'/blob/')&&/[/]blob[/][a-f0-9]{40}[/]/.test(href)));
+  assert.equal(calls.some(call=>call.init?.method==='POST'),false);
+ });
+}
