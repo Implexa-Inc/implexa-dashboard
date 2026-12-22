@@ -450,7 +450,9 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   }}>Choose file as reference</button>}
   {attachError&&<p role="alert" className="text-secondary text-state-needs">{attachError}</p>}
  </>;
- const buildLabel=selected?.brief?.plan?'Approve plan and build':'Build this agent';
+ const runtime=selected?.brief?.plan?.localRuntime;
+ const reviewedTools=runtime==='github-visual.v1'||runtime==='github-documents.v1';
+ const buildLabel=reviewedTools?'Approve tools and build':selected?.brief?.plan?'Approve plan and build':'Build this agent';
  // The workspace owns approval when its plan is visible. Elsewhere the same
  // action stays with the conversation and still uses the selected saved draft.
  const openQuestion=!!selected?.questions?.[0];
@@ -621,7 +623,20 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
        <ul className="space-y-2">{selected.tools.filter(t=>!selected.brief?.plan?.sources.some(s=>s.name.toLowerCase()===t.name.toLowerCase())).map(t=><li key={t.name}><strong>{t.name}</strong> · {t.requirement==='required'?'Required':'Preferred'}{t.purpose&&<p>{t.purpose}</p>}<p>{t.method&&t.method!=='Confirm in Setup'?'Suggested access: '+t.method:t.routes?.length?'Suggested access: '+t.routes[0]:'Access method to confirm in Setup'}</p>
        {!!t.routes?.filter(route=>route!==(t.method||t.routes?.[0])).length&&<p>Other supported methods: {t.routes.filter(route=>route!==(t.method||t.routes?.[0])).join(' or ')}</p>}
        {t.method&&t.method!=='Provided file'&&t.method!=='Confirm in Setup'&&!t.routes?.includes(t.method)&&<p>Setup must verify this method.</p>}</li>)}</ul>
-       {selected.brief.plan?.localRuntime==='python-image-processing.v1'
+       {reviewedTools ? <div className="mt-4 space-y-2 border-t border-ink-800 pt-3">
+        <strong>Reviewed tools for this agent</strong>
+        {runtime==='github-visual.v1' ? <>
+         <p>For images and motion, Tukido prepares Python, NumPy, OpenCV, FFmpeg and the following modules. The first download is about 104 MB.</p>
+         <ul className="list-disc pl-4">
+          <li><a className="underline" target="_blank" rel="noopener noreferrer" href="https://github.com/python-pillow/Pillow/blob/89f1f4626a2aaf5f3d5ca6437f41def2998fbe09/src/PIL/ImageEnhance.py">Pillow 11.3.0 · ImageEnhance</a></li>
+          <li><a className="underline" target="_blank" rel="noopener noreferrer" href="https://github.com/Zulko/moviepy/blob/f515b100e1fd069da6f29d5b01b1d42b52d8068d/moviepy/video/tools/drawing.py">MoviePy 2.2.1 · drawing functions</a></li>
+         </ul>
+        </> : <p>For saved web pages, Tukido prepares Python, <a className="underline" target="_blank" rel="noopener noreferrer" href="https://github.com/MechanicalSoup/MechanicalSoup/blob/a1315f094c1139243c1cc9b1e8a95c1f8c3185e3/mechanicalsoup/stateful_browser.py">MechanicalSoup 1.4.0</a> and Beautiful Soup. The first download is about 35 MB. This tool can’t visit live sites.</p>}
+        <p>Requires Tukido Desktop 0.4.315 or later on an Apple silicon Mac. Approval adds these tools to the plan. Desktop checks the download before use. The tool runs offline in the job folder.</p>
+        <p>Command access is separate. To change or skip these tools, say so in chat before building.</p>
+       </div> : runtime==='blender-render.v1' ? <p>Tukido prepares Blender for local rendering.</p>
+        : runtime==='python-map-render.v1' ? <p>Tukido prepares Python, Pillow, NumPy, OpenCV and FFmpeg on this Mac.</p>
+        : runtime==='python-image-processing.v1'
         ? <p>Tukido prepares Python, Pillow and NumPy automatically on this Mac.</p>
         : !selected.tools.length&&!selected.brief.plan?.sources.length&&<p>No specific tool requested.</p>}
        {!!selected.brief.plan?.operations?.length&&<p className="mt-3">{selected.brief.plan.operations.join(' · ')}</p>}
