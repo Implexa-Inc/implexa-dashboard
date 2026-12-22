@@ -10,7 +10,7 @@ export type PublicReference={name:string;author:string;description:string;url:st
 export type SuggestedReference=PublicReference & {receipt:string};
 type SourceStatus='ok'|'unavailable'|'skipped';
 export type SourceResults={ok:true;methods:SourceStatus;repositories:SourceStatus;items:SuggestedReference[]};
-export type PlanDecision={step:number;appliesWhen?:string;requires:string;when:string;then:string;otherwise:string;unknown:string;check:number};
+export type PlanDecision={step:number;appliesWhen?:string;practice?:{sample:string;compare:string};requires:string;when:string;then:string;otherwise:string;unknown:string;check:number};
 type GuideEvidence={path:string|null;digest:string;uses:{line:number;step:number;check:number}[]};
 export type CreationBrief={name:string;goal:string;inputs:string[];outputs:string[];plan?:PlaybookPlan;publicReferences?:Array<PublicReference & {step:number;evidence?:GuideEvidence}>;tools:Array<{name:string;requirement:'required'|'preferred'}>};
 export type CreationDraftBinding={draftId:string;replyId:string;replyDigest:string};
@@ -115,6 +115,8 @@ function validDecisions(plan:PlaybookPlan){
   &&rules.every(r=>Number.isSafeInteger(r?.step)&&r.step>0&&r.step<=plan.steps.length
    &&Number.isSafeInteger(r.check)&&r.check>0&&r.check<=plan.checks.length
    &&(r.appliesWhen===undefined||text(r.appliesWhen,200)&&r.appliesWhen.trim())
+   &&(r.practice===undefined||!!r.practice&&Object.keys(r.practice).length===2
+    &&[r.practice.sample,r.practice.compare].every(t=>text(t,200)&&/\p{L}/u.test(t)&&!/\p{C}/u.test(t)))
    &&[r.requires,r.when,r.then,r.otherwise,r.unknown].every(t=>text(t,200)&&t.trim()));
 }
 function validEvidence(ref:any,plan:PlaybookPlan){
