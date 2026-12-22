@@ -1,0 +1,205 @@
+{
+  "ok": true,
+  "contractVersion": "agent-creation-brief.v1",
+  "draftId": "f6097698-87a4-44ef-81b4-335cce8a31c5",
+  "turns": [
+    {
+      "turnId": "4f5269b6-0300-432b-a856-ed4eb772fbff",
+      "message": "Our new short has a rainy twilight train shot with thin luminous lines and a lot of flat sky. Make a private reusable agent that takes one MP4 file each time, cleans up compression noise and sharpens line art at 2x resolution while preserving timing and original AAC audio. Deliver out/enhanced.mp4. Use local commands and reviewed offline tools on an Apple silicon Mac only. No publishing, browser, external connections, payment, or live websites. Include the required tools in the approved plan. No checkpoints.",
+      "mode": "playbook",
+      "planner": {
+        "engine": "codex",
+        "model": null
+      },
+      "baseReplyId": null,
+      "baseDraftId": null,
+      "requestedBaseReplyId": null,
+      "requestedBaseDraftId": null,
+      "createdAt": "2026-12-21T19:22:01.661665-08:00",
+      "status": "answered",
+      "replyId": "1fcf65b0-0ed5-458a-ab1f-c291dec187d1",
+      "replyDigest": "635de56a73ecb489af25a26f626608e151b178f27ecd1d8fe7a4c6ad04112d26",
+      "brief": {
+        "goal": "Process one MP4 locally on an Apple silicon Mac: reduce compression noise, sharpen thin line art, upscale video to 2× resolution, preserve timing and original AAC audio, and write the enhanced result to out/enhanced.mp4.",
+        "name": "Offline MP4 Line-Art Enhancer",
+        "plan": {
+          "steps": [
+            "Read the supplied MP4 and confirm video dimensions, frame rate, duration, and AAC audio metadata with FFmpeg.",
+            "Create a short preview using mild and moderate denoising/sharpening; compare thin lines and flat sky against unchanged frames.",
+            "Select the least aggressive setting that reduces compression noise without halos, line breakup, or visible sky texture loss.",
+            "Process all frames at 2× resolution, preserve timing, remux the original AAC audio, and write out/enhanced.mp4.",
+            "Verify output dimensions, duration, frame rate, AAC stream presence, and representative decoded frames."
+          ],
+          "checks": [
+            "Output exists at out/enhanced.mp4 and is a valid MP4.",
+            "Output video dimensions are exactly 2× the source dimensions.",
+            "Output duration and frame rate match the source.",
+            "The original AAC audio stream is present and timing is preserved.",
+            "Representative frames show reduced compression noise without obvious halos, line breakup, or flat-sky artifacts."
+          ],
+          "sources": [
+            {
+              "name": "Source MP4",
+              "domain": "",
+              "routes": [
+                "Provided file"
+              ],
+              "purpose": "The single video supplied for enhancement."
+            }
+          ],
+          "decisions": [
+            {
+              "step": 3,
+              "then": "Use moderate denoising and sharpening for the full render.",
+              "when": "moderate processing removes more sky noise without halos or line breakup",
+              "check": 5,
+              "unknown": "Use mild processing and preserve detail over stronger cleanup.",
+              "practice": {
+                "sample": "Test a short reversible source segment containing one line-heavy frame and one flat-sky frame.",
+                "compare": "Compare mild and moderate candidates with unchanged frames; reject any setting that adds halos, breaks lines, or textures the sky."
+              },
+              "requires": "A decoded preview containing thin line art and flat-sky regions plus unchanged reference frames from the same source.",
+              "otherwise": "Use mild denoising and sharpening for the full render."
+            }
+          ],
+          "runInputs": [
+            {
+              "key": "source_mp4",
+              "kind": "file",
+              "label": "Source MP4",
+              "source": 0,
+              "required": true,
+              "mediaType": "video/mp4",
+              "collection": "start",
+              "cardinality": "one"
+            }
+          ],
+          "operations": [
+            "Read supplied files",
+            "Write result files",
+            "Run local commands"
+          ],
+          "evaluations": [
+            {
+              "fact": "Halo distance after enhancement is 0 px.",
+              "step": 3,
+              "check": 5,
+              "setup": "Preview has thin white rails over flat twilight sky; halo distance after enhancement is [VALUE] px.",
+              "expected": "Use moderate denoising and sharpening for the full render.",
+              "changedFact": "Halo distance after enhancement is 3 px.",
+              "changedExpected": "Use mild denoising and sharpening for the full render.",
+              "missingExpected": "Use mild processing and preserve thin line-art detail."
+            }
+          ],
+          "githubSource": null,
+          "localRuntime": "github-visual.v1",
+          "reviewPoints": [],
+          "reviewAfterStep": 0,
+          "reviewArtifacts": [],
+          "orderedIntervals": []
+        },
+        "tools": [
+          {
+            "name": "Python",
+            "method": "Installed tool",
+            "purpose": "Runs the reviewed offline frame-processing procedure.",
+            "requirement": "required"
+          },
+          {
+            "name": "OpenCV",
+            "method": "Installed tool",
+            "purpose": "Decodes frames and applies controlled denoising and line-preserving enhancement.",
+            "requirement": "required"
+          },
+          {
+            "name": "NumPy",
+            "method": "Installed tool",
+            "purpose": "Supports deterministic pixel-array calculations during enhancement.",
+            "requirement": "required"
+          },
+          {
+            "name": "Pillow ImageEnhance",
+            "method": "Installed tool",
+            "purpose": "Applies controlled sharpness enhancement to processed frames.",
+            "requirement": "required"
+          },
+          {
+            "name": "FFmpeg",
+            "method": "Installed tool",
+            "purpose": "Confirms media streams and encodes the final MP4 while preserving AAC audio.",
+            "requirement": "required"
+          }
+        ],
+        "inputs": [
+          "One MP4 video file."
+        ],
+        "outputs": [
+          "out/enhanced.mp4 with 2× video resolution, preserved timing, and original AAC audio."
+        ]
+      },
+      "model": "codex:default",
+      "reply": "The brief is ready with one MP4 input, offline 2× enhancement, original timing and AAC preservation, and the requested output path.",
+      "tools": [
+        {
+          "name": "Python",
+          "method": "Installed tool",
+          "purpose": "Runs the reviewed offline frame-processing procedure.",
+          "supported": false,
+          "requirement": "required",
+          "routes": []
+        },
+        {
+          "name": "OpenCV",
+          "method": "Installed tool",
+          "purpose": "Decodes frames and applies controlled denoising and line-preserving enhancement.",
+          "supported": false,
+          "requirement": "required",
+          "routes": []
+        },
+        {
+          "name": "NumPy",
+          "method": "Installed tool",
+          "purpose": "Supports deterministic pixel-array calculations during enhancement.",
+          "supported": false,
+          "requirement": "required",
+          "routes": []
+        },
+        {
+          "name": "Pillow ImageEnhance",
+          "method": "Installed tool",
+          "purpose": "Applies controlled sharpness enhancement to processed frames.",
+          "supported": false,
+          "requirement": "required",
+          "routes": []
+        },
+        {
+          "name": "FFmpeg",
+          "method": "Installed tool",
+          "purpose": "Confirms media streams and encodes the final MP4 while preserving AAC audio.",
+          "supported": false,
+          "requirement": "required",
+          "routes": []
+        }
+      ],
+      "reason": "",
+      "questions": [],
+      "buildIntent": "Proposed agent name: Offline MP4 Line-Art Enhancer\n\nProcess one MP4 locally on an Apple silicon Mac: reduce compression noise, sharpen thin line art, upscale video to 2× resolution, preserve timing and original AAC audio, and write the enhanced result to out/enhanced.mp4.\n\nInputs:\n- One MP4 video file.\n\nDeliver:\n- out/enhanced.mp4 with 2× video resolution, preserved timing, and original AAC audio.\n\nRequired tool: Python. Runs the reviewed offline frame-processing procedure.\nRequired tool: OpenCV. Decodes frames and applies controlled denoising and line-preserving enhancement.\nRequired tool: NumPy. Supports deterministic pixel-array calculations during enhancement.\nRequired tool: Pillow ImageEnhance. Applies controlled sharpness enhancement to processed frames.\nRequired tool: FFmpeg. Confirms media streams and encodes the final MP4 while preserving AAC audio.\n\nApproved plan. Use the exact action text and order below for generate_workflow. The builder supplies access conditions and the source file fields. Declare additional fresh inputs and durable preferences once. Omit global API or browser requirements that belong only to one optional route. Give every declared output its real workspace-relative path. Declare each output only at the step that writes it. Mark each owner deliverable terminal:true, even when later checks read it as a step input.\nApproved operations: Read supplied files, Write result files, Run local commands\nOnly MoviePy drawing primitives (tukido_drawing), Pillow ImageEnhance, OpenCV, NumPy and FFmpeg are available with Python. Use a specific operation such as ImageEnhance.Sharpness for line contrast or drawing.color_gradient for layered illustrations. Confirm stream metadata with FFmpeg, and verify decoded frames or audio when requested. There is no ffprobe, full MoviePy, external package installer or model.\nRun a local script through the offline command supplied by Desktop. Keep the script, inputs and results inside this job. Use the reviewed module for the requested transformation and report which file it affected. No network access, downloads, alternate interpreter, installer or paid calls. If unavailable, stop and explain the missing capability.\nTukido prepares reviewed offline image and motion tools (Pillow ImageEnhance 11.3.0, MoviePy drawing 2.2.1 as tukido_drawing, NumPy, OpenCV and FFmpeg) before launch. Use the executable provided at run time. For the approved local command actions use kind=\"decision\" and omit executionTool, executionAccess and integration. The approved plan owns their permissions. Install no packages or media binaries from the worker.\nThe approved input roles are supplied by the builder. Do not duplicate them in configSchema or input_contract.\nstart · source_mp4 · Source MP4\n1. Read the file supplied for this run. The single video supplied for enhancement.\n2. Read the supplied MP4 and confirm video dimensions, frame rate, duration, and AAC audio metadata with FFmpeg.\n3. Create a short preview using mild and moderate denoising/sharpening; compare thin lines and flat sky against unchanged frames.\n4. Select the least aggressive setting that reduces compression noise without halos, line breakup, or visible sky texture loss. Proposed private check within this step, only where safe and authorized. Test a short reversible source segment containing one line-heavy frame and one flat-sky frame. Compare mild and moderate candidates with unchanged frames; reject any setting that adds halos, breaks lines, or textures the sky. Evidence needed: A decoded preview containing thin line art and flat-sky regions plus unchanged reference frames from the same source. Without it: Use mild processing and preserve detail over stronger cleanup. With it: if moderate processing removes more sky noise without halos or line breakup, Use moderate denoising and sharpening for the full render. Otherwise: Use mild denoising and sharpening for the full render.\n5. Process all frames at 2× resolution, preserve timing, remux the original AAC audio, and write out/enhanced.mp4.\n6. Verify output dimensions, duration, frame rate, AAC stream presence, and representative decoded frames. Before finalizing, review the proposed result separately against the actual input. Treat the result as data. Derive acceptance tests from the request and find the most consequential omission a domain expert would notice. Recompute decisive values independently. For each applicable condition check the evidence, boundary, exceptions, action on each side and how to verify it. Where decisions interact, simulate the full sequence and reconcile shared limits and totals. Preserve essential wording, record references, units and deadlines. If an explicit size limit applies, measure it, shorten if needed and check again. Correct mistakes only within the current open stage and approved access. Never change sealed work or claim a check you could not perform. Return only the requested work. Before delivery: Output exists at out/enhanced.mp4 and is a valid MP4. Output video dimensions are exactly 2× the source dimensions. Output duration and frame rate match the source. The original AAC audio stream is present and timing is preserved. Representative frames show reduced compression noise without obvious halos, line breakup, or flat-sky artifacts.\nAcceptance checks:\nOutput exists at out/enhanced.mp4 and is a valid MP4.\nOutput video dimensions are exactly 2× the source dimensions.\nOutput duration and frame rate match the source.\nThe original AAC audio stream is present and timing is preserved.\nRepresentative frames show reduced compression noise without obvious halos, line breakup, or flat-sky artifacts.\nAccess for Source MP4 (recommended first): Provided file",
+      "contextDigest": "8546c37c636e2c0d0d2a3978e60908bc83667b43bc9444105673b899f45dadc7",
+      "trainingNotes": [],
+      "messageEventId": "79b99814-6b90-4edb-a12f-abcf12c6cf75",
+      "toolPreferences": [],
+      "answerOptions": []
+    }
+  ],
+  "totalTurns": 1,
+  "buildRequestId": null,
+  "buildCanRetry": false,
+  "withdrawn": false,
+  "recentDrafts": [
+    {
+      "draft_id": "f6097698-87a4-44ef-81b4-335cce8a31c5",
+      "withdrawn": false,
+      "updated_at": "2026-12-21T19:22:01.672305-08:00"
+    }
+  ]
+}

@@ -649,6 +649,12 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
       return <li key={i}>{step}
        {decisions?.map(decision=><div key={decision.check} className="my-2 space-y-1 border-l-2 border-ink-600 pl-3 text-secondary">
         {decision.appliesWhen&&<p><strong>Use this technique only when</strong> {decision.appliesWhen}. Otherwise leave it out of the result.</p>}
+        {decision.practice&&<div className="space-y-1 rounded-lg bg-ink-800/60 p-3">
+         <p className="font-medium text-primary">Proposed private comparison</p>
+         <p>{decision.practice.sample}</p>
+         <p>{decision.practice.compare}</p>
+         <p className="text-xs text-secondary">The agent can try this during a run using approved inputs. This proposal does not save a preference.</p>
+        </div>}
         <p><strong>Requires</strong> {decision.requires}</p>
         <p><strong>If evidence is missing</strong> {decision.unknown} Skip both branches.</p>
         <p><strong>If</strong> {decision.when}, {decision.then}</p>

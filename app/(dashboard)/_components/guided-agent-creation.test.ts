@@ -568,3 +568,15 @@ for(const [name,modules,volume] of [['film',['Pillow','moviepy'],'104 MB'],['seo
   assert.equal(calls.some(call=>call.init?.method==='POST'),false);
  });
 }
+
+test('a proposed comparison is visible and separate from saved preferences',async t=>{
+ // Real connectedTurn output from the Desktop planner and ephemeral PostgreSQL.
+ const data=JSON.parse(readFileSync(new URL('../../../test/fixtures/first-comparison.json',import.meta.url),'utf8'));
+ const {r,calls}=await setup(t,data.turns);
+ const practice=data.turns[0].brief.plan.decisions[0].practice;
+ const text=r.document.body.textContent||'';
+ assert.ok(text.includes('Proposed private comparison'));
+ assert.ok(text.includes(practice.sample)&&text.includes(practice.compare));
+ assert.ok(text.includes('does not save a preference'));
+ assert.equal(calls.some(call=>call.init?.method==='POST'),false);
+});
