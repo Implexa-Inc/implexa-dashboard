@@ -137,6 +137,7 @@ test('the distinction from Run again and the claim are explicit copy', () => {
   assert.equal(RETRY_SAFELY_DISTINCTION, 'Retry safely: same request and frozen inputs');
   assert.equal(RUN_AGAIN_DISTINCTION, 'Run again: creates a new request');
   assert.match(NO_WORK_CLAIM, /No work or provider action started\./);
+  assert.doesNotMatch(NO_WORK_CLAIM, /attach|control tools/i, 'storage and other setup failures share this message');
 });
 
 
