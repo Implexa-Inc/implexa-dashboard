@@ -24,7 +24,7 @@ const PANEL = 'app/(dashboard)/_components/review-continuation-recovery.tsx';
 const BOX = 'app/(dashboard)/_components/run-continue-box.tsx';
 const ACTIONS = 'app/(dashboard)/_components/run-actions.tsx';
 const TESTS = [
-  '--test',
+  '--test', '--test-reporter=tap',
   '--experimental-strip-types',
   'lib/run-request-refusal.test.ts',
   'app/(dashboard)/_components/review-continuation-recovery-render.test.ts',
@@ -48,8 +48,8 @@ const mutants = [
     "  review_continuation_live_state_unknown: {\n    kind: 'unverifiable',",
     "  review_continuation_live_state_unknown: {\n    kind: 'still_running',"],
   ['typed-state: the state_unknown copy stops naming the action', HELPER,
-    "    message: 'Implexa cannot yet verify that the previous revision process ended, so nothing was queued. '\n      + 'Fully quit and reopen the executor — that lets Implexa confirm the old process is gone — then retry.',",
-    "    message: 'Implexa cannot safely verify that the previous revision process ended. This revision was not queued.',"],
+    "    message: 'Tukido cannot yet verify that the previous revision process ended, so nothing was queued. '\n      + 'Fully quit and reopen the executor — that lets Tukido confirm the old process is gone — then retry.',",
+    "    message: 'Tukido cannot safely verify that the previous revision process ended. This revision was not queued.',"],
   ['typed-state: a live attempt becomes recoverable, so a retry is offered mid-run', HELPER,
     "    recoverable: known.kind === 'unverifiable' && !!parsed.requestId,",
     '    recoverable: !!parsed.requestId,'],
@@ -57,8 +57,8 @@ const mutants = [
     "    recoverable: known.kind === 'unverifiable' && !!parsed.requestId,",
     "    recoverable: known.kind === 'unverifiable',"],
   ['typed-state: an unrecognised reason is paraphrased into product copy', HELPER,
-    "      message: 'Implexa could not queue this revision. Nothing was started.',",
-    '      message: `Implexa could not queue this revision: ${parsed.reason}`,'],
+    "      message: 'Tukido could not queue this revision. Nothing was started.',",
+    '      message: `Tukido could not queue this revision: ${parsed.reason}`,'],
   ['typed-state: the reason is read from the untrusted message instead of the body', HELPER,
     "  const reason = typeof raw.reason === 'string' ? raw.reason : '';",
     "  const reason = '';"],
@@ -66,17 +66,21 @@ const mutants = [
   // ── optimistic state rollback ────────────────────────────────────────────
   ['optimistic-state: Queued is painted from the CLICK instead of the answer', PANEL,
     '    setBusy(true);\n    setError(null);\n    try {',
-    '    setBusy(true);\n    setError(null);\n    setQueued(true);\n    try {'],
+    '    setBusy(true);\n    setError(null);\n    setState("queued");\n    try {'],
   ['optimistic-state: a refused retry keeps the queued state it should roll back', PANEL,
-    "      const classified = classifyRunRequestRefusal(e);\n      setError(classified ? classified.message : 'Implexa could not queue this revision. Nothing was started.');",
-    '      const classified = classifyRunRequestRefusal(e);\n      setQueued(true);\n      void classified;'],
+    "      setError(classified ? classified.message : 'Tukido could not queue this revision. Nothing was started.');",
+    '      setState("queued");\n      void classified;'],
   ['optimistic-state: the composer marks itself done before the backend answers', BOX,
-    "      await callBackend('/api/v2/me/run-requests', {",
-    "      setDone(true);\n      await callBackend('/api/v2/me/run-requests', {"],
+    "      const result = await callBackend('/api/v2/me/run-requests', {",
+    "      setDone(true);\n      const result = await callBackend('/api/v2/me/run-requests', {"],
+
+  ['progress: queued stays latched after a fresh server response', PANEL,
+    "setState(result.state === 'completed' && !verified ? 'settling' : result.state);",
+    "setState(prev => prev === 'queued' ? prev : result.state === 'completed' && !verified ? 'settling' : result.state);"],
 
   // ── the action itself ────────────────────────────────────────────────────
   ['recovery-action: a live attempt is offered a retry button', PANEL,
-    "      {resolved === 'unverifiable' && (",
+    "      {resolved === 'unverifiable' && !openAttempt && (",
     "      {(resolved === 'unverifiable' || resolved === 'running') && ("],
   ['recovery-action: the restart instruction is dropped', PANEL,
     '              Fully quit <span className="text-ink-100">{executorLabel}</span> and open it again.',
@@ -135,6 +139,9 @@ for (const [name, file, from, to] of mutants) {
     }
     fs.writeFileSync(target, source.replace(from, to));
     const result = run(dir);
+    if (result.error || result.signal || (result.status !== 0 && !result.stdout.includes("code: 'ERR_ASSERTION'"))) {
+      throw new Error('Expected a failing assertion. Check the test process. ' + (result.error || result.signal || result.stdout.slice(-420)));
+    }
     if (result.status === 0) {
       process.stderr.write(`SURVIVED: ${name}\n`);
       process.exitCode = 1;

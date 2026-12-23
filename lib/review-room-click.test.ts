@@ -17,6 +17,7 @@ import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { readFileSync } from 'node:fs';
+import queue from './test/fixtures/confirmed-work-queue.json' with { type: 'json' };
 import { JSDOM } from 'jsdom';
 import {
   fixtureArtifacts, fixtureIssues, submitFixture, FIXTURE_RUN_ID, FIXTURE_SESSION_ID,
@@ -97,7 +98,7 @@ beforeEach(() => {
       };
     }
     if (path.includes('/recover-review-continuation')) {
-      return { ok: true, reviewRetry: { requeued: true, alreadyQueued: false } };
+      return queue.retry;
     }
     throw new Error(`unexpected backend call: ${path}`);
   };
@@ -856,7 +857,8 @@ test('Add more feedback opens a successor draft without cloning submitted issues
 });
 
 test('a submitted room exposes the process-ledger retry where the user is stranded', async () => {
-  await mount({ agentSlug: 'chapter-cutter', session: submittedSession });
+  const retrySession = { ...submittedSession, submittedRequestId: queue.retry.request.id };
+  await mount({ agentSlug: 'chapter-cutter', session: retrySession });
   assert.match(text(), /Ready to retry/i,
     'Review Room did not render the recovery state that was already available on the run page');
   assert.match(text(), /made no edits/i);
@@ -864,7 +866,7 @@ test('a submitted room exposes the process-ledger retry where the user is strand
   await click(buttons().find((button) => button.textContent?.includes('Retry revision'))!);
 
   assert.ok(
-    backendCalls.some((call) => call.path === `/api/v2/me/run-requests/${submittedSession.submittedRequestId}/recover-review-continuation`),
+    backendCalls.some((call) => call.path === `/api/v2/me/run-requests/${retrySession.submittedRequestId}/recover-review-continuation`),
     'the exact submitted continuation was not sent to the idempotent recovery endpoint',
   );
   assert.match(text(), /Queued with your original review submission/i);

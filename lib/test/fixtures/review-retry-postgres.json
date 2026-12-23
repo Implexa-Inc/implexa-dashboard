@@ -1,0 +1,40 @@
+{
+  "before": {
+    "ok": true,
+    "state": "retryable",
+    "reason": "review_continuation_attempt_ended",
+    "attempt": {
+      "endedAt": "2026-12-23T10:34:30.742429-08:00",
+      "executor": "codex",
+      "ackDeadline": "2026-12-23T10:37:30.7141-08:00",
+      "launchAttemptId": "ff6d8eff-a36d-463b-898e-d0a6f481a8c7",
+      "exitClassification": null,
+      "consequentialWorkStarted": false
+    },
+    "recoverable": true
+  },
+  "live": {
+    "ok": true,
+    "state": "running",
+    "reason": "review_continuation_launch_window_open",
+    "attempt": {
+      "executor": "codex",
+      "ackDeadline": "2026-12-23T10:37:30.802451-08:00",
+      "launchAttemptId": "909eec88-8dc5-421f-bec4-05e0a2d57015",
+      "consequentialWorkStarted": false
+    },
+    "recoverable": false
+  },
+  "later": {
+    "ok": true,
+    "state": "unverifiable",
+    "reason": "review_continuation_live_state_unknown",
+    "attempt": {
+      "executor": "codex",
+      "ackDeadline": "2026-12-23T10:33:30.84784-08:00",
+      "launchAttemptId": "909eec88-8dc5-421f-bec4-05e0a2d57015",
+      "consequentialWorkStarted": false
+    },
+    "recoverable": false
+  }
+}

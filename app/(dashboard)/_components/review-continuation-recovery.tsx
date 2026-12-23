@@ -61,6 +61,7 @@ interface RecoveryPayload {
   state: RecoveryState;
   reason?: string | null;
   legacy?: boolean;
+  recoverable?: boolean;
   /** Set on `completed`: the CHILD run that carries the revised deliverable. */
   runId?: string | null;
   completedAt?: string | null;
@@ -131,9 +132,9 @@ export default function ReviewContinuationRecovery({
   const answerFlightRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const amendmentFlight = useRef(false);
-  // ONLY ever set from a successful response. This is the whole no-false-Queued
-  // rule, and it is one variable so it cannot drift.
-  const [queued, setQueued] = useState(false);
+  // An older read must never re-open Retry after a successful POST.
+  const readGeneration = useRef(0);
+  const retryInFlight = useRef(false);
   // A primitive, so the effect's dependency is a value rather than an object
   // identity that changes on every parent render.
   const refusalKind = refusal?.kind ?? null;
@@ -150,6 +151,7 @@ export default function ReviewContinuationRecovery({
   // component, of all components, must not have: it is the surface a user
   // reaches when something has already gone wrong.
   const load = useCallback(async () => {
+    const read = ++readGeneration.current;
     try {
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
@@ -157,6 +159,7 @@ export default function ReviewContinuationRecovery({
         `/api/v2/me/run-requests/${encodeURIComponent(requestId)}/recovery-state`,
         { jwt: session?.access_token },
       );
+      if (read !== readGeneration.current) return;
       if (result && result.ok) {
         // Old servers reported completion from request closure alone. Do not let
         // that response hide recovery or notify the parent of invented delivery.
@@ -169,13 +172,38 @@ export default function ReviewContinuationRecovery({
         }
       }
     } catch {
+      if (read !== readGeneration.current) return;
       // A failed read must not invent a state. Fall back to whatever the refusal
       // already told us, which is a fact we actually have.
       setState((prev) => prev ?? (refusalKind === 'unverifiable' ? 'unverifiable' : null));
     }
   }, [requestId, refusalKind]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => { readGeneration.current++; };
+  }, [load]);
+
+  // The controller may still be working after its initial startup window.
+  // A missing end receipt is never a reason to tell someone to quit a live app.
+  const openAttempt = state === 'unverifiable' && detail?.recoverable === false
+    && detail.reason === 'review_continuation_live_state_unknown'
+    && !!detail.attempt?.launchAttemptId && !detail.attempt.endedAt;
+  const follow = state === 'queued' || openAttempt || (state === 'running' && !detail?.attempt?.ackDeadline);
+  useEffect(() => {
+    if (!follow || busy) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let reads = 0;
+    const schedule = () => {
+      timer = setTimeout(async () => {
+        await load();
+        if (!stopped && ++reads < 16) schedule();
+      }, [3_000, 10_000, 20_000][reads] ?? 60_000);
+    };
+    schedule();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [follow, busy, load]);
 
   // A claimed request can fail locally before an executor exists while its
   // bounded process-start lease is still open. The server correctly withholds
@@ -211,7 +239,9 @@ export default function ReviewContinuationRecovery({
   }, [state, ackDeadline, load]);
 
   async function retry() {
-    if (busy) return;
+    if (busy || retryInFlight.current) return;
+    retryInFlight.current = true;
+    readGeneration.current++;
     setBusy(true);
     setError(null);
     try {
@@ -225,8 +255,15 @@ export default function ReviewContinuationRecovery({
           && result.reviewRetry?.requeued === true && result.reviewRetry.alreadyQueued === false) {
         notifyWorkQueued();
       }
-      // Queued is set HERE and nowhere else.
-      setQueued(true);
+      readGeneration.current++;
+      if (result?.ok !== true || result.reviewRetry?.requeued !== true
+          || confirmedRunRequestId(result) !== requestId) {
+        setError('Tukido could not confirm this revision. Check its status before trying again.');
+        await load();
+        return;
+      }
+      // A queue receipt describes this moment. The next successful GET wins.
+      setDetail(null);
       setState('queued');
       onQueued?.({
         alreadyQueued: result?.reviewRetry?.alreadyQueued === true,
@@ -247,11 +284,12 @@ export default function ReviewContinuationRecovery({
       // old attempt is now provably over, or newly running again.
       await load();
     } finally {
+      retryInFlight.current = false;
       setBusy(false);
     }
   }
 
-  const resolved: RecoveryState | null = queued ? 'queued' : state;
+  const resolved = state;
   if (!resolved || resolved === 'not_review_retry') return null;
   const launchWindowOpen = resolved === 'running'
     && detail?.reason === 'review_continuation_launch_window_open';
@@ -260,7 +298,7 @@ export default function ReviewContinuationRecovery({
     && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(detail.fileReviewRunId)
     ? detail.fileReviewRunId : null;
   const headline = fileReviewRunId ? 'Revised files ready for review'
-    : launchWindowOpen ? 'Checking revision progress' : HEADLINE[resolved];
+    : launchWindowOpen || openAttempt ? 'Checking revision progress' : HEADLINE[resolved];
 
   const executorLabel = EXECUTOR_LABEL[detail?.attempt?.executor || ''] || 'ChatGPT / Codex';
   const tone = resolved === 'queued' || resolved === 'completed'
@@ -272,7 +310,7 @@ export default function ReviewContinuationRecovery({
   return (
     <div className={`mt-3 rounded-lg border p-4 ${tone}`} data-recovery-state={resolved}>
       <div className="text-secondary font-semibold text-ink-100">{headline}</div>
-      {(['running', 'queued', 'retryable'].includes(resolved) || !!fileReviewRunId) && (
+      {(['running', 'queued', 'retryable'].includes(resolved) || openAttempt || !!fileReviewRunId) && (
         <button type="button" onClick={() => void load()} disabled={busy}
           className="btn-outline mt-2 text-ui px-3 py-1.5">Refresh attempt details</button>
       )}
@@ -307,7 +345,13 @@ export default function ReviewContinuationRecovery({
         </p>
       )}
 
-      {resolved === 'unverifiable' && (
+      {openAttempt && (
+        <p className="mt-1 text-secondary leading-relaxed text-ink-400">
+          Tukido hasn’t confirmed that this attempt ended. Check its progress in Work before starting another revision.
+        </p>
+      )}
+
+      {resolved === 'unverifiable' && !openAttempt && (
         <>
           <p className="mt-1 text-secondary leading-relaxed text-ink-400">
             If the revisions were not applied in the previous run, you can retry this revision.

@@ -35,8 +35,8 @@ for (const extra of [{}, { runId: 'child' }, { runId: 'child', artifactId: 'outp
     try {
       assert.match(rendered.text(), /not yet verified/i);
       assert.equal(completed, 0);
-      assert.equal(rendered.queryByText(/^Retry revision$/), null);
-      assert.equal(rendered.queryByText(/^Open the revised result$/), null);
+      assert.equal(rendered.queryByText(/^Retry revision$/) === null, true);
+      assert.equal(rendered.queryByText(/^Open the revised result$/) === null, true);
       assert.ok(rendered.queryByText(/^Check again$/));
     } finally { rendered.cleanup(); }
   });
@@ -52,7 +52,7 @@ test('verified delivery opens the exact child and does not claim Manager proof',
     assert.equal(rendered.getByText(/^Open the revised result$/).getAttribute('href'), '/review/child');
     assert.match(rendered.text(), /Manager proof are reported separately/);
     assert.doesNotMatch(rendered.text(), /Your feedback was applied/);
-    assert.equal(rendered.queryByText(/^Retry revision$/), null);
+    assert.equal(rendered.queryByText(/^Retry revision$/) === null, true);
   } finally { rendered.cleanup(); }
 });
 
@@ -67,7 +67,7 @@ test('settling response allows a read refresh without offering another execution
   try {
     await rendered.click(rendered.getByText(/^Check again$/));
     assert.ok(methods.length >= 2); assert.ok(methods.every(m => m === 'GET'));
-    assert.equal(rendered.queryByText(/^Retry revision$/), null);
+    assert.equal(rendered.queryByText(/^Retry revision$/) === null, true);
   } finally { rendered.cleanup(); }
 });
 
@@ -77,7 +77,7 @@ test('a still-running revision says WAIT and offers no retry at all', async () =
   });
   try {
     assert.match(rendered.text(), /still running/i);
-    assert.equal(rendered.queryByText(/retry/i), null,
+    assert.equal(rendered.queryByText(/retry/i) === null, true,
       'offering a retry while something is genuinely working is the one thing the guard exists to prevent');
     assert.match(rendered.text(), /Nothing new was queued/i);
   } finally { rendered.cleanup(); }
@@ -100,7 +100,7 @@ test('a pending launch never promises a retry and unlocks only on a fresh server
     assert.match(rendered.text(), /Checking revision progress/);
     assert.doesNotMatch(rendered.text(), /retry will become available|ready to retry/i);
     assert.doesNotMatch(rendered.text(), /This revision is still running/);
-    assert.equal(rendered.queryByText(/^Retry revision$/), null);
+    assert.equal(rendered.queryByText(/^Retry revision$/) === null, true);
     await rendered.act(() => new Promise((resolve) => setTimeout(resolve, 400)));
     assert.ok(rendered.queryByText(/^Retry revision$/), 'the server is reread after the proof deadline');
     assert.equal(reads, 2);
@@ -120,7 +120,7 @@ test('a failed deadline refresh retries without exposing Retry', async () => {
   });
   try {
     await rendered.act(() => new Promise((resolve) => setTimeout(resolve, 400)));
-    assert.equal(rendered.queryByText(/^Retry revision$/), null);
+    assert.equal(rendered.queryByText(/^Retry revision$/) === null, true);
     await rendered.act(() => new Promise((resolve) => setTimeout(resolve, 1_100)));
     assert.ok(rendered.queryByText(/^Retry revision$/));
     assert.equal(reads, 3);
@@ -172,8 +172,8 @@ test('a cancelled revision offers new work, never a retry', async () => {
   });
   try {
     assert.match(rendered.text(), /cancelled/i);
-    assert.equal(rendered.queryByText(/^Retry revision$/), null);
-    assert.equal(rendered.queryByText(/I restarted/), null);
+    assert.equal(rendered.queryByText(/^Retry revision$/) === null, true);
+    assert.equal(rendered.queryByText(/I restarted/) === null, true);
   } finally { rendered.cleanup(); }
 });
 
@@ -190,7 +190,7 @@ test('only a cancelled server state offers the feedback draft action', async () 
         await rendered.click(action);
         assert.equal(amendments, 1);
         assert.equal(rendered.calls.backend.some(c => c.path.includes('/recover-review-continuation')), false);
-        assert.equal(rendered.document.querySelector('[data-recovery-state="queued"]'), null);
+        assert.equal(rendered.document.querySelector('[data-recovery-state="queued"]') === null, true);
       }
     } finally { rendered.cleanup(); }
   }
@@ -257,7 +257,7 @@ test('NO FALSE QUEUED: a refused retry leaves the panel on its refusal, not on Q
     const text = rendered.text();
     assert.doesNotMatch(text, /lands in your inbox/i, 'a refused retry must not render the queued confirmation');
     assert.match(text, /still running/i, 'it must render the refusal it actually received');
-    assert.equal(rendered.document.querySelector('[data-recovery-state="queued"]'), null);
+    assert.equal(rendered.document.querySelector('[data-recovery-state="queued"]') === null, true);
   } finally { rendered.cleanup(); }
 });
 
@@ -271,7 +271,7 @@ test('a SUCCESSFUL retry renders Queued — and only then', async () => {
   let wakes = 0;
   rendered.window.addEventListener('tukido-work-queued', () => wakes++);
   try {
-    assert.equal(rendered.document.querySelector('[data-recovery-state="queued"]'), null);
+    assert.equal(rendered.document.querySelector('[data-recovery-state="queued"]') === null, true);
     await rendered.click(rendered.getByText(/^Retry revision$/));
     assert.equal(wakes, 1);
     assert.ok(rendered.document.querySelector('[data-recovery-state="queued"]'));
@@ -284,6 +284,7 @@ test('a replayed or mismatched recovery receipt cannot wake Desktop', async () =
     { ...queue.retry, reviewRetry: { ...queue.retry.reviewRetry, alreadyQueued: true } },
     { ...queue.retry, request: queue.run.request },
     { ...queue.retry, ok: false },
+    { ...queue.retry, request: undefined },
   ]) {
     const rendered = await render('review-continuation-recovery.tsx', { requestId: REQUEST }, {
       backend: path => path.includes('/recovery-state') ? { ok: true, state: 'retryable' } : receipt,
@@ -293,6 +294,9 @@ test('a replayed or mismatched recovery receipt cannot wake Desktop', async () =
       rendered.window.addEventListener('tukido-work-queued', () => wakes++);
       await rendered.click(rendered.getByText(/^Retry revision$/));
       assert.equal(wakes, 0);
+      if (receipt.request?.id !== REQUEST || !receipt.ok) {
+        assert.doesNotMatch(rendered.text(), /Queued with your original/);
+      }
     } finally { rendered.cleanup(); }
   }
 });
@@ -305,7 +309,7 @@ test('the retry carries the user’s note, so the review is never re-entered', a
     backend: (path: string, init: unknown) => {
       seen.push({ path, init });
       if (path.includes('/recovery-state')) return { ok: true, state: 'retryable', attempt: { executor: 'codex' } };
-      return { ok: true, reviewRetry: { requeued: true, alreadyQueued: false } };
+      return queue.retry;
     },
   });
   try {
@@ -350,7 +354,86 @@ test('a run pointer or malformed review hint alone never claims revised files', 
       { backend: stateReply('settling', extra) });
     try {
       assert.match(rendered.text(), /Revised delivery is not yet verified/);
-      assert.equal(rendered.queryByText(/^Review revised files$/), null);
+      assert.equal(rendered.queryByText(/^Review revised files$/) === null, true);
     } finally { rendered.cleanup(); }
   }
+});
+
+// Full schema 0773 → 0774. The same submission has an ended first attempt,
+// a new launch, and then an open attempt after the startup deadline.
+const recovery = JSON.parse(readFileSync(new URL('../../../lib/test/fixtures/review-retry-postgres.json', import.meta.url), 'utf8'));
+const readyFiles = JSON.parse(readFileSync(new URL('../../../lib/test/fixtures/review-files-state.json', import.meta.url), 'utf8'));
+
+test('new evidence supersedes a queue receipt without a second submission', async () => {
+  let reply = recovery.before, posts = 0;
+  const view = await render('review-continuation-recovery.tsx', { requestId: REQUEST }, {
+    backend: path => {
+      if (path.includes('/recovery-state')) return reply;
+      posts++;
+      return queue.retry;
+    },
+  });
+  try {
+    await view.click(view.getByText(/^Retry revision$/));
+    const refresh = () => view.click(view.getByText(/^Refresh attempt details$/));
+    assert.match(view.text(), /Queued with/);
+    reply = recovery.live;
+    await refresh();
+    assert.match(view.text(), /Checking revision progress/);
+    reply = recovery.later;
+    await refresh();
+    assert.doesNotMatch(view.text(), /Queued with|Retry revision|Fully quit/i);
+    assert.match(view.text(), /hasn’t confirmed that this attempt ended/);
+    reply = readyFiles;
+    await refresh();
+    assert.equal(view.getByText(/^Review revised files$/).getAttribute('href'), '/review/' + readyFiles.fileReviewRunId);
+    assert.equal(posts, 1);
+  } finally { view.cleanup(); }
+});
+
+test('a queued revision checks again automatically and stops at a file receipt', async () => {
+  let reads = 0;
+  const view = await render('review-continuation-recovery.tsx', { requestId: REQUEST }, {
+    backend: path => path.includes('/recovery-state') ? (++reads === 1 ? recovery.before : readyFiles) : queue.retry,
+  });
+  try {
+    const timers: Array<() => unknown> = [];
+    const original = view.window.setTimeout;
+    view.window.setTimeout = ((fn: () => unknown, delay = 0) => delay >= 2000 ? timers.push(fn) : original.call(view.window, fn, delay)) as typeof original;
+    await view.click(view.getByText(/^Retry revision$/));
+    assert.equal(timers.length, 1);
+    await view.act(async () => { await timers.shift()!(); });
+    assert.match(view.text(), /Revised files ready for review/);
+    assert.equal(reads, 2);
+    assert.equal(view.calls.backend.length, 3);
+    view.window.setTimeout = original;
+  } finally { view.cleanup(); }
+});
+
+test('a pending retry cannot announce success and a slow pre-retry refresh cannot undo its receipt', async () => {
+  let reads = 0, posts = 0, wakes = 0;
+  let releasePost!: () => void, releaseGet!: () => void;
+  const slow = new Promise(resolve => { releaseGet = () => resolve(recovery.before); });
+  const receipt = new Promise(resolve => { releasePost = () => resolve(queue.retry); });
+  const view = await render('review-continuation-recovery.tsx', { requestId: REQUEST }, {
+    backend: path => {
+      if (path.includes('/recovery-state')) return ++reads === 1 ? recovery.before : slow;
+      posts++;
+      return receipt;
+    },
+  });
+  view.window.addEventListener('tukido-work-queued', () => wakes++);
+  try {
+    await view.click(view.getByText(/^Refresh attempt details$/));
+    await view.click(view.getByText(/^Retry revision$/));
+    assert.equal(posts, 1);
+    assert.equal(wakes, 0);
+    assert.equal(view.document.querySelector('[data-recovery-state="queued"]') === null, true);
+    await view.act(releasePost);
+    assert.equal(wakes, 1);
+    assert.match(view.text(), /Queued with/);
+    await view.act(releaseGet);
+    assert.match(view.text(), /Queued with/);
+    assert.equal(reads, 2);
+  } finally { view.cleanup(); }
 });

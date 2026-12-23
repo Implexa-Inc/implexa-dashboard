@@ -187,16 +187,13 @@ test('the run page resolves the revision child rather than saying "no deliverabl
   const src = readFileSync(new URL('../app/(dashboard)/runs/[id]/page.tsx', import.meta.url), 'utf8');
   assert.match(src, /\.eq\('continued_from_run_id', r\.id\)/);
   assert.match(src, /\.eq\('run_state', 'completed'\)/);
-  assert.match(src, /This run was revised, and the revision delivered/);
-  // Beside the files, NOT inside the deliverable else-chain: a reviewed parent
-  // usually has its own output and never reaches that chain, so a pointer hidden
-  // there would be invisible on exactly the page that needs it.
-  const artifactsAt = src.indexOf('<VerifiedArtifacts artifacts={verifiedArtifacts} runId={r.id} />');
-  const pointerAt = src.indexOf('{revisedResult && (');
-  assert.ok(pointerAt > artifactsAt && pointerAt - artifactsAt < 900,
-    'the revision pointer must render beside Files & Artifacts, for every revised run');
-  assert.match(src, /it was revised, and the delivered result is linked above/,
-    'the bare "no deliverable" line must stop contradicting the pointer above it');
+  assert.match(src, /const revisionLink = revisedResult && \(/);
+  assert.ok(src.includes('href={`/review/${encodeURIComponent(revisedResult.runId)}`}'));
+  assert.ok(src.includes('href={`/runs/${encodeURIComponent(revisedResult.runId)}`}'));
+  // Finished runs collapse their details. The link must be outside them.
+  assert.match(src, /\{finishedView\}\s*\{showFinishedReview && revisionLink\}[\s\S]+?<FinishedRunDetails/);
+  assert.match(src, /\{!showFinishedReview&&<VerifiedArtifacts [^>]+\/>\}\s*\{!showFinishedReview && revisionLink\}\s*\{r\.output_markdown \?/);
+  assert.match(src, /open the revision linked above to see the newer result/);
   // The child's files stay attributed to the child. Merging them into this run's
   // list would be the same parent/child confusion wearing the opposite face.
   const fetchBlock = src.slice(src.indexOf('let revisedResult'), src.indexOf('let engineRouting'));
