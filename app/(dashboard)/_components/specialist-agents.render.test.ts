@@ -39,8 +39,8 @@ test('the regular agent page Run action shows specialists in its docked form', a
   assert.ok(view.document.querySelector(ordinary));
   await view.act(() => choices[0].click());
   assert.equal(view.document.querySelector(ordinary), null);
-  assert.match(view.text(), /Your editor chooses what fits/);
-  const field = view.document.querySelector<HTMLTextAreaElement>('textarea[placeholder*="Vox-style"]')!;
+  assert.match(view.text(), /Use all selected specialists/);
+  const field = view.document.querySelector<HTMLTextAreaElement>('textarea[placeholder*="Use all selected specialists"]')!;
   const direction = 'Use Vox-style maps for every map scene. Keep the rest understated.';
   await view.act(() => {
     Object.getOwnPropertyDescriptor(view.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(field, direction);
@@ -50,7 +50,7 @@ test('the regular agent page Run action shows specialists in its docked form', a
   assert.equal(view.document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Standing instructions for every run"]')!.value, '');
   await view.act(() => choices[0].click());
   assert.equal(view.document.querySelector<HTMLTextAreaElement>(ordinary)!.value, direction);
-  assert.equal(view.document.querySelector('textarea[placeholder*="Vox-style"]'), null);
+  assert.equal(view.document.querySelector('textarea[placeholder*="Use all selected specialists"]'), null);
   assert.equal(calls.length, 1);
 });
 
@@ -108,7 +108,7 @@ test('several different contributions can be selected while duplicate inputs are
 // its chapter and quote-check fixture, using the same primary input contract.
 import connected from '../../../lib/test/fixtures/connected-editorial-options.json' with { type: 'json' };
 
-test('a failed specialist lookup can recover, compare slots and return to the base editor without starting', async t => {
+test('a failed specialist lookup can recover, compare slots and return to the lead agent without starting', async t => {
   const view = await render('agent-actions.tsx', {
     presentation: 'dock', runLabel: 'Run', slug: 'video', name: 'Raw Video Studio', isActive: true,
     workflowVersionId: connected.response.primaryVersionId, inputContract: connected.contract,
@@ -133,7 +133,7 @@ test('a failed specialist lookup can recover, compare slots and return to the ba
   const choices = view.getByText('Specialist agents').parentElement!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
   assert.equal(choices.length, 2);
   assert.ok(Array.from(choices).every(choice => !choice.checked));
-  assert.match(view.text(), /At least 3 Work credits if all three agents start/);
+  assert.match(view.text(), /At least 3 Work credits if all 3 agents start/);
   assert.match(view.text(), /Chapter cards to mark topic changes/);
   assert.match(view.text(), /Quote check against the recording/);
   await view.click(view.getByText('Use both specialists'));
@@ -147,7 +147,7 @@ test('a failed specialist lookup can recover, compare slots and return to the ba
   await view.act(() => choices[0].click());
   assert.match(summary.textContent!, /At least 2 Work credits/);
   assert.doesNotMatch(summary.textContent!, /Chapter cards/);
-  await view.click(view.getByText('Use the base editor only'));
+  await view.click(view.getByText('Use the lead agent only'));
   assert.equal(view.document.querySelector('[aria-label="Your team for this run"]'), null);
   assert.ok(Array.from(choices).every(choice => !choice.checked && !choice.disabled));
   assert.deepEqual(calls, Array(2).fill({ action: 'specialists', primaryVersionId: connected.response.primaryVersionId }));

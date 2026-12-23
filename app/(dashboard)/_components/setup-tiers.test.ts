@@ -422,7 +422,10 @@ test('a NEW pre-run clears the remembered fingerprint', () => {
   // Otherwise a stale fingerprint could be stamped onto a run whose note or files
   // have since changed — a false duplicate match on genuinely different work.
   const src = read('agent-actions.tsx');
-  const open = src.slice(src.indexOf('async function openPreRun'), src.indexOf('async function openPreRun') + 700);
+  const start = src.indexOf('async function openPreRun');
+  const end = src.indexOf('setPreRunMode(mode)', start);
+  assert.ok(start >= 0 && end > start);
+  const open = src.slice(start, end);
   assert.match(open, /lastFingerprint\.current = null;/,
     'a fresh attempt must not inherit the previous attempt\'s fingerprint');
 });
