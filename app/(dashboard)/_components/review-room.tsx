@@ -2566,7 +2566,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
                     onQueued={() => {
                       setError(null);
                       setRevisionCompleted(null);
-                      setNotice('Revision queued again with the same submitted feedback and evidence.');
+                      setNotice('This revision uses the same submitted feedback and evidence.');
                     }}
                     onCompleted={setRevisionCompleted}
                   />

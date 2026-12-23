@@ -373,7 +373,7 @@ export default async function RunDetailPage({
   // child and listing them here would attribute another run's output to this one —
   // the same parent/child confusion, wearing the opposite face. This names the
   // child and lets the user go there.
-  let revisedResult: { runId: string; artifactCount: number; completedAt: string | null } | null = null;
+  let revisedResult: { runId: string; artifactCount: number | null; completedAt: string | null } | null = null;
   try {
     const { data, error } = await supabase.from('skill_runs')
       .select('id, run_state, completed_at, ran_at')
@@ -388,7 +388,7 @@ export default async function RunDetailPage({
         .eq('run_id', child.id).eq('status', 'validated');
       revisedResult = {
         runId: child.id,
-        artifactCount: typeof count === 'number' ? count : 0,
+        artifactCount: typeof count === 'number' ? count : null,
         completedAt: child.completed_at || child.ran_at || null,
       };
     }
@@ -1274,7 +1274,7 @@ export default async function RunDetailPage({
               // was revised, the most misleading true sentence on the page. The
               // pointer above says where the result is; this stops contradicting it.
               : revisedResult
-                ? 'No written summary on this run — it was revised, and the delivered result is linked above.'
+                ? 'No written summary on this run — open the revision linked above to see the newer result.'
                 : 'No deliverable recorded for this run.'}
           </p>
         )}
@@ -1412,6 +1412,27 @@ export default async function RunDetailPage({
             output (recommendation engine v1). Renders nothing when there are none. */}
         <NextAgentCards runId={r.id} recommendations={recommendations} />
   </>;
+  // Keep the child link next to the files, outside collapsed execution details.
+  // A completed child alone proves neither its grade nor a verified delivery.
+  const revisionLink = revisedResult && (
+    <div className="mb-6 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.07] p-4">
+      <p className="text-reading font-semibold text-ink-50">A revision is available</p>
+      <p className="mt-1 text-reading text-ink-300 ">
+        The revised result is on its own run
+        {revisedResult.artifactCount !== null && revisedResult.artifactCount > 0
+          ? `, with ${revisedResult.artifactCount} validated file${revisedResult.artifactCount === 1 ? '' : 's'}`
+          : ''}. Files on this page belong to the original version shown here.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <Link href={`/review/${encodeURIComponent(revisedResult.runId)}`} className="btn-success text-secondary px-4 py-2">
+          Open the revised result
+        </Link>
+        <Link href={`/runs/${encodeURIComponent(revisedResult.runId)}`} className="btn-outline text-secondary px-4 py-2">
+          View revision in Work
+        </Link>
+      </div>
+    </div>
+  );
   const finishedView = showRecoveredResult ? <ReviewRoom runId={r.id} agentName={name} agentSlug={r.skill_slug}
     artifacts={recoveredArtifact ? [recoveredArtifact] : []} initialArtifactId={recoveredArtifact?.id}
     production={null} issues={recoveredIssues} session={recoveredFeedbackReady ? feedbackSession : null}
@@ -1562,6 +1583,7 @@ export default async function RunDetailPage({
         {engineRouting?.failure_reason && ['launch_attempt_open_failed', 'checkpoint_resume_executor_mismatch'].includes(engineRouting.failure_reason)
           && <CheckpointSavedEdit runId={r.id} />}
         {finishedView}
+        {showFinishedReview && revisionLink}
         {showFinishedReview && !held && r.run_state === 'completed' && r.continued_from_run_id
           && verifiedArtifacts.some(file => file.role === 'final_output')
           && <ReviewLessons key={session.user.id + ':' + r.id} runId={r.id} />}
@@ -1594,6 +1616,7 @@ export default async function RunDetailPage({
 
         {!showProgressLayout&&cancellation}
         {!showFinishedReview&&<VerifiedArtifacts artifacts={verifiedArtifacts} runId={r.id} progress={showProgressLayout}/>}
+        {!showFinishedReview && revisionLink}
         {r.output_markdown ? (verifiedArtifacts.length ? <details className="proof-disclosure mb-6"><summary>{artifactProvenanceAvailable ? 'Agent’s notes' : 'Result notes'}</summary><div className="prose prose-sm mt-4 max-w-none"><RunMarkdown markdown={r.output_markdown} workspaceRoot={workspaceRoot}/></div></details>:<div className="prose prose-sm mb-6 max-w-none rounded-lg border border-ink-700 bg-ink-900 p-5"><RunMarkdown markdown={r.output_markdown} workspaceRoot={workspaceRoot}/></div>) : null}
 
         {!showFinishedReview&&judgmentPanel}
@@ -1672,33 +1695,6 @@ export default async function RunDetailPage({
 
           </div>
         </details>
-
-        {/* THE REVISION POINTER (2026-08-23). Beside the files, not buried in the
-            deliverable's else-chain, because a reviewed PARENT usually has its own
-            output and its own older artifacts — so it never reaches that chain and
-            the page reads as the finished answer while the answer the user asked
-            for sits on the child. The child's files stay attributed to the child:
-            merging them here would be the same parent/child confusion wearing the
-            opposite face. */}
-        {revisedResult && (
-          <div className="mb-6 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.07] p-4">
-            <p className="text-reading font-semibold text-ink-50">This run was revised, and the revision delivered</p>
-            <p className="mt-1 text-reading text-ink-300 ">
-              The revised result is on its own run
-              {revisedResult.artifactCount > 0
-                ? `, with ${revisedResult.artifactCount} validated file${revisedResult.artifactCount === 1 ? '' : 's'}`
-                : ''}. The files listed above belong to this run.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-3">
-              <Link href={`/review/${encodeURIComponent(revisedResult.runId)}`} className="btn-success text-secondary px-4 py-2">
-                Open the revised result
-              </Link>
-              <Link href={`/runs/${encodeURIComponent(revisedResult.runId)}`} className="btn-outline text-secondary px-4 py-2">
-                Its files &amp; artifacts
-              </Link>
-            </div>
-          </div>
-        )}
 
         {recoveredFinalArtifact && (r.run_state === 'failed' || r.run_state === 'stalled') && (
           <div className="mb-6 rounded-lg border border-emerald-500/45 bg-emerald-500/[0.08] p-4" role="status">
