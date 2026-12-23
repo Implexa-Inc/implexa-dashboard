@@ -326,3 +326,41 @@ test('a timestamp outside the loaded video never becomes a note at a different m
   assert.equal(field(r),null);
   assert.match(r.document.body.textContent??'',/Couldn’t verify this edit/);
 });
+
+for(const reuse of [false,true])test('chat review keeps original input access explicit · '+(reuse?'reuse':'files only'),async t=>{
+  const sent:Record<string,unknown>[]=[];
+  const r=await render(fixture,props(timed,{revisionChatPilot:true}),{
+    bridge:{...bridge,readVideoEditDraft:async()=>timed.output},
+    fetch:async(raw,init)=>{
+      if(!String(raw).endsWith('/api/review'))return Response.json({ok:true});
+      const payload=JSON.parse(String(init?.body));
+      switch(payload.action){
+        case 'ensure_session':return Response.json(frame.session);
+        case 'create_issue':return Response.json(frame.saved);
+        case 'request_evidence':return Response.json(frame.requested);
+        case 'evidence_status':return Response.json(frame.validated);
+        case 'submit':sent.push(payload);throw new Error('stop at submit boundary');
+        default:throw new Error('unexpected action '+payload.action);
+      }
+    },
+  });
+  t.after(()=>r.cleanup());
+  await loadVideo(r);
+  await type(r,frame.saved.issue.body);
+  const send=r.document.querySelector('button[aria-label="Send message"]');assert.ok(send);
+  await r.click(send);
+  const preview=r.document.querySelector('[aria-label="Revision preview"]');assert.ok(preview);
+  const selection=preview.querySelector<HTMLInputElement>('input[type="checkbox"]');
+  assert.ok(selection);
+  assert.equal(selection.checked,true);
+  if(reuse){
+    await r.click(selection);
+    assert.equal(selection.checked,false);
+    assert.match(preview.textContent??'',/reuse the original inputs/i);
+  }
+  assert.equal(sent.length,0);
+  await r.click(r.getByText(/^Run revision$/));
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].revisionMode,reuse?'inherit':'selected_files');
+  assert.equal(sent[0].sessionId,frame.session.session.id);
+});

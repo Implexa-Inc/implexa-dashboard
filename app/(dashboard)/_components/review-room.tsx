@@ -2193,6 +2193,30 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       </section>
   );
 
+  // Both review layouts use the same input authority. Keep external targets
+  // pinned to selected files, even if an earlier selection allowed inheritance.
+  const revisionInputChoice = (
+    <label className="flex items-start gap-2 rounded border border-ink-800 bg-ink-950 p-2 text-ui text-ink-300">
+      <input
+        type="checkbox"
+        checked={effectiveRevisionMode === 'selected_files'}
+        disabled={hasExternalReviewTarget}
+        onChange={(event) => setRevisionMode(event.target.checked ? 'selected_files' : 'inherit')}
+        className="mt-0.5"
+      />
+      <span>
+        <span className="block font-medium text-ink-100">Start with reviewed and attached files only</span>
+        <span className="mt-0.5 block text-ink-500">
+          {hasExternalReviewTarget
+            ? 'Required automatically because this review includes a file opened outside the original run.'
+            : effectiveRevisionMode === 'inherit'
+              ? 'This revision will reuse the original inputs.'
+              : 'If the edit needs the original inputs, uncheck this box to reuse them.'}
+        </span>
+      </span>
+    </label>
+  );
+
   const revisionPreview = pilotReview && (
       <section aria-label="Revision preview" className="revision-pilot-action chat-action-block">
         <details className="text-secondary">
@@ -2218,6 +2242,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
           <summary className="cursor-pointer">{supportingReviewFiles.length} {supportingReviewFiles.length===1?'file':'files'} included</summary>
           <ul className="mt-2 space-y-1">{supportingReviewFiles.map(entry=><li key={entry.artifactId} className="break-words">{entry.displayName}</li>)}</ul>
         </details>}
+        {!recoveredFeedback && submitView.mode === 'send_changes' && revisionInputChoice}
         <dl className="workspace-decision-meta">
           <dt>New paid media budget</dt>
           <dd>None requested</dd>
@@ -2707,23 +2732,7 @@ export default function ReviewRoom(props: ReviewRoomProps) {
 
                     {submitView.mode === 'send_changes' && (
                       <div className="space-y-3">
-                        <label className="flex items-start gap-2 rounded border border-ink-800 bg-ink-950 p-2 text-ui text-ink-300">
-                          <input
-                            type="checkbox"
-                            checked={effectiveRevisionMode === 'selected_files'}
-                            disabled={hasExternalReviewTarget}
-                            onChange={(event) => setRevisionMode(event.target.checked ? 'selected_files' : 'inherit')}
-                            className="mt-0.5"
-                          />
-                          <span>
-                            <span className="block font-medium text-ink-100">Start with reviewed and attached files only</span>
-                            <span className="mt-0.5 block text-ink-500">
-                              {hasExternalReviewTarget
-                                ? 'Required automatically because this review includes a file opened outside the original run.'
-                                : 'Recommended. This starts from the exact files in this review and works even when older run inputs were not recorded. Turn it off only to inherit a complete original-run input contract.'}
-                            </span>
-                          </span>
-                        </label>
+                        {revisionInputChoice}
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="mr-auto text-secondary text-ink-400">Files the revision may use</span>
                           <button
