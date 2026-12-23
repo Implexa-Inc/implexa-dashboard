@@ -13,7 +13,9 @@ export function RunSpecialists({ primaryVersionId, options, terms = [], selected
     option.connected && option.available);
   const picked = connected.filter(option => selected.includes(option.versionId));
   const occupiedSlots = new Set(picked.map(option => option.slotKey));
-  const both = connected.length === 2 && connected[0].slotKey !== connected[1].slotKey;
+  const canSelectAll = connected.length >= 2 && connected.length <= 10 && !options.some(option => option.connected && !option.available)
+    && new Set(connected.map(option => option.slotKey)).size === connected.length;
+  const fullTeamMinimum = terms[connected.length - 1]?.minWorkCredits;
   const minimum = terms[picked.length - 1]?.minWorkCredits;
   const available = options.filter(option => !option.connected);
   const unavailable = options.filter(option => option.connected && !option.available);
@@ -40,13 +42,13 @@ export function RunSpecialists({ primaryVersionId, options, terms = [], selected
     </summary>
     <div className="mt-3 space-y-3 text-secondary">
       {connected.length > 0 && <>
-        <p className="text-ink-300">Each specialist you select receives the selected file and uses Work credits. Your editor chooses what fits and can skip an optional clip if it fails.</p>
-        {!picked.length && <p>Leave all unchecked to use the base editor.</p>}
-        {both && picked.length < 2 && <div className="space-y-2">
-          <p>For both contributions, the team limit is {SPECIALIST_WORK_LIMIT} Work credits and $0 for paid providers.
-            {terms[1] && <> At least {terms[1].minWorkCredits} Work credits if all three agents start.</>} The final charge is unknown.</p>
+        <p className="text-ink-300">Each specialist receives the same source file and uses Work credits. To require every contribution, write “Use all selected specialists” in the direction below. Otherwise the lead may skip optional clips.</p>
+        {!picked.length && <p>Leave all unchecked to use the lead agent.</p>}
+        {canSelectAll && picked.length < connected.length && <div className="space-y-2">
+          <p>For the full team, the limit is {SPECIALIST_WORK_LIMIT} Work credits and $0 for paid providers.
+            {fullTeamMinimum && <> At least {fullTeamMinimum} Work credits if all {connected.length + 1} agents start.</>} The final charge is unknown.</p>
           <button type="button" className="btn-outline" disabled={disabled || busy}
-            onClick={() => onSelect(connected.map(option => option.versionId))}>Use both specialists</button>
+            onClick={() => onSelect(connected.map(option => option.versionId))}>{connected.length === 2 ? 'Use both specialists' : `Select all ${connected.length} specialists`}</button>
         </div>}
         <fieldset disabled={disabled || busy} className="space-y-2">
           <legend className="sr-only">Specialists for this run</legend>
@@ -79,11 +81,11 @@ export function RunSpecialists({ primaryVersionId, options, terms = [], selected
     </div>
     </details>
     {picked.length > 0 && <section aria-label="Your team for this run" className="my-3 space-y-2 text-secondary">
-      <p className="font-medium">Your editor and {picked.length} {picked.length === 1 ? 'specialist' : 'specialists'}</p>
+      <p className="font-medium">Your lead agent and {picked.length} {picked.length === 1 ? 'specialist' : 'specialists'}</p>
       <ul>{picked.map(option => <li key={option.versionId}>{option.name} · {option.slot}</li>)}</ul>
       <p>Team limit of {SPECIALIST_WORK_LIMIT} Work credits and $0 for paid providers.
         {minimum && <> At least {minimum} Work credits if all selected agents start.</>} The final charge is unknown.</p>
-      <button type="button" disabled={disabled || busy} className="underline" onClick={() => onSelect([])}>Use the base editor only</button>
+      <button type="button" disabled={disabled || busy} className="underline" onClick={() => onSelect([])}>Use the lead agent only</button>
     </section>}
   </>;
 }

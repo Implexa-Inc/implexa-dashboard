@@ -2008,14 +2008,14 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         <label className="mb-4 block text-ui text-ink-200">
           Creative direction <span className="font-normal text-ink-500">(optional)</span>
           <span className="mt-1 block text-reading text-ink-400">
-            Tell your editor what to include or leave out for this run. Leave the rest to its judgment.
+            Tell the lead agent what to include or leave out for this run. Leave the rest to its judgment.
           </span>
           <textarea
             value={runNote}
             onChange={event => setRunNote(event.target.value)}
             disabled={setupSaving}
             rows={3}
-            placeholder="Use Vox-style maps for every map scene. Keep the rest understated."
+            placeholder="Use all selected specialists. Give each contribution a clear purpose."
             className="mt-2 block w-full resize-y rounded-md border border-ink-700 bg-ink-900 px-3 py-2 text-ui text-ink-100 placeholder:text-ink-500 focus:border-brand-500/60 focus:outline-none"
           />
         </label>

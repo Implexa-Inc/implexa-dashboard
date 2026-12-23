@@ -6,7 +6,8 @@ export type SpecialistOption = { agentId: string; name: string; slot: string; co
 );
 
 function specialistSlot(key: string) {
-  return ['map_clip', 'project_bundle'].includes(key) || /^specialist_[a-z0-9]+(?:_[a-z0-9]+)*_clip$/.test(key);
+  return ['map_clip', 'project_bundle'].includes(key) || (key.length <= 64
+    && /^specialist_[a-z0-9]+(?:_[a-z0-9]+)*_(?:clip|pdf|csv|xlsx|pptx)$/.test(key));
 }
 
 export function specialistSource(contract: WorkflowInputContract | null) {
@@ -71,7 +72,7 @@ export async function runWithSpecialists({
   }
   const direction = note?.trim().replace(/\s+/g, ' ') || '';
   const payload = await specialistAction({
-    action: 'prepare', idempotency_key: idempotencyKey, goal: `Complete the video using ${name}.`,
+    action: 'prepare', idempotency_key: idempotencyKey, goal: `Complete the work using ${name}.`,
     ...(direction ? { run_instructions: direction } : {}),
     quality: 'balanced', max_budget_credits: SPECIALIST_WORK_LIMIT,
     consequential_action_ceiling: { max_provider_calls: 0, max_spend_minor: 0, currency: 'USD' },
@@ -133,7 +134,7 @@ export async function readTeamSelection(request: TeamRequest, options: Specialis
     const draft = value as Record<string, unknown>;
     if (draft.ok !== true || draft.slug !== request.slug || draft.primaryVersionId !== request.primaryVersionId
         || !Array.isArray(draft.versionIds) || draft.versionIds.length > 10
-        || typeof draft.direction !== 'string' || draft.direction.length > 240 || /\p{C}/u.test(draft.direction)) return null;
+        || typeof draft.direction !== 'string' || draft.direction.length > 2000 || /\p{C}/u.test(draft.direction)) return null;
     const slots = new Set<string>();
     const versionIds: string[] = [];
     for (const versionId of draft.versionIds) {

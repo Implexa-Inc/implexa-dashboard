@@ -33,10 +33,12 @@ test('the agent dock keeps one Run label and parks supervised execution inside t
  try{await flush(r);assert.ok(r.document.querySelector('[role="dialog"]'));assert.ok(r.queryByText('More run options'));const watch=Array.from(r.document.querySelectorAll('label')).find(el=>el.textContent?.includes('Open in a session to watch'));assert.ok(watch?.querySelector('input'));await r.click(watch!.querySelector('input')!);assert.ok(r.queryByText('Open in Claude →'));assert.equal(r.calls.backend.filter(c=>c.path==='/api/v2/me/run-requests').length,0);}finally{r.cleanup();}
 });
 
-test('a team from chat opens for review once, and an expired draft requires explicit manual choice', async () => {
+// Real compiled lead and specialist versions through the MCP server and
+// attended Desktop projection. The combined note includes file constraints.
+for (const fixture of ['team-review', 'team-composition']) test(fixture + ' opens for review once, and an expired draft requires explicit manual choice', async () => {
   const { readFileSync } = await import('node:fs');
   const { request, output, inputContract, inputContractDigest, options, workTermsBySpecialist } =
-    JSON.parse(readFileSync(new URL('./fixtures/team-review.desktop.json', import.meta.url), 'utf8'));
+    JSON.parse(readFileSync(new URL(`./fixtures/${fixture}.desktop.json`, import.meta.url), 'utf8'));
   const { slug, primaryVersionId, reference } = request;
   for (const expired of [false, true]) {
     const reads: unknown[] = [];

@@ -112,6 +112,12 @@ test('the Run form checks the Desktop selection against live connected slots and
     readTeamDraft: async () => output,
   } } });
   assert.deepEqual(await readTeamSelection(target, options), { direction: output.direction, versionIds: output.versionIds });
+  const originalDirection = output.direction;
+  output.direction = 'A'.repeat(240) + ' MP4 and original audio required. Verify before delivery.';
+  assert.equal((await readTeamSelection(target, options))?.direction, output.direction);
+  output.direction = 'A'.repeat(2001);
+  assert.equal(await readTeamSelection(target, options), null);
+  output.direction = originalDirection;
   assert.equal(await readTeamSelection({ ...target, primaryVersionId: MAP }, options), null);
   assert.equal(await readTeamSelection(target, []), null);
   assert.equal(await readTeamSelection(target, options.map((o: object) => ({ ...o, connected: false }))), null);
