@@ -13,7 +13,7 @@ const WORK_REASONS = ['consequential_work_recorded', 'external_action_recorded',
   'attempt_not_terminal', 'attempt_runtime_unverified', 'attempt_outcome_ambiguous', 'attempt_authority_unknown',
   'not_control_plane_attachment_failure', 'surfaced_attempt_mismatch'];
 const PROMISE_REASONS = ['workflow_version_unpinned', 'workflow_version_unavailable', 'workflow_version_foreign', 'workflow_version_not_applied',
-  'input_contract_identity_mismatch', 'continuation_parent_unavailable', 'bootstrap_retry_cap_reached', 'control_plane_retry_already_advanced'];
+  'input_contract_identity_mismatch', 'continuation_parent_unavailable', 'bootstrap_retry_cap_reached', 'execution_lifecycle_deadline_exhausted', 'control_plane_retry_already_advanced'];
 const HIDDEN_REASONS = ['request_not_found', 'request_still_pending', 'request_cancelled', 'no_launch_attempt', 'request_not_surfaced_failure',
   'control_plane_retry_schema_unavailable', 'control_plane_retry_identity_invalid', 'something_new', undefined, ''];
 
