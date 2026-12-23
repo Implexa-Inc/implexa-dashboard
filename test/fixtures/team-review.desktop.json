@@ -1,0 +1,154 @@
+{
+  "request": {
+    "slug": "agent-0",
+    "primaryVersionId": "00000000-0000-4000-8000-000000000150",
+    "reference": "td_7DGFFLQWBQUG"
+  },
+  "output": {
+    "ok": true,
+    "slug": "agent-0",
+    "primaryVersionId": "00000000-0000-4000-8000-000000000150",
+    "versionIds": [
+      "00000000-0000-4000-8000-000000000152",
+      "00000000-0000-4000-8000-000000000153"
+    ],
+    "direction": "chart type lighting"
+  },
+  "options": [
+    {
+      "versionId": "00000000-0000-4000-8000-000000000154",
+      "agentId": "9335c29a-65e2-4f00-8907-3e866697f8ee",
+      "name": "3D design",
+      "slug": "agent-4",
+      "slot": "chart",
+      "slotKey": "specialist_chart_clip",
+      "available": true,
+      "connected": true
+    },
+    {
+      "versionId": "00000000-0000-4000-8000-000000000151",
+      "agentId": "e1490d4f-3c9d-4419-81ec-7574531191ea",
+      "name": "Chart",
+      "slug": "agent-1",
+      "slot": "chart",
+      "slotKey": "specialist_chart_clip",
+      "available": true,
+      "connected": true
+    },
+    {
+      "versionId": "00000000-0000-4000-8000-000000000153",
+      "agentId": "d965148b-d3e3-4114-b8ff-231b3c891496",
+      "name": "Lighting",
+      "slug": "agent-3",
+      "slot": "lighting",
+      "slotKey": "specialist_lighting_clip",
+      "available": true,
+      "connected": true
+    },
+    {
+      "versionId": "00000000-0000-4000-8000-000000000152",
+      "agentId": "717cfe25-5193-4bdc-b8a5-f958947dc4e2",
+      "name": "Type",
+      "slug": "agent-2",
+      "slot": "type",
+      "slotKey": "specialist_type_clip",
+      "available": true,
+      "connected": true
+    }
+  ],
+  "inputContract": {
+    "version": 1,
+    "fields": [
+      {
+        "key": "sales_ledger",
+        "label": "sales_ledger",
+        "description": "sales_ledger",
+        "kind": "file",
+        "required": true,
+        "accept": {
+          "mediaTypes": [],
+          "extensions": [
+            ".csv"
+          ]
+        },
+        "cardinality": "one",
+        "order": 1
+      },
+      {
+        "key": "specialist_chart_clip",
+        "label": "chart",
+        "description": "specialist_chart_clip",
+        "kind": "file",
+        "required": false,
+        "accept": {
+          "mediaTypes": [],
+          "extensions": [
+            ".mp4"
+          ]
+        },
+        "cardinality": "one",
+        "order": 2
+      },
+      {
+        "key": "specialist_type_clip",
+        "label": "type",
+        "description": "specialist_type_clip",
+        "kind": "file",
+        "required": false,
+        "accept": {
+          "mediaTypes": [],
+          "extensions": [
+            ".mp4"
+          ]
+        },
+        "cardinality": "one",
+        "order": 3
+      },
+      {
+        "key": "specialist_lighting_clip",
+        "label": "lighting",
+        "description": "specialist_lighting_clip",
+        "kind": "file",
+        "required": false,
+        "accept": {
+          "mediaTypes": [],
+          "extensions": [
+            ".mp4"
+          ]
+        },
+        "cardinality": "one",
+        "order": 4
+      }
+    ]
+  },
+  "inputContractDigest": "ea01e04d9e7bdf2756557bf33555e6379ade620eda9cdd2871ae05373a8d68c9",
+  "workTermsBySpecialist": [
+    {
+      "minWorkCredits": 2,
+      "workCreditMs": 60000,
+      "providerLimitMinor": 0,
+      "currency": "USD",
+      "totalWorkCredits": null,
+      "rentalCents": null,
+      "costVerified": false
+    },
+    {
+      "minWorkCredits": 3,
+      "workCreditMs": 60000,
+      "providerLimitMinor": 0,
+      "currency": "USD",
+      "totalWorkCredits": null,
+      "rentalCents": null,
+      "costVerified": false
+    },
+    {
+      "minWorkCredits": 4,
+      "workCreditMs": 60000,
+      "providerLimitMinor": 0,
+      "currency": "USD",
+      "totalWorkCredits": null,
+      "rentalCents": null,
+      "costVerified": false
+    }
+  ]
+}

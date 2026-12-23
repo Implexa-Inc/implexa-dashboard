@@ -32,3 +32,40 @@ test('the agent dock keeps one Run label and parks supervised execution inside t
  const r=await render('agent-actions.tsx',{...props,presentation:'dock',runLabel:'Run'},{backend});
  try{await flush(r);assert.ok(r.document.querySelector('[role="dialog"]'));assert.ok(r.queryByText('More run options'));const watch=Array.from(r.document.querySelectorAll('label')).find(el=>el.textContent?.includes('Open in a session to watch'));assert.ok(watch?.querySelector('input'));await r.click(watch!.querySelector('input')!);assert.ok(r.queryByText('Open in Claude →'));assert.equal(r.calls.backend.filter(c=>c.path==='/api/v2/me/run-requests').length,0);}finally{r.cleanup();}
 });
+
+test('a team from chat opens for review once, and an expired draft requires explicit manual choice', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { request, output, inputContract, inputContractDigest, options, workTermsBySpecialist } =
+    JSON.parse(readFileSync(new URL('./fixtures/team-review.desktop.json', import.meta.url), 'utf8'));
+  const { slug, primaryVersionId, reference } = request;
+  for (const expired of [false, true]) {
+    const reads: unknown[] = [];
+    const teamReview = { ownerId: version, reference };
+    const r = await render('agent-actions.tsx', {
+      ...props, slug, teamReview, workflowVersionId: primaryVersionId, inputContract, inputContractDigest,
+    }, {
+      backend: (path: string) => JSON.parse(JSON.stringify(backend(path)).replaceAll(version, primaryVersionId)),
+      bridge: { readTeamDraft: async (payload: unknown) => { reads.push(payload); return expired ? null : output; } },
+      fetch: async () => Response.json({ ok: true, options, primaryVersionId, workTermsBySpecialist }),
+    });
+    try {
+      await flush(r);
+      await flush(r);
+      assert.deepEqual(structuredClone(reads), [{ ...teamReview, slug, primaryVersionId }]);
+      if (expired) {
+        assert.ok(r.queryByText('Choose manually'));
+        assert.ok(r.document.querySelector('fieldset[disabled]'));
+        await r.click(r.queryByText('Choose manually')!);
+        assert.equal(r.queryByText('Choose manually'), null);
+      } else {
+        assert.match(r.document.body.textContent!, /Review your choices from chat/);
+        assert.ok(Array.from(r.document.querySelectorAll('textarea')).some(t => t.value === output.direction));
+        for (const option of options) {
+          const label = Array.from(r.document.querySelectorAll('label')).find(el => el.textContent?.includes(option.name));
+          assert.equal(label?.querySelector('input')?.checked, output.versionIds.includes(option.versionId), option.name);
+        }
+      }
+      assert.equal(r.calls.backend.filter(c => c.path === '/api/v2/me/run-requests').length, 0);
+    } finally { r.cleanup(); }
+  }
+});
