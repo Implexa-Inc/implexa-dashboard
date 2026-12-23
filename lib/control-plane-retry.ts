@@ -99,6 +99,7 @@ const PROMISE_NOT_KEEPABLE: Record<string, string> = {
   workflow_version_not_applied: 'The frozen version is not an applied version of this agent.',
   input_contract_identity_mismatch: 'The frozen version no longer matches the input contract this request was created with.',
   continuation_parent_unavailable: 'The run this continuation belongs to is no longer available.',
+  execution_lifecycle_deadline_exhausted: 'The time limit for this request has passed. To run again, review the inputs and cost of a new request.',
   bootstrap_retry_cap_reached: 'This request has already been retried safely the maximum number of times. Use Run again to create a new request.',
   control_plane_retry_already_advanced: 'This request already moved on from the failed attempt.',
 };

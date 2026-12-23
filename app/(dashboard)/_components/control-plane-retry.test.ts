@@ -395,6 +395,7 @@ for (const reason of WORK_MAY_HAVE_OCCURRED) {
     try {
       await settle(r);
       assert.doesNotMatch(r.text(), CLAIM, `no-work claim leaked for ${reason}`);
+      assert.doesNotMatch(r.text(), /no work started previously/i);
       assert.match(r.text(), /Retry safely is unavailable because work or an external action may have occurred:/);
       assert.match(r.text(), /Run again: creates a new request/);
       assert.equal(r.document.querySelectorAll('button').length, 0);
@@ -403,14 +404,16 @@ for (const reason of WORK_MAY_HAVE_OCCURRED) {
   });
 }
 const PROMISE_NOT_KEEPABLE = ['workflow_version_unpinned', 'workflow_version_unavailable', 'workflow_version_foreign', 'workflow_version_not_applied',
-  'input_contract_identity_mismatch', 'continuation_parent_unavailable', 'bootstrap_retry_cap_reached', 'control_plane_retry_already_advanced'];
+  'input_contract_identity_mismatch', 'continuation_parent_unavailable', 'bootstrap_retry_cap_reached', 'execution_lifecycle_deadline_exhausted', 'control_plane_retry_already_advanced'];
 for (const reason of PROMISE_NOT_KEEPABLE) {
   test(`${reason}: disabled with its explanation, never claims no work, nothing can be posted`, async () => {
     const r = await render('control-plane-retry.tsx', { requestId: REQUEST, runId: RUN }, { backend: backend({ eligibility: { ok: false, eligible: false, reason } }) });
     try {
       await settle(r);
       assert.doesNotMatch(r.text(), CLAIM, `no-work claim leaked for ${reason}`);
+      assert.doesNotMatch(r.text(), /no work started previously/i);
       assert.match(r.text(), /Retry safely is unavailable: /);
+      if (reason === 'execution_lifecycle_deadline_exhausted') assert.match(r.text(), /time limit for this request has passed/i);
       assert.doesNotMatch(r.text(), /work or an external action may have occurred/);
       assert.match(r.text(), /Run again: creates a new request/);
       assert.equal(r.document.querySelectorAll('button').length, 0);

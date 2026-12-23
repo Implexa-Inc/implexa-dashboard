@@ -190,7 +190,7 @@ export function ControlPlaneRetry({ requestId, runId }: { requestId: string; run
 
   return (
     <div className="mt-3 rounded-lg border border-sky-500/30 bg-sky-500/[0.06] px-3 py-3">
-      <div className="text-secondary font-semibold text-ink-100">{judgeReview ? JUDGE_RETRY_LABEL : 'paidPrelaunch' in presentation && presentation.paidPrelaunch ? PAID_RECOVERY_LABEL : RETRY_SAFELY_LABEL}</div>
+      <div className="text-secondary font-semibold text-ink-100">{presentation.state === 'disabled' ? 'Retry unavailable' : judgeReview ? JUDGE_RETRY_LABEL : 'paidPrelaunch' in presentation && presentation.paidPrelaunch ? PAID_RECOVERY_LABEL : RETRY_SAFELY_LABEL}</div>
       {presentation.state === 'available' && presentation.paidPrelaunch && (
         <p className="mt-1 text-secondary text-ink-300 leading-relaxed">{presentation.renderOnly ? PAID_RENDER_ONLY_RESUME_CLAIM : presentation.failureCode === 'paid_settled_batch_resume' ? PAID_SETTLED_BATCH_RESUME_CLAIM : presentation.failureCode === 'paid_poststart_unclaimed' ? PAID_POSTSTART_UNCLAIMED_CLAIM : presentation.ownerRecoveryIndex ? PAID_CLOSED_CLASS_RECOVERY_CLAIM : presentation.failureCode === 'paid_owner_closed_prelaunch_recovery' ? PAID_CLOSED_OWNER_RECOVERY_CLAIM : presentation.failureCode === 'paid_unacknowledged_lease_retirement' ? PAID_ISSUED_LEASE_RETIREMENT_CLAIM : presentation.leaseRetirement ? PAID_LEASE_RETIREMENT_CLAIM : PAID_RECOVERY_CLAIM}</p>
       )}
