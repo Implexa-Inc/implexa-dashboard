@@ -103,7 +103,7 @@ export default async function WorkflowDetailPage({
   searchParams,
 }: {
   params: { slug: string };
-  searchParams: { checkPublished?: string; source?: string; shared?: string; run?:string; fromApp?: string; tab?: string; legacy?: string; trainingPreparationId?:string;trainingPreparationDigest?:string };
+  searchParams: { team?: string; checkPublished?: string; source?: string; shared?: string; run?:string; fromApp?: string; tab?: string; legacy?: string; trainingPreparationId?:string;trainingPreparationDigest?:string };
 }) {
   if(searchParams.legacy){const query=new URLSearchParams(Object.entries(searchParams).filter(([key,value])=>key!=='legacy'&&typeof value==='string') as Array<[string,string]>);redirect(`/workflows/${encodeURIComponent(params.slug)}${query.size?'?'+query:''}`);}
   const supabase = createClient();
@@ -762,6 +762,8 @@ export default async function WorkflowDetailPage({
                 consumerMarketplace={canRunThroughNativeSetup} rentalCents={marketplaceAgent?.ownership==='Owned'?undefined:marketplaceAgent?.rentalCents}
                 managedRuntimeTarget={managedSetupContext
                   ? { slug: workflow.slug, accountId: managedSetupContext.accountId, versionId: managedSetupContext.versionId } : null}
+                teamReview={searchParams.team !== undefined
+                  ? { reference: searchParams.team, ownerId: session.user.id } : undefined}
                 openOnArrival={openRunForm && (!canRunThroughNativeSetup || isActive)}
                 trainingTest={trainingTest.state==='prepared'?trainingTest.binding:null}
                 slug={workflow.slug}

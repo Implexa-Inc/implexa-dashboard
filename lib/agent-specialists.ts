@@ -117,3 +117,33 @@ async function startSpecialistPlan(plan: SpecialistRunPlan) {
   if (!started.confirmed) throw new Error(started.refusal || 'Start could not be confirmed. Try again with the same selection.');
   return plan.productionId;
 }
+
+// A chat selection is a draft. Only the current installed, connected options
+// can populate the ordinary Run form. An empty selection must be explicit.
+export type TeamReview = { reference: string; ownerId: string };
+type TeamRequest = TeamReview & { slug: string; primaryVersionId: string };
+type TeamDesktop = { readTeamDraft?: (request: TeamRequest) => Promise<unknown> };
+
+export async function readTeamSelection(request: TeamRequest, options: SpecialistOption[]) {
+  if (!/^td_[A-HJ-NP-Z2-9]{12}$/.test(request.reference)) return null;
+  try {
+    const desktop = (window as Window & { implexaDesktop?: TeamDesktop }).implexaDesktop;
+    const value = await desktop?.readTeamDraft?.(request);
+    if (!value || typeof value !== 'object') return null;
+    const draft = value as Record<string, unknown>;
+    if (draft.ok !== true || draft.slug !== request.slug || draft.primaryVersionId !== request.primaryVersionId
+        || !Array.isArray(draft.versionIds) || draft.versionIds.length > 10
+        || typeof draft.direction !== 'string' || draft.direction.length > 240 || /\p{C}/u.test(draft.direction)) return null;
+    const slots = new Set<string>();
+    const versionIds: string[] = [];
+    for (const versionId of draft.versionIds) {
+      const matches = options.filter(o => o.versionId === versionId);
+      const option = matches[0];
+      if (typeof versionId !== 'string' || matches.length !== 1 || !option?.available || !option.connected
+          || versionId === request.primaryVersionId || slots.has(option.slotKey)) return null;
+      slots.add(option.slotKey);
+      versionIds.push(versionId);
+    }
+    return { versionIds, direction: draft.direction };
+  } catch { return null; }
+}

@@ -62,7 +62,7 @@ import {
 } from '@/lib/manager-training-run-preflight';
 import {TrainingInfo} from '../training/[slug]/training-workspace';
 import { trainingStageLabel } from '@/lib/training-local-ingress';
-import { specialistSource, loadSpecialists, runWithSpecialists, setSpecialist, type SpecialistOption, type SpecialistRunPlan, type SpecialistWorkTerms } from '@/lib/agent-specialists';
+import { readTeamSelection, type TeamReview, specialistSource, loadSpecialists, runWithSpecialists, setSpecialist, type SpecialistOption, type SpecialistRunPlan, type SpecialistWorkTerms } from '@/lib/agent-specialists';
 import { RunSpecialists } from './specialist-agents';
 
 type RunState = 'idle' | 'queuing' | 'preparing' | 'queued' | 'running' | 'done' | 'error';
@@ -116,10 +116,11 @@ const POLL_MAX_MS = 5 * 60 * 1000; // stop after 5 min; the run still lands in t
 // ./run-attachments. The per-run note rides the run-request `note` (a one-off
 // channel), never the saved standing note.
 
-export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,rentalCents,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',proposal,runButtonAppearance,publishedTarget }: {
+export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,teamReview,rentalCents,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',proposal,runButtonAppearance,publishedTarget }: {
   publishedTarget?: { judgePolicy: string | null; accountId: string; agentFamilyId: string; pin: PublishedRunOption['publishedRunCheck'] };
   /** Opens the existing input/review gate only; submission remains explicit. */
   openOnArrival?:boolean;
+  teamReview?: TeamReview;
   consumerMarketplace?: boolean;
   rentalCents?: number;
   managedRuntimeTarget?: InstalledRuntimeTarget | null;
@@ -226,6 +227,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const [specialistLoad, setSpecialistLoad] = useState<'loading' | 'available' | 'error'>('loading');
   const [specialistCheck, setSpecialistCheck] = useState(0);
   const [selectedSpecialists, setSelectedSpecialists] = useState<string[]>([]);
+  const [teamState, setTeamState] = useState<'pending' | 'unavailable' | 'applied' | 'manual'>(teamReview ? 'pending' : 'manual');
+  const teamBlocked = teamState === 'pending' || teamState === 'unavailable';
   const specialistAttempt = useRef<{ identity: string; key: string; plan?: SpecialistRunPlan } | null>(null);
   const specialistStarting = useRef(false);
   const [setupFields, setSetupFields] = useState<SetupField[]>([]);
@@ -267,6 +270,24 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     }).catch(() => { if (current) setSpecialistLoad('error'); });
     return () => { current = false; };
   }, [showSetupModal, specialistRunVersion, specialistCheck]);
+
+  useEffect(() => {
+    if (!showSetupModal || !teamReview || teamState !== 'pending') return;
+    if (!specialistRunVersion || pendingUpdate || betaTrial || specialistLoad === 'error') {
+      setTeamState('unavailable');
+      return;
+    }
+    if (specialistLoad !== 'available') return;
+    let current = true;
+    void readTeamSelection({ ...teamReview, slug, primaryVersionId: specialistRunVersion }, specialistOptions).then(selection => {
+      if (!current) return;
+      if (!selection) { setTeamState('unavailable'); return; }
+      setSelectedSpecialists(selection.versionIds);
+      setRunNote(selection.direction);
+      setTeamState('applied');
+    });
+    return () => { current = false; };
+  }, [showSetupModal, teamReview, teamState, slug, specialistRunVersion, specialistLoad, specialistOptions, pendingUpdate, betaTrial]);
 
   async function changeSpecialistConnection(option: SpecialistOption) {
     if (!specialistRunVersion) return;
@@ -774,6 +795,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // Preserve which Run path the user chose even when readiness is temporarily
     // unavailable and they use Check again from the refusal dialog.
     setPreRunMode(mode);
+    setTeamState(teamReview ? 'pending' : 'manual');
     setSelectedSpecialists([]);
     setSpecialistOptions([]);
     setSpecialistLoad('loading');
@@ -962,7 +984,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         || revisionIssue
         || betaTrial && (Object.keys(deferredSelections).length > 0 || !betaTrialExpiry || preRunMode !== 'queue')
         || Object.keys(preparingInputRef.current).length) return;
-    if (specialistStarting.current || reviewLocked) return;
+    if (teamBlocked || specialistStarting.current || reviewLocked) return;
     if (publishedTarget && (preRunMode !== 'queue' || selectedSpecialists.length || pendingUpdate
         || proposal || betaTrial || rentalCents || trainingTest || workflowVersionId !== publishedTarget.pin.versionId)) {
       setMsg('Reopen the published version from Setup.');
@@ -1036,6 +1058,11 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
             if (!checklist || checklist.setupContext?.versionId !== versionId
                 || checklist.setupContext?.accountId !== session.user.id) {
               throw new Error(`Open ${option.name} in Setup to confirm the version and account.`);
+            }
+            const permissions = checklist.steps.find(step => step.id === 'permissions');
+            if (permissions?.data?.items?.some(item => item.group === 'shell' && item.tier === 2
+                && !item.optional && item.granted !== true)) {
+              throw new Error(`Open ${option.name} in Setup and review “Run commands on your computer” for this specialist. Nothing has started.`);
             }
             if (checklist.managedRuntimeSetup) {
               const runtime = await prepareInstalledRuntime({ slug: option.slug, versionId, accountId: session.user.id }, 'prepare');
@@ -1960,7 +1987,13 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       </details>}
       {proposal && reviewFix?.action === 'setup' && <button type="button" className="btn-outline mb-3"
         onClick={() => { setShowSetupModal(false); router.refresh(); }}>Open Setup</button>}
-      <fieldset disabled={deferredStartBusy || reviewLocked || staleRunForm} className="min-w-0 border-0 p-0">
+      {teamState === 'pending' && <p role="status">Checking your team from chat…</p>}
+      {teamState === 'unavailable' && <div role="alert" className="mb-3">
+        <p>We couldn't confirm the team from chat. Check the selected versions and connections or make a new selection.</p>
+        <button type="button" className="btn-outline mt-2" onClick={() => setTeamState('manual')}>Choose manually</button>
+      </div>}
+      {teamState === 'applied' && <p role="status" className="mb-3">Review your choices from chat. You can still change the team and direction before running.</p>}
+      <fieldset disabled={teamBlocked || deferredStartBusy || reviewLocked || staleRunForm} className="min-w-0 border-0 p-0">
       {specialistRunVersion && !betaTrial && !pendingUpdate && (
         specialistLoad === 'loading' ? <p role="status" className="my-3 text-secondary">Checking connected specialists…</p>
           : specialistLoad === 'error' ? <p role="status" className="my-3 text-secondary">
@@ -2400,7 +2433,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         <button
           type="button"
           onClick={submitPreRun}
-          disabled={staleRunForm || statusUnavailable || !workCaptureRuntimeReady || setupSaving || reviewLocked || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0)) || deferredStartBusy}
+          disabled={teamBlocked || staleRunForm || statusUnavailable || !workCaptureRuntimeReady || setupSaving || reviewLocked || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0)) || deferredStartBusy}
           className="btn-success text-ui px-5 py-2 disabled:opacity-50"
         >
           {deferredStartBusy ? 'Starting…' : setupSaving ? 'Saving…' : proposal ? 'Confirm and run' : betaTrial ? 'Review beta trial' : preRunMode === 'watch' ? 'Open in Claude →' : pendingUpdate ? 'Run installed version' : setupFields.length ? 'Save & run' : '▶ Run now'}

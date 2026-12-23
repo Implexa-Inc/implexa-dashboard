@@ -96,3 +96,26 @@ test('the picker shares one verified CSV across the exact two selected agents', 
   assert.equal(calls.filter(action => action === 'start').length, 1);
   request.mock.restore();
 });
+
+test('the Run form checks the Desktop selection against live connected slots and rejects a changed pin', async t => {
+  const { readFileSync } = await import('node:fs');
+  const { readTeamSelection } = await import('./agent-specialists.ts');
+  const { output, request, options } = JSON.parse(readFileSync(
+    new URL('../test/fixtures/team-review.desktop.json', import.meta.url), 'utf8'));
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'window', original);
+    else Reflect.deleteProperty(globalThis, 'window');
+  });
+  const target = { ...request, ownerId: PRIMARY };
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { implexaDesktop: {
+    readTeamDraft: async () => output,
+  } } });
+  assert.deepEqual(await readTeamSelection(target, options), { direction: output.direction, versionIds: output.versionIds });
+  assert.equal(await readTeamSelection({ ...target, primaryVersionId: MAP }, options), null);
+  assert.equal(await readTeamSelection(target, []), null);
+  assert.equal(await readTeamSelection(target, options.map((o: object) => ({ ...o, connected: false }))), null);
+  assert.equal(await readTeamSelection(target, options.map((o: object) => ({ ...o, slotKey: 'map_clip' }))), null);
+  Reflect.deleteProperty(globalThis, 'window');
+  assert.equal(await readTeamSelection(target, options), null);
+});
