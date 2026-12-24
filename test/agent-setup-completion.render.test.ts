@@ -191,6 +191,7 @@ async function reviewFromChat(mode = 'ready') {
       startRunInputPreparation:async()=>{preparations++;return {ok:true};},
     },
     backend:path=>path==='/api/v2/me/run-admission'?{ok:true,admitted:true}
+      :path.endsWith('/executor')?{ok:true,executorPreference:'auto',chatRouting:true}
       :path==='/api/v2/me/run-requests'?{ok:true,preparing:true,preparation:{id:'synthetic-preparation'}}
       :path.startsWith('/api/v2/agent-training/agents/')?{ok:true,home:{
         agent:{currentVersionId:version},
@@ -312,6 +313,8 @@ test('background approval returns the preparation without a click, picker or sec
     assert.equal(requests().length,1,JSON.stringify([actions,decisions,r.calls.backend.map(c=>c.path)]));
     assert.equal(started(),1);
     assert.deepEqual(actions,['peek','authorize','bind','peek','consume','finish']);
+    assert.equal(decisions[0].executorPreference,'auto');
+    assert.match(JSON.stringify(requests()[0].init),/chat_claude/);
     assert.equal(decisions[1].state,'preparing');
     assert.equal(decisions[1].id,'synthetic-preparation');
     assert.match(JSON.stringify(requests()[0].init),/Spring trailer/);

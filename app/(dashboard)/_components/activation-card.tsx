@@ -957,7 +957,7 @@ function ActivationForm({
   const runtimeTarget = setupSurface && checklist.managedRuntimeSetup && boundSetupVersion
     && !statusUnavailable && !revisePending && !setupBlockedReason && setupTarget
     ? { accountId: setupTarget.accountId, slug: setupTarget.slug, versionId: setupTarget.versionId } : null;
-  const [approved, setApproved] = useState<{defaults:string; settingsSaved:boolean} | null>(null);
+  const [approved, setApproved] = useState<{defaults:string; executor?:'claude'|'codex'; settingsSaved:boolean} | null>(null);
   // A background page must not install dependencies before consent.
   const runtimeSetup = useInstalledRuntimeSetup(inlineReview && !approved ? null : runtimeTarget);
   const managedToolsReady = !checklist.managedRuntimeSetup || runtimeSetup.result?.ok === true;
@@ -1169,10 +1169,19 @@ function ActivationForm({
           onMacAccessReady(true);
         }
       } else if (!status.routeResolved) return finishChat('access_unavailable');
-      if (!live() || !await readChatRun(chatRun,'authorize',undefined,{
+      const routing = inlineReview.origin ? await callBackend(
+        '/api/v2/agents/'+encodeURIComponent(chatRun.slug)+'/executor',{jwt:session.access_token}) : null;
+      if (inlineReview.origin && (routing?.ok!==true || routing.chatRouting!==true ||
+          !['auto','claude','codex'].includes(routing.executorPreference))) return finishChat('preflight_failed');
+      if (!live()) return;
+      const confirmation = await readChatRun(chatRun,'authorize',undefined,{
+        executorPreference:routing?.executorPreference,
         groups, activate:!isActive, mac, rentalCents:rentalCents??0, version:chatVersion??null, defaults,
         privileged:!!(runtimeTarget || requiredTier2.length || settings || checkKeys || setupTarget.requiredRouteClass!=='headless')
-      }) || !live()) return;
+      });
+      if (!live() || !confirmation) return;
+      if (inlineReview.origin && confirmation.executor !== (routing.executorPreference==='auto'
+          ? inlineReview.origin : routing.executorPreference)) return finishChat('preflight_failed');
       if (mac) {
         const opened = await bridge?.openAgentSetup?.(setupTarget);
         return finishChat(opened?.ok?'mac_permission_required':'access_unavailable');
@@ -1188,7 +1197,7 @@ function ActivationForm({
       if (settings || !isActive || groups.length) {
         if (!await refreshChecklist()) return finishChat('setup_required');
       }
-      if (live()) setApproved({defaults:JSON.stringify(setup.runInputDefaults),settingsSaved:settings});
+      if (live()) setApproved({executor:confirmation.executor,defaults:JSON.stringify(setup.runInputDefaults),settingsSaved:settings});
     })().catch(()=>finishChat('preflight_failed'));
   });
   useEffect(()=>{
@@ -1405,7 +1414,7 @@ function ActivationForm({
         proposal={proposal}
         chatRun={chatRun}
         chatSettingsSaved={approved?.settingsSaved || chatSettingsSaved}
-        confirmedChat={approved ? {defaults:approved.defaults,finish:finishChat} : undefined}
+        confirmedChat={approved ? {executor:approved.executor,defaults:approved.defaults,finish:finishChat} : undefined}
         activeVersionNumber={chatVersion}
         openOnArrival={!!chatRun && runAvailable && !keyNotice}
         slug={checklist.slug}
