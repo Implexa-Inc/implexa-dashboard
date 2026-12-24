@@ -46,17 +46,23 @@ async function readDraftDocument(file: File): Promise<string> {
  return content;
 }
 
+const sourceLabels={repository:'GitHub',method:'Method',model:'Hugging Face model',space:'Hugging Face Space',mcp:'MCP Registry',curated:'Curated list'};
 function ReferenceCredit({item}:{item:PublicReference}){
+ const version=item.kind==='method'?item.digest:item.kind==='repository'?item.commit:item.version;
  return <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
   <a href={item.url} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">{item.name} ↗</a>
-  <p className="text-secondary text-ink-400">{item.kind==='repository'?'GitHub':'Method'} · {item.author} · {item.kind==='repository'?
-   <>{item.stars.toLocaleString('en-US')} stars · {item.license} · <code title={item.commit}>{item.commit.slice(0,8)}</code></>:
-   <>Snapshot <code title={item.digest}>{item.digest.slice(0,8)}</code></>}</p>
+  <p className="text-secondary text-ink-400">{sourceLabels[item.kind]} · {item.author} ·
+   {item.kind==='repository'&&<> {item.stars.toLocaleString('en-US')} stars ·</>} {item.license||'License unknown'} ·
+   {item.kind==='method'?' Snapshot ': ' '}<code title={version}>{item.kind==='mcp'?version:version.slice(0,8)}</code></p>
+  {item.provenance?.filter(p=>p.url!==item.url||p.kind!==item.kind||p.author!==item.author||p.license!==item.license)
+    .map((p,index)=><p className="text-secondary text-ink-400" key={index}>Also listed by <a href={p.url} target="_blank" rel="noopener noreferrer" className="underline">
+      {p.author} · {sourceLabels[p.kind]}</a> · {p.license||'License unknown'} · <code title={p.version}>{p.version.slice(0,8)}</code></p>)}
   <p className="text-ui text-ink-300">{item.description}{item.description.length===200&&!/[.!?…]$/.test(item.description)&&'…'}</p>
  </div>;
 }
 
 function sourceSummary(items:PublicReference[]){
+ if(items.some(i=>i.planningOnly))return items.length+' catalog '+(items.length===1?'reference':'references');
  const methods=items.filter(i=>i.kind==='method').length,projects=items.length-methods;
  return [methods&&methods+' '+(methods===1?'method':'methods'),projects&&projects+' GitHub '+(projects===1?'project':'projects')].filter(Boolean).join(' and ');
 }
@@ -72,7 +78,7 @@ function SourceOffer({items,disabled,make,skip,steer,canMake=true,subject,localT
     {items.map(item=><li key={item.url} className="py-2"><ReferenceCredit item={item}/></li>)}
    </ul>
   </details>
-  {localTool?<p className="text-secondary text-ink-300">Check whether Tukido can run {localTool.project} locally, or use its documentation as a guide. You’ll review any required tools before building. Neither choice installs software or starts a job.</p>:
+  {items.some(i=>i.planningOnly)?<p className="text-secondary text-ink-300">I’ll use these descriptions to draft steps for review. Licenses and compatibility still need checking. No tools will be installed or connected, and no files will go to these services.</p>:localTool?<p className="text-secondary text-ink-300">Check whether Tukido can run {localTool.project} locally, or use its documentation as a guide. You’ll review any required tools before building. Neither choice installs software or starts a job.</p>:
   <p className="text-secondary text-ink-300">I’ll read the selected public guides and show which decisions they inform. Review the steps before building. Nothing gets installed or run.</p>}
   <div className="flex flex-wrap items-center gap-4">
    {localTool&&<button type="button" className="btn-primary" onClick={localTool.plan} disabled={disabled||!canMake}>Plan local tool</button>}
@@ -113,13 +119,13 @@ function PublicSourcePicker({draftId,onClose,onSelect,replacing,brief,initialTop
    const result=await response.json();
    if(controller.signal.aborted)return;
    if(result?.reason==='creation_sources_too_large'){setError('These references exceed the planner’s message size. Narrow the topic and try again.');return;}
-   if(!response.ok||!isSourceResults(result))throw Error();
+   if(!response.ok||!isSourceResults(result,include))throw Error();
    setResults(result);setPicked(result.items);
   }catch{
    if(!controller.signal.aborted)setError('Source search is unavailable. Try again or keep planning without it.');
   }finally{request.current=null;if(!controller.signal.aborted)setLoading(false);}
  };
- const incomplete=results&&(results.methods==='unavailable'||results.repositories==='unavailable');
+ const incomplete=results&&Object.values(results).includes('unavailable');
  const missing=results&&project.trim()&&!results.items.some(i=>i.kind==='repository');
  const change=()=>feedback.current?.focus();
  return createPortal(<Modal open title="Find public sources" onClose={onClose} maxWidth="max-w-xl">
@@ -133,15 +139,21 @@ function PublicSourcePicker({draftId,onClose,onSelect,replacing,brief,initialTop
    </div>
    <input ref={feedback} aria-label="Steer the recommendation" className="w-full rounded-lg border border-ink-700 bg-ink-950 p-2 text-ui"
      maxLength={2000} value={adjust} disabled={loading} onChange={e=>{setAdjust(e.target.value);reset();}} placeholder="Tell me what to prioritize…"/>
-   <details><summary className="cursor-pointer text-secondary">Choose which sources to consider</summary>
-    <select aria-label="Sources to consider" className="my-2 w-full rounded-lg border border-ink-700 bg-ink-950 p-2" value={include}
+   <div><label className="text-secondary" htmlFor="build-public-scope">Choose which sources to consider</label>
+    <select id="build-public-scope" aria-label="Sources to consider" className="my-2 w-full rounded-lg border border-ink-700 bg-ink-950 p-2" value={include}
       disabled={loading} onChange={e=>{setInclude(e.target.value);setProject('');reset();}}>
-     <option value="all">Recommend the best mix</option><option value="methods">Methods only</option><option value="repositories">GitHub only</option>
+     <option value="all">Methods and GitHub</option>
+     <option value="expanded">All six sources · catalog descriptions</option>
+     <option value="models">Hugging Face models</option><option value="spaces">Hugging Face Spaces</option>
+     <option value="curated">Curated GitHub lists</option><option value="mcp">Official MCP Registry</option>
+     <option value="methods">Methods only</option><option value="repositories">GitHub only</option>
     </select>
-    {include!=='methods'&&<input value={project} maxLength={160} aria-label="Use a specific public GitHub project" className="w-full rounded-lg border border-ink-700 bg-ink-950 p-2"
+    {['repositories','all'].includes(include)&&<input value={project} maxLength={160} aria-label="Use a specific public GitHub project" className="w-full rounded-lg border border-ink-700 bg-ink-950 p-2"
      placeholder="Optional GitHub project · owner/repository" disabled={loading} onChange={e=>{setProject(e.target.value);reset();}}/>}
-   </details>
-   <p id="build-public-consent" className="text-secondary text-ink-300">{include==='methods'?'Search stays in Tukido.':project.trim()?'Only the public project name goes to GitHub.':'Only the public topic goes to GitHub.'} Preferences stay out of public searches.</p>
+   </div>
+   <p id="build-public-consent" className="text-secondary text-ink-300">{include==='methods'?'Search stays in Tukido.':project.trim()?'Only the public project name goes to GitHub.':
+    include==='expanded'?'Recommend searches indexed methods, GitHub projects and curated lists, Hugging Face models and Spaces, and the official MCP Registry. Only the public topic leaves Tukido.':
+    'Only the public topic goes to '+(include==='mcp'?'the official MCP Registry':include==='models'||include==='spaces'?'Hugging Face':'GitHub')+'.'} Preferences stay out of public searches.</p>
   </form>
   {loading&&<p className="mt-4 flex items-center gap-2 text-ui" role="status"><span aria-hidden className="h-4 w-4 rounded-full border-2 border-ink-600 border-t-brand-500 motion-safe:animate-spin"/>Finding relevant sources…</p>}
   {error&&<p role="alert" className="mt-4 text-ui text-state-needs">{error}</p>}
@@ -149,9 +161,18 @@ function PublicSourcePicker({draftId,onClose,onSelect,replacing,brief,initialTop
    <div role="status" className="text-ui text-ink-300">
     {results.methods==='unavailable'&&<p>Method search is unavailable.</p>}
     {results.repositories==='unavailable'&&<p>GitHub search is unavailable.</p>}
+    {results.models==='unavailable'&&<p>Hugging Face model search is unavailable.</p>}
+    {results.spaces==='unavailable'&&<p>Hugging Face Spaces search is unavailable.</p>}
+    {results.mcp==='unavailable'&&<p>MCP Registry search is unavailable.</p>}
+    {results.curated==='unavailable'&&<p>Curated list search is unavailable.</p>}
+    {!!results.withheld?.length&&<details><summary>{results.withheld.length} restricted {results.withheld.length===1?'model requires':'models require'} separate access. Excluded from this plan.</summary>
+      <ul>{results.withheld.map(r=><li className="break-all" key={r.url}><a href={r.url} className="underline" target="_blank" rel="noopener noreferrer">{r.author}/{r.name}</a> · {r.license||'License unknown'} · <code title={r.version}>{r.version.slice(0,8)}</code></li>)}</ul></details>}
     {missing&&!incomplete&&<p>That project could not be verified. Change the project or remove it before continuing.</p>}
-    {!results.items.length&&!incomplete&&!missing&&<p>No matching public sources. Try a broader topic.</p>}
+    {!results.items.length&&!results.withheld?.length&&!incomplete&&!missing&&<p>No matching public sources. Try a broader topic.</p>}
     {incomplete&&<p>These results are incomplete. Retry or choose a different source type.</p>}
+    {!!results.observed?.length&&<details><summary>View partial results</summary>
+     <ul>{results.observed.map(i=><li key={i.url}><ReferenceCredit item={i}/></li>)}</ul>
+    </details>}
    </div>
    {!!results.items.length&&!missing&&!incomplete&&<>
     {replacing&&<p className="text-secondary">This selection will replace the previous sources.</p>}
@@ -686,7 +707,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
      {selected.brief.plan.evaluations?.length&&<details className="rounded-lg border border-ink-700 p-3">
       <summary className="cursor-pointer font-medium">Review {3*selected.brief.plan.evaluations.length} test cases · Not run</summary>
       <p className="mt-2 text-secondary text-ink-400">These examples stay in your draft. If an expected result looks wrong, tell Builder what to change before approving.</p>
-      <p className="mt-1 text-secondary text-ink-400">The agent checks its draft against your input before delivery. For a separate review of the finished work, turn on Tukido Judge in Setup. It uses your connected account. Automatic repairs are optional.</p>
+      <p className="mt-1 text-secondary text-ink-400">The agent checks its draft against your input before delivery. Tukido Judge automatically reviews the finished work in a separate session using your connected subscription. Automatic repairs are optional.</p>
       {selected.brief.plan.evaluations.map(row=><section key={row.step+"/"+row.check} className="mt-3 space-y-2 border-t border-ink-700 pt-3 [overflow-wrap:anywhere]">
        <h4 className="font-medium">Step {row.step} · Check {row.check}</h4>
        <dl className="space-y-2 text-secondary">

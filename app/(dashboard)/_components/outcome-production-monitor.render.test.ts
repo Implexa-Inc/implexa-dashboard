@@ -170,13 +170,14 @@ test('an unconfirmable stop says so instead of pretending it landed', async () =
 });
 
 test('reopened plans start with the same immutable digest and no write on arrival', async () => {
-  const ready = {...fixture.productions.running, state:'ready', children:[], canCancel:true};
+  const ready = review.ready;
   const rendered=await render('outcome-production-monitor.tsx',{
     production:ready,savedPlan:{agents:['Editorial agent','Report agent'],missingInputs:[]},
   });
   try {
     const calls=stubFetch(rendered,{status:200,body:{ok:true,production:{id:ready.id}}});
     assert.ok(rendered.getByText('Editorial agent'));
+    assert.match(rendered.text(), /Judge checks each step.*enable it in Setup.*never authorizes automatic repairs/);
     assert.equal(calls.length,0);
     await rendered.click(rendered.getByText(/^Start saved plan$/));
     assert.deepEqual(calls,[{url:'/api/outcome-productions',body:{
@@ -239,4 +240,55 @@ test('a storage hold explains automatic recovery without sending users to agent 
     assert.match(rendered.text(), /Free up disk space/);
     assert.doesNotMatch(rendered.text(), /Open Setup/);
   } finally { rendered.cleanup(); }
+});
+
+// Backend projectOutcomeProduction + projectProductionDetail over the producer's
+// monitorPlan/monitorGrant, with a settled producer and an undispatched consumer.
+import review from '../../../test-fixtures/generated/production-judge.json' with { type: 'json' };
+import { parseProduction, productionHold } from '../../../lib/outcome-production.ts';
+
+for (const [kind, label] of [
+  ['pending', 'Waiting for Judge review'], ['review', 'Held for your review'],
+  ['repair', 'Repair needed'], ['unavailable', 'Judge review unavailable'],
+] as const) test('production remains open for ' + kind + ' with a direct link to the reviewed step', async t => {
+  const blocker = review[kind];
+  const production = parseProduction({ ...review.monitor, blockers: [blocker] });
+  assert.ok(production);
+  assert.ok(shouldPollProduction(production));
+  const hold = productionHold(production);
+  assert.equal(hold?.label, label);
+  assert.equal(hold?.automatic, kind === 'pending');
+  const r = await render('outcome-production-monitor.tsx', { production });
+  t.after(r.cleanup);
+  assert.ok(r.text().includes(label));
+  assert.ok(r.text().includes(blocker.detail));
+  assert.equal(r.document.querySelector('a')?.getAttribute('href'), '/runs/' + blocker.runId);
+  assert.doesNotMatch(r.text(), /Completed|steps complete|Waiting on you|Needs you/);
+  const list = await render('../work/_components/outcome-productions-list.tsx', {
+    load: { status: 'ready', productions: [production] },
+  });
+  t.after(list.cleanup);
+  assert.ok(list.text().includes(label));
+  assert.ok(list.text().includes(blocker.detail));
+  assert.doesNotMatch(list.text(), /Completed|1 running/);
+});
+
+test('a validated file can be held without claiming completion or dispatch', async t => {
+  const reviewHold = productionHold(parseProduction(review.monitor)!)!.label;
+  const node = await render('outcome-node-section.tsx', { node: review.node, reviewHold });
+  t.after(node.cleanup);
+  assert.ok(node.text().includes(reviewHold));
+  assert.doesNotMatch(node.text(), /Completed/);
+  const seam = await render('outcome-handoff-row.tsx', { handoff: review.handoff, reviewHold });
+  t.after(seam.cleanup);
+  assert.match(seam.text(), /digest verified.*Handoff on hold/);
+  assert.doesNotMatch(seam.text(), /completed|handed to|dispatched/);
+});
+
+test('a malformed or contradictory hold cannot direct the user to another run', () => {
+  for (const runId of ['invalid', review.monitor.id, review.monitor.children[1].requestId]) {
+    assert.equal(parseProduction({ ...review.monitor, blockers: [{ ...review.pending, runId }] }), null);
+  }
+  assert.equal(parseProduction({ ...review.monitor, settled: true }), null);
+  assert.equal(parseProduction({ ...review.monitor, reviewRequired: false }), null);
 });

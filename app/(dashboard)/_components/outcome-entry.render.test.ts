@@ -89,6 +89,7 @@ test('a positive credit ceiling and zero consequential-spend default are explici
     assert.match(rendered.text(), /Planning budget: 100 credits/);
     assert.equal(rendered.queryByText('Plan this outcome'), null);
     assert.ok(rendered.document.querySelector('[aria-label="Plan actions"]')?.contains(rendered.getByText('Start production')));
+    assert.match(rendered.text(), /Judge checks each step.*enable it in Setup.*never authorizes automatic repairs/);
   } finally { rendered.cleanup(); }
 });
 
@@ -686,7 +687,10 @@ for (const [mode, job, response] of [
     view.window.addEventListener('tukido-work-queued', () => wakes++);
     try {
       const calls = stubFetch(view, [
-        { status: 200, body: inputs.options }, { status: 200, body: response },
+        { status: 200, body: inputs.options },
+        // Current Prepare observation for the compiler-produced report pair.
+        // Keep the deck on an older response without this optional field.
+        { status: 200, body: job === inputs.report ? { ...response, pairSetup: inputs.pairSetup } : response },
         { status: 503, body: null }, // Observe Start without confirming a launch.
       ]);
       await type(view, view.document.getElementById('outcome-goal')!, job.intent.goal);
@@ -716,6 +720,12 @@ for (const [mode, job, response] of [
         return;
       }
       for (const node of job.plan.nodes) assert.ok(view.text().includes(node.agent.name));
+      assert.equal(view.text().includes('Before you use this pair'), mode === 'named pair');
+      if (mode === 'named pair') {
+        assert.match(view.text(), /Local-only processing is unverified/);
+        assert.match(view.text(), /small sample you can share/);
+        assert.match(view.text(), job === inputs.report ? /resource requirements are unspecified/ : /Check both agents in Setup/);
+      }
       await view.click(view.getByText('Start production'));
       assert.equal(wakes, 0, 'a 503 cannot confirm a start');
       assert.deepEqual(calls.slice(2).map(call => call.body), [
@@ -864,4 +874,22 @@ test('command access is actionable per agent, never granted by a discovery or a 
   assert.doesNotMatch(view.text(), /Command access needed/);
   assert.deepEqual(calls.map(call => call.body.action), Array(7).fill('agent_handoffs'));
   for (const call of calls.slice(1)) assert.deepEqual(call.body, calls[1].body);
+});
+
+// Real startProduction refusals using prepare.plan and an in-memory policy table.
+import review from '../../../test-fixtures/generated/production-judge.json' with { type: 'json' };
+
+for (const kind of ['opted_out', 'unreadable'] as const) test('team launch ' + kind + ' keeps the plan and opens the exact agent Setup', async t => {
+  const r = await render('outcome-entry.tsx', {});
+  t.after(r.cleanup);
+  const refusal = review[kind];
+  const calls = stubFetch(r, [{ status: 200, body: planResponse }, { status: 422, body: refusal }]);
+  await fillGoal(r);
+  await r.click(planButton(r));
+  await r.click(r.getByText('Start production'));
+  assert.equal(calls.length, 2);
+  assert.equal(r.calls.push.length, 0);
+  assert.equal(r.getByText('Open agent Setup').getAttribute('href'), '/workflows/' + refusal.agentSlug + '?tab=setup#quality-review');
+  assert.match(r.text(), kind === 'opted_out' ? /earlier review opt-out/ : /couldn’t check automatic review/);
+  assert.ok(r.queryByText('Start production'));
 });

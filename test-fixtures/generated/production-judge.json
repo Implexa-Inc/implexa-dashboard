@@ -1,0 +1,285 @@
+{
+  "ready": {
+    "id": "00000010-0000-4000-8000-000000000003",
+    "workItemId": "00000010-0000-4000-8000-000000000003",
+    "activityAt": null,
+    "state": "ready",
+    "settled": false,
+    "planId": "00000020-0000-4000-8000-000000000003",
+    "planDigest": "0000000000000000000000000000000000000000000000000000000000000003",
+    "goal": "Create the finished launch video.",
+    "quality": "balanced",
+    "reviewRequired": true,
+    "budget": {
+      "reservedCredits": 0,
+      "spentCredits": 0,
+      "maxBudgetCredits": 100
+    },
+    "progress": {
+      "completedNodes": 0,
+      "totalNodes": 2
+    },
+    "blockers": [],
+    "canCancel": true,
+    "children": []
+  },
+  "monitor": {
+    "id": "00000010-0000-4000-8000-000000000003",
+    "workItemId": "00000010-0000-4000-8000-000000000003",
+    "activityAt": null,
+    "state": "running",
+    "settled": false,
+    "planId": "00000020-0000-4000-8000-000000000003",
+    "planDigest": "0000000000000000000000000000000000000000000000000000000000000003",
+    "goal": "Create the finished launch video.",
+    "quality": "balanced",
+    "reviewRequired": true,
+    "budget": {
+      "reservedCredits": 0,
+      "spentCredits": 10,
+      "maxBudgetCredits": 100
+    },
+    "progress": {
+      "completedNodes": 1,
+      "totalNodes": 2
+    },
+    "blockers": [
+      {
+        "reasonCode": "work_judge_pending",
+        "detail": "Judge is checking the delivered work before this plan can continue.",
+        "runId": "00000070-0000-4000-8000-000000000030",
+        "agentSlug": "synthetic-producer"
+      }
+    ],
+    "canCancel": true,
+    "children": [
+      {
+        "runId": "00000070-0000-4000-8000-000000000030",
+        "requestId": "00000060-0000-4000-8000-000000000030",
+        "order": 0,
+        "agentName": "Cinematic Shot Generator",
+        "agentVersionId": "40000000-0000-4000-8000-000000000001",
+        "versionNumber": "3",
+        "state": "settled",
+        "startedAt": "2026-08-16T10:00:01.000Z",
+        "finishedAt": "2026-08-16T10:09:00.000Z",
+        "budgetAllocationCredits": 40,
+        "reservedCredits": 0,
+        "spentCredits": 10,
+        "blocker": null
+      },
+      {
+        "runId": null,
+        "requestId": null,
+        "order": 1,
+        "agentName": "Visual Evidence & Remotion Compositor",
+        "agentVersionId": "40000000-0000-4000-8000-000000000002",
+        "versionNumber": "7",
+        "state": "issued",
+        "startedAt": null,
+        "finishedAt": null,
+        "budgetAllocationCredits": 40,
+        "reservedCredits": 0,
+        "spentCredits": 0,
+        "blocker": null
+      }
+    ]
+  },
+  "pending": {
+    "reasonCode": "work_judge_pending",
+    "detail": "Judge is checking the delivered work before this plan can continue.",
+    "runId": "00000070-0000-4000-8000-000000000030",
+    "agentSlug": "synthetic-producer"
+  },
+  "repair": {
+    "reasonCode": "work_judge_repair",
+    "detail": "Judge found a problem. Review the correction in Work. A replacement file needs a newly approved handoff.",
+    "runId": "00000070-0000-4000-8000-000000000030",
+    "agentSlug": "synthetic-producer"
+  },
+  "review": {
+    "reasonCode": "work_judge_review",
+    "detail": "Judge needs your attention. Open the step in Work to review the findings and any available review options.",
+    "runId": "00000070-0000-4000-8000-000000000030",
+    "agentSlug": "synthetic-producer"
+  },
+  "unavailable": {
+    "reasonCode": "work_judge_unavailable",
+    "detail": "The review could not be confirmed. Check the step in Work and reconnect its Mac. No file will move forward without a pass.",
+    "runId": "00000070-0000-4000-8000-000000000030",
+    "agentSlug": "synthetic-producer"
+  },
+  "node": {
+    "ordinal": 0,
+    "agentName": "Cinematic Shot Generator",
+    "workflowId": "30000000-0000-4000-8000-000000000001",
+    "agentVersionId": "40000000-0000-4000-8000-000000000001",
+    "versionNumber": "3",
+    "role": "generate_asset",
+    "taskLabel": "Visual treatment",
+    "expectedArtifact": {
+      "kind": "project_bundle",
+      "description": "A Remotion project bundle."
+    },
+    "execution": {
+      "grantId": "00000050-0000-4000-8000-000000000030",
+      "requestId": "00000060-0000-4000-8000-000000000030",
+      "runId": "00000070-0000-4000-8000-000000000030",
+      "state": "succeeded",
+      "grantState": "settled",
+      "outcomeLabel": "succeeded",
+      "startedAt": "2026-08-16T10:00:01.000Z",
+      "completedAt": "2026-08-16T10:09:00.000Z",
+      "runStartedAt": "2026-08-16T10:00:02.000Z",
+      "runCompletedAt": "2026-08-16T10:08:30.000Z",
+      "durationMs": 508000,
+      "requestedEngine": "codex",
+      "selectedExecutor": "codex",
+      "actualEngine": "codex",
+      "failover": false,
+      "failoverReason": null,
+      "avoidedEngine": null,
+      "engineObservedAt": "2026-08-16T10:00:05.000Z",
+      "verificationStatus": "verified_complete",
+      "completenessStatus": "complete",
+      "creditsSpent": 10,
+      "budgetCredits": 40,
+      "failureReason": null,
+      "stepSummary": {
+        "done": 11,
+        "total": 11
+      },
+      "steps": [
+        {
+          "index": 1,
+          "label": "Read the brief",
+          "status": "done"
+        },
+        {
+          "index": 2,
+          "label": "Resolve the input bundle",
+          "status": "done"
+        },
+        {
+          "index": 3,
+          "label": "Draft the treatment",
+          "status": "done"
+        },
+        {
+          "index": 4,
+          "label": "Storyboard the beats",
+          "status": "done"
+        },
+        {
+          "index": 5,
+          "label": "Pick the shots",
+          "status": "done"
+        },
+        {
+          "index": 6,
+          "label": "Write the shot prompts",
+          "status": "done"
+        },
+        {
+          "index": 7,
+          "label": "Generate the clips",
+          "status": "done"
+        },
+        {
+          "index": 8,
+          "label": "Grade the clips",
+          "status": "done"
+        },
+        {
+          "index": 9,
+          "label": "Assemble the Remotion project",
+          "status": "done"
+        },
+        {
+          "index": 10,
+          "label": "Verify the bundle",
+          "status": "done"
+        },
+        {
+          "index": 11,
+          "label": "Hand over the bundle",
+          "status": "done"
+        }
+      ],
+      "trace": [
+        {
+          "at": "2026-08-16T10:00:02.000Z",
+          "step": "1/6",
+          "note": "read the brief"
+        },
+        {
+          "at": "2026-08-16T10:01:02.000Z",
+          "step": "2/6",
+          "note": "resolve the input bundle"
+        },
+        {
+          "at": "2026-08-16T10:02:02.000Z",
+          "step": "3/6",
+          "note": "draft the treatment"
+        },
+        {
+          "at": "2026-08-16T10:03:02.000Z",
+          "step": "4/6",
+          "note": "storyboard the beats"
+        },
+        {
+          "at": "2026-08-16T10:04:02.000Z",
+          "step": "5/6",
+          "note": "pick the shots"
+        },
+        {
+          "at": "2026-08-16T10:05:02.000Z",
+          "step": "6/6",
+          "note": "write the shot prompts"
+        }
+      ],
+      "artifacts": [
+        {
+          "id": "00000080-0000-4000-8000-000000000030",
+          "runId": "00000070-0000-4000-8000-000000000030",
+          "name": "project-bundle.zip",
+          "relativePath": "out/project-bundle.zip",
+          "validatedPath": "/Users/owner/Implexa Agents/out/project-bundle.zip",
+          "role": "final_output",
+          "digest": "3333333333333333333333333333333333333333333333333333333333333333",
+          "sizeBytes": 2411520,
+          "validatedAt": "2026-08-16T10:08:45.000Z"
+        }
+      ],
+      "truncated": []
+    }
+  },
+  "handoff": {
+    "producerOrdinal": 0,
+    "consumerOrdinal": 1,
+    "producerAgentName": "Cinematic Shot Generator",
+    "consumerAgentName": "Visual Evidence & Remotion Compositor",
+    "artifactId": "00000080-0000-4000-8000-000000000030",
+    "artifactName": "project-bundle.zip",
+    "artifactKind": "project_bundle",
+    "digest": "3333333333333333333333333333333333333333333333333333333333333333",
+    "digestPrefix": "333333333333",
+    "validationStatus": "validated",
+    "validatedAt": "2026-08-16T10:08:45.000Z",
+    "dispatchedAt": null,
+    "state": "validated",
+    "failureReason": null
+  },
+  "opted_out": {
+    "ok": false,
+    "reason": "work_judge_opted_out",
+    "agentSlug": "final-video-compositor",
+    "error": "Turn on automatic review in this agent’s Setup to use it in a team."
+  },
+  "unreadable": {
+    "ok": false,
+    "reason": "work_judge_unavailable",
+    "agentSlug": "final-video-compositor",
+    "error": "Could not check automatic review. Try again before starting this plan."
+  }
+}

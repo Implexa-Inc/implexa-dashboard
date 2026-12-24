@@ -52,7 +52,7 @@ function Row({ production }: { production: Production }) {
         <div className="flex items-start justify-between gap-3">
           <span className="text-secondary text-ink-100 line-clamp-2">{production.goal}</span>
           <span className={`flex-none rounded-full border px-2.5 py-0.5 text-secondary font-medium ${stateClass(pending ? 'partial' : production.state)}`}>
-            {hold?.reasonCode === 'work_reconciliation_retrying' ? 'Checking progress' : pending ? 'Needs you' : STATE_LABELS[production.state] || production.state}
+            {hold ? hold.label : pending ? 'Needs you' : STATE_LABELS[production.state] || production.state}
           </span>
         </div>
         <span className="block text-secondary text-ink-500 mt-1.5">

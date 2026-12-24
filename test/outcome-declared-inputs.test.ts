@@ -134,3 +134,18 @@ test('a team review sends only the exact selected handoff to the authenticated r
     assert.equal(parseTeamReview({ ...team.pair, teamReview: { ...team.pair.teamReview, ...changed } }, pair), 'unavailable');
   }
 });
+
+// pairSetup is the exact advisory field returned by prepareOutcome on the
+// compiler-produced clean → report test in outcome-orchestration.service.test.js.
+test('a pair check never certifies private execution or changes plan authority', () => {
+  const current = { ...cases.report, pairSetup: cases.pairSetup };
+  const parsed = parsePlanResponse(current, agents);
+  assert.ok(parsed?.kind === 'plan');
+  assert.equal(parsed.plan.digest, current.plan.digest);
+  assert.equal(parsed.plan.pairSetup?.resources, 'unclassified');
+  for (const change of [{ ok: false }, { localProcessingVerified: true }, { resources: 'unavailable' },
+    { runtimes: [] }, { commands: null }, { destinationReview: 'private' }]) {
+    assert.equal(parsePlanResponse({ ...current, pairSetup: { ...current.pairSetup, ...change } }, agents), null);
+  }
+  assert.equal(parsePlanResponse({ ...cases.clean, pairSetup: current.pairSetup }, agents), null);
+});

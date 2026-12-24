@@ -1,0 +1,302 @@
+{
+  "results": {
+    "ok": true,
+    "methods": "ok",
+    "models": "ok",
+    "spaces": "ok",
+    "mcp": "ok",
+    "repositories": "ok",
+    "curated": "ok",
+    "items": [
+      {
+        "kind": "repository",
+        "name": "marketing",
+        "author": "ruvnet",
+        "description": "The Best Agentic Marketing Swarm in the World",
+        "license": "MIT",
+        "stars": 138,
+        "commit": "835c98d4f63270fc8ce7f178fd49b0555f7d560b",
+        "url": "https://github.com/ruvnet/marketing/tree/835c98d4f63270fc8ce7f178fd49b0555f7d560b",
+        "planningOnly": true,
+        "version": "835c98d4f63270fc8ce7f178fd49b0555f7d560b",
+        "restriction": "license_review",
+        "provenance": [
+          {
+            "kind": "repository",
+            "author": "ruvnet",
+            "url": "https://github.com/ruvnet/marketing/tree/835c98d4f63270fc8ce7f178fd49b0555f7d560b",
+            "version": "835c98d4f63270fc8ce7f178fd49b0555f7d560b",
+            "license": "MIT"
+          }
+        ],
+        "receipt": "RNEc1ywj_MLYB0lwBf2t2MyJOax6EmG20PgDlx5xAa4q1hxqczqa6yZ4NGbTjv2A2RIpZaJCjhssGyTWFvAdB1siZml4dHVyZSIseyJraW5kIjoicmVwb3NpdG9yeSIsIm5hbWUiOiJtYXJrZXRpbmciLCJhdXRob3IiOiJydXZuZXQiLCJkZXNjcmlwdGlvbiI6IlRoZSBCZXN0IEFnZW50aWMgTWFya2V0aW5nIFN3YXJtIGluIHRoZSBXb3JsZCIsImxpY2Vuc2UiOiJNSVQiLCJzdGFycyI6MTM4LCJjb21taXQiOiI4MzVjOThkNGY2MzI3MGZjOGNlN2YxNzhmZDQ5YjA1NTVmN2Q1NjBiIiwidXJsIjoiaHR0cHM6Ly9naXRodWIuY29tL3J1dm5ldC9tYXJrZXRpbmcvdHJlZS84MzVjOThkNGY2MzI3MGZjOGNlN2YxNzhmZDQ5YjA1NTVmN2Q1NjBiIiwicGxhbm5pbmdPbmx5Ijp0cnVlLCJ2ZXJzaW9uIjoiODM1Yzk4ZDRmNjMyNzBmYzhjZTdmMTc4ZmQ0OWIwNTU1ZjdkNTYwYiIsInJlc3RyaWN0aW9uIjoibGljZW5zZV9yZXZpZXciLCJwcm92ZW5hbmNlIjpbeyJraW5kIjoicmVwb3NpdG9yeSIsImF1dGhvciI6InJ1dm5ldCIsInVybCI6Imh0dHBzOi8vZ2l0aHViLmNvbS9ydXZuZXQvbWFya2V0aW5nL3RyZWUvODM1Yzk4ZDRmNjMyNzBmYzhjZTdmMTc4ZmQ0OWIwNTU1ZjdkNTYwYiIsInZlcnNpb24iOiI4MzVjOThkNGY2MzI3MGZjOGNlN2YxNzhmZDQ5YjA1NTVmN2Q1NjBiIiwibGljZW5zZSI6Ik1JVCJ9XX1d"
+      },
+      {
+        "kind": "mcp",
+        "name": "marketing",
+        "author": "ai.sharksapi",
+        "version": "1.0.0",
+        "description": "Marketing data and actions for AI agents: GA4, Search Console, ads, social, SEO and WordPress.",
+        "license": null,
+        "url": "https://registry.modelcontextprotocol.io/v0.1/servers/ai.sharksapi%2Fmarketing/versions/1.0.0",
+        "planningOnly": true,
+        "restriction": "license_unknown",
+        "provenance": [
+          {
+            "kind": "mcp",
+            "author": "ai.sharksapi",
+            "url": "https://registry.modelcontextprotocol.io/v0.1/servers/ai.sharksapi%2Fmarketing/versions/1.0.0",
+            "version": "1.0.0",
+            "license": null
+          }
+        ],
+        "receipt": "Qu1o-nBYeFYBp0yUZrGbF2gMPAsjisML23CfDP4WJ_5H1Gz4XHVpqDPhE6KJibFs_Jar5TNScP2hxb0n0QcBB1siZml4dHVyZSIseyJraW5kIjoibWNwIiwibmFtZSI6Im1hcmtldGluZyIsImF1dGhvciI6ImFpLnNoYXJrc2FwaSIsInZlcnNpb24iOiIxLjAuMCIsImRlc2NyaXB0aW9uIjoiTWFya2V0aW5nIGRhdGEgYW5kIGFjdGlvbnMgZm9yIEFJIGFnZW50czogR0E0LCBTZWFyY2ggQ29uc29sZSwgYWRzLCBzb2NpYWwsIFNFTyBhbmQgV29yZFByZXNzLiIsImxpY2Vuc2UiOm51bGwsInVybCI6Imh0dHBzOi8vcmVnaXN0cnkubW9kZWxjb250ZXh0cHJvdG9jb2wuaW8vdjAuMS9zZXJ2ZXJzL2FpLnNoYXJrc2FwaSUyRm1hcmtldGluZy92ZXJzaW9ucy8xLjAuMCIsInBsYW5uaW5nT25seSI6dHJ1ZSwicmVzdHJpY3Rpb24iOiJsaWNlbnNlX3Vua25vd24iLCJwcm92ZW5hbmNlIjpbeyJraW5kIjoibWNwIiwiYXV0aG9yIjoiYWkuc2hhcmtzYXBpIiwidXJsIjoiaHR0cHM6Ly9yZWdpc3RyeS5tb2RlbGNvbnRleHRwcm90b2NvbC5pby92MC4xL3NlcnZlcnMvYWkuc2hhcmtzYXBpJTJGbWFya2V0aW5nL3ZlcnNpb25zLzEuMC4wIiwidmVyc2lvbiI6IjEuMC4wIiwibGljZW5zZSI6bnVsbH1dfV0"
+      },
+      {
+        "kind": "curated",
+        "name": "Marketing-for-Founders",
+        "author": "EdoStra",
+        "description": "Practical marketing resources to get the first 10 / 100 / 1000 users for your SaaS / App / Startup",
+        "license": "CC-BY-SA-4.0",
+        "stars": 7409,
+        "commit": "590152fcfb88d1e0c9f4d975392b13c1fc339a1f",
+        "url": "https://github.com/EdoStra/Marketing-for-Founders/tree/590152fcfb88d1e0c9f4d975392b13c1fc339a1f",
+        "planningOnly": true,
+        "version": "590152fcfb88d1e0c9f4d975392b13c1fc339a1f",
+        "restriction": "license_review",
+        "provenance": [
+          {
+            "kind": "curated",
+            "author": "EdoStra",
+            "url": "https://github.com/EdoStra/Marketing-for-Founders/tree/590152fcfb88d1e0c9f4d975392b13c1fc339a1f",
+            "version": "590152fcfb88d1e0c9f4d975392b13c1fc339a1f",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "receipt": "anqcroQ2_Pg-oMIQQWdy5guTVBxamPHupBRw7gTjk2s1IWovDJoEikyHFRp6NtTo_cSHNoldkNF8Mh0Pk6mLBlsiZml4dHVyZSIseyJraW5kIjoiY3VyYXRlZCIsIm5hbWUiOiJNYXJrZXRpbmctZm9yLUZvdW5kZXJzIiwiYXV0aG9yIjoiRWRvU3RyYSIsImRlc2NyaXB0aW9uIjoiUHJhY3RpY2FsIG1hcmtldGluZyByZXNvdXJjZXMgdG8gZ2V0IHRoZSBmaXJzdCAxMCAvIDEwMCAvIDEwMDAgdXNlcnMgZm9yIHlvdXIgU2FhUyAvIEFwcCAvIFN0YXJ0dXAiLCJsaWNlbnNlIjoiQ0MtQlktU0EtNC4wIiwic3RhcnMiOjc0MDksImNvbW1pdCI6IjU5MDE1MmZjZmI4OGQxZTBjOWY0ZDk3NTM5MmIxM2MxZmMzMzlhMWYiLCJ1cmwiOiJodHRwczovL2dpdGh1Yi5jb20vRWRvU3RyYS9NYXJrZXRpbmctZm9yLUZvdW5kZXJzL3RyZWUvNTkwMTUyZmNmYjg4ZDFlMGM5ZjRkOTc1MzkyYjEzYzFmYzMzOWExZiIsInBsYW5uaW5nT25seSI6dHJ1ZSwidmVyc2lvbiI6IjU5MDE1MmZjZmI4OGQxZTBjOWY0ZDk3NTM5MmIxM2MxZmMzMzlhMWYiLCJyZXN0cmljdGlvbiI6ImxpY2Vuc2VfcmV2aWV3IiwicHJvdmVuYW5jZSI6W3sia2luZCI6ImN1cmF0ZWQiLCJhdXRob3IiOiJFZG9TdHJhIiwidXJsIjoiaHR0cHM6Ly9naXRodWIuY29tL0Vkb1N0cmEvTWFya2V0aW5nLWZvci1Gb3VuZGVycy90cmVlLzU5MDE1MmZjZmI4OGQxZTBjOWY0ZDk3NTM5MmIxM2MxZmMzMzlhMWYiLCJ2ZXJzaW9uIjoiNTkwMTUyZmNmYjg4ZDFlMGM5ZjRkOTc1MzkyYjEzYzFmYzMzOWExZiIsImxpY2Vuc2UiOiJDQy1CWS1TQS00LjAifV19XQ"
+      },
+      {
+        "kind": "space",
+        "name": "bank-marketing-mlp",
+        "author": "tarnished212",
+        "url": "https://huggingface.co/spaces/tarnished212/bank-marketing-mlp/tree/307186bd92ca6d54000eb33fbca606fead5c6d4d",
+        "version": "307186bd92ca6d54000eb33fbca606fead5c6d4d",
+        "description": "Hugging Face Space · static",
+        "license": null,
+        "planningOnly": true,
+        "restriction": "license_unknown",
+        "provenance": [
+          {
+            "kind": "space",
+            "author": "tarnished212",
+            "url": "https://huggingface.co/spaces/tarnished212/bank-marketing-mlp/tree/307186bd92ca6d54000eb33fbca606fead5c6d4d",
+            "version": "307186bd92ca6d54000eb33fbca606fead5c6d4d",
+            "license": null
+          }
+        ],
+        "receipt": "7PskrCAo-tW457lc4G8d0pOaoVIFQGUyOxMN71afJK7vE7i5l_RR3tWOzvLwYfymIsGCS1eE54o5Aba6kHUbAFsiZml4dHVyZSIseyJraW5kIjoic3BhY2UiLCJuYW1lIjoiYmFuay1tYXJrZXRpbmctbWxwIiwiYXV0aG9yIjoidGFybmlzaGVkMjEyIiwidXJsIjoiaHR0cHM6Ly9odWdnaW5nZmFjZS5jby9zcGFjZXMvdGFybmlzaGVkMjEyL2JhbmstbWFya2V0aW5nLW1scC90cmVlLzMwNzE4NmJkOTJjYTZkNTQwMDBlYjMzZmJjYTYwNmZlYWQ1YzZkNGQiLCJ2ZXJzaW9uIjoiMzA3MTg2YmQ5MmNhNmQ1NDAwMGViMzNmYmNhNjA2ZmVhZDVjNmQ0ZCIsImRlc2NyaXB0aW9uIjoiSHVnZ2luZyBGYWNlIFNwYWNlIMK3IHN0YXRpYyIsImxpY2Vuc2UiOm51bGwsInBsYW5uaW5nT25seSI6dHJ1ZSwicmVzdHJpY3Rpb24iOiJsaWNlbnNlX3Vua25vd24iLCJwcm92ZW5hbmNlIjpbeyJraW5kIjoic3BhY2UiLCJhdXRob3IiOiJ0YXJuaXNoZWQyMTIiLCJ1cmwiOiJodHRwczovL2h1Z2dpbmdmYWNlLmNvL3NwYWNlcy90YXJuaXNoZWQyMTIvYmFuay1tYXJrZXRpbmctbWxwL3RyZWUvMzA3MTg2YmQ5MmNhNmQ1NDAwMGViMzNmYmNhNjA2ZmVhZDVjNmQ0ZCIsInZlcnNpb24iOiIzMDcxODZiZDkyY2E2ZDU0MDAwZWIzM2ZiY2E2MDZmZWFkNWM2ZDRkIiwibGljZW5zZSI6bnVsbH1dfV0"
+      },
+      {
+        "kind": "model",
+        "name": "bank_marketing",
+        "author": "dendihandian",
+        "url": "https://huggingface.co/dendihandian/bank_marketing/tree/b4af9edb887139c2595546b5db970157766da64c",
+        "version": "b4af9edb887139c2595546b5db970157766da64c",
+        "description": "Hugging Face model",
+        "license": null,
+        "planningOnly": true,
+        "restriction": "license_unknown",
+        "provenance": [
+          {
+            "kind": "model",
+            "author": "dendihandian",
+            "url": "https://huggingface.co/dendihandian/bank_marketing/tree/b4af9edb887139c2595546b5db970157766da64c",
+            "version": "b4af9edb887139c2595546b5db970157766da64c",
+            "license": null
+          }
+        ],
+        "receipt": "4QPwHlT88mvan_dQ6FZFkar1hktuB0iyGrPxh9aA2HyLPqp7s2-noL_bevKODowk8jqMjiNGIlI-qwtYbVJzBFsiZml4dHVyZSIseyJraW5kIjoibW9kZWwiLCJuYW1lIjoiYmFua19tYXJrZXRpbmciLCJhdXRob3IiOiJkZW5kaWhhbmRpYW4iLCJ1cmwiOiJodHRwczovL2h1Z2dpbmdmYWNlLmNvL2RlbmRpaGFuZGlhbi9iYW5rX21hcmtldGluZy90cmVlL2I0YWY5ZWRiODg3MTM5YzI1OTU1NDZiNWRiOTcwMTU3NzY2ZGE2NGMiLCJ2ZXJzaW9uIjoiYjRhZjllZGI4ODcxMzljMjU5NTU0NmI1ZGI5NzAxNTc3NjZkYTY0YyIsImRlc2NyaXB0aW9uIjoiSHVnZ2luZyBGYWNlIG1vZGVsIiwibGljZW5zZSI6bnVsbCwicGxhbm5pbmdPbmx5Ijp0cnVlLCJyZXN0cmljdGlvbiI6ImxpY2Vuc2VfdW5rbm93biIsInByb3ZlbmFuY2UiOlt7ImtpbmQiOiJtb2RlbCIsImF1dGhvciI6ImRlbmRpaGFuZGlhbiIsInVybCI6Imh0dHBzOi8vaHVnZ2luZ2ZhY2UuY28vZGVuZGloYW5kaWFuL2JhbmtfbWFya2V0aW5nL3RyZWUvYjRhZjllZGI4ODcxMzljMjU5NTU0NmI1ZGI5NzAxNTc3NjZkYTY0YyIsInZlcnNpb24iOiJiNGFmOWVkYjg4NzEzOWMyNTk1NTQ2YjVkYjk3MDE1Nzc2NmRhNjRjIiwibGljZW5zZSI6bnVsbH1dfV0"
+      }
+    ],
+    "withheld": []
+  },
+  "gated": {
+    "ok": true,
+    "methods": "skipped",
+    "repositories": "skipped",
+    "curated": "skipped",
+    "spaces": "skipped",
+    "mcp": "skipped",
+    "models": "ok",
+    "items": [],
+    "withheld": [
+      {
+        "kind": "model",
+        "name": "Meta-Llama-3-8B-Instruct",
+        "author": "meta-llama",
+        "url": "https://huggingface.co/meta-llama/Meta-Llama-3-8B-Instruct/tree/8afb486c1db24fe5011ec46dfbe5b5dccdb575c2",
+        "version": "8afb486c1db24fe5011ec46dfbe5b5dccdb575c2",
+        "description": "Hugging Face model · transformers, safetensors, llama, text-generation, facebook, meta, pytorch",
+        "license": "llama3",
+        "restriction": "gated"
+      },
+      {
+        "kind": "model",
+        "name": "Llama-3.1-8B-Instruct",
+        "author": "meta-llama",
+        "url": "https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct/tree/0e9e39f249a16976918f6564b8830bc894c89659",
+        "version": "0e9e39f249a16976918f6564b8830bc894c89659",
+        "description": "Hugging Face model · transformers, safetensors, llama, text-generation, facebook, meta, pytorch",
+        "license": "llama3.1",
+        "restriction": "gated"
+      },
+      {
+        "kind": "model",
+        "name": "Llama-3.2-3B-Instruct",
+        "author": "meta-llama",
+        "url": "https://huggingface.co/meta-llama/Llama-3.2-3B-Instruct/tree/0cb88a4f764b7a12671c53f0838cd831a0843b95",
+        "version": "0cb88a4f764b7a12671c53f0838cd831a0843b95",
+        "description": "Hugging Face model · transformers, safetensors, llama, text-generation, facebook, meta, pytorch",
+        "license": "llama3.2",
+        "restriction": "gated"
+      },
+      {
+        "kind": "model",
+        "name": "Llama-3.1-8B",
+        "author": "meta-llama",
+        "url": "https://huggingface.co/meta-llama/Llama-3.1-8B/tree/d04e592bb4f6aa9cfee91e2e20afa771667e1d4b",
+        "version": "d04e592bb4f6aa9cfee91e2e20afa771667e1d4b",
+        "description": "Hugging Face model · transformers, safetensors, llama, text-generation, facebook, meta, pytorch",
+        "license": "llama3.1",
+        "restriction": "gated"
+      },
+      {
+        "kind": "model",
+        "name": "Llama-3.2-1B-Instruct",
+        "author": "meta-llama",
+        "url": "https://huggingface.co/meta-llama/Llama-3.2-1B-Instruct/tree/9213176726f574b556790deb65791e0c5aa438b6",
+        "version": "9213176726f574b556790deb65791e0c5aa438b6",
+        "description": "Hugging Face model · transformers, safetensors, llama, text-generation, facebook, meta, pytorch",
+        "license": "llama3.2",
+        "restriction": "gated"
+      },
+      {
+        "kind": "model",
+        "name": "Meta-Llama-3-8B",
+        "author": "meta-llama",
+        "url": "https://huggingface.co/meta-llama/Meta-Llama-3-8B/tree/8cde5ca8380496c9a6cc7ef3a8b46a0372a1d920",
+        "version": "8cde5ca8380496c9a6cc7ef3a8b46a0372a1d920",
+        "description": "Hugging Face model · transformers, safetensors, llama, text-generation, facebook, meta, pytorch",
+        "license": "llama3",
+        "restriction": "gated"
+      },
+      {
+        "kind": "model",
+        "name": "Llama-Prompt-Guard-2-86M",
+        "author": "meta-llama",
+        "url": "https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M/tree/a8ded8e697ce7c355e395a0df51f94adb4a2fd27",
+        "version": "a8ded8e697ce7c355e395a0df51f94adb4a2fd27",
+        "description": "Hugging Face model · transformers, safetensors, deberta-v2, text-classification, facebook, meta, pytorch",
+        "license": "other",
+        "restriction": "gated"
+      }
+    ]
+  },
+  "partial": {
+    "ok": true,
+    "methods": "ok",
+    "spaces": "unavailable",
+    "models": "ok",
+    "mcp": "ok",
+    "repositories": "ok",
+    "curated": "ok",
+    "items": [],
+    "withheld": [],
+    "observed": [
+      {
+        "kind": "repository",
+        "name": "marketing",
+        "author": "ruvnet",
+        "description": "The Best Agentic Marketing Swarm in the World",
+        "license": "MIT",
+        "stars": 138,
+        "commit": "835c98d4f63270fc8ce7f178fd49b0555f7d560b",
+        "url": "https://github.com/ruvnet/marketing/tree/835c98d4f63270fc8ce7f178fd49b0555f7d560b",
+        "planningOnly": true,
+        "version": "835c98d4f63270fc8ce7f178fd49b0555f7d560b",
+        "restriction": "license_review",
+        "provenance": [
+          {
+            "kind": "repository",
+            "author": "ruvnet",
+            "url": "https://github.com/ruvnet/marketing/tree/835c98d4f63270fc8ce7f178fd49b0555f7d560b",
+            "version": "835c98d4f63270fc8ce7f178fd49b0555f7d560b",
+            "license": "MIT"
+          }
+        ]
+      },
+      {
+        "kind": "mcp",
+        "name": "marketing",
+        "author": "ai.sharksapi",
+        "version": "1.0.0",
+        "description": "Marketing data and actions for AI agents: GA4, Search Console, ads, social, SEO and WordPress.",
+        "license": null,
+        "url": "https://registry.modelcontextprotocol.io/v0.1/servers/ai.sharksapi%2Fmarketing/versions/1.0.0",
+        "planningOnly": true,
+        "restriction": "license_unknown",
+        "provenance": [
+          {
+            "kind": "mcp",
+            "author": "ai.sharksapi",
+            "url": "https://registry.modelcontextprotocol.io/v0.1/servers/ai.sharksapi%2Fmarketing/versions/1.0.0",
+            "version": "1.0.0",
+            "license": null
+          }
+        ]
+      },
+      {
+        "kind": "curated",
+        "name": "Marketing-for-Founders",
+        "author": "EdoStra",
+        "description": "Practical marketing resources to get the first 10 / 100 / 1000 users for your SaaS / App / Startup",
+        "license": "CC-BY-SA-4.0",
+        "stars": 7409,
+        "commit": "590152fcfb88d1e0c9f4d975392b13c1fc339a1f",
+        "url": "https://github.com/EdoStra/Marketing-for-Founders/tree/590152fcfb88d1e0c9f4d975392b13c1fc339a1f",
+        "planningOnly": true,
+        "version": "590152fcfb88d1e0c9f4d975392b13c1fc339a1f",
+        "restriction": "license_review",
+        "provenance": [
+          {
+            "kind": "curated",
+            "author": "EdoStra",
+            "url": "https://github.com/EdoStra/Marketing-for-Founders/tree/590152fcfb88d1e0c9f4d975392b13c1fc339a1f",
+            "version": "590152fcfb88d1e0c9f4d975392b13c1fc339a1f",
+            "license": "CC-BY-SA-4.0"
+          }
+        ]
+      },
+      {
+        "kind": "model",
+        "name": "bank_marketing",
+        "author": "dendihandian",
+        "url": "https://huggingface.co/dendihandian/bank_marketing/tree/b4af9edb887139c2595546b5db970157766da64c",
+        "version": "b4af9edb887139c2595546b5db970157766da64c",
+        "description": "Hugging Face model",
+        "license": null,
+        "planningOnly": true,
+        "restriction": "license_unknown",
+        "provenance": [
+          {
+            "kind": "model",
+            "author": "dendihandian",
+            "url": "https://huggingface.co/dendihandian/bank_marketing/tree/b4af9edb887139c2595546b5db970157766da64c",
+            "version": "b4af9edb887139c2595546b5db970157766da64c",
+            "license": null
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -11,27 +11,67 @@ const activation = readFileSync(join(dir, 'activation-card.tsx'), 'utf8');
 const workflow = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'workflows', '[slug]', 'page.tsx'), 'utf8');
 const runPage = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'runs', '[id]', 'page.tsx'), 'utf8');
 
-test('optional Judge remains available and Setup receives the exact version’s grading requirement', () => {
+// Real implexa-judge.service getPolicy/setPolicy results over an in-memory
+// policy row, a missing row and a synthetic read failure. No account or network.
+import policies from '../../../test-fixtures/generated/judge-policy.json' with { type: 'json' };
+
+test('activation and Setup offer one repair preference for all versions', () => {
   assert.match(activation, /<ImplexaJudgePolicy slug=\{checklist\.slug\} compact/);
-  assert.match(activation, /!setupSurface && !checklist\.creativeReviewRequired/);
-  assert.match(workflow, /<ImplexaJudgePolicy slug=\{workflow\.slug\} required=\{checklist\?\.creativeReviewRequired\}/);
-  assert.match(policy, /mode: next/);
-  assert.match(policy, /'every_run'/);
+  assert.doesNotMatch(activation, /!setupSurface && !checklist\.creativeReviewRequired/);
+  assert.match(workflow, /<ImplexaJudgePolicy slug=\{workflow\.slug\}\/>/);
+  assert.doesNotMatch(policy, /role="switch"|save\('off'\)/);
 });
 
-test('required grading has no switch and leaves automatic repair unchecked', async () => {
-  const r = await render('implexa-judge-policy.tsx', { slug: 'video-agent', required: true }, {
-    exportName: 'ImplexaJudgePolicy',
-    backend: () => ({ mode: 'off' }),
-  });
-  try {
-    assert.match(r.text(), /automatically grades each finished result/);
+for (const preference of ['absent', 'observe', 'every_run', 'off'] as const) {
+  test('automatic review and independent repair consent with ' + preference, async t => {
+    const writes: string[] = [];
+    const r = await render('implexa-judge-policy.tsx', { slug: 'test' }, {
+      exportName: 'ImplexaJudgePolicy',
+      backend(path, init) {
+        assert.equal(path, '/api/v2/agents/test/judge-policy');
+        const request = init as {method?:string; body?:{mode:string}};
+        if (request.method !== 'POST') return policies[preference];
+        const mode = request.body!.mode;
+        writes.push(mode);
+        return mode === 'observe' ? policies.save_observe : policies.save_every_run;
+      },
+    });
+    t.after(r.cleanup);
     assert.equal(r.document.querySelector('[role=switch]'), null);
-    const repair = r.document.querySelector<HTMLInputElement>('input[type=checkbox]');
-    assert.ok(repair);
-    assert.equal(repair.checked, false);
-    assert.equal(r.calls.backend.some((call) => call.init?.method === 'POST'), false);
-  } finally { r.cleanup(); }
+    assert.equal(r.calls.backend.length, 1);
+    assert.equal(writes.length, 0);
+    const checkbox = () => r.document.querySelector<HTMLInputElement>('input[type=checkbox]');
+    if (preference === 'off') {
+      assert.equal(checkbox(), null);
+      await r.click(r.getByText('Turn on automatic review'));
+      assert.deepEqual(writes, ['observe']);
+    }
+    assert.equal(r.queryByText('Turn on automatic review'), null);
+    assert.match(r.text(), /automatically reviews finished work/);
+    assert.equal(checkbox()?.checked, preference === 'every_run');
+    await r.click(checkbox()!);
+    assert.equal(checkbox()?.checked, preference !== 'every_run');
+    assert.deepEqual(writes, preference === 'off' ? ['observe', 'every_run']
+      : preference === 'every_run' ? ['observe'] : ['every_run']);
+    assert.equal(r.calls.refresh, writes.length);
+  });
+}
+
+test('failed policy read and ambiguous write require readback before another change', async t => {
+  const replies = [policies.unavailable, policies.observe, policies.unavailable, policies.every_run];
+  const r = await render('implexa-judge-policy.tsx', { slug: 'test' }, {
+    exportName: 'ImplexaJudgePolicy', backend: () => replies.shift(),
+  });
+  t.after(r.cleanup);
+  for (const checked of [false, true]) {
+    assert.match(r.text(), /Couldn’t confirm your review and repair settings/);
+    assert.equal(r.document.querySelector('input'), null);
+    await r.click(r.getByText('Check again'));
+    const repair = r.document.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    assert.equal(repair.checked, checked);
+    if (!checked) await r.click(repair);
+  }
+  assert.equal(r.calls.backend.filter(call => (call.init as {method?:string}).method === 'POST').length, 1);
 });
 
 test('Judge copy discloses cross-engine preference, fresh fallback, and subscription use', () => {
@@ -64,42 +104,6 @@ test('Judge activation discloses bounded automatic repair and human escalation',
   assert.match(card, /Human action required/);
 });
 
-test('the toggle knob is ANCHORED — no static-position drift or overflow', () => {
-  // Without left-0 the knob falls back to its static position, and a <button>
-  // centers its content: off rendered half-on and on overflowed the pill.
-  assert.match(policy, /absolute left-0 top-0\.5 h-5 w-5/, 'the knob must be anchored to the track');
-  assert.match(policy, /enabled \? 'translate-x-\[22px\]' : 'translate-x-0\.5'/,
-    'w-11 track (44px) minus w-5 knob (20px) leaves 22px travel — equal 2px inset both ends');
-});
-
-test('turning Judge ON does not opt the user into SPENDING', () => {
-  // 'every_run' is in the backend's AUTO_REPAIR_MODES: it queues repair
-  // continuations that re-run the agent on the user's own Claude/Codex
-  // subscription. Enabling a review feature must land on 'observe'.
-  assert.match(policy, /setEnabled = \(enabled: boolean\) => save\(enabled \? 'observe' : 'off'\)/,
-    'the switch must enable OBSERVE, never every_run');
-  assert.match(policy, /setAutoRepair/, 'auto-repair must be its own explicit control');
-});
-
-test('an OBSERVING policy renders as ON, not as Off', () => {
-  // The shipped version coerced anything that was not 'every_run' to 'off', so a
-  // policy that was actively reviewing every run displayed as disabled.
-  assert.match(policy, /const enabled = mode === 'observe' \|\| mode === 'every_run'/);
-  assert.doesNotMatch(policy, /const enabled = mode === 'every_run';/,
-    'reading only every_run as enabled is the bug that hid observe');
-});
-
-test('the always-on copy does not promise repairs that only happen in every_run', () => {
-  // Describing work the feature will not do is the same class of lie as an
-  // all-clear over an unread source.
-  assert.match(policy, /nothing is changed and nothing is re-run unless you turn on automatic repair/i);
-});
-
-test('the status line distinguishes reviewing from repairing', () => {
-  assert.match(policy, /Reviews every run and reports back/, 'observe must say what it actually does');
-  assert.match(policy, /Reviews every run and safely repairs/, 'and every_run must say the stronger thing');
-});
-
 test('the run page reads the judgment-origin request rather than guessing repair progress', () => {
   assert.match(runPage, /\.eq\('judge_origin_judgment_id', judgment\.id\)/);
   assert.match(runPage, /<RunJudgmentPending phase="repair"/);
@@ -110,21 +114,11 @@ test('the run page reads the judgment-origin request rather than guessing repair
 
 const slugPage = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'workflows', '[slug]', 'page.tsx'), 'utf8');
 
-test('the header badge distinguishes observe from every_run — one label would hide the spending mode', () => {
-  // every_run may RE-RUN the agent on the user's own subscription; observe never
-  // does. Collapsing both into "Judge: on" would hide the one that costs money.
-  assert.match(slugPage, /judgePolicy === 'observe'/);
-  assert.match(slugPage, /judgePolicy === 'every_run'/);
-  assert.match(slugPage, /Judge on · may repair/, 'the auto-repair mode must say so');
-  assert.doesNotMatch(slugPage, /judgePolicy !== 'off'/,
-    'a single !== off badge would collapse the two modes');
-});
-
-test('a missing or unreadable Judge policy shows NO badge rather than breaking the page', () => {
-  // The policy now rides the agent-detail envelope. The degrade chain is:
-  // backend section failure → judgePolicy null in the envelope; lib/agent-detail
-  // maps any non-string to null; and the page's badge renders ONLY on the two
-  // explicit ON modes (pinned above), so null/'off' both mean "no badge".
+test('the header discloses explicit opt-out and repair permissions, never a guessed setting', () => {
+  assert.match(slugPage, /!judgeUnavailable && judgePolicy === 'off'/);
+  assert.match(slugPage, /!judgeUnavailable && judgePolicy === 'every_run'/);
+  assert.match(slugPage, /Automatic repairs allowed/);
+  assert.match(slugPage, /Review and repair settings are unavailable/);
   const detailLib = readFileSync(join(process.cwd(), 'lib', 'agent-detail.ts'), 'utf8');
   assert.match(slugPage, /const judgePolicy = detail!\.judgePolicy/,
     'the badge reads the envelope policy, not its own table read');

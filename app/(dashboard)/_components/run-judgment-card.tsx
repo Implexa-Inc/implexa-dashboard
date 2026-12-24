@@ -46,11 +46,12 @@ const STYLE: Record<RunJudgment['verdict'], { label: string; border: string; tex
 };
 
 export function RunJudgmentCard({
-  judgment, repairRequest = null, currentRunId, finalOutputSha256, reviewPending = false, presentation,
+  judgment, repairRequest = null, repairReadUnavailable = false, currentRunId, finalOutputSha256, reviewPending = false, presentation,
 }: {
   presentation?:'finished';
   judgment: RunJudgment | null;
   repairRequest?: JudgeRepairRequest | null;
+  repairReadUnavailable?: boolean;
   currentRunId?: string;
   finalOutputSha256?: string | null;
   reviewPending?: boolean;
@@ -68,13 +69,15 @@ export function RunJudgmentCard({
     verdict: judgment.verdict,
     repairRound,
     requestStatus: repairRequest?.status,
+    lifecycleState: repairRequest?.lifecycle_state,
+    readUnavailable: repairReadUnavailable,
     requestRunId: repairRequest?.run_id,
     currentRunId,
     maxRounds: repairLimit,
   });
   const verdictLabel = judgment.verdict === 'pass' && judgment.creative_grade ? 'Technical delivery reviewed'
     : judgment.verdict !== 'repair' ? s.label
-    : repair.phase === 'completed' ? 'Repaired'
+    : repair.phase === 'completed' ? 'Repair run finished'
     : repair.phase === 'queued' || repair.phase === 'running' ? 'Repairing'
     : 'Needs review';
   return (
@@ -127,9 +130,13 @@ export function RunJudgmentCard({
           ) : repair.phase === 'running' ? (
             <p className="text-state-review">Automatic repair pass {repair.nextRound} of {repairLimit} is running now. The updated result will be judged again.</p>
           ) : repair.phase === 'completed' && repair.repairedRunId ? (
-            <p className="text-state-ok">Repair completed. <Link href={`/runs/${encodeURIComponent(repair.repairedRunId)}`} className="underline hover:text-state-ok">Open the repaired run and its fresh review →</Link></p>
+            <p className="text-state-ok">The repair run finished. <Link href={`/runs/${encodeURIComponent(repair.repairedRunId)}`} className="underline hover:text-state-ok">Open the result to check its review →</Link></p>
+          ) : repair.phase === 'unavailable' ? (
+            <p className="text-reading text-state-needs">Automatic repair status is unavailable. Refresh before requesting more work.</p>
+          ) : repair.phase === 'failed' ? (
+            <p className="text-reading text-state-needs">The automatic repair failed. Review the issue before continuing.</p>
           ) : (
-            <p className="text-reading text-state-needs">Automatic repair could not be queued. The instructions remain available below so you can continue manually.</p>
+            <p className="text-reading text-state-needs">No active automatic repair is recorded. Review the issue before continuing manually.</p>
           )}
         </div>
       )}

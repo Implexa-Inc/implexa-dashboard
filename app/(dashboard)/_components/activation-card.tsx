@@ -1308,10 +1308,8 @@ function ActivationForm({
 
       {setupSurface&&checklist.steps.some(step=>step.id==='notifications')&&<><h3 className="mt-6 mb-2 text-ui font-medium">Optional</h3><ul>{checklist.steps.filter(step=>step.id==='notifications').map(step=><StepRow key={step.id} step={step} slug={checklist.slug} optIns={optIns} onToggleOptIn={requestPermissionChange} onChanged={()=>router.refresh()} onBrowserVerified={refreshConnectionsInPlace} savingGroup={savingGroup} permissionNote={localGrantNote} workedAround={workedAround} onToggleWorkAround={toggleWorkAround}/>)}</ul></>}
 
-      {/* Optional quality layer at activation, where the user is deciding how
-          this agent should run. It never blocks activation. The same control also
-          lives in Setup so the decision is reversible later. */}
-      {!setupSurface && !checklist.creativeReviewRequired && <div className="mt-4">
+      {/* Setup renders the same repair preference under AI engine and quality check. */}
+      {!setupSurface && <div className="mt-4">
         <ImplexaJudgePolicy slug={checklist.slug} compact />
       </div>}
 

@@ -12,8 +12,16 @@ test('repair lifecycle distinguishes queued, running, and the exact repaired chi
     { phase: 'queued', nextRound: 1, repairedRunId: null });
   assert.deepEqual(judgeRepairState({ verdict: 'repair', repairRound: 0, requestStatus: 'consumed' }),
     { phase: 'running', nextRound: 1, repairedRunId: null });
-  assert.deepEqual(judgeRepairState({ verdict: 'repair', repairRound: 0, requestStatus: 'done', requestRunId: 'child', currentRunId: 'parent' }),
+  assert.deepEqual(judgeRepairState({ verdict: 'repair', repairRound: 0, requestStatus: 'done', lifecycleState: 'succeeded', requestRunId: 'child', currentRunId: 'parent' }),
     { phase: 'completed', nextRound: 1, repairedRunId: 'child' });
+});
+
+test('a closed request needs a successful repair lifecycle and a distinct result', () => {
+  const done = { verdict: 'repair', requestStatus: 'done', requestRunId: 'child', currentRunId: 'parent' };
+  assert.equal(judgeRepairState({ ...done, lifecycleState: 'failed' }).phase, 'failed');
+  assert.equal(judgeRepairState(done).phase, 'unavailable');
+  assert.equal(judgeRepairState({ ...done, lifecycleState: 'succeeded', requestRunId: 'parent' }).phase, 'unavailable');
+  assert.equal(judgeRepairState({ verdict: 'repair', readUnavailable: true }).phase, 'unavailable');
 });
 
 test('missing queue state and convergence limit stay visible instead of pretending work is running', () => {

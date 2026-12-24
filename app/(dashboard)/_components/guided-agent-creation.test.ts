@@ -545,7 +545,7 @@ test('two techniques on a single approved action retain separate examples, check
  assert.deepEqual(plan.decisions!.map(d=>[d.step,d.check]),[[2,1],[2,2]]);
  for(const d of plan.decisions!)assert.ok(r.text().includes(d.requires));
  for(const e of plan.evaluations!)assert.ok(r.text().includes(e.changedExpected));
- assert.match(r.text(), /separate review of the finished work, turn on Tukido Judge in Setup/);
+ assert.match(r.text(), /Tukido Judge automatically reviews the finished work in a separate session using your connected subscription/);
  assert.match(r.text(), /Automatic repairs are optional/);
  const wrong=structuredClone(data);
  wrong.turns[0].brief!.publicReferences![1].evidence!.uses[0].check=1;
@@ -599,3 +599,77 @@ for (const action of ['Plan local tool','Use as guide','Skip it']) {
   assert.equal(message.includes('Plan PeterL1n/RobustVideoMatting as a local tool'),action==='Plan local tool');
  });
 }
+
+// reviewSources outputs on replayed public API captures with a disposable signing key.
+const directorySearch=JSON.parse(readFileSync(new URL('../../../test/fixtures/creation-discovery.json',import.meta.url),'utf8'));
+async function chooseScope(r:any,scope:string){
+ const select=r.document.querySelector('#build-public-scope');
+ await r.act(()=>{
+  select.value=scope;
+  select.dispatchEvent(new r.window.Event('change',{bubbles:true}));
+ });
+}
+test('extended search preserves source attribution and steers a signed description-only draft',async t=>{
+ const {results}=directorySearch;
+ const {r,search,turns,searches}=await sourceView(t,[results,results]);
+ await type(r,'Make a marketing campaign plan.');
+ await r.click(r.getByText('Find public sources'));
+ await chooseScope(r,'expanded');
+ assert.match(r.text(),/Hugging Face models and Spaces/);
+ assert.deepEqual(searches,[]);
+ await search('marketing');
+ assert.deepEqual(searches,[{action:'sources',draftId:saved.draftId,topic:'marketing',include:'expanded'}]);
+ assert.equal(turns.length,0);
+ assert.match(r.text(),/Licenses and compatibility still need checking/);
+ for(const item of results.items){
+  const link=r.document.querySelector('a[href="'+item.url+'"]')!;
+  assert.equal(link.getAttribute('rel'),'noopener noreferrer');
+  assert.ok(link.closest('li')?.textContent?.includes(item.author));
+  assert.ok(link.closest('li')?.textContent?.includes(item.license||'License unknown'));
+ }
+ await r.click(r.getByText('Skip it'));
+ assert.deepEqual(turns,[]);
+ await r.click(r.getByText('Find public sources'));
+ await chooseScope(r,'expanded');
+ const focus=r.document.querySelector('input[aria-label="Steer the recommendation"]');
+ await r.act(()=>{
+  Object.getOwnPropertyDescriptor(r.window.HTMLInputElement.prototype,'value')!.set!.call(focus,'Prioritize a reusable template.');
+  focus!.dispatchEvent(new r.window.Event('input',{bubbles:true}));
+ });
+ await search('marketing');
+ await r.click(r.getByText('Make it'));
+ assert.equal(turns.length,1);
+ assert.ok(turns[0].message.includes('Prioritize a reusable template.'));
+ assert.ok(turns[0].message.endsWith('references v1 '+results.items.map((i:any)=>i.receipt).join('.')));
+ assert.doesNotMatch(turns[0].message,/guide\./);
+});
+test('restricted and unavailable sources have no approval action and are never described as empty',async t=>{
+ const {gated,partial}=directorySearch;
+ const {r,search,turns}=await sourceView(t,[gated,partial]);
+ await r.click(r.getByText('Find public sources'));
+ await chooseScope(r,'models');
+ await search('llama');
+ assert.match(r.text(),/restricted models require separate access/);
+ assert.doesNotMatch(r.text(),/No matching public sources|Make it|Add to message/);
+ await chooseScope(r,'expanded');
+ await search('marketing');
+ assert.match(r.text(),/Hugging Face Spaces search is unavailable/);
+ assert.doesNotMatch(r.text(),/No matching public sources|Make it|Add to message/);
+ assert.deepEqual(turns,[]);
+});
+test('source scope and provenance are checked before using any displayed link',()=>{
+ const {results}=directorySearch;
+ assert.equal(isSourceResults(results,'expanded'),true);
+ assert.equal(isSourceResults(results),false);
+ assert.equal(isSourceResults(review,'expanded'),false);
+ for(const modify of [
+  (i:any)=>{i.url='https://example.invalid';},
+  (i:any)=>{i.restriction='gated';},
+  (i:any)=>{i.version='wrong';},
+  (i:any)=>{i.provenance[0].url='file:///example';},
+ ]){
+  const malformed=structuredClone(results);
+  modify(malformed.items.find((i:any)=>i.kind==='space'));
+  assert.equal(isSourceResults(malformed,'expanded'),false);
+ }
+});

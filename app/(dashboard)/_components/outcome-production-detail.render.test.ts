@@ -416,7 +416,7 @@ test('the production trace is chronological and every entry names its agent', as
   try {
     const text = rendered.text();
     for (const label of ['Production started', 'Dispatched', 'Picked up', 'Output validated',
-      'Completed', 'Receipt recorded']) {
+      'Step settled', 'Receipt recorded']) {
       assert.ok(text.includes(label), `the trace shows "${label}"`);
     }
     // Node-scoped events are attributed; parent-level ones say so.

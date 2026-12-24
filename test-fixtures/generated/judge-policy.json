@@ -1,0 +1,37 @@
+{
+  "absent": {
+    "ok": true,
+    "mode": "observe",
+    "updatedAt": null
+  },
+  "off": {
+    "ok": true,
+    "mode": "off",
+    "updatedAt": "2026-11-20T01:00:00.000Z"
+  },
+  "observe": {
+    "ok": true,
+    "mode": "observe",
+    "updatedAt": "2026-11-20T01:00:00.000Z"
+  },
+  "every_run": {
+    "ok": true,
+    "mode": "every_run",
+    "updatedAt": "2026-11-20T01:00:00.000Z"
+  },
+  "unavailable": {
+    "ok": false,
+    "unavailable": true,
+    "error": "Synthetic read fault"
+  },
+  "save_observe": {
+    "ok": true,
+    "mode": "observe",
+    "updatedAt": "2026-11-20T01:00:00.000Z"
+  },
+  "save_every_run": {
+    "ok": true,
+    "mode": "every_run",
+    "updatedAt": "2026-11-20T01:00:00.000Z"
+  }
+}

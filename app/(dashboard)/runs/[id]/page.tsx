@@ -722,12 +722,12 @@ export default async function RunDetailPage({
   // with nothing to show can say WHY instead of a dead-end "No deliverable
   // recorded" (founder testing hit this on a watchdog force-close). Defensive
   // own-query: a pre-0101/0102 schema must never 42703 the whole page.
-  // Optional model review (0121), intentionally separate from the deterministic
-  // Completion Controller above. A missing migration/policy simply renders no card.
+  // The independent Judge and the delivery checks have separate evidence.
   let judgment: RunJudgment | null = null;
   let judgmentReadUnavailable = false;
   let judgmentPending = false;
   let repairRequest: JudgeRepairRequest | null = null;
+  let repairReadUnavailable = false;
   try {
     const { data: jr, error: judgmentError } = await supabase.from('run_judgments')
       .select('id, verdict, summary, criteria_results, evidence_refs, paths_taken, next_action, repair_prompt, repair_round, repair_limit, worker_executor, worker_model, judge_executor, judge_model, deterministic_verification, created_at, feedback')
@@ -746,10 +746,11 @@ export default async function RunDetailPage({
   }
   if (judgment?.id && judgment.verdict === 'repair') {
     try {
-      const { data: rr } = await supabase.from('run_requests')
+      const { data: rr, error } = await supabase.from('run_requests')
         .select('id, status, lifecycle_state, run_id, created_at').eq('judge_origin_judgment_id', judgment.id).limit(1).maybeSingle();
-      repairRequest = (rr as JudgeRepairRequest | null) || null;
-    } catch { /* 0122 not applied, or queue failed — the manual Continue fallback stays visible */ }
+      if (error) repairReadUnavailable = true;
+      else repairRequest = (rr as JudgeRepairRequest | null) || null;
+    } catch { repairReadUnavailable = true; }
   }
   // 'cancelled' is included alongside pending/consumed so the client can tell a
   // request that is genuinely still in flight apart from one that will NEVER
@@ -1314,9 +1315,11 @@ export default async function RunDetailPage({
               initialNote={judgment?.verdict === 'repair' ? (judgment.repair_prompt || judgment.next_action || '') : ''}
             /></WorkPageAction>);
   const judgmentPanel = <section className="finished-checks" aria-label="Checked before it reached you">{showFinishedReview&&<><h2 className="finished-checks-title">Checked before it reached you</h2>{(competencePacket.sources.verification!=='ready'||competencePacket.verification.receipts.length>0)&&<p className="finished-check-count">{competencePacket.sources.verification!=='ready'?'Recorded checks could not be loaded.':competencePacket.verification.receipts.length?competencePacket.verification.receipts.every(receipt=>['pass','fail'].includes(receipt.status))?`${competencePacket.verification.receipts.filter(receipt=>receipt.status==='pass').length} of ${competencePacket.verification.receipts.length} recorded checks passed`:`${competencePacket.verification.receipts.length} checks recorded`:'No checks recorded for this result.'}</p>}</>}{creativeGradeNotice && <p role="status" className="mb-4 text-reading text-state-needs">{showFinishedReview?creativeGradePlainNotice:creativeGradeNotice}</p>}
-        <RunJudgmentCard presentation={showFinishedReview?'finished':undefined} judgment={judgment} repairRequest={repairRequest} currentRunId={r.id}
+        <RunJudgmentCard presentation={showFinishedReview?'finished':undefined} judgment={judgment} repairRequest={repairRequest} repairReadUnavailable={repairReadUnavailable} currentRunId={r.id}
           finalOutputSha256={finalReviewArtifactSha256} reviewPending={judgmentPending} />
         {judgmentPending && <RunJudgmentPending requestStatus={judgeRequestStatus} createdAt={judgeRequestCreatedAt} />}
+        {showFinishedReview && !judgment && !judgmentPending && !judgmentReadUnavailable && !failedJudgeRetry && !creativeGradeNotice &&
+          <p className="text-reading text-ink-400">No final Judge verdict has been recorded for this result.</p>}
         {judgmentReadUnavailable && <p className="text-reading text-state-needs">Final review status is unavailable. Refresh to check it again.</p>}
         {failedJudgeRetry && (
           <section className="card border-amber-500/30" aria-label="Final review recovery">

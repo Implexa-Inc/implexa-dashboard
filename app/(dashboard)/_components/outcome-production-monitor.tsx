@@ -1,5 +1,7 @@
 'use client';
 
+import { productionStartMessage } from './implexa-judge-policy';
+
 /**
  * The production monitor: ONE parent, first — its state, budget, progress,
  * and blockers — with child activity expandable underneath and exactly one
@@ -21,7 +23,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Modal from './modal';
 import { ChatPageAction } from './tukido-chat-context';
-import { productionHold, shouldPollProduction, startOutcomePlan, type Production } from '@/lib/outcome-production';
+import { PRODUCTION_REVIEW_NOTICE, productionHold, shouldPollProduction, startOutcomePlan, type Production } from '@/lib/outcome-production';
 import type { FinalDeliverable, ProductionDocumentChoice, SavedOutcomePlan } from '@/lib/outcome-production-detail';
 import VerifiedArtifacts, { type VerifiedArtifact } from './verified-artifacts';
 
@@ -95,7 +97,7 @@ export default function OutcomeProductionMonitor({
   const [stopping, setStopping] = useState(false);
   const startInFlight=useRef(false);
   const [starting,setStarting]=useState(false);
-  const [startError,setStartError]=useState<string|null>(null);
+  const [startError,setStartError]=useState<React.ReactNode>(null);
   const [stopError, setStopError] = useState<string | null>(null);
   const choiceInFlight = useRef(false);
   const [selectedDocumentId, setSelectedDocumentId] = useState('');
@@ -169,18 +171,21 @@ export default function OutcomeProductionMonitor({
       if (result.confirmed) router.refresh();
       else if (result.stale) {setStartError('The saved plan changed. Refresh to see the current plan.');router.refresh();}
       else setStartError(result.refusal||'Couldn’t confirm the start. You can retry this saved plan.');
-    } catch {setStartError('Couldn’t confirm the start. You can retry this saved plan.');}
+    } catch (error) {setStartError(productionStartMessage(error, 'Couldn’t confirm the start. You can retry this saved plan.'));}
     finally {startInFlight.current=false;setStarting(false);}
   }
 
   const { budget, progress } = production;
   const terminalWithIncompleteOutcome = production.settled && production.state !== 'succeeded';
   const hold = productionHold(production);
-  const retrying = hold?.reasonCode === 'work_reconciliation_retrying';
-  const holdLabel = retrying ? 'Checking progress' : 'Needs you';
-  const blockerHeading = lateVideoRunId ? 'Original production status' : production.settled ? 'Production error' : retrying ? holdLabel : 'Waiting on you';
+  const judging = hold && hold.reasonCode.startsWith('work_judge_');
+  const holdLabel = hold?.label ?? 'Needs you';
+  const blockerHeading = lateVideoRunId ? 'Original production status' : production.settled ? 'Production error'
+    : holdLabel === 'Needs you' ? 'Waiting on you' : holdLabel;
   const needsAttention = Boolean(hold || (documentChoice && !choiceRecorded));
-  const holdAction = hold?.agentSlug && (hold.reasonCode === 'work_training_required'
+  const holdAction = judging && hold.runId
+    ? { label: 'Open step in Work', href: `/runs/${encodeURIComponent(hold.runId)}` }
+    : hold?.agentSlug && (hold.reasonCode === 'work_training_required'
     ? { label: 'Open Coach', href: `/training/${encodeURIComponent(hold.agentSlug)}` }
     : ['work_agent_setup_required', 'work_agent_version_changed'].includes(hold.reasonCode)
       ? { label: 'Open Setup', href: `/workflows/${encodeURIComponent(hold.agentSlug)}?tab=setup` } : null);
@@ -214,6 +219,8 @@ export default function OutcomeProductionMonitor({
 
       {production.state==='ready' && savedPlan && <section className="mt-4 space-y-3" aria-label="Saved plan">
         <ol className="list-decimal pl-5 text-reading">{savedPlan.agents.map((agent,index)=><li key={index}>{agent}</li>)}</ol>
+        {production.reviewRequired === true && <p className="text-secondary text-ink-300">{PRODUCTION_REVIEW_NOTICE}</p>}
+        {production.reviewRequired === undefined && <p className="text-secondary text-state-needs">Review requirements for this saved plan are unavailable.</p>}
         {savedPlan.missingInputs.length>0
           ? <p role="status">Needs {savedPlan.missingInputs.map(input=>input.replaceAll('_',' ')).join(', ')} before it can start.</p>
           : <button type="button" className="btn-primary" disabled={starting||stopping||confirmStop} onClick={()=>void startSavedPlan()}>
@@ -268,7 +275,7 @@ export default function OutcomeProductionMonitor({
         <div>
           <dt className="text-secondary uppercase tracking-wide text-ink-500">Progress</dt>
           <dd className="text-secondary text-ink-100 mt-1">
-            {progress.completedNodes} of {progress.totalNodes} steps {terminalWithIncompleteOutcome ? 'settled' : 'complete'}
+            {progress.completedNodes} of {progress.totalNodes} steps {terminalWithIncompleteOutcome || judging ? 'settled' : 'complete'}
           </dd>
         </div>
         <div>
@@ -288,9 +295,10 @@ export default function OutcomeProductionMonitor({
       )}
 
       {finalDeliverable && (
-        <div aria-label="Final deliverable" className="mt-5 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] p-4">
-          <h2 className="text-reading text-state-ok font-medium">
-            {finalDeliverable.filesTruncated ? 'Showing ' : ''}{finalFiles.length} final {finalFiles.length === 1 ? 'output' : 'outputs'}
+        <div aria-label={judging ? 'Files awaiting review' : 'Final deliverable'}
+          className={`mt-5 rounded-lg border p-4 ${judging ? 'border-amber-500/40' : 'border-emerald-500/40 bg-emerald-500/[0.06]'}`}>
+          <h2 className={`text-reading font-medium ${judging ? 'text-state-needs' : 'text-state-ok'}`}>
+            {finalDeliverable.filesTruncated ? 'Showing ' : ''}{finalFiles.length} {judging ? 'unapproved' : 'final'} {finalFiles.length === 1 ? 'output' : 'outputs'}
           </h2>
           <p className="text-secondary text-ink-400 mt-1">
             Produced by {finalDeliverable.agentName} (agent {finalDeliverable.ordinal + 1})
@@ -331,7 +339,7 @@ export default function OutcomeProductionMonitor({
             <li key={child.requestId || `${child.agentVersionId}:${child.order}`} className="border border-ink-800 rounded-lg p-4">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-secondary text-ink-100">{child.order + 1}. {child.agentName}</span>
-                <span className="text-secondary text-ink-400 capitalize">{child.state}</span>
+                <span className="text-secondary text-ink-400 capitalize">{judging && hold.runId === child.runId ? holdLabel : child.state}</span>
               </div>
               <p className="text-secondary text-ink-500 mt-1.5">
                 {child.spentCredits.toLocaleString()} of {child.budgetAllocationCredits.toLocaleString()} credits allocated
