@@ -20,7 +20,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { RECOVERABLE_STATES, deriveRecoveredWork } from './run-recovery.ts';
 
-const BACKEND_LIB = join(import.meta.dirname, '..', '..', 'implexa-backend', 'src', 'lib', 'run-recovery.js');
+const BACKEND_LIB = join(process.env.IMPLEXA_BACKEND_DIR || join(import.meta.dirname, '..', '..', 'implexa-backend'), 'src', 'lib', 'run-recovery.js');
 
 test('RECOVERABLE_STATES matches the backend exactly — stalled and failed, nothing else', () => {
   assert.deepEqual([...RECOVERABLE_STATES].sort(), ['failed', 'stalled']);

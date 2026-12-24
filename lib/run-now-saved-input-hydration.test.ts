@@ -315,8 +315,10 @@ test('every way verification can fail produces something the user can act on', (
 
 test('the pop-up seeds its run inputs from the setup it just loaded', () => {
   const src = readFileSync(new URL('../app/(dashboard)/_components/agent-actions.tsx', import.meta.url), 'utf8');
-  assert.match(src, /const savedInputs = readSavedRunInputs\(inputContract, runInputDefaults\);/,
-    'the defaults must be seeded where the setup is loaded — a helper nothing calls is how the blank form survived');
+  assert.match(src, /const savedInputs = readSavedRunInputs\(inputContract, publishedTarget \? \{\} : runInputDefaults\);/,
+    'ordinary runs use saved defaults. A published version check must never open a saved file from another version.');
+  assert.match(src, /setSavedInputValues\(savedInputs\.values\);\s*setInputDefaults\(savedInputs\.bindable\);/,
+    'the form must display the loaded values and use the bindable defaults');
   assert.match(src, /const inputBindings = resolveEffectiveInputs\(inputContract, inputDefaults, inputOverrides\);/,
     'one merged value feeds the gate, the payload and the controls, so they cannot disagree');
   assert.match(src, /const modalInputSessionId = inputSessionRef\.current \|\| crypto\.randomUUID\(\);[\s\S]*?void verifySavedFileInputs\(savedInputs\.filesToVerify, modalInputSessionId\);/,

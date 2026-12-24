@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {render} from '../lib/test/render.ts';
+import generated from '../test-fixtures/generated/agent-marketplace-slice1.json' with { type: 'json' };
 
 test('owner Training is a real destination and does not navigate or mutate on load',async()=>{
  const r=await render('agent-tabs.tsx',{active:'overview',panel:'Overview content',tabs:[{key:'overview',label:'Overview'},{key:'training',label:'Training',href:'/training/my-agent'},{key:'setup',label:'Setup'}]});
@@ -46,8 +47,15 @@ test('marketplace setup retains its configured inputs and exact acquisition writ
  try{const field=r.document.querySelector('input:not([type="checkbox"])');assert.ok(field);assert.ok(r.queryByText('Required inputs'));assert.equal(r.calls.backend.length,0);}finally{r.cleanup();}
 });
 
-test('unavailable evidence stays in Setup without a trust claim on Overview',async()=>{
- const r=await render('agent-resume.tsx',{agent});
- try{assert.equal(r.queryByText('Why you can trust it'),null);assert.equal(r.queryByText('Evidence and limits · unavailable'),null);}finally{r.cleanup();}
- const setup=await render('agent-resume.tsx',{agent,surface:'setup'});try{assert.ok(setup.queryByText('Evidence and limits'));assert.ok(setup.text().includes('unavailable'));}finally{setup.cleanup();}
+test('Overview drops the trust claim when evidence becomes unavailable and Setup retains the disclosure', async () => {
+ const r = await render('agent-resume.tsx', { agent: generated.ready });
+ try {
+  assert.match(r.text(), /Why you can trust it/);
+  const unavailable = { ...generated.ready, evidenceChannels: undefined };
+  await r.rerender({ agent: unavailable });
+  assert.doesNotMatch(r.text(), /Why you can trust it|Evidence and limits/);
+  assert.match(r.text(), /Evidence by source is unavailable for this version/);
+  await r.rerender({ agent: unavailable, surface: 'setup' });
+  assert.match(r.text(), /Evidence and limits · unavailable/);
+ } finally { r.cleanup(); }
 });
