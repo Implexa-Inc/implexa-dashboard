@@ -44,7 +44,7 @@ export function JudgeReviewRetry({ runId, judgmentId, finalOutputSha256, pending
       className="btn-secondary text-ui disabled:opacity-50">
       {busy ? 'Queuing review…' : pending || queued ? 'Review queued' : 'Retry review'}
     </button>
-    <p className="mt-1 text-secondary text-ink-500">Reviews this same video using your model subscription. The agent will not run again.</p>
+    <p className="mt-1 text-secondary text-ink-500">The Judge will review this result again using your model subscription. The agent will not run again.</p>
     {error && <p role="alert" className="mt-2 text-secondary text-state-fail">{error}</p>}
   </div>;
 }
