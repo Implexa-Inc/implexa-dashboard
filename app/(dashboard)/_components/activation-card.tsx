@@ -1159,6 +1159,22 @@ function ActivationForm({
           answers[field.key]=value;
         }
       }
+      const routing = inlineReview.origin ? await callBackend(
+        '/api/v2/agents/'+encodeURIComponent(chatRun.slug)+'/executor?reviewVersion='+encodeURIComponent(chatRun.versionId)
+          +'&source='+encodeURIComponent(chatRun.source),{jwt:session.access_token}) : null;
+      if (inlineReview.origin && (routing?.ok!==true || routing.chatRouting!==true ||
+          routing.versionId!==chatRun.versionId || ![null,'claude','codex'].includes(routing.requiredExecutor) ||
+          !['auto','claude','codex'].includes(routing.executorPreference))) return finishChat('preflight_failed');
+      const required = routing?.requiredExecutor;
+      if (required && routing.executorPreference!=='auto' && required!==routing.executorPreference)
+        return finishChat('setup_required');
+      const effective = required || routing?.executorPreference;
+      if (required) {
+        const name = required==='codex' ? 'Codex' : 'Claude';
+        defaults.unshift('This version requires '+name+'. '+(required!==inlineReview.origin
+          ? 'Approve only if you want to run this job in '+name+' from this chat. ' : '')+'Your execution preference will stay unchanged.');
+      }
+      if (!live()) return;
       if (mac) {
         const access = await readChatRun(chatRun,'access');
         if (!live() || !access || typeof access.mac!=='boolean') return finishChat('access_unavailable');
@@ -1169,19 +1185,15 @@ function ActivationForm({
           onMacAccessReady(true);
         }
       } else if (!status.routeResolved) return finishChat('access_unavailable');
-      const routing = inlineReview.origin ? await callBackend(
-        '/api/v2/agents/'+encodeURIComponent(chatRun.slug)+'/executor',{jwt:session.access_token}) : null;
-      if (inlineReview.origin && (routing?.ok!==true || routing.chatRouting!==true ||
-          !['auto','claude','codex'].includes(routing.executorPreference))) return finishChat('preflight_failed');
       if (!live()) return;
       const confirmation = await readChatRun(chatRun,'authorize',undefined,{
-        executorPreference:routing?.executorPreference,
+        executorPreference:effective,
         groups, activate:!isActive, mac, rentalCents:rentalCents??0, version:chatVersion??null, defaults,
         privileged:!!(runtimeTarget || requiredTier2.length || settings || checkKeys || setupTarget.requiredRouteClass!=='headless')
       });
       if (!live() || !confirmation) return;
-      if (inlineReview.origin && confirmation.executor !== (routing.executorPreference==='auto'
-          ? inlineReview.origin : routing.executorPreference)) return finishChat('preflight_failed');
+      if (inlineReview.origin && confirmation.executor !== (effective==='auto'
+          ? inlineReview.origin : effective)) return finishChat('preflight_failed');
       if (mac) {
         const opened = await bridge?.openAgentSetup?.(setupTarget);
         return finishChat(opened?.ok?'mac_permission_required':'access_unavailable');

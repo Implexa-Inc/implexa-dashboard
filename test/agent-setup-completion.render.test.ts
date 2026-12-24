@@ -191,7 +191,8 @@ async function reviewFromChat(mode = 'ready') {
       startRunInputPreparation:async()=>{preparations++;return {ok:true};},
     },
     backend:path=>path==='/api/v2/me/run-admission'?{ok:true,admitted:true}
-      :path.endsWith('/executor')?{ok:true,executorPreference:'auto',chatRouting:true}
+      :path.includes('/executor?reviewVersion=')?{ok:true,executorPreference:mode==='inline-conflict'?'claude':'auto',
+        requiredExecutor:['inline-conflict','inline-required'].includes(mode)?'codex':null,versionId:version,chatRouting:true}
       :path==='/api/v2/me/run-requests'?{ok:true,preparing:true,preparation:{id:'synthetic-preparation'}}
       :path.startsWith('/api/v2/agent-training/agents/')?{ok:true,home:{
         agent:{currentVersionId:version},
@@ -375,4 +376,23 @@ test('after in-chat capability consent the Mac is rechecked and the same run pro
     assert.equal(decisions[0].mac,false);
     assert.equal(requests().length,1);
   }finally{r.cleanup();}
+});
+
+test('a version-specific executor is disclosed before approval and a conflicting user pin stops before consent',async()=>{
+  for (const mode of ['inline-conflict','inline-required']) {
+    const {r,actions,decisions,requests}=await reviewFromChat(mode);
+    try {
+      await flush(r);
+      if (mode==='inline-conflict') {
+        assert.deepEqual(actions,['peek','finish']);
+        assert.equal(decisions[0].state,'setup_required');
+      } else {
+        assert.equal(decisions[0].executorPreference,'codex');
+        assert.match(decisions[0].defaults[0],/requires Codex/);
+        // Desktop fixture confirms Claude. Never accept that stale engine.
+        assert.equal(decisions[1].state,'preflight_failed');
+      }
+      assert.equal(requests().length,0);
+    } finally {r.cleanup();}
+  }
 });
