@@ -965,7 +965,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // card mirrored, so a note typed-but-not-saved before clicking Run is carried;
     // else the saved note. loadedStandingNote tracks the SAVED baseline for dirty
     // detection on submit.
-    const draft = getAgentNoteDraft(slug);
+    const draft = chatRun ? undefined : getAgentNoteDraft(slug);
     setLoadedStandingNote(note);
     setStandingNote(!proposal && !publishedTarget && draft !== undefined ? draft : note);
     // The per-run note + attachments are ONE-OFF (they ride the run-request, not the
@@ -1119,7 +1119,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           setMsg('Tukido couldn’t confirm your settings were saved. Try again before opening Claude.');
           return;
         }
-        clearAgentNoteDraft(slug); // persisted — drop the cross-component draft
+        if (!chatRun) clearAgentNoteDraft(slug); // persisted — drop the cross-component draft
         if (dontShowAgain) markSetupCollapsed(slug);
       }
       if (pauseIfVersionChanged() || pauseIfManagedSetupChanged() || runStatusUnavailable.current) return;
@@ -1164,13 +1164,13 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           rememberPlan: plan => { attempt.plan = plan; },
         });
         specialistAttempt.current = null;
-        writeRunNoteDraft(slug, '');
+        if (!chatRun) writeRunNoteDraft(slug, '');
         setRunNote('');
         setInputOverrides({});
         setDeferredSelections({});
         inputSessionRef.current = null;
         setInputSessionId(null);
-        try { sessionStorage.removeItem(`implexa:run-inputs:${slug}:${specialistRunVersion}`); } catch { /* private mode */ }
+        try { if (!chatRun) sessionStorage.removeItem(`implexa:run-inputs:${slug}:${specialistRunVersion}`); } catch { /* private mode */ }
         setShowSetupModal(false);
         notifyRunActivity();
         router.push(`/runs/productions/${id}`);
@@ -1362,6 +1362,12 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         const current = (await supabase.auth.getUser()).data.user;
         if (pauseIfVersionChanged()) return;
         if (!current || current.id !== session?.user.id) throw Error('Sign in again to confirm this rental.');
+        // The review can expire while the price dialog is open. Consume
+        // once before the first order write, never after accepting a price.
+        if (chatRun && (current.id !== chatRun.ownerId || !(await takeChatApproval()))) {
+          setState('idle');
+          return;
+        }
         const {data, error} = await supabase.rpc('confirm_marketplace_rental', {
           p_version: workflowVersionId, p_cents: rentalCents, p_confirmation: crypto.randomUUID(),
         });
@@ -1418,7 +1424,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       }
       if (pauseIfVersionChanged() || pauseIfManagedSetupChanged()) return;
       try {
-        if (chatRun && (session?.user.id !== chatRun.ownerId || !(await takeChatApproval()))) {
+        if (chatRun && !rentalOrderId && (session?.user.id !== chatRun.ownerId || !(await takeChatApproval()))) {
           setState('idle');
           return;
         }
@@ -2514,7 +2520,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           Start with settings collapsed next time (they stay one click away)
         </label>
       )}
-      {!publishedTarget&&!proposal&&presentation==='dock'&&!selectedSpecialists.length&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&!needsWorkCapture&&!rentalCents&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
+      {!chatRun&&!publishedTarget&&!proposal&&presentation==='dock'&&!selectedSpecialists.length&&!trainingTest&&!pendingUpdate&&!observingOpenRun&&!betaTrial&&!needsWorkCapture&&!rentalCents&&<details className="mt-5 text-secondary"><summary>More run options</summary><div className="mt-3 space-y-2"><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='queue'} onChange={()=>setPreRunMode('queue')}/>Run automatically</label><label className="flex items-center gap-2"><input type="radio" name="run-mode" checked={preRunMode==='watch'} onChange={()=>setPreRunMode('watch')}/>Open in a session to watch</label></div></details>}
       </fieldset>
       {statusUnavailable && <p role="status" className="mt-3 text-reading text-ink-300">You can run once Setup is ready. Your inputs are still here.</p>}
       {!workCaptureRuntimeReady && <p role="status" className="mt-3 text-reading text-ink-300">Open this agent in the updated Tukido Desktop app to capture a Work delivery.</p>}
