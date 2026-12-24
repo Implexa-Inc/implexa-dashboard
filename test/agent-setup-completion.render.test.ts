@@ -125,3 +125,134 @@ test('an optional-only preferences card is readable without implying required an
  const r=await render('agent-setup-card.tsx',{slug:'ready-agent'},{auth,backend:()=>({schema:[optional],answers:{caption:'Small'},missing:[],complete:true,needs_setup:false,ready_to_run:true})});
  try{await flush(r);assert.ok(r.queryByText('Your preferences'));assert.ok(r.queryByText('Remembered for next time.'));assert.equal(r.queryByText('Questions this agent needs answered'),null);assert.equal(r.calls.backend.filter(c=>(c.init as any)?.method==='POST').length,0);}finally{r.cleanup();}
 });
+
+// Recorded from get_workflow_setup, resolveSetup, Desktop projectSetup,
+// prepareRun and readRun using the same synthetic workflow and real file picker.
+const chat = JSON.parse(readFileSync(new URL('../lib/test/fixtures/chat-run.json', import.meta.url), 'utf8'));
+async function reviewFromChat(mode = 'ready') {
+  const { target, setup, contract, digest } = chat;
+  const actions:string[] = [];
+  const version = target.versionId;
+  const ready = { ok: true, routeResolved: true, permissionsReady: true };
+  let preparations = 0;
+  let macReady = mode !== 'mac';
+  const shell = mode==='shell';
+  const r = await render('activation-card.tsx', {
+    ...props, chatRun: target, chatVersion: 17,
+    checklist: { ...checklist, slug:target.slug, source:target.source, state:'active', requiresLocal:true,
+      managedRuntimeSetup:!shell, setupContext:{...checklist.setupContext,versionId:version,
+        ...(mode==='mac' && {needsComputerUse:true,requiredRouteClass:'computer_use'}),
+        ...(shell && {requiredGroups:['shell'],missingRequiredGroups:['shell']})},
+      ...(mode==='missing' && {blockingQuestions:2,readyToRun:false}),
+      ...(shell && {state:'created',requiresLocal:false,stepsLeft:1,commandApprovalAccountId:accountId,
+        steps:[{id:'permissions',status:'todo',title:'Permissions',cta:'Review',detail:'Allow commands.',data:{
+          items:[{tier:2,group:'shell',label:'Run commands',reusableCommandApproval:true,agentOnlyCommandConsent:true,granted:false}],
+        }}]}) },
+    runInputs: { workflowVersionId:version, inputContract:contract, inputContractDigest:digest },
+  }, {
+    exportName:'ActivationCard',auth,
+    bridge: {
+      agentSetupReadiness:async()=>({...ready,permissionsReady:macReady}),prepareInstalledAgentRuntime:async()=>({ok:true}),
+      openAgentSetup:async (context:any)=>{assert.equal(context.versionId,version);macReady=true;return {ok:true};},
+      commandApproval:async(input:any)=>{assert.equal(input.operation,'check');return {ok:true};},
+      executionMachineId:async()=>'synthetic-machine',
+      pickRunInput:assert.fail, pickDeferredRunInput:assert.fail,
+      readRunDraft: async ({action,sessionId,...actual}:any)=>{
+        assert.equal(JSON.stringify(actual),JSON.stringify(target));
+        actions.push(action);
+        if (mode==='expired' || (mode==='decline' && action==='bind' && actions.filter(v=>v==='bind').length===1)) return chat.expired;
+        if (action==='consume') assert.equal(sessionId,chat.bind.sessionId);
+        return chat[action];
+      },
+      startRunInputPreparation:async()=>{preparations++;return {ok:true};},
+    },
+    backend:path=>path==='/api/v2/me/run-admission'?{ok:true,admitted:true}
+      :path==='/api/v2/me/run-requests'?{ok:true,preparing:true,preparation:{id:'synthetic-preparation'}}
+      :path.startsWith('/api/v2/agent-training/agents/')?{ok:true,home:{
+        agent:{currentVersionId:version},
+        successorProjection:{contractVersion:'agent-training-successor-projection.v1',activeVersionId:version,eligiblePredecessor:null},
+        managerTrainingRequirements:{contractVersion:'manager-reference-training-readiness.v1',
+          scope:'workflow_version_quality_references',workflowVersionId:version,classified:false,
+          requiredPairs:[],fulfilledPairs:[],missingPairs:[],readiness:'not_applicable',reason:null},
+      }}:path===`/api/v2/agents/${target.slug}/setup?source=${target.source}`?(mode==='missing'?chat.missing:setup):{ok:true},
+  });
+  await flush(r);
+  return {r,actions,started:()=>preparations,requests:()=>r.calls.backend.filter(c=>c.path==='/api/v2/me/run-requests')};
+}
+test('chat answers reach a single attended run preparation, with no re-entry, automatic job or path disclosure', async()=>{
+  const {r,actions,started,requests}=await reviewFromChat();
+  try {
+    const text=()=>r.document.body.textContent || '';
+    assert.match(text(),/recording\.mp4/);
+    assert.deepEqual(actions,['peek','bind']);
+    assert.equal(requests().length,0);
+    const approve=r.getByText('Approve and run') as HTMLButtonElement;
+    assert.equal(approve.disabled,false,text());
+    await r.click(approve);
+    await flush(r);
+    assert.equal(requests().length,1,text());
+    const serialized=JSON.stringify(requests()[0].init);
+    for (const value of ['Spring trailer','local','sport','Square','Preserve the intro',chat.bind.attachments[0].selection.selectionId]) {
+      assert.ok(serialized.includes(value),serialized);
+    }
+    assert.doesNotMatch(serialized,/old brief|\/Users\/|filePath|td_/);
+    assert.equal(started(),1);
+    assert.equal(actions.filter(a=>a==='consume').length,1);
+  } finally {r.cleanup();}
+});
+test('expired or declined chat input cannot start work and only an explicit check reopens file consent',async()=>{
+  for (const mode of ['expired','decline']) {
+    const {r,actions,requests}=await reviewFromChat(mode);
+    try {
+      if (mode==='decline') {
+        assert.equal((r.getByText('Approve and run') as HTMLButtonElement).disabled,true);
+        await r.click(r.getByText('Check inputs again'));
+        await flush(r);
+        assert.deepEqual(actions,['peek','bind','bind']);
+        assert.match(r.document.body.textContent||'',/recording\.mp4/);
+      } else assert.deepEqual(actions,['peek']);
+      assert.equal(requests().length,0);
+    } finally {r.cleanup();}
+  }
+});
+
+test('missing setup accepts the brief once and keeps file paths out of reusable answers', async()=>{
+  const {r,actions,requests}=await reviewFromChat('missing');
+  try {
+    assert.deepEqual(actions,['peek']);
+    const values=Array.from(r.document.querySelectorAll('input,textarea,select')).map((el:any)=>el.value);
+    assert.ok(values.includes('Spring trailer'),JSON.stringify(values));
+    assert.ok(values.includes('Families'));
+    assert.ok(!values.includes('recording.mp4'));
+    assert.equal((r.getByText('Save answers') as HTMLButtonElement).disabled,false);
+    assert.equal(requests().length,0);
+  }finally{r.cleanup();}
+});
+test('chat automatically presents only the agent command choice, grants nothing on arrival and binds consent to the version',async()=>{
+  const {r,requests}=await reviewFromChat('shell');
+  try {
+    const writes=()=>r.calls.backend.filter(c=>(c.init as any).method==='POST');
+    assert.equal(writes().length,0);
+    assert.equal(r.document.querySelector('[role="dialog"] input[type="checkbox"]'),null);
+    await r.click(r.getByText('Allow commands for this agent'));
+    await flush(r);
+    assert.equal(writes().length,1,r.document.body.textContent||'');
+    assert.equal(writes()[0].path,'/api/v2/agents/synthetic-test/activate');
+    const {body}=writes()[0].init as any;
+    assert.equal(body.shellConsent,'agent_only');
+    assert.equal(body.expectedVersionId,chat.target.versionId);
+    assert.equal(requests().length,0);
+  }finally{r.cleanup();}
+});
+test('computer use routes through Mac setup and resumes the same review on focus without an automatic run',async()=>{
+  const {r,actions,requests}=await reviewFromChat('mac');
+  try {
+    assert.deepEqual(actions,['peek']);
+    await r.click(r.document.querySelector('[data-computer-use-setup]') as HTMLButtonElement);
+    await r.act(()=>r.window.dispatchEvent(new r.window.Event('focus')));
+    await flush(r);
+    assert.deepEqual(actions,['peek','bind']);
+    assert.match(r.document.body.textContent||'',/recording\.mp4/);
+    assert.equal(requests().length,0);
+  }finally{r.cleanup();}
+});
