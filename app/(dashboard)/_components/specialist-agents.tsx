@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { PRODUCTION_REVIEW_NOTICE } from '@/lib/outcome-production';
 import { useEffect, useState } from 'react';
 import { SPECIALIST_WORK_LIMIT, setSpecialist, type SpecialistOption, type SpecialistWorkTerms } from '@/lib/agent-specialists';
 
@@ -83,6 +84,7 @@ export function RunSpecialists({ primaryVersionId, options, terms = [], selected
     {picked.length > 0 && <section aria-label="Your team for this run" className="my-3 space-y-2 text-secondary">
       <p className="font-medium">Your lead agent and {picked.length} {picked.length === 1 ? 'specialist' : 'specialists'}</p>
       <ul>{picked.map(option => <li key={option.versionId}>{option.name} · {option.slot}</li>)}</ul>
+      <p>{PRODUCTION_REVIEW_NOTICE}</p>
       <p>Team limit of {SPECIALIST_WORK_LIMIT} Work credits and $0 for paid providers.
         {minimum && <> At least {minimum} Work credits if all selected agents start.</>} The final charge is unknown.</p>
       <button type="button" disabled={disabled || busy} className="underline" onClick={() => onSelect([])}>Use the lead agent only</button>

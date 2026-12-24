@@ -31,7 +31,7 @@ function clock(iso: string | null): string | null {
   return Number.isFinite(parsed.getTime()) ? parsed.toLocaleString() : null;
 }
 
-export default function OutcomeHandoffRow({ handoff }: { handoff: ProductionHandoff }) {
+export default function OutcomeHandoffRow({ handoff, reviewHold }: { handoff: ProductionHandoff; reviewHold?: string }) {
   const producer = `Agent ${handoff.producerOrdinal + 1}`;
   const consumer = `Agent ${handoff.consumerOrdinal + 1}`;
   const validated = handoff.validationStatus === 'validated';
@@ -47,14 +47,14 @@ export default function OutcomeHandoffRow({ handoff }: { handoff: ProductionHand
   return (
     <section
       aria-label={`Handoff from agent ${handoff.producerOrdinal + 1} to agent ${handoff.consumerOrdinal + 1}`}
-      className={`rounded-lg border px-4 py-3 ${STATE_TONE[handoff.state]}`}
+      className={`rounded-lg border px-4 py-3 ${STATE_TONE[reviewHold ? 'blocked' : handoff.state]}`}
     >
       <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-secondary">
         <li className="text-ink-200">
           {producer}{handoff.producerAgentName ? ` — ${handoff.producerAgentName}` : ''}
           {' '}
           <span className="text-ink-400">
-            {handoff.state === 'pending' ? 'still running' : handoff.state === 'blocked' && !validated ? 'did not succeed' : 'completed'}
+            {reviewHold ? reviewHold : handoff.state === 'pending' ? 'still running' : handoff.state === 'blocked' && !validated ? 'did not succeed' : 'completed'}
           </span>
         </li>
 
@@ -73,14 +73,14 @@ export default function OutcomeHandoffRow({ handoff }: { handoff: ProductionHand
 
         <li aria-hidden="true" className="text-ink-500">→</li>
         <li className="text-ink-200">
-          {handoff.state === 'accepted'
+          {reviewHold ? 'Handoff on hold' : handoff.state === 'accepted'
             ? `handed to ${consumer}${handoff.consumerAgentName ? ` — ${handoff.consumerAgentName}` : ''}`
             : handoff.state === 'validated'
               ? `waiting for ${consumer}`
               : `${consumer} ${handoff.state === 'pending' ? 'not dispatched yet' : 'released'}`}
         </li>
 
-        {handoff.state === 'accepted' && (
+        {!reviewHold && handoff.state === 'accepted' && (
           <>
             <li aria-hidden="true" className="text-ink-500">→</li>
             <li className="text-ink-400">

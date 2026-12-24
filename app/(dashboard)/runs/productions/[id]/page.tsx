@@ -21,6 +21,7 @@
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
+import { productionHold } from '@/lib/outcome-production';
 import { loadOutcomeProductionDetail } from '@/lib/outcome-production-load';
 import OutcomeProductionMonitor from '../../../_components/outcome-production-monitor';
 import OutcomeNodeSection from '../../../_components/outcome-node-section';
@@ -37,6 +38,9 @@ export default async function OutcomeProductionPage({ params }: { params: { id: 
 
   const load = await loadOutcomeProductionDetail(params.id, session.access_token);
   if (load.status === 'not_found') notFound();
+  const hold = load.status === 'ok' ? productionHold(load.detail) : null;
+  const heldStep = load.status === 'ok' && hold?.runId && hold.reasonCode.startsWith('work_judge_')
+    ? load.detail.nodes.find(node => node.execution.runId === hold.runId)?.ordinal : undefined;
   const receipt = load.status === 'unavailable' ? null : load.receipt
     ? <OutcomeWorkItem receipt={load.receipt} />
     : load.receiptStatus === 'unavailable' && (
@@ -104,10 +108,10 @@ export default async function OutcomeProductionPage({ params }: { params: { id: 
                   .map((handoff) => (
                     <OutcomeHandoffRow
                       key={`${handoff.producerOrdinal}->${handoff.consumerOrdinal}`}
-                      handoff={handoff}
+                      handoff={handoff} reviewHold={handoff.producerOrdinal === heldStep ? hold?.label : undefined}
                     />
                   ))}
-                <OutcomeNodeSection node={node} />
+                <OutcomeNodeSection node={node} reviewHold={node.ordinal === heldStep ? hold?.label : undefined} />
               </div>
             ))}
 

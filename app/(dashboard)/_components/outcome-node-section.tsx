@@ -49,12 +49,12 @@ function duration(ms: number | null): string | null {
   return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
 }
 
-export default function OutcomeNodeSection({ node }: { node: ProductionNode }) {
+export default function OutcomeNodeSection({ node, reviewHold }: { node: ProductionNode; reviewHold?: string }) {
   const { execution } = node;
   // A live or failed node earns the reader's attention on arrival; a quietly
   // completed one does not, or a two-agent production opens as a wall of steps.
   const [open, setOpen] = useState(nodeNeedsAttention(node));
-  const label = NODE_STATE_LABELS[execution.state] || execution.state;
+  const label = reviewHold || NODE_STATE_LABELS[execution.state] || execution.state;
   const decisionLabel = execution.state==='waiting_for_input'?'Provide input'
     : execution.state==='waiting_for_review'?'Review request':null;
 
@@ -89,7 +89,7 @@ export default function OutcomeNodeSection({ node }: { node: ProductionNode }) {
             {node.taskLabel ? ` · ${node.taskLabel}` : ''}
           </p>
         </div>
-        <span className={`flex-none inline-block rounded-full border px-2.5 py-0.5 text-secondary font-medium ${stateTone(execution.state)}`}>
+        <span className={`flex-none inline-block rounded-full border px-2.5 py-0.5 text-secondary font-medium ${stateTone(reviewHold ? 'waiting_for_review' : execution.state)}`}>
           {label}
         </span>
       </div>
@@ -121,7 +121,7 @@ export default function OutcomeNodeSection({ node }: { node: ProductionNode }) {
               parent released it — calling that "Completed" would imply work
               happened. */}
           <dt className="text-secondary uppercase tracking-wide text-ink-500">
-            {execution.grantState === 'released' ? 'Released' : 'Completed'}
+            {execution.grantState === 'released' ? 'Released' : 'Run ended'}
           </dt>
           <dd className="text-secondary text-ink-200 mt-0.5">
             {clock(execution.completedAt) || '—'}

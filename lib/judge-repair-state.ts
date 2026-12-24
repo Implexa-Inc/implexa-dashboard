@@ -33,11 +33,11 @@ export async function readJudgeReviewAge(
   return data[0].at;
 }
 
-export type JudgeRepairPhase = 'none' | 'limit_reached' | 'queued' | 'running' | 'completed' | 'queue_failed';
+export type JudgeRepairPhase = 'none' | 'limit_reached' | 'queued' | 'running' | 'completed' | 'queue_failed' | 'unavailable' | 'failed';
 
 export function judgeRepairState({
   verdict, repairRound = 0, requestStatus = null, requestRunId = null,
-  currentRunId = null, maxRounds = 2,
+  currentRunId = null, maxRounds = 2, lifecycleState = null, readUnavailable = false,
 }: {
   verdict?: string | null;
   repairRound?: number | null;
@@ -45,14 +45,21 @@ export function judgeRepairState({
   requestRunId?: string | null;
   currentRunId?: string | null;
   maxRounds?: number;
+  lifecycleState?: string | null;
+  readUnavailable?: boolean;
 }): { phase: JudgeRepairPhase; nextRound: number; repairedRunId: string | null } {
   const round = typeof repairRound === 'number' && Number.isFinite(repairRound) ? Math.max(0, repairRound) : 0;
   if (verdict !== 'repair') return { phase: 'none', nextRound: round, repairedRunId: null };
   if (round >= maxRounds) return { phase: 'limit_reached', nextRound: round, repairedRunId: null };
+  if (readUnavailable) return { phase: 'unavailable', nextRound: round + 1, repairedRunId: null };
   if (requestStatus === 'pending') return { phase: 'queued', nextRound: round + 1, repairedRunId: null };
   if (requestStatus === 'consumed') return { phase: 'running', nextRound: round + 1, repairedRunId: null };
-  if (requestStatus === 'done' && requestRunId && requestRunId !== currentRunId) {
+  if (requestStatus === 'done' && lifecycleState === 'failed') {
+    return { phase: 'failed', nextRound: round + 1, repairedRunId: null };
+  }
+  if (requestStatus === 'done' && lifecycleState === 'succeeded' && requestRunId && requestRunId !== currentRunId) {
     return { phase: 'completed', nextRound: round + 1, repairedRunId: requestRunId };
   }
+  if (requestStatus === 'done') return { phase: 'unavailable', nextRound: round + 1, repairedRunId: null };
   return { phase: 'queue_failed', nextRound: round + 1, repairedRunId: null };
 }

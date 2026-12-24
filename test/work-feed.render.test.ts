@@ -349,3 +349,18 @@ test('Work uses the same recorded project check on active and stalled runs', asy
     } finally { r.cleanup(); }
   }
 });
+
+import judge from '../test-fixtures/generated/production-judge.json' with {type:'json'};
+
+test('team reviews in progress stay out of Needs you while repair and review holds require attention', async t => {
+ const r=await render(feedFile,base,{exportName:'WorkList',fetch:fetchRows([]),backend:()=>({items:[]})});
+ t.after(r.cleanup);
+ for(const kind of ['pending','repair','review','unavailable'] as const){
+  const production={...judge.monitor,blockers:[judge[kind]]};
+  await r.rerender({...base,productions:{status:'ready',productions:[production]}});
+  const active=kind==='pending';
+  assert.equal(list(r,active?'needs':'running').length,0);
+  assert.equal(list(r,'delivered').length,0);
+  assert.ok(body(r,active?'running':'needs').includes(judge[kind].detail));
+ }
+});

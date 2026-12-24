@@ -1,5 +1,7 @@
 'use client';
 
+import { productionStartMessage } from './implexa-judge-policy';
+
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -121,7 +123,7 @@ export default function OutcomeEntry() {
   const [verificationProgress, setVerificationProgress] = useState<RunInputProgress | null>(null);
   const [cancelingVerification, setCancelingVerification] = useState(false);
   const [verificationSurface, setVerificationSurface] = useState<'inputs' | 'plan'>('inputs');
-  const [startError, setStartError] = useState<string | null>(null);
+  const [startError, setStartError] = useState<React.ReactNode>(null);
   const reqId = useRef(0);
   const inputSessionId = useRef<string | undefined>(undefined);
   const pickerInFlight = useRef(false);
@@ -445,8 +447,8 @@ export default function OutcomeEntry() {
       } else {
         setStartError(result.refusal || UNCONFIRMED_START_COPY);
       }
-    } catch {
-      if (current()) setStartError(UNCONFIRMED_START_COPY);
+    } catch (error) {
+      if (current()) setStartError(productionStartMessage(error, UNCONFIRMED_START_COPY));
     } finally {
       startInFlight.current = false;
       setStarting(false);

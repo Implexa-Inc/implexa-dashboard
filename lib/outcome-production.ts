@@ -94,6 +94,12 @@ export type PlanNode = {
 };
 
 export type OutcomePlan = {
+  pairSetup?: {
+    resources: 'checked' | 'unclassified';
+    destinationReview: 'external_access_declared' | 'executor_unverified';
+    commands: boolean;
+    matting: boolean;
+  };
   digest: string;
   contract_version: string;
   scorer_version: string;
@@ -164,7 +170,8 @@ export type Production = {
   quality: OutcomeQuality;
   budget: { reservedCredits: number; spentCredits: number; maxBudgetCredits: number };
   progress: { completedNodes: number; totalNodes: number };
-  blockers: Array<{ reasonCode: string; detail: string; agentSlug?: string }>;
+  reviewRequired?: boolean;
+  blockers: Array<{ reasonCode: string; detail: string; agentSlug?: string; runId?: string }>;
   canCancel: boolean;
   children: ProductionChild[];
 };
@@ -540,6 +547,21 @@ export function parsePlanResponse(v: unknown, agents: OutcomeHandoffAgent[] = []
     if (intent.agent_handoff && (plan.nodes.length!==2
       || plan.nodes[0].workflow_version_id!==intent.agent_handoff.producer_version_id
       || plan.nodes[1].workflow_version_id!==intent.agent_handoff.consumer_version_id)) return null;
+    // A preflight observation is advisory and expires. Never use it as
+    // authority to launch, infer local-only execution or render arbitrary text.
+    if (v.pairSetup !== undefined) {
+      const setup = v.pairSetup;
+      if (!intent.agent_handoff || intent.agent_handoff.specialist_version_ids || plan.nodes.length !== 2
+          || !isObj(setup) || setup.ok !== true || setup.localProcessingVerified !== false
+          || (setup.resources !== 'checked' && setup.resources !== 'unclassified')
+          || (setup.destinationReview !== 'external_access_declared' && setup.destinationReview !== 'executor_unverified')
+          || typeof setup.commands !== 'boolean' || !Array.isArray(setup.runtimes) || setup.runtimes.length !== 2
+          || !setup.runtimes.every(value => value === null || str(value))) return null;
+      plan.pairSetup = {
+        resources: setup.resources, destinationReview: setup.destinationReview, commands: setup.commands,
+        matting: setup.runtimes.includes('github-matting.v1'),
+      };
+    }
     const handoffs = intent.specialist_handoffs;
     if (handoffs) {
       const primary = plan.nodes.at(-1);
@@ -599,12 +621,15 @@ export function parseProduction(v: unknown): Production | null {
   const p = v.progress;
   if (!isObj(p) || !num(p.completedNodes) || !num(p.totalNodes)) return null;
   if (typeof v.canCancel !== 'boolean') return null;
+  if (v.reviewRequired !== undefined && typeof v.reviewRequired !== 'boolean') return null;
   if (!Array.isArray(v.blockers)) return null;
   const blockers: Production['blockers'] = [];
   for (const raw of v.blockers) {
     if (!isObj(raw) || !str(raw.reasonCode) || !str(raw.detail)) return null;
     if (raw.agentSlug !== undefined && (!str(raw.agentSlug) || raw.agentSlug.length > 240)) return null;
+    if (raw.runId !== undefined && (!str(raw.runId) || !UUID.test(raw.runId))) return null;
     blockers.push({ reasonCode: raw.reasonCode, detail: raw.detail,
+      ...(typeof raw.runId === 'string' && { runId: raw.runId }),
       ...(typeof raw.agentSlug === 'string' && { agentSlug: raw.agentSlug }) });
   }
   if (!Array.isArray(v.children)) return null;
@@ -614,8 +639,14 @@ export function parseProduction(v: unknown): Production | null {
     if (!child) return null;
     children.push(child);
   }
+  for (const blocker of blockers) {
+    if (!blocker.reasonCode.startsWith('work_judge_')) continue;
+    if (v.settled || v.reviewRequired === false) return null;
+    if (blocker.runId && children.filter(child => child.runId === blocker.runId && child.state === 'settled').length !== 1) return null;
+  }
   return {
     id: v.id, workItemId: v.workItemId, state: v.state, settled: v.settled,
+    ...(typeof v.reviewRequired === 'boolean' && { reviewRequired: v.reviewRequired }),
     ...(typeof v.activityAt==='string'&&Number.isFinite(Date.parse(v.activityAt))&&{activityAt:v.activityAt}),
     planId, planDigest,
     goal: v.goal, quality: v.quality,
@@ -742,23 +773,43 @@ export function canStartPlan(plan: OutcomePlan): boolean {
   return plan.unresolved_missing_assets.length === 0;
 }
 
-/**
- * Whether the monitor should keep re-reading this production.
- *
- * Unsettled work changes while the user watches — children finish and real
- * money moves — so a page that never re-reads shows a snapshot that quietly
- * becomes a lie. Settled work never changes again, so polling it is pure noise.
- */
+export const PRODUCTION_REVIEW_NOTICE = 'Tukido Judge checks each step using your connected subscription. Only work that passes goes to the next agent. If you previously turned off review for an agent, enable it in Setup before starting. Review alone never authorizes automatic repairs.';
+
+// Work and the open monitor must agree on whether a person is needed. The
+// server supplies the detail and is the sole authority for the hold.
 export function productionHold(production: Production) {
   if (production.settled) return undefined;
-  return production.blockers.find(({ reasonCode }) => [
-    'work_training_required', 'work_agent_setup_required', 'work_agent_version_changed',
-    'work_machine_required', 'work_storage_required', 'work_reconciliation_retrying',
-  ].includes(reasonCode));
+  for (const blocker of production.blockers) {
+    switch (blocker.reasonCode) {
+      case 'work_judge_pending': return { ...blocker, label: 'Waiting for Judge review', automatic: true };
+      case 'work_judge_repair': return { ...blocker, label: 'Repair needed', automatic: false };
+      case 'work_judge_review': return { ...blocker, label: 'Held for your review', automatic: false };
+      case 'work_judge_unavailable': return { ...blocker, label: 'Judge review unavailable', automatic: false };
+      case 'work_reconciliation_retrying': return { ...blocker, label: 'Checking progress', automatic: true };
+      case 'work_training_required':
+      case 'work_agent_setup_required':
+      case 'work_agent_version_changed':
+      case 'work_machine_required':
+      case 'work_storage_required':
+        return { ...blocker, label: 'Needs you', automatic: false };
+    }
+  }
 }
 
+/** Unsettled work keeps polling, including during Judge review and repairs. */
 export function shouldPollProduction(production: Production): boolean {
   return !production.settled;
+}
+
+export class ProductionReviewRefusal extends Error {
+  readonly setupHref: string | null;
+  constructor(reason: 'work_judge_opted_out' | 'work_judge_unavailable', agentSlug?: unknown) {
+    super(reason === 'work_judge_opted_out'
+      ? 'An agent has an earlier review opt-out. Turn on automatic review in Setup before starting this production.'
+      : 'Tukido couldn’t check automatic review settings. Check Setup before starting this production.');
+    this.setupHref = typeof agentSlug === 'string' && /^[a-z0-9][a-z0-9_-]{0,239}$/i.test(agentSlug)
+      ? `/workflows/${encodeURIComponent(agentSlug)}?tab=setup#quality-review` : null;
+  }
 }
 
 /** Both the new-work composer and a reopened plan use the same start receipt. */
@@ -768,6 +819,10 @@ export async function startOutcomePlan(productionId: string, expectedPlanDigest:
     body:JSON.stringify({action:'start',productionId,expected_plan_digest:expectedPlanDigest}),
   });
   const body = await response.json().catch(()=>null);
+  if (response.status === 422 && body?.ok === false
+      && (body.reason === 'work_judge_opted_out' || body.reason === 'work_judge_unavailable')) {
+    throw new ProductionReviewRefusal(body.reason, body.agentSlug);
+  }
   const returnedId = typeof body?.productionId==='string' ? body.productionId : body?.production?.id;
   const confirmed = response.ok && body?.ok === true && returnedId === productionId;
   // The same start can be replayed for an executing or already settled plan.

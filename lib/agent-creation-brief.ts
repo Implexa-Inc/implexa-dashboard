@@ -3,13 +3,20 @@ export type GithubProjectSource={contractVersion:'github-project-source.v1';owne
  selection?:{label:string;defaultOption:string;repositoryOption:string}};
 export type EvaluationCase={step:number;check:number;setup:string;fact:string;expected:string;changedFact:string;changedExpected:string;missingExpected:string};
 export type PlaybookPlan={steps:string[];decisions?:PlanDecision[];evaluations?:EvaluationCase[];operations?:string[];localRuntime?:'none'|'python-image-processing.v1'|'python-map-render.v1'|'blender-render.v1'|'github-visual.v1'|'github-documents.v1'|'github-matting.v1';githubSource?:GithubProjectSource|null;runInputs?:Array<{key:string;label:string;collection:'start'|'after_review';kind:string;required?:boolean}>;reviewAfterStep?:number;reviewPoints?:Array<{afterStep:number;question:string}>;sources:Array<{name:string;purpose:string;domain:string;routes:string[];browserRead?:{url:string;visibleText:string[]}}>;checks:string[]};
-export type PublicReference={name:string;author:string;description:string;url:string} & (
+export const discoveryKeys={method:'methods',repository:'repositories',model:'models',space:'spaces',curated:'curated',mcp:'mcp'} as const;
+type Credit={kind:keyof typeof discoveryKeys;author:string;url:string;version:string;license:string|null};
+type Metadata={planningOnly:true;version:string;license:string|null;restriction:'license_unknown'|'license_review';provenance:Credit[]};
+export type PublicReference={name:string;author:string;description:string;url:string} & Partial<Metadata> & (
  | {kind:'method';digest:string}
  | {kind:'repository';license:string;stars:number;commit:string}
+ | ({kind:'curated';license:string;stars:number;commit:string}&Metadata)
+ | ({kind:'model'|'space'|'mcp'}&Metadata)
 );
 export type SuggestedReference=PublicReference & {receipt:string};
 type SourceStatus='ok'|'unavailable'|'skipped';
-export type SourceResults={ok:true;methods:SourceStatus;repositories:SourceStatus;items:SuggestedReference[]};
+export type SourceResults={ok:true;methods:SourceStatus;repositories:SourceStatus;items:SuggestedReference[];
+ models?:SourceStatus;spaces?:SourceStatus;mcp?:SourceStatus;curated?:SourceStatus;
+ observed?:PublicReference[];withheld?:Array<Credit & {name:string;restriction:'gated'}>};
 export type PlanDecision={step:number;appliesWhen?:string;practice?:{sample:string;compare:string};requires:string;when:string;then:string;otherwise:string;unknown:string;check:number};
 type GuideEvidence={path:string|null;digest:string;uses:{line:number;step:number;check:number}[]};
 export type CreationBrief={name:string;goal:string;inputs:string[];outputs:string[];plan?:PlaybookPlan;publicReferences?:Array<PublicReference & {step:number;evidence?:GuideEvidence}>;tools:Array<{name:string;requirement:'required'|'preferred'}>};
@@ -24,32 +31,61 @@ export type CreationDraftRead={ok:true;contractVersion:'agent-creation-brief.v1'
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 const text=(v:unknown,n:number):v is string=>typeof v==='string'&&v.length<=n;
 const strings=(v:unknown,n:number):v is string[]=>Array.isArray(v)&&v.every(x=>text(x,n));
+const indexedLink=(url:string)=>/^https:\/\/(?:github\.com|(?:www\.)?skills\.sh|agentskills\.io)\/[a-zA-Z0-9_./@-]+$/.test(url);
+function metadataLink(item:any){
+ const {name,author,kind,url,version}=item;
+ if(![name,author].every(v=>/^[a-z0-9_][a-z0-9_.-]*$/i.test(v))||!text(url,320)||url.includes('..'))return false;
+ return kind==='mcp'?/^[a-z0-9][a-z0-9.+_-]{0,63}$/i.test(version)
+   &&url==='https://registry.modelcontextprotocol.io/v0.1/servers/'+author+'%2F'+name+'/versions/'+version:
+   (kind==='model'||kind==='space')&&/^[a-f0-9]{40}$/.test(version)
+   &&url==='https://huggingface.co/'+(kind==='space'?'spaces/':'')+author+'/'+name+'/tree/'+version;
+}
 function validPublicReferences(items:any):items is PublicReference[] {
  if(!Array.isArray(items))return false;
  for(const item of items){
   if(!item||!text(item.name,120)||!item.name.trim()||!text(item.author,80)||!item.author.trim()||
-    !text(item.description,200)||!item.description.trim()||!text(item.url,320)||item.url.includes('..')||
-    !/^https:\/\/(?:github\.com|(?:www\.)?skills\.sh|agentskills\.io)\/[a-zA-Z0-9_./@-]+$/.test(item.url))return false;
+    !text(item.description,200)||!item.description.trim()||!text(item.url,320)||item.url.includes('..'))return false;
+  if(item.planningOnly===true){
+   if(!text(item.version,64)||!item.version.trim()||(item.license!==null&&!text(item.license,80))||
+     item.restriction!==(item.license?'license_review':'license_unknown')||
+     !Array.isArray(item.provenance)||!item.provenance.length||item.provenance.length>48||
+     !item.provenance.some((p:any)=>p?.url===item.url&&p.kind===item.kind&&p.author===item.author&&p.license===item.license)||
+     !item.provenance.every((p:any)=>p&&p.version===item.version&&text(p.author,80)&&text(p.url,320)&&!p.url.includes('..')
+       &&(p.license===null||text(p.license,80))&&(p.kind==='method'&&item.kind==='method'?indexedLink(p.url):
+        p.url===item.url&&p.author===item.author&&(p.kind===item.kind||
+          ['repository','curated'].includes(item.kind)&&['repository','curated'].includes(p.kind)))))return false;
+  }else if(item.planningOnly!==undefined||item.provenance!==undefined||item.restriction!==undefined||
+     !['method','repository'].includes(item.kind))return false;
   if(item.kind==='method'){
-   if(!text(item.digest,64)||!/^[a-f0-9]{64}$/.test(item.digest))return false;
-  }else if(item.kind==='repository'){
-   if(!text(item.commit,40)||!/^[a-f0-9]{40}$/.test(item.commit)||
+   if(!indexedLink(item.url)||!text(item.digest,64)||!/^[a-f0-9]{64}$/.test(item.digest)||item.planningOnly&&item.version!==item.digest)return false;
+  }else if(item.kind==='repository'||item.kind==='curated'){
+   if(!indexedLink(item.url)||!text(item.commit,40)||!/^[a-f0-9]{40}$/.test(item.commit)||item.planningOnly&&item.version!==item.commit||
      item.url!=='https://github.com/'+item.author+'/'+item.name+'/tree/'+item.commit||
      !Number.isSafeInteger(item.stars)||item.stars<0||!text(item.license,80)||!item.license.trim())return false;
-  }else return false;
+  }else if(!metadataLink(item))return false;
  }
  return new Set(items.map(item=>item.url)).size===items.length;
 }
-export function isSourceResults(value:any):value is SourceResults{
- return value?.ok===true&&['ok','unavailable','skipped'].includes(value.methods)&&['ok','unavailable','skipped'].includes(value.repositories)
-  &&validPublicReferences(value.items)&&value.items.every((item:any)=>
-   (item.kind==='method'?value.methods:value.repositories)==='ok'&&typeof item.receipt==='string'&&/^[A-Za-z0-9_-]{100,4096}$/.test(item.receipt));
+function signed(items:any):items is SuggestedReference[]{
+ return validPublicReferences(items)&&items.every((item:any)=>typeof item.receipt==='string'&&/^[A-Za-z0-9_-]{100,4096}$/.test(item.receipt));
+}
+export function isSourceResults(value:any,scope='all'):value is SourceResults{
+ const extended=['expanded','models','spaces','curated','mcp'].includes(scope);
+ if(value?.ok!==true||!signed(value.items)||extended!==Array.isArray(value.withheld))return false;
+ if(extended){
+  if(value.items.length>8||value.withheld.length>8||!value.withheld.every((r:any)=>r?.kind==='model'&&r.restriction==='gated'
+   &&!r.receipt&&text(r.name,120)&&text(r.author,80)&&text(r.version,40)&&metadataLink(r)&&(r.license===null||text(r.license,80))))return false;
+  if(value.observed!==undefined&&(!validPublicReferences(value.observed)||value.items.length||!Object.values(value).includes('unavailable')))return false;
+ }
+ const providers=extended?Object.values(discoveryKeys):['methods','repositories'];
+ return providers.every(k=>['ok','unavailable','skipped'].includes(value[k])&&((scope==='expanded'||scope==='all'||scope===k)===(value[k]!=='skipped')))
+   &&value.items.every((item:SuggestedReference)=>!!item.planningOnly===extended&&value[discoveryKeys[item.kind]]==='ok');
 }
 export type PrivatePlan={selectedProject?:string;draftId:string;brief:string;topic:string;items:SuggestedReference[]};
 export function isPrivatePlan(value:any):value is PrivatePlan{
  return id(value?.draftId)&&text(value.brief,2000)&&!!value.brief.trim()&&!value.brief.includes(appendix)
   &&text(value.topic,99)&&/^[a-z][a-z0-9]+( [a-z0-9]+)*$/.test(value.topic)
-  &&isSourceResults({ok:true,methods:'ok',repositories:'ok',items:value.items})&&value.items.length>0
+  &&signed(value.items)&&value.items.length>0&&value.items.every((i:SuggestedReference)=>!!i.planningOnly===!!value.items[0].planningOnly)
   &&(value.selectedProject===undefined||(typeof value.selectedProject==='string'
     &&/^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_][a-z0-9_.-]{0,99}$/i.test(value.selectedProject)
     &&!value.selectedProject.includes('..')&&value.items.some((i:SuggestedReference)=>i.kind==='repository'
@@ -61,7 +97,7 @@ const appendix='\n\nTukido public references v1 ';
 export function appendReferences(message:string,items:SuggestedReference[]|null,readGuides=false){
  if(message.includes(appendix))throw Error('Remove the reserved public references line and use Find public sources.');
  if(!items)return message;
- return message+appendix+(items.length?(readGuides?'guide.':'')+items.map(item=>item.receipt).join('.'):'clear');
+ return message+appendix+(items.length?(readGuides&&!items.some(item=>item.planningOnly)?'guide.':'')+items.map(item=>item.receipt).join('.'):'clear');
 }
 export function visibleCreationMessage(message:string){
  const start=message.lastIndexOf(appendix);
@@ -126,6 +162,7 @@ function validDecisions(plan:PlaybookPlan){
 function validEvidence(ref:any,plan:PlaybookPlan){
  const e=ref.evidence;
  if(e===undefined)return true;
+ if(ref.planningOnly)return false;
  if(!e||!text(e.digest,64)||!/^[a-f0-9]{64}$/.test(e.digest))return false;
  if(ref.kind==='method'){
   if(e.path!==null||e.digest!==ref.digest)return false;

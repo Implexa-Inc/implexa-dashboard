@@ -234,6 +234,7 @@ export function WorkList({view,needs,queue,names,reviewDetails,warning,productio
       const choice=production.blockers.some(block=>block.reasonCode==='document_choice_required');
       const hold=productionHold(production);
       if(choice)addNeed({...row,detail:'Choose a file to continue',action:'Choose'});
+      else if(hold?.automatic)runningRows.push({...row,detail:hold.detail,action:'View',phase:'running',status:'running'});
       else if(hold)addNeed({...row,detail:hold.detail,action:'View'});
       else if(production.state==='running'&&!production.settled)runningRows.push({...row,detail:'Multi-agent work',action:'View',phase:'running',status:'running',
         progress:{value:production.progress.completedNodes,total:production.progress.totalNodes}});

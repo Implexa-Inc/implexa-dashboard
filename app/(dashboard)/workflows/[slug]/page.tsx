@@ -628,7 +628,7 @@ export default async function WorkflowDetailPage({
       </div>
 
 
-      <details className="proof-disclosure agent-how-it-runs"><summary>AI engine and quality check</summary><AgentExecutorPreference slug={workflow.slug}/><ImplexaJudgePolicy slug={workflow.slug} required={checklist?.creativeReviewRequired}/></details>
+      <details id="quality-review" open={judgePolicy === 'off' || judgeUnavailable} className="proof-disclosure agent-how-it-runs"><summary>AI engine and quality check</summary><AgentExecutorPreference slug={workflow.slug}/><ImplexaJudgePolicy slug={workflow.slug}/></details>
       {canCheckPublication && (workflow.version ?? 0) > 1 &&
         <Link className="block mb-5 text-reading underline"
           href={`/workflows/${encodeURIComponent(workflow.slug)}?source=generated&checkPublished=1`}>
@@ -674,7 +674,7 @@ export default async function WorkflowDetailPage({
           marketplace={marketplaceAgent ? { agent: marketplaceAgent, familyId: workflow.id, versionId: workflow.workflow_version_id } : undefined}
           title={<AgentNameEditor slug={workflow.slug} source={workflow.source} initialName={workflow.name} editable={true}/>}
           description={workflow.job || workflow.description}
-          byline={<><span>{marketplaceAgent?.creatorHandle?'Creator @'+marketplaceAgent.creatorHandle:canTrain?'Built by you':marketplaceAgent?`Trained by ${marketplaceAgent.builder.name}`:checklist?.requiresLocal?'Runs on your computer':'Agent'}</span><span>·</span><span>{workflow.activity.run_count} recorded runs</span>{typeof workflow.version==='number'&&<><span>·</span><span data-testid="active-version">Version {workflow.version}</span></>}{!checklist?.creativeReviewRequired && judgePolicy === 'observe' && <><span>·</span><span title="Reviews each run without changing or rerunning it">Judge on</span></>}{judgePolicy === 'every_run' && <><span>·</span><span title="Reviews and may rerun one repair using your subscription">Judge on · may repair</span></>}{workflow.unproven&&<><span>·</span><span>Not proven by runs yet</span></>}</>}
+          byline={<><span>{marketplaceAgent?.creatorHandle?'Creator @'+marketplaceAgent.creatorHandle:canTrain?'Built by you':marketplaceAgent?`Trained by ${marketplaceAgent.builder.name}`:checklist?.requiresLocal?'Runs on your computer':'Agent'}</span><span>·</span><span>{workflow.activity.run_count} recorded runs</span>{typeof workflow.version==='number'&&<><span>·</span><span data-testid="active-version">Version {workflow.version}</span></>}{!judgeUnavailable && judgePolicy === 'off' && <><span>·</span><span>Previous review opt-out</span></>}{!judgeUnavailable && judgePolicy === 'every_run' && <><span>·</span><span title="Tukido may rerun the agent using your subscription">Automatic repairs allowed</span></>}{workflow.unproven&&<><span>·</span><span>Not proven by runs yet</span></>}</>}
           actions={workflow.recipient_private_install ? null : <ShareAgentButton key={workflow.id} id={workflow.id} slug={workflow.slug}
             canPublish={canTrain && workflow.source === 'generated'} invitationVersionId={workflow.private_invitation_version_id}/>}
           more={<>
@@ -732,7 +732,7 @@ export default async function WorkflowDetailPage({
               {lifecycleUnavailable && (
                 <li>Run and edit status unavailable — a queued edit may still exist, so another run or edit is paused.</li>
               )}
-              {judgeUnavailable && <li>Judge policy unavailable — whether a second model reviews this agent is unknown.</li>}
+              {judgeUnavailable && <li>Review and repair settings are unavailable.</li>}
               {gradeUnavailable && <li>Track record unavailable — this is not the same as having no runs.</li>}
               {runsUnavailable && <li>Run history unavailable — the Runs tab is not showing an empty history, it is showing none.</li>}
               {schedulesUnavailable && <li>Schedule unavailable — we could not read whether this agent runs on a clock.</li>}

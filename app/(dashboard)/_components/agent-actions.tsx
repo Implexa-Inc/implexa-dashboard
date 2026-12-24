@@ -1,5 +1,7 @@
 'use client';
 
+import { productionStartMessage } from './implexa-judge-policy';
+
 /**
  * <AgentActions /> — the agent detail page's primary actions, replacing the old
  * clipboard-only "copy run command" (which made the user do the journey by hand).
@@ -186,7 +188,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // ONE gate expression. Optional preferences never stop a run.
   const blocking = blockingQuestions ?? pendingQuestions;
   const [state, setState] = useState<RunState>(inFlight ?? 'idle');
-  const [msg, setMsg] = useState(
+  const [msg, setMsg] = useState<React.ReactNode>(
     inFlight === 'running' ? 'Your agent is running…'
       : inFlight === 'queued' ? 'Queued. Waiting for the agent to start…'
       : '');
@@ -1104,7 +1106,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         setConfirmedVersion(null);
       } else await doQueue(perRunNote || undefined);
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Could not save your input. Try again.');
+      setMsg(productionStartMessage(e, e instanceof Error ? e.message : 'Could not save your input. Try again.'));
     } finally {
       specialistStarting.current = false;
       setSetupSaving(false);
@@ -1948,12 +1950,13 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     >
       {publishedTarget && <div className="mb-4 space-y-1 text-reading text-ink-200">
         <p>Testing published version {activeVersionNumber}. These inputs apply to this run only.</p>
-        {/* Setup stores the agent preference. A release may independently require grading. */}
         <p className={publishedTarget.judgePolicy === 'observe' || publishedTarget.judgePolicy === 'off' ? 'text-ink-300' : 'text-state-needs'}>
-          {publishedTarget.judgePolicy === 'every_run' ? 'Judge on. Automatic repairs may use more of your subscription.'
-            : publishedTarget.judgePolicy === 'observe' ? 'Judge on. Automatic repairs are off.'
-            : publishedTarget.judgePolicy === 'off' ? 'Automatic repairs are off. This version may still require a Judge review.'
-            : 'Judge and repair settings could not be verified.'}
+          {publishedTarget.judgePolicy === 'off'
+            ? 'You previously turned off automatic review. This version may still require grading. Automatic repairs are off.'
+            : publishedTarget.judgePolicy === 'observe' || publishedTarget.judgePolicy === 'every_run'
+              ? <>Tukido Judge automatically reviews finished work using your subscription.{' '}
+                  {publishedTarget.judgePolicy === 'every_run' ? 'Automatic repairs may use more of your subscription.' : 'Automatic repairs are off.'}</>
+              : 'Review and repair settings could not be verified.'}
         </p>
       </div>}
       {observingOpenRun && preRunMode === 'queue' && (

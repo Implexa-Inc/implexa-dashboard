@@ -585,7 +585,7 @@ export const TRACE_LABELS: Record<string, string> = {
   child_dispatched: 'Dispatched',
   child_engine_selected: 'Picked up',
   child_artifact_validated: 'Output validated',
-  child_settled: 'Completed',
+  child_settled: 'Step settled',
   child_document_selected: 'Document chosen',
   child_dispatch_released: 'Released',
   cancel_requested: 'Stop requested',

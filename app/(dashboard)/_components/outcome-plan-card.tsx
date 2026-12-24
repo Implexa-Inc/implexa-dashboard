@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  canStartPlan, formatMinor,
+  canStartPlan, formatMinor, PRODUCTION_REVIEW_NOTICE,
   type NoEligible, type OutcomeIntent, type OutcomePlan, type PlanOutcome,
 } from '@/lib/outcome-production';
 import type { RunInputProgress } from './run-attachments';
@@ -61,7 +61,7 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
   onProvideInput: (kind: string) => void;
   starting: boolean;
   providingInput: boolean;
-  startError: string | null;
+  startError: React.ReactNode;
   verificationProgress?: RunInputProgress | null;
   cancelingVerification?: boolean;
   onCancelVerification?: () => void;
@@ -73,6 +73,7 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
   savedPlanHref?: string;
   inputLabels?: ReadonlyMap<string, string>;
 }) {
+  const setup = plan.pairSetup;
   const startable = canStartPlan(plan) && !instructionsDirty && !instructionsError;
   const ceiling = intent.consequential_action_ceiling;
   const missingInputs = plan.unresolved_missing_assets.length > 0;
@@ -115,6 +116,21 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
           </li>
         ))}
       </ol>
+
+      {intent.agent_handoff && !intent.agent_handoff.specialist_version_ids && (
+        <section aria-label="Combination checks" className="mt-4 space-y-2 rounded-lg border border-ink-800 p-4 text-secondary text-ink-300">
+          <h4 className="font-medium text-ink-200">Before you use this pair</h4>
+          <p>{setup
+            ? setup.resources === 'checked'
+              ? 'Both agents met their computer requirements when this plan was prepared.'
+              : 'Desktop reported compatible tools for both agents. Other resource requirements are unspecified.'
+            : 'Check both agents in Setup on the computer holding your file.'}</p>
+          {setup?.commands && <p>Command access is enabled for this plan. Check each agent’s permissions in Setup.</p>}
+          {setup?.matting && <p>PeterL1n/RobustVideoMatting uses the MobileNetV3 model. Review its GPL-3.0 repository license and model terms. The cut needs one H.264 video and one AAC track in MP4. Desktop checks the actual streams.</p>}
+          <p>{setup?.destinationReview === 'external_access_declared' && 'This pair declares access to external tools or sites. '}Local-only processing is unverified. Check where data can go before sharing a sensitive file.</p>
+          <p>For a first test, choose a small sample you can share. Review the handoff, finished result and Judge verdict in Work before reusing this pair.</p>
+        </section>
+      )}
 
       <div className="mt-4 rounded-lg border border-ink-800 p-4">
         <p className="text-secondary font-medium text-ink-200">Plan limits</p>
@@ -185,6 +201,7 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
       )}
 
       {startError && <p role="status" className="mt-3 text-reading text-state-fail">{startError}</p>}
+      {startable && <p className="workspace-decision-copy">{PRODUCTION_REVIEW_NOTICE}</p>}
       {startable && <button type="button" onClick={onStart} disabled={starting} className="btn-primary">{starting ? 'Starting…' : 'Start production'}</button>}
       {canApplyInstructions && <button type="button" onClick={onApplyRunInstructions} className="btn-primary">Apply instructions to plan</button>}
       {savedPlanLink}
@@ -201,7 +218,7 @@ export default function OutcomePlanCard({ outcome, onStart, onProvideInput, star
   onProvideInput: (kind: string) => void;
   starting: boolean;
   providingInput: boolean;
-  startError: string | null;
+  startError: React.ReactNode;
   verificationProgress?: RunInputProgress | null;
   cancelingVerification?: boolean;
   onCancelVerification?: () => void;
