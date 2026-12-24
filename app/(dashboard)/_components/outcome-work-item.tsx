@@ -85,8 +85,9 @@ export default function OutcomeWorkItem({ receipt }: { receipt: ProductionReceip
         {receipt.childReceipts.map((child) => (
           <li key={child.requestId || child.runId || `step:${child.order}`} className="text-secondary text-ink-400">
             Step {child.order + 1}: {child.costCredits.toLocaleString()} credits ·
-            {' '}verification: <span className="text-ink-300">{child.verification.replace(/_/g, ' ')}</span> ·
-            {' '}judge: <span className="text-ink-300">{child.judge.replace(/_/g, ' ')}</span>
+            {' '}Automatic check {child.verification === 'complete_unverified' ? 'inconclusive'
+              : child.verification === 'verified_complete' ? 'passed' : child.verification.replace(/_/g, ' ')} ·
+            {' '}Judge {child.judge === 'pass' ? 'passed' : child.judge === 'fail' ? 'failed' : child.judge.replace(/_/g, ' ')}
           </li>
         ))}
       </ul>
