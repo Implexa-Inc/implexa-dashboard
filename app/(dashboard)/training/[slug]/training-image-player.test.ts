@@ -3,8 +3,18 @@ import assert from 'node:assert/strict';
 import {render} from '../../../../lib/test/render.ts';
 
 test('disabled image annotation also prevents starting a voice capture',async()=>{
- const calls:any[]=[],r=await render('../training/[slug]/training-image-player.tsx',{ownerId:'11111111-1111-4111-8111-111111111111',sourceId:'source',image:'data:image/png;base64,aW1hZ2U=',timeMs:0,text:'',disabled:true,onChange:()=>{},onDone:()=>{}},{bridge:{trainerCommentaryContractVersion:'1',reviewRecorder:async(op:string,args:any)=>{calls.push({op,args});return {ok:false};}}});
- try{const button=[...r.document.querySelectorAll('button')].find(button=>button.textContent?.includes('Add a voice note'))!;assert.equal(button.disabled,true);await r.click(button);assert.deepEqual(calls.filter(call=>call.op!=='listVoiceNotes'),[],'disabled annotation permits only read-only saved-note recovery, never capture or mutation');for(const call of calls)assert.deepEqual(JSON.parse(JSON.stringify(call.args)),{sourceRef:'source',expectedOwnerId:'11111111-1111-4111-8111-111111111111'});}finally{r.cleanup();}
+ const calls:any[]=[],props={ownerId:'11111111-1111-4111-8111-111111111111',sourceId:'source',image:'data:image/png;base64,aW1hZ2U=',timeMs:0,text:'',disabled:true,onChange:()=>{},onDone:()=>{}};
+ const r=await render('../training/[slug]/training-image-player.tsx',props,{bridge:{trainerCommentaryContractVersion:'1',reviewRecorder:async(op:string,args:any)=>{calls.push({op,args});return {ok:false};}}});
+ try{
+  const button=r.document.querySelector<HTMLButtonElement>('button[aria-label="Add a voice note"]');
+  assert.ok(button);
+  assert.equal(button.disabled,true);
+  await r.click(button);
+  assert.deepEqual(calls.map(call=>call.op),['listVoiceNotes'],'disabled annotation permits only read-only saved-note recovery, never capture or mutation');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0].args)),{sourceRef:'source',expectedOwnerId:props.ownerId});
+  await r.rerender({...props,disabled:false});
+  assert.equal(button.disabled,false,'the connected recorder is available once annotation is enabled');
+ }finally{r.cleanup();}
 });
 
 test('a reopened image keeps its original spatial mark when the trainer edits the note',async()=>{

@@ -135,7 +135,7 @@ test('the retained schedule/stall limits carry truncation — fetch limit+1, sli
 
 test('the Work and Connections all-clears require a complete read', () => {
   const work = read('app/(dashboard)/work/_components/work-feed.tsx');
-  assert.match(work, /!hasRows\s*&&\s*!loading\s*&&\s*!waitingOnHistory\s*&&\s*!unread\s*&&\s*!capped/);
+  assert.match(work, /!visibleRows\.length\s*&&\s*!loading\s*&&\s*!waitingOnHistory\s*&&\s*!unread\s*&&\s*!capped\s*&&\s*<p\b[^>]*>\{emptyCopy\}/);
   const connections = read('app/(dashboard)/connections/page.tsx');
   assert.match(connections, /!\w+\.partial\s*&&\s*!\w+\.truncated|&& !warning/);
 });

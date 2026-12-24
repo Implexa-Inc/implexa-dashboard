@@ -37,8 +37,8 @@ test('the Setup card mirrors its note into the shared draft on every edit', () =
 test('the Run-now pop-up seeds the standing note from the draft, falling back to the saved note', () => {
   const src = readFileSync(join(process.cwd(), 'app', '(dashboard)', '_components', 'agent-actions.tsx'), 'utf8');
   assert.match(src, /const draft = getAgentNoteDraft\(slug\)/, 'must read the draft');
-  assert.match(src, /setStandingNote\(draft !== undefined \? draft : note\)/,
-    'a live unsaved draft wins; else the saved note (undefined draft, NOT falsy — an empty draft is a real cleared note)');
+  assert.match(src, /setLoadedStandingNote\(note\);\s*setStandingNote\(!proposal && !publishedTarget && draft !== undefined \? draft : note\)/,
+    'only a normal run inherits the live draft, including a cleared note. Keep the saved note as the comparison baseline.');
 });
 
 test('submit saves the standing note via __agent_note and clears the draft — one-off note never touches it', () => {

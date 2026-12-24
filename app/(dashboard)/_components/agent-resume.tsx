@@ -164,6 +164,9 @@ export default function AgentResume({ agent,surface='page',proposalAccountId,det
     <div role="status" className="mt-5 rounded-md border border-amber-500/30 bg-amber-500/10 p-4 text-secondary text-state-needs">Free audition settings are unavailable, so no setting can be changed.</div>
   ) : null;
   const hasEvidence=evidenceChannels.status==='ready'&&EVIDENCE_CHANNEL_KEYS.some(key=>{const channel=evidenceChannels.channels[key];return channel.status!=='unavailable'&&EVIDENCE_TYPE_KEYS.some(type=>channel.evidence[type].status==='evidence_available'&&channel.evidence[type].count>0);});
+  const evidenceWarning = evidenceChannels.status !== 'ready' && (
+    <p role="status" className="mt-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-reading text-state-needs">Evidence by source is unavailable for this version, so none is shown. {evidenceChannels.reason}</p>
+  );
   const evidenceSection=<>        <details className="proof-disclosure md:col-span-2"><summary>Evidence and limits{evidenceChannels.status!=='ready'?' · unavailable':''}</summary><div className="mt-5">        <section className="md:col-span-2">
           <h2 className="text-ui font-semibold uppercase tracking-wide text-ink-300">Evidence by source</h2>
           <p className="mt-2 text-reading text-ink-500">Each source is counted separately for this exact version. Tukido does not combine them into a score, rating, or rank.</p>
@@ -191,9 +194,7 @@ export default function AgentResume({ agent,surface='page',proposalAccountId,det
                 </li>
               );
             })}</ul>
-          ) : (
-            <p role="status" className="mt-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-reading text-state-needs">Evidence by source is unavailable for this version, so none is shown. {evidenceChannels.reason}</p>
-          )}
+          ) : evidenceWarning}
         </section></div></details>
 </>;
   const specialistConnections = agent.specialistMatches?.length ? <MarketplaceSpecialistConnections
@@ -231,8 +232,10 @@ export default function AgentResume({ agent,surface='page',proposalAccountId,det
       : agent.readiness.state === 'Update available' ? 'An update is available' : 'Finish the required setup';
   const overview=<AgentOverview inputs={fields} output={agent.job} limitations={agent.limitations}
     needs={<div className="card"><p>{agent.readiness.state}{agent.readiness.reason?` · ${agent.readiness.reason}`:''}</p><Link href={setupHref} className="agent-setup-link">Open setup →</Link></div>}
-    trust={hasEvidence || evidenceChannels.status !== 'ready' ? evidenceSection : undefined}
-  >        {agent.examples?.length ? <section className="md:col-span-2"><h2 className="text-ui font-semibold uppercase tracking-wide text-ink-300">Examples</h2>{agent.examples.map((example, index) => <div key={index} className="mt-3 rounded-md border border-ink-800 p-4"><p className="text-reading font-medium text-ink-200">{example.title || 'Example result'}</p><p className="mt-2 whitespace-pre-wrap text-reading text-ink-400">{example.body}</p></div>)}</section> : null}
+    trust={hasEvidence ? evidenceSection : undefined}
+  >
+    {evidenceWarning}
+    {agent.examples?.length ? <section className="md:col-span-2"><h2 className="text-ui font-semibold uppercase tracking-wide text-ink-300">Examples</h2>{agent.examples.map((example, index) => <div key={index} className="mt-3 rounded-md border border-ink-800 p-4"><p className="text-reading font-medium text-ink-200">{example.title || 'Example result'}</p><p className="mt-2 whitespace-pre-wrap text-reading text-ink-400">{example.body}</p></div>)}</section> : null}
 </AgentOverview>;
   return <main className="app-page agent-resume-page"><article className="app-content">
     <Link href="/workflows" className="text-secondary text-ink-500 hover:text-ink-200">← Agents</Link>

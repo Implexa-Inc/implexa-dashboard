@@ -1,0 +1,26 @@
+{
+  "initial": {
+    "ok": true,
+    "enabled": false,
+    "accountId": "c501efc0-dc3e-4713-8469-226a33f10593",
+    "organizationId": "1911e7b9-1c5d-4bd1-b69c-ed8c315f7e1c",
+    "revision": "00000000-0000-0000-0000-000000000000"
+  },
+  "enabled": {
+    "ok": true,
+    "enabled": true,
+    "accountId": "c501efc0-dc3e-4713-8469-226a33f10593",
+    "organizationId": "1911e7b9-1c5d-4bd1-b69c-ed8c315f7e1c",
+    "revision": "2c0876c0-9cd8-4d59-b953-b27139a5fc4f"
+  },
+  "withdrawn": {
+    "ok": true,
+    "enabled": false,
+    "accountId": "c501efc0-dc3e-4713-8469-226a33f10593",
+    "organizationId": "1911e7b9-1c5d-4bd1-b69c-ed8c315f7e1c",
+    "revision": "97e18ae1-22e6-4e42-9455-d21b2969676e"
+  },
+  "stale": {
+    "error": "marketplace_research_changed"
+  }
+}

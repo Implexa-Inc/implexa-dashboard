@@ -87,5 +87,10 @@ test('equal eligible counts are reported to a new scoped owner without reusing i
 
 test('general direction proposals are explicit in both the review card and final Apply confirmation',async()=>{
  const r=await render(component,{drafts:[{...draft,creativeDirections:[]}],busy:false,onApply:()=>{},onEdit:()=>{}});
- try{assert.ok(r.getByText('All directions'));await r.click(openButton(r));assert.match(dialog(r).textContent||'',/All directions/);}finally{r.cleanup();}
+ try{
+  const scope='Applies to: every creative direction';
+  assert.ok([...r.document.querySelectorAll('article p')].some(p=>p.textContent===scope));
+  await r.click(openButton(r));
+  assert.ok([...dialog(r).querySelectorAll('li p')].some(p=>p.textContent===scope));
+ }finally{r.cleanup();}
 });

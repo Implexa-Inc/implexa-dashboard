@@ -12,10 +12,21 @@ test('customer reviews exact note and frame before explicit sharing; retries pre
  const requests:any[]=[],native:any[]=[],preview={ok:true,contractVersion:'customer-feedback-share-context.v1',receipt:{customerId:U(1),issueId:issue.id,excerpt:issue.body,evidence,assistedDraftingAllowed:true,assistedDraftingProvider:'anthropic'},shareDigest:H,image,trainerName:'the trainer',agentName:'Video Studio'};
  let lose=true;
  const r=await render('customer-feedback-sharing.tsx',{issue,ownerId:U(1)},{bridge:{customerContributionEvidenceContractVersion:'1',trainingLocal:async(op:string,args:any)=>{native.push({op,args});return preview;}},fetch:(async(_url:any,init:any)=>{requests.push(init);const body=JSON.parse(init.body);if(body.action==='share'&&lose){lose=false;throw Error('lost');}return {ok:true,json:async()=>({ok:true,contribution:body.action==='withdraw'?{...contribution,withdrawnAt:new Date().toISOString()}:contribution})};}) as typeof fetch});
- Object.defineProperty(r.window,'crypto',{value:webcrypto});
+ // The click handler verifies the frame asynchronously. One timer turn
+ // does not guarantee the Web Crypto operation has finished under load.
+ let checked: Promise<ArrayBuffer> | undefined;
+ Object.defineProperty(r.window,'crypto',{value:{subtle:{
+   digest(...args: Parameters<typeof webcrypto.subtle.digest>) {
+     checked = webcrypto.subtle.digest(...args);
+     return checked;
+   },
+ }}});
  try{
   await r.click(r.getByText('Suggest an improvement to the trainer'));assert.equal(requests.length,0);assert.equal(native.length,0);
-  await r.click(r.getByText('Review what will be shared'));assert.equal(native.length,1);assert.equal(requests.length,0);assert.equal(r.document.querySelector('img')?.getAttribute('src'),image);assert.match(r.text(),/Anthropic’s AI to analyze/);assert.match(r.text(),/cannot see your note, screenshot or actual run/);
+  await r.click(r.getByText('Review what will be shared'));
+  assert.ok(checked);
+  await r.act(()=>checked);
+  assert.equal(native.length,1);assert.equal(requests.length,0);assert.equal(r.document.querySelector('img')?.getAttribute('src'),image);assert.match(r.text(),/Anthropic’s AI to analyze/);assert.match(r.text(),/cannot see your note, screenshot or actual run/);
   await r.click(r.getByText('Suggest general improvements'));assert.equal(requests.length,1);
   await r.click(r.getByText('Suggest general improvements'));assert.equal(requests.length,2);assert.equal(requests[0].headers['Idempotency-Key'],requests[1].headers['Idempotency-Key']);
   const sent=JSON.parse(requests[1].body);assert.equal(sent.consent,true);assert.equal(sent.excerpt,issue.body);assert.equal(sent.image,image);assert.equal(sent.ownerId,undefined);

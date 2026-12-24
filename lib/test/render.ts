@@ -56,7 +56,7 @@ export type Rendered = {
   cleanup: () => void;
 };
 
-async function bundle(entry: string): Promise<string> {
+async function bundle(entry: string, apiUrl: string | null = 'https://dashboard.test'): Promise<string> {
   // buildSync starts no long-lived esbuild service. The async API leaves a
   // helper process with process-group cleanup hooks; under node:test inside a
   // mutation harness that helper can terminate the harness parent before it
@@ -76,7 +76,7 @@ async function bundle(entry: string): Promise<string> {
     external: [],
     define: {
       'process.env.NODE_ENV': '"development"',
-      'process.env.NEXT_PUBLIC_IMPLEXA_API_URL': '"https://dashboard.test"',
+      'process.env.NEXT_PUBLIC_IMPLEXA_API_URL': apiUrl === null ? 'undefined' : JSON.stringify(apiUrl),
     },
     loader: { '.css': 'empty' },
     alias: {
@@ -99,6 +99,8 @@ async function bundle(entry: string): Promise<string> {
 export async function render(component: string, props: Record<string, unknown>, options: {
   exportName?:string;
   path?:string;
+  /** Next inlines the public API URL at build time. Pass null to exercise the unset fallback. */
+  apiUrl?: string | null;
   bridge?: Record<string, unknown> | null;
   backend?: (path: string, init: unknown) => unknown;
   fetch?: typeof globalThis.fetch;
@@ -148,7 +150,7 @@ export async function render(component: string, props: Record<string, unknown>, 
       return cleanup;
     };
   `;
-  const code = await bundle(entry);
+  const code = await bundle(entry, options.apiUrl);
 
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     runScripts: 'outside-only',

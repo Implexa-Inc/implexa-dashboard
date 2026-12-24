@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 import vm from 'node:vm';
 import { parseStagePreviewRead } from './review-preview.ts';
+import { parsePlaybookGithubIssueTitle } from './playbook-github-issue-title.ts';
+import { planningTimeoutIncident } from './run-recovery-presentation.ts';
 
 const component = fs.readFileSync(path.join(process.cwd(), 'app/(dashboard)/_components/checkpointed-continuation-history.tsx'), 'utf8');
 const page = fs.readFileSync(path.join(process.cwd(), 'app/(dashboard)/runs/[id]/page.tsx'), 'utf8');
@@ -15,10 +18,12 @@ test('run page renders exact continuation identity and stage history', () => {
     assert.match(component, new RegExp(field));
   }
   assert.match(page, /checkpointedContinuations/);
-  assert.match(page, /CheckpointedContinuationHistoryCard/);
-  // Intentional owner-recovery behavior: the existing history control now
-  // receives its actual run identity for the disjoint Desktop variant.
-  assert.match(page, /<CheckpointedContinuationHistoryCard history={checkpointedContinuations} runId={r.id} \/>/);
+  const card = page.match(/<CheckpointedContinuationHistoryCard\b[^>]*\/>/)?.[0];
+  assert.ok(card, 'render the history card on the run page');
+  assert.match(card, /\bhistory=\{checkpointedContinuations\}/);
+  assert.match(card, /\brunId=\{r\.id\}/);
+  assert.match(card, /\bplanningStageIndex=\{planningIncident\?\.checkpointRecorded \? planningIncident\.planningStageIndex : null\}/);
+  assert.match(card, /\bactionInChat=\{showAskTukido \? planningRecovery\?\.intentId : null\}/);
   assert.match(component, /short\(item\.checkpointId\)/);
 });
 
@@ -44,26 +49,40 @@ test('UI distinguishes durable materialization proof from neutral attempt lifecy
 
 test('the existing run-detail read exposes retained Preview without an approval hold or another request', async () => {
   const read = page.indexOf('const response = await callBackend(`/api/v2/runs/');
-  const start = page.lastIndexOf('  try {',read), end = page.indexOf('  // 0139 is additive.',read);
-  assert.ok(start>0 && end>start);
-  const runId='10000000-0000-4000-8000-000000000001';
-  const summary={contractVersion:'stage-preview-summary.v1',runId,
-    preparationId:'10000000-0000-4000-8000-000000000002',receiptDigest:'a'.repeat(64),
-    machineId:'10000000-0000-4000-8000-000000000003',reviewState:'fail',ownerHoldReady:false};
-  for(const unavailable of [false,true]){
-    const calls: unknown[]=[];
-    const result=await vm.runInNewContext(`(async()=>{
-      let checkpointedContinuations={status:'unavailable',reason:'continuation_history_unavailable'};
-      let stagePreview={state:'unavailable'};
-      ${page.slice(start,end)}
-      return {stagePreview,checkpointedContinuations};
-    })()`,{r:{id:runId},session:{access_token:'synthetic-owner-session'},encodeURIComponent,parseStagePreviewRead,
-      callBackend:async(url: string,options: unknown)=>{
-        calls.push([url,options]);if(unavailable)throw Error('synthetic transport failure');
-        return {ok:true,run:{id:runId,stagePreview:summary,checkpointedContinuations:{status:'available',items:[]}}};
-      }});
-    assert.equal(calls.length,1);
-    assert.equal(result.stagePreview.state,unavailable?'unavailable':'ready');
-    if(!unavailable)assert.equal(result.stagePreview.summary.ownerHoldReady,false);
+  const start = page.lastIndexOf('  let checkpointedContinuations:', read);
+  const end = page.indexOf('  // 0139 is additive.', read);
+  assert.ok(start > 0 && read > start && end > read);
+  // Exercise the page's own unavailable defaults and the whole typed read block.
+  const readRun = stripTypeScriptTypes(`(async () => {
+    'use strict';
+    ${page.slice(start, end)}
+    return {stagePreview, checkpointedContinuations};
+  })()`);
+  // Backend da559fbda2ea2de51a7b170204b11b577dd9426e, GET /runs/:id with
+  // visualReceiptFixture, previewOwnerSummary and getCheckpointedContinuationHistory.
+  const response = JSON.parse(fs.readFileSync(new URL('../test-fixtures/generated/retained-owner-preview.json', import.meta.url), 'utf8'));
+  const runId = response.run.id;
+  assert.equal(response.run.stagePreview.ownerHoldReady, false);
+  assert.equal(response.run.checkpointedContinuations.items[0].kind, 'owner_compose_revision');
+  for (const unavailable of [false, true]) {
+    const calls: unknown[] = [];
+    const result = await vm.runInNewContext(readRun, {
+      r: {id: runId, run_state: response.run.runState}, session: {access_token: 'synthetic-owner-session'},
+      parseStagePreviewRead, parsePlaybookGithubIssueTitle, planningTimeoutIncident,
+      callBackend: async (url: string, options: {jwt: string}) => {
+        calls.push([url, options.jwt]);
+        if (unavailable) throw Error('synthetic transport failure');
+        return response;
+      },
+    });
+    assert.deepEqual(calls, [[`/api/v2/runs/${runId}?continuationMedia=1&reviewActivity=1`, 'synthetic-owner-session']]);
+    assert.equal(result.stagePreview.state, unavailable ? 'unavailable' : 'ready');
+    if (unavailable) {
+      assert.equal(result.checkpointedContinuations.status, 'unavailable');
+      assert.equal(result.checkpointedContinuations.reason, 'continuation_history_unavailable');
+    } else {
+      assert.deepEqual(result.stagePreview.summary, response.run.stagePreview);
+      assert.deepEqual(result.checkpointedContinuations, response.run.checkpointedContinuations);
+    }
   }
 });

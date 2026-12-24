@@ -28,6 +28,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { agentActionContext, getAgentDetail } from '../../../../lib/agent-detail.ts';
+import fixture from '../../../../lib/test/fixtures/coaching-run-inputs.json' with { type: 'json' };
 
 const page = readFileSync(join(import.meta.dirname, 'page.tsx'), 'utf8');
 const envelopeLib = readFileSync(join(import.meta.dirname, '../../../../lib/agent-detail.ts'), 'utf8');
@@ -59,10 +61,22 @@ test('the marketplace discovery probe runs in PARALLEL with the envelope, not as
   const detailAwait = page.indexOf('await detailPromise');
   assert.ok(detailStart !== -1 && resumeAwait !== -1 && detailAwait !== -1, 'both reads must still exist');
   assert.ok(detailStart < resumeAwait, 'the envelope fetch must START before the discovery probe is awaited');
-  assert.ok(detailAwait > resumeAwait, 'the envelope is consumed after the marketplace early-return');
+  assert.ok(detailAwait > resumeAwait, 'the envelope is consumed after awaiting the discovery probe');
 });
 
-test('lifecycle truth is still derived ON the page from the raw envelope rows', () => {
-  assert.match(page, /isRevisePending\(reqRows, newestVersionAt\(workflow\.versions\)\)/,
-    'revise-pending must stay a page-side derivation over raw rows + version timestamps');
+test('the page uses the fresh envelope to clear pending edits once a version lands', async () => {
+  assert.match(page, /const\s*\{[^{}]*\brevisePending\b[^{}]*\}\s*=\s*agentActionContext\(detailResult\)/);
+  const result = await getAgentDetail(fixture.detail.slug, 'test', {
+    fetchImpl: async () => Response.json(fixture.detail),
+  });
+  assert.equal(result.status, 'ready');
+  const { lifecycle, workflow } = result.detail;
+  assert.ok(lifecycle);
+  const [initial] = workflow.versions;
+  const at = (offset: number) => new Date(Date.parse(initial.at) + offset).toISOString();
+  // Keep the same open request while the mapped history changes underneath it.
+  lifecycle.requests.push({ kind: 'revise', status: 'consumed', created_at: at(1000) });
+  assert.equal(agentActionContext(result).revisePending, true);
+  workflow.versions.push({ ...initial, version: initial.version + 1, at: at(2000) });
+  assert.equal(agentActionContext(result).revisePending, false);
 });

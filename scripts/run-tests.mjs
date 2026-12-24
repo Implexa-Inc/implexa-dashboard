@@ -57,7 +57,12 @@ let failures = 0;
 const isRealTest = (e) => e.file && e.name && !files.some((f) => f.endsWith(e.name)) && e.name !== e.file;
 
 const stream = run({ files, concurrency: true });
-stream.on('test:fail', (e) => { if (isRealTest(e)) { failures++; reported.add(e.file); } });
+// The synthetic file event also reports child-process failures after
+// earlier tests passed. Ignore it only for the empty-file check.
+stream.on('test:fail', (e) => {
+  failures++;
+  if (isRealTest(e)) reported.add(e.file);
+});
 stream.on('test:pass', (e) => { if (isRealTest(e)) reported.add(e.file); });
 stream.compose(spec).pipe(process.stdout);
 

@@ -1,23 +1,10 @@
 import PageHeader from '@/components/page-header';
-/**
- * /settings/data — SkillRank data + consent management.
- *
- * The transparency surface for the SkillRank phase A privacy promise.
- * Renders:
- *   - current consent state (the three toggles)
- *   - "what we've stored about you" counts (current salt epoch only)
- *   - delete-all-my-data button
- *
- * SSR fetches the snapshot from the backend; the form widget is a
- * client component that PUTs updates back through the same route. Same
- * pattern as /settings/account (server fetch, client form).
- */
-
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { callBackend } from '@/lib/api';
-import DataRightsForm from './data-rights-form';
+import DataRightsForm, { MarketplaceResearch } from './data-rights-form';
+import { readResearchChoice } from './marketplace-research';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +29,8 @@ export default async function DataSettingsPage() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user) redirect('/login');
 
+  // The legacy settings and research consent must remain available independently.
+  const research = readResearchChoice(session.access_token, session.user.id).catch(() => null);
   let snapshot: Snapshot | null = null;
   let loadError: string | null = null;
   try {
@@ -60,6 +49,8 @@ export default async function DataSettingsPage() {
             <Link href="/settings/engines#expert-recommendations" className="underline">AI engines</Link>.
           </p>
         </PageHeader>
+
+        <MarketplaceResearch accountId={session.user.id} initial={await research} />
 
         {loadError ? (
           <div className="card !border-red-500/30">

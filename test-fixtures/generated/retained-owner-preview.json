@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "run": {
+    "id": "ec120000-0000-4000-8000-000000000003",
+    "runState": "completed",
+    "startedAt": null,
+    "completedAt": null,
+    "stalledAt": null,
+    "output": null,
+    "paidActionApproval": null,
+    "stagePreview": {
+      "contractVersion": "stage-preview-summary.v1",
+      "runId": "ec120000-0000-4000-8000-000000000003",
+      "preparationId": "ec120000-0000-4000-8000-000000000001",
+      "receiptDigest": "bdd3eae119ef20ff7ddb1e0c3ef55a5b2139f89279e3d59da8a1ee611e7bf514",
+      "machineId": "00000201-0000-4000-8000-000000000201",
+      "reviewState": "fail",
+      "ownerHoldReady": false
+    },
+    "checkpointedContinuations": {
+      "status": "available",
+      "items": [
+        {
+          "kind": "owner_compose_revision",
+          "checkpointId": "7b76309da528af21868bdb942bcefa8c27f67c028c975ae276ea9ce15e6c6294",
+          "checkpointDigest": "7b76309da528af21868bdb942bcefa8c27f67c028c975ae276ea9ce15e6c6294",
+          "intentId": "00000202-0000-4000-8000-000000000202",
+          "requestId": "ec120000-0000-4000-8000-000000000002",
+          "destinationRequestId": "00000205-0000-4000-8000-000000000205",
+          "destinationRequestStatus": "pending",
+          "sourceAttemptId": "ec120000-0000-4000-8000-000000000004",
+          "sourceFence": 1,
+          "continuationAttemptId": null,
+          "continuationFence": null,
+          "continuationNumber": 1,
+          "lastCompletedStage": 3,
+          "nextStage": 4,
+          "materializationState": "pending",
+          "materializationDigest": null,
+          "attemptLifecycleState": "pending_attempt",
+          "attemptExitClassification": null
+        }
+      ]
+    },
+    "reviewActivity": null,
+    "followUpVersionId": null,
+    "recommendations": []
+  }
+}
