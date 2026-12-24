@@ -64,7 +64,29 @@ export function composeNoteWithFiles(note: string, files: string[], marker: stri
 // and returns a real absolute path Claude can Read — the same bridge the kind="file"
 // config question uses. It only exists inside the Implexa desktop app, so the attach
 // affordance is gated on it (a plain browser can't hand Claude a local path).
+export type ChatRun = { reference: string; ownerId: string; slug: string; source: string; versionId: string };
+type ChatAction = 'peek'|'bind'|'consume'|'cancel';
+type ChatDraft = {
+  ok: true; note: string; preferences: Record<string,string>; values: Record<string,string|string[]>; files:string[];
+  sessionId:string; attachments:{key:string;selection:import('@/lib/workflow-input-contract').PickRunInputResult & Partial<DeferredRunInputSelection>}[];
+};
+// A URL identifies an in-memory draft. It never supplies inputs, paths or authority.
+export async function readChatRun(target: ChatRun, action: ChatAction, sessionId?:string) {
+  if (!/^td_[A-HJ-NP-Z2-9]{12}$/.test(target.reference)) return null;
+  try {
+    const draft = await desktopBridge()?.readRunDraft?.({ ...target, action, sessionId });
+    if (!draft || draft.ok !== true) return null;
+    if (action === 'peek' || action === 'bind') {
+      if (!Array.isArray(draft.files) || typeof draft.note !== 'string' || !draft.values || !draft.preferences) return null;
+      if (action === 'bind' && (!draft.sessionId || !Array.isArray(draft.attachments)
+        || draft.attachments.length !== draft.files.length)) return null;
+    }
+    return draft;
+  } catch { return null; }
+}
+
 export type DesktopBridge = TrialRuntimeBridge & {
+  readRunDraft?: (request: ChatRun & {action:ChatAction;sessionId?:string}) => Promise<ChatDraft | {ok:false}>;
   workCaptureProtocolVersion?: number;
   openAgent?: () => Promise<{ ok: boolean }>;
   previewPlaybookCheckpoint?: (selection: { runId: string; gateId: string; snapshotId: string }) => Promise<{ ok: boolean; error?: string }>;

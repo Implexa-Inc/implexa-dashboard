@@ -40,7 +40,7 @@ import SetupChoiceField from './setup-choice-field';
 import { firstRunPermsSeen, markFirstRunPermsSeen } from './first-run-permissions-note';
 import { getAgentNoteDraft, clearAgentNoteDraft } from '@/lib/agent-note-draft';
 import { AttachFiles, composeNoteWithFiles, desktopBridge, fileName, useRunAttachments,
-  type DeferredRunInputSelection } from './run-attachments';
+  type DeferredRunInputSelection, readChatRun, type ChatRun } from './run-attachments';
 import CapabilityCard, { type CapabilityCardData } from './capability-card';
 import { SetupRequiredModal } from './setup-required-gate';
 import { isExactMachineOfflineSetupRefusal, isManagedVideoToolsSetupRefusal, isProbeOnlySetupRefusal, parseSetupRequired, parseVersionContractRefusal, videoToolsStorageCard, type SetupRequiredCard as SetupRequiredCardData, type VersionContractRefusal } from '@/lib/setup-required';
@@ -118,11 +118,13 @@ const POLL_MAX_MS = 5 * 60 * 1000; // stop after 5 min; the run still lands in t
 // ./run-attachments. The per-run note rides the run-request `note` (a one-off
 // channel), never the saved standing note.
 
-export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,teamReview,rentalCents,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',proposal,runButtonAppearance,publishedTarget }: {
+export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,teamReview,chatRun,chatSettingsSaved,rentalCents,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',proposal,runButtonAppearance,publishedTarget }: {
   publishedTarget?: { judgePolicy: string | null; accountId: string; agentFamilyId: string; pin: PublishedRunOption['publishedRunCheck'] };
   /** Opens the existing input/review gate only; submission remains explicit. */
   openOnArrival?:boolean;
   teamReview?: TeamReview;
+  chatRun?: ChatRun;
+  chatSettingsSaved?:boolean;
   consumerMarketplace?: boolean;
   rentalCents?: number;
   managedRuntimeTarget?: InstalledRuntimeTarget | null;
@@ -223,6 +225,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // Setup-review pop-up: shown the first time you run an agent that has setup
   // questions (prefilled), so you can confirm/change answers (e.g. swap a
   // reference video) before a hands-off run. Per-agent "don't show again".
+  const [chatStatus,setChatStatus] = useState<'checking'|'ready'|'unavailable'|'closed'>(chatRun ? 'checking' : 'ready');
+  const chatSubmitting = useRef(false);
   const [showSetupModal, setShowSetupModal] = useState(false);
   const [specialistOptions, setSpecialistOptions] = useState<SpecialistOption[]>([]);
   const [specialistTerms, setSpecialistTerms] = useState<SpecialistWorkTerms>([]);
@@ -242,8 +246,8 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const [dupe, setDupe] = useState<{ message: string; runId: string | null; fingerprint: string | null } | null>(null);
   // Free-text note the user attaches to THIS run (a tweak/comment), rides into it.
   // Hydrated from the per-tab draft so remounts/refreshes can't eat a typed note.
-  const [runNote, setRunNote] = useState(() => proposal || publishedTarget ? '' : readRunNoteDraft(slug));
-  useEffect(() => { if (!proposal && !publishedTarget) writeRunNoteDraft(slug, runNote); }, [slug, runNote, proposal, publishedTarget]);
+  const [runNote, setRunNote] = useState(() => chatRun || proposal || publishedTarget ? '' : readRunNoteDraft(slug));
+  useEffect(() => { if (!chatRun && !proposal && !publishedTarget) writeRunNoteDraft(slug, runNote); }, [slug, runNote, proposal, publishedTarget, chatRun]);
   // The agent's STANDING note ("Notes for this agent", honored every run). Shown in
   // the pop-up so it's visibly in effect and not lost when the user edits it in
   // Setup and hits Run before Save; saved on submit. Distinct from runNote above.
@@ -453,7 +457,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     initialTrainingTest?.testPreparationId, initialTrainingTest?.preparationDigest,
     statusUnavailable, isActive, revisePending, blocking, runVersion, rentalCents]);
   useEffect(()=>{
-    if(!openOnArrival||arrivalHandled.current||presentation==='training')return;
+    if(!openOnArrival||arrivalHandled.current||presentation==='training'||(chatRun && statusUnavailable))return;
     arrivalHandled.current=true;
     // Next's native-history integration updates the URL/search params without
     // re-fetching this agent page or leaving a replayable launch intent.
@@ -466,7 +470,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     void runNow().catch(error=>setMsg(error instanceof Error?error.message:'Could not open the run form.'));
     // Only an explicit collection navigation opens the form, never a later readiness change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[openOnArrival]);
+  },[openOnArrival,chatRun && statusUnavailable]);
   useEffect(() => {
     const changed = () => { trialEpoch.current++; rentalReply.current?.(false); trialReply.current?.(false); trialReply.current = null; setTrialReview(null); };
     const subscription = supabase.auth.onAuthStateChange?.((event) => {
@@ -483,7 +487,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   // an edit made in Setup. What must survive a remount is the per-run change the
   // user made in this pop-up and would otherwise silently lose.
   useEffect(() => {
-    if (proposal || publishedTarget || !workflowVersionId || typeof window === 'undefined') return;
+    if (chatRun || proposal || publishedTarget || !workflowVersionId || typeof window === 'undefined') return;
     const key = `implexa:run-inputs:${slug}:${workflowVersionId}`;
     try {
       const saved = JSON.parse(sessionStorage.getItem(key) || '{}');
@@ -496,7 +500,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   }, [slug, workflowVersionId]);
 
   useEffect(() => {
-    if (proposal || publishedTarget || !workflowVersionId || typeof window === 'undefined') return;
+    if (chatRun || proposal || publishedTarget || !workflowVersionId || typeof window === 'undefined') return;
     const key = `implexa:run-inputs:${slug}:${workflowVersionId}`;
     try { sessionStorage.setItem(key, JSON.stringify({ overrides: inputOverrides, inputSessionId })); } catch { /* private mode */ }
   }, [slug, workflowVersionId, inputOverrides, inputSessionId]);
@@ -783,6 +787,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const blankRequired = setupFields.filter((f) => !isOptionalField(f) && (setupValues[f.key] ?? '').toString().trim() === '');
 
   async function openPreRun(mode: 'queue' | 'watch', skipOptionalCarry = false,requestedTest:PreparedTrainingTest|null=trainingTest) {
+    if (chatRun && (mode !== 'queue' || chatStatus === 'closed' || chatSubmitting.current || proposal || publishedTarget || requestedTest)) return;
     if (trainingCheckingRef.current || runActionBusy || statusUnavailable || !isActive || revisePending || blocking > 0
       || (mode === 'watch' && (observingOpenRun || pendingUpdate || needsWorkCapture || rentalCents))) return;
     if (publishedTarget && (mode !== 'queue' || requestedTest || proposal || pendingUpdate
@@ -887,8 +892,64 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // them here is what made the pop-up open blank on a fully-configured agent.
     const savedInputs = readSavedRunInputs(inputContract, publishedTarget ? {} : runInputDefaults);
     // Honor the selected access method before Desktop opens any saved path.
-    const openingBindings = resolveEffectiveInputs(inputContract, savedInputs.bindable, inputOverrides);
+    let openingOverrides = inputOverrides;
+    if (chatRun) {
+      // Read only after normal runtime and training preflight. Block confirmation
+      // until every selection, including ordered multi-file inputs, has resolved.
+      setChatStatus('checking');
+      setShowSetupModal(true);
+      const draft = await readChatRun(chatRun, 'bind');
+      // Returning from native consent triggers a Mac readiness probe. It may
+      // block submit, but keep these inputs on the same mounted version.
+      if (!runSurface.current || currentRunVersion.current !== runVersion ||
+          currentManagedRuntimeTarget.current !== managedRuntimeTargetKey) return;
+      try {
+        if (!draft || chatRun.slug !== slug || chatRun.source !== source || chatRun.versionId !== workflowVersionId) throw Error();
+        openingOverrides = {};
+        const bound: Record<string,DeferredRunInputSelection> = {};
+        for (const [key, value] of Object.entries(draft.values)) {
+          const field = typedFields.find(f => f.key === key);
+          const list = Array.isArray(value) ? value : [value];
+          if (!field || (field.cardinality === 'many') !== Array.isArray(value)
+              || list.some(v => typeof v !== 'string' || (field.kind === 'file' && v !== '')
+                || (field.kind === 'choice' && v && !field.options?.includes(v)))) throw Error();
+          openingOverrides[key] = value;
+        }
+        for (const [index,{key,selection}] of draft.attachments.entries()) {
+          const field = typedFields.find(f => f.key === key);
+          if (!field || field.kind !== 'file' || key !== draft.files[index] || !selection.ok
+              || selection.inputSessionId !== draft.sessionId) throw Error();
+          if (selection.selectionId) {
+            if (field.cardinality !== 'one' || selection.inputKey !== key || bound[key]
+                || !selection.displayName || !selection.mediaType || !selection.requiredMachineId
+                || !Number.isSafeInteger(selection.sizeBytes)) throw Error();
+            bound[key] = selection as DeferredRunInputSelection;
+            openingOverrides[key] = '';
+          } else {
+            const accepted = resolvePickerResult(selection,field);
+            if (accepted.kind !== 'bound') throw Error();
+            openingOverrides = bindInputValue(openingOverrides,field,accepted.binding);
+          }
+        }
+        const settings = Object.fromEntries(durableSetup.map(f => [f.key, String(answers[f.key] ?? '')]));
+        for (const [key,value] of Object.entries(chatSettingsSaved ? {} : draft.preferences)) {
+          if (!Object.hasOwn(settings,key) || typeof value !== 'string') throw Error();
+          settings[key] = value;
+        }
+        setSetupValues(settings);
+        setRunNote(draft.note);
+        setDeferredSelections(bound);
+        setInputOverrides(openingOverrides);
+        inputSessionRef.current = draft.sessionId;
+        setChatStatus('ready');
+      } catch {
+        setChatStatus('unavailable');
+        return;
+      }
+    }
+    const openingBindings = resolveEffectiveInputs(inputContract, savedInputs.bindable, openingOverrides);
     savedInputs.filesToVerify = savedInputs.filesToVerify.filter(field =>
+      (!chatRun || !Object.hasOwn(openingOverrides, field.key)) &&
       playbookFileSelected(field.key, inputContract, openingBindings) !== false);
     setSavedInputValues(savedInputs.values);
     setInputDefaults(savedInputs.bindable);
@@ -899,7 +960,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     const modalInputSessionId = inputSessionRef.current || crypto.randomUUID();
     inputSessionRef.current = modalInputSessionId;
     setInputSessionId(modalInputSessionId);
-    setSetupOpen(!setupCollapsed(slug));
+    setSetupOpen(!!chatRun || !setupCollapsed(slug));
     // Seed the standing note: prefer the live (possibly unsaved) draft the Setup
     // card mirrored, so a note typed-but-not-saved before clicking Run is carried;
     // else the saved note. loadedStandingNote tracks the SAVED baseline for dirty
@@ -910,7 +971,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // The per-run note + attachments are ONE-OFF (they ride the run-request, not the
     // saved standing note) — so they always start empty here, never pre-loaded from
     // the saved note. The standing note is edited in the Setup card, not this pop-up.
-    setRunNote('');
+    if (!chatRun) setRunNote('');
     setRunFiles([]);
     // Only picks made in this unsubmitted form are safe to release. Restored
     // bindings may still be needed by a production or another native window.
@@ -975,6 +1036,20 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
 
   // Submit the pop-up: save any reviewed setup (+ remember the dismissal), then
   // either queue it hands-off or open a session to watch — carrying the note.
+  async function takeChatApproval() {
+    if (!chatRun) return true;
+    if (chatSubmitting.current || runStatusUnavailable.current || chatStatus !== 'ready') return false;
+    chatSubmitting.current = true;
+    const approval = await readChatRun(chatRun, 'consume', inputSessionRef.current || undefined);
+    if (!approval || !runSurface.current || pauseIfVersionChanged() || runStatusUnavailable.current) {
+      setChatStatus('unavailable');
+      setMsg('This review could not be confirmed. Start a new review from chat. Nothing was queued.');
+      return false;
+    }
+    setChatStatus('closed');
+    return true;
+  }
+
   async function submitPreRun() {
     // REQUIRED-ONLY. Blocking on every displayed field made an optional preference
     // — correctly skippable during activation — required again at the first Run
@@ -986,7 +1061,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         || revisionIssue
         || betaTrial && (Object.keys(deferredSelections).length > 0 || !betaTrialExpiry || preRunMode !== 'queue')
         || Object.keys(preparingInputRef.current).length) return;
-    if (teamBlocked || specialistStarting.current || reviewLocked) return;
+    if (chatSubmitting.current || chatStatus !== 'ready' || teamBlocked || specialistStarting.current || reviewLocked) return;
     if (publishedTarget && (preRunMode !== 'queue' || selectedSpecialists.length || pendingUpdate
         || proposal || betaTrial || rentalCents || trainingTest || workflowVersionId !== publishedTarget.pin.versionId)) {
       setMsg('Reopen the published version from Setup.');
@@ -1009,6 +1084,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         : 'Choose your file with the specialists selected so Tukido can verify the handoff.');
       return;
     }
+    if (chatRun && (preRunMode !== 'queue' || chatRun.versionId !== workflowVersionId)) return;
     if (usingSpecialists) specialistStarting.current = true;
     // An uncertain delivery may commit after this tab loses its response.
     replaceableRunInputs.current.clear();
@@ -1017,6 +1093,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (pauseIfVersionChanged()) return;
+      if (chatRun && (session?.user.id !== chatRun.ownerId || !(await readChatRun(chatRun,'peek')) || pauseIfVersionChanged())) {
+        setChatStatus('unavailable');
+        return;
+      }
       // The PER-RUN note: the user's one-off prose for THIS run + any attached file
       // PATHS, combined. It is one-off — it rides the run-request `note` (queue path)
       // or the prefilled prompt (watch path), and is NEVER written to the saved
@@ -1077,6 +1157,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           }
         }
         if (pauseIfVersionChanged() || pauseIfManagedSetupChanged()) return;
+        if (chatRun && !(await takeChatApproval())) return;
         const id = await runWithSpecialists({
           primaryVersionId: specialistRunVersion, versions, name: name || slug, input: specialistFile, inputKey: specialistKey, inputSessionId,
           note: perRunNote || undefined, idempotencyKey: attempt.key, prepared: attempt.plan,
@@ -1337,6 +1418,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       }
       if (pauseIfVersionChanged() || pauseIfManagedSetupChanged()) return;
       try {
+        if (chatRun && (session?.user.id !== chatRun.ownerId || !(await takeChatApproval()))) {
+          setState('idle');
+          return;
+        }
         proposalPosted = !!proposal;
         res = preparedTrial && trialContext ? await submitOwnerTrial(trialContext, preparedTrial) : await callBackend('/api/v2/me/run-requests', {
           jwt: session?.access_token, method: 'POST', body: requestBody,
@@ -1945,7 +2030,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     <Modal
       open={showSetupModal && !capCard && !setupCard && !versionRefusal}
       onClose={() => { if (!setupSaving && !deferredStartBusy) { setShowSetupModal(false); setConfirmedVersion(null); } }}
-      title={publishedTarget ? 'Review published inputs' : proposal ? 'Review this run' : preRunMode === 'watch' ? 'Before it opens in Claude' : setupFields.length ? 'Before it runs' : 'Add a note for this run'}
+      title={chatRun ? 'Review your run' : publishedTarget ? 'Review published inputs' : proposal ? 'Review this run' : preRunMode === 'watch' ? 'Before it opens in Claude' : setupFields.length ? 'Before it runs' : 'Add a note for this run'}
       maxWidth="max-w-2xl"
     >
       {publishedTarget && <div className="mb-4 space-y-1 text-reading text-ink-200">
@@ -1990,13 +2075,22 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       </details>}
       {proposal && reviewFix?.action === 'setup' && <button type="button" className="btn-outline mb-3"
         onClick={() => { setShowSetupModal(false); router.refresh(); }}>Open Setup</button>}
+      {chatRun && <div role={chatStatus === 'unavailable' ? 'alert' : 'status'} className="mb-4 rounded-lg border border-ink-700 p-3 text-reading">
+        <strong>{name || slug}{activeVersionNumber ? ' · v' + activeVersionNumber : ''}</strong>
+        <p>{chatStatus === 'checking' ? 'Checking your inputs from chat. Allow access to the listed files if prompted.'
+          : chatStatus === 'unavailable' ? 'We couldn’t confirm the inputs or file access was declined. Try again or request a fresh review in chat.'
+          : chatStatus === 'closed' ? 'You already confirmed this review. Check Work before starting another run.'
+          : 'From chat · Check the inputs and any spending limits below. You can edit them before starting.'}</p>
+      </div>}
+      {chatRun && chatStatus === 'unavailable' && !chatSubmitting.current &&
+        <button type="button" className="btn-outline mb-3" disabled={trainingChecking} onClick={()=>void runNow()}>Check inputs again</button>}
       {teamState === 'pending' && <p role="status">Checking your team from chat…</p>}
       {teamState === 'unavailable' && <div role="alert" className="mb-3">
         <p>We couldn't confirm the team from chat. Check the selected versions and connections or make a new selection.</p>
         <button type="button" className="btn-outline mt-2" onClick={() => setTeamState('manual')}>Choose manually</button>
       </div>}
       {teamState === 'applied' && <p role="status" className="mb-3">Review your choices from chat. You can still change the team and direction before running.</p>}
-      <fieldset disabled={teamBlocked || deferredStartBusy || reviewLocked || staleRunForm} className="min-w-0 border-0 p-0">
+      <fieldset disabled={chatStatus !== 'ready' || teamBlocked || deferredStartBusy || reviewLocked || staleRunForm} className="min-w-0 border-0 p-0">
       {specialistRunVersion && !betaTrial && !pendingUpdate && (
         specialistLoad === 'loading' ? <p role="status" className="my-3 text-secondary">Checking connected specialists…</p>
           : specialistLoad === 'error' ? <p role="status" className="my-3 text-secondary">
@@ -2436,10 +2530,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         <button
           type="button"
           onClick={submitPreRun}
-          disabled={teamBlocked || staleRunForm || statusUnavailable || !workCaptureRuntimeReady || setupSaving || reviewLocked || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0)) || deferredStartBusy}
+          disabled={chatStatus !== 'ready' || teamBlocked || staleRunForm || statusUnavailable || !workCaptureRuntimeReady || setupSaving || reviewLocked || Object.keys(preparingInputs).length > 0 || blankRequired.length > 0 || missingRequiredForRun().length > 0 || awaitingBrollBudget || !!revisionIssue || (!!pendingUpdate && !runInstalledVersionConfirmed) || (betaTrial && (!betaTrialExpiry || Object.keys(deferredSelections).length > 0)) || deferredStartBusy}
           className="btn-success text-ui px-5 py-2 disabled:opacity-50"
         >
-          {deferredStartBusy ? 'Starting…' : setupSaving ? 'Saving…' : proposal ? 'Confirm and run' : betaTrial ? 'Review beta trial' : preRunMode === 'watch' ? 'Open in Claude →' : pendingUpdate ? 'Run installed version' : setupFields.length ? 'Save & run' : '▶ Run now'}
+          {deferredStartBusy ? 'Starting…' : setupSaving ? 'Saving…' : chatRun ? 'Approve and run' : proposal ? 'Confirm and run' : betaTrial ? 'Review beta trial' : preRunMode === 'watch' ? 'Open in Claude →' : pendingUpdate ? 'Run installed version' : setupFields.length ? 'Save & run' : '▶ Run now'}
         </button>
       </div>
     </Modal>

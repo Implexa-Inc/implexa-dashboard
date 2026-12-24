@@ -23,6 +23,7 @@ import AgentCommandConfirmation from './agent-command-confirmation';
 import AgentActions from './agent-actions';
 import { InstalledAgentRuntimeSetup, useInstalledRuntimeSetup } from './installed-agent-runtime-setup';
 import AgentSetupCard from './agent-setup-card';
+import { readChatRun, type ChatRun } from './run-attachments';
 import { ActivationRequirements, DeclaredMachineTools, requiredApiKeyProviders } from './activation-requirements';
 import { MarketplaceExecutionRequirementsCard } from './marketplace-execution-requirements';
 import CapabilityGapsNotice from './capability-gaps-notice';
@@ -780,6 +781,8 @@ export function ActivationCard(props: {
   setupBlockedReason?:string;
   consumerMarketplace?: boolean;
   proposal?: import('@/lib/agent-proposal').ProposalPin;
+  chatRun?: ChatRun;
+  chatVersion?: number | null;
   rentalCents?: number;
   pendingUpdate?: { version: number; state: string } | null;
   inFlight?: 'queued' | 'running' | null;
@@ -791,7 +794,39 @@ export function ActivationCard(props: {
   const target = JSON.stringify([checklist.slug, checklist.commandApprovalAccountId,
     checklist.setupContext?.accountId,
     checklist.setupContext?.versionId, runInputs?.workflowVersionId]);
+  if (props.chatRun) return <ChatActivation key={JSON.stringify([target,props.chatRun])} {...props}
+    chatRun={props.chatRun} completionAttempts={completionAttempts} />;
   return <ActivationForm key={target} {...props} completionAttempts={completionAttempts} />;
+}
+
+// Verify the native, account-bound draft before mounting setup. Visiting
+// an expired or forwarded link must not activate an agent or show a blank form.
+function ChatActivation(props: Parameters<typeof ActivationForm>[0] & {chatRun:ChatRun}) {
+  const {chatRun,checklist,runInputs} = props;
+  const [review,setReview] = useState<Awaited<ReturnType<typeof readChatRun>>>();
+  const [saved,setSaved] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void readChatRun(chatRun,'peek').then(result => { if(live) setReview(result); });
+    return () => { live=false; };
+  },[chatRun.reference]);
+  if (review === undefined) return <p role="status">Checking your request from chat…</p>;
+  if (!review || !chatRun.versionId || runInputs?.workflowVersionId !== chatRun.versionId ||
+      checklist.slug !== chatRun.slug || (checklist.source || 'generated') !== chatRun.source ||
+      (checklist.setupContext && (checklist.setupContext.accountId !== chatRun.ownerId ||
+        checklist.setupContext.versionId !== chatRun.versionId))) {
+    return <p role="alert">This review expired or your account or agent changed. Request a new review in chat. Nothing has started.</p>;
+  }
+  return <>
+    <div className="card mb-4"><h2 className="text-lg font-semibold">Review your request from chat</h2>
+      <p className="text-reading text-ink-300">{checklist.name}{props.chatVersion ? ' · v' + props.chatVersion : ''}</p>
+      <p className="mt-2 text-reading">Your inputs are ready to review. Complete any required access below. Only you can start this run.</p>
+    </div>
+    {Number(checklist.blockingQuestions ?? checklist.pendingQuestions ?? 0)>0 &&
+      <AgentSetupCard slug={checklist.slug} source={checklist.source} chatAnswers={review.preferences}
+        chatInputs={review.values} onSaved={()=>setSaved(true)}/>}
+    <ActivationForm {...props} chatSettingsSaved={saved}/>
+  </>;
 }
 
 function ActivationForm({
@@ -803,10 +838,10 @@ function ActivationForm({
   statusUnavailable,
   revisePending,
   setupBlockedReason,
-  consumerMarketplace, rentalCents, proposal,
+  consumerMarketplace, rentalCents, proposal, chatRun, chatVersion, chatSettingsSaved,
   pendingUpdate,
   inFlight,
-}: Parameters<typeof ActivationCard>[0] & { completionAttempts: { current: Set<string> } }) {
+}: Parameters<typeof ActivationCard>[0] & { completionAttempts: { current: Set<string> }; chatSettingsSaved?: boolean }) {
   const [checked, setChecked] = useState<{ base: ActivationChecklist; value: ActivationChecklist } | null>(null);
   const checklist = checked?.base === originalChecklist ? checked.value : originalChecklist;
   const setupSurface = surface === 'setup';
@@ -1052,7 +1087,7 @@ function ActivationForm({
     &&allLocalGranted&&computerUseSatisfied&&(!showMacSetup||(computerUseReady&&!macAccessChecking))
     &&(checklist.canActivate||(anyWorkedAround&&connectionsResolved));
   useEffect(()=>{
-    if(!automaticReady)return;
+    if(!automaticReady || (chatRun && agentOnlyConsentTarget !== completionKey))return;
     const attempt=completionKey+':'+completionRetry;
     if(completionAttempts.current.has(attempt))return;
     completionAttempts.current.add(attempt);
@@ -1087,6 +1122,17 @@ function ActivationForm({
   // one capability through the dedicated grant endpoint. This is what makes
   // revocation real: the activation endpoint only turns an agent on and must not
   // double as a misleading grant store.
+  const promptedChat = useRef('');
+  useEffect(() => {
+    if (!chatRun || promptedChat.current === chatRun.reference || !firstMissingHasScopedChoice
+        || firstMissingPermission?.group !== 'shell' || setupReadUnknown || statusUnavailable
+        || setupBlockedReason || revisePending || !boundSetupVersion
+        || checklist.commandApprovalAccountId !== chatRun.ownerId) return;
+    promptedChat.current = chatRun.reference;
+    openCommandConfirmation(true);
+  },[chatRun, firstMissingHasScopedChoice, firstMissingPermission?.group, setupReadUnknown,
+    statusUnavailable, setupBlockedReason, revisePending, boundSetupVersion, checklist.commandApprovalAccountId]);
+
   function openCommandConfirmation(allowAgentOnly: boolean) {
     if(setupSurface&&versionedSetup&&!boundSetupVersion){setError('The agent changed. Reload Setup.');return;}
     if (savingGroup) return;
@@ -1099,6 +1145,15 @@ function ActivationForm({
   function requestPermissionChange(group: string, on: boolean) {
     if (permissionBusy.current || permissionCheck) return;
     const permission = tier2.find((item) => item.group === group);
+    if (chatRun && group === 'shell' && on) {
+      if (!permission || !hasAgentOnlyCommandChoice(permission, scopedConsentSupported)
+          || checklist.commandApprovalAccountId !== chatRun.ownerId || expectedVersionId !== chatRun.versionId) {
+        setError('Command access for this agent could not be verified. Nothing started.');
+        return;
+      }
+      openCommandConfirmation(true);
+      return;
+    }
     if (proposal && group === 'shell' && on) {
       if (!permission || permission.granted || !hasAgentOnlyCommandChoice(permission, scopedConsentSupported)
         || checklist.commandApprovalAccountId !== proposal.accountId || checklist.setupContext?.accountId !== proposal.accountId
@@ -1202,7 +1257,7 @@ function ActivationForm({
 
   return (
     <div className={setupSurface ? 'card mb-6 agent-required-setup' : 'card max-w-2xl'}>
-      {commandConfirmation?.target === completionKey && <AgentCommandConfirmation accountId={commandConfirmation.accountId} scopedOnly={!!proposal}
+      {commandConfirmation?.target === completionKey && <AgentCommandConfirmation accountId={commandConfirmation.accountId} scopedOnly={!!proposal || !!chatRun}
         onAgentOnly={commandConfirmation.allowAgentOnly ? () => {
           if (!mounted.current || currentCompletion.current !== commandConfirmation.target) return;
           setCommandConfirmation(null);
@@ -1253,8 +1308,14 @@ function ActivationForm({
       )}
 
       {runtimeTarget && <InstalledAgentRuntimeSetup target={runtimeTarget} result={runtimeSetup.result} recheck={runtimeSetup.recheck} />}
-      {showManagedRun && (runtimeTarget || (proposal && !checklist.managedRuntimeSetup && boundSetupVersion)) && <AgentActions rentalCents={rentalCents}
+      {chatRun && automaticReady && agentOnlyConsentTarget !== completionKey && <button type="button" className="btn-primary mb-4"
+        onClick={()=>void activate(anyWorkedAround,true)}>Turn on this agent and review</button>}
+      {showManagedRun && (runtimeTarget || chatRun || (proposal && !checklist.managedRuntimeSetup && boundSetupVersion)) && <AgentActions rentalCents={rentalCents}
         proposal={proposal}
+        chatRun={chatRun}
+        chatSettingsSaved={chatSettingsSaved}
+        activeVersionNumber={chatVersion}
+        openOnArrival={!!chatRun && runAvailable && !keyNotice}
         slug={checklist.slug}
         name={checklist.name}
         isActive
@@ -1270,7 +1331,7 @@ function ActivationForm({
         consumerMarketplace={consumerMarketplace}
         pendingUpdate={pendingUpdate}
         inFlight={inFlight}
-        runLabel={proposal ? (proposal.inputFormats?.some(([type]) => !type.startsWith('video/')) ? 'Choose input' : 'Choose video') : 'Run'}
+        runLabel={chatRun ? 'Review run' : proposal ? (proposal.inputFormats?.some(([type]) => !type.startsWith('video/')) ? 'Choose input' : 'Choose video') : 'Run'}
         presentation="dock"
         align="start"
       />}
@@ -1298,7 +1359,7 @@ function ActivationForm({
             permissionNote={localGrantNote}
             permissionError={permissionError}
             checkPermission={permissionCheck ? checkPermission : undefined}
-            versionBound={scopedConsentSupported} scopedOnly={!!proposal}
+            versionBound={scopedConsentSupported} scopedOnly={!!proposal || !!chatRun}
             workedAround={workedAround}
             onToggleWorkAround={toggleWorkAround}
             defaultOpen={((needsGrant || showStallNudge || firstMissingHasScopedChoice) && s.id === 'permissions') || (s.id === 'connections' && s.status === 'todo')}

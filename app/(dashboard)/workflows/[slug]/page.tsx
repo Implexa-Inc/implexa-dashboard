@@ -103,7 +103,7 @@ export default async function WorkflowDetailPage({
   searchParams,
 }: {
   params: { slug: string };
-  searchParams: { team?: string; checkPublished?: string; source?: string; shared?: string; run?:string; fromApp?: string; tab?: string; legacy?: string; trainingPreparationId?:string;trainingPreparationDigest?:string };
+  searchParams: { chatRun?: string; team?: string; checkPublished?: string; source?: string; shared?: string; run?:string; fromApp?: string; tab?: string; legacy?: string; trainingPreparationId?:string;trainingPreparationDigest?:string };
 }) {
   if(searchParams.legacy){const query=new URLSearchParams(Object.entries(searchParams).filter(([key,value])=>key!=='legacy'&&typeof value==='string') as Array<[string,string]>);redirect(`/workflows/${encodeURIComponent(params.slug)}${query.size?'?'+query:''}`);}
   const supabase = createClient();
@@ -582,14 +582,21 @@ export default async function WorkflowDetailPage({
     <InboxList initialItems={agentRuns} basePath={`/workflows/${workflow.slug}`} heading={null} />
   );
 
+  const chatRun = searchParams.chatRun !== undefined && activeTab === 'setup' ? {
+    ownerId: session.user.id, reference: searchParams.chatRun, slug: workflow.slug, source: workflow.source || 'generated',
+    versionId: workflow.workflow_version_id || '',
+  } : undefined;
   const setupPanel = () => {
-    const activation = checklist && <ActivationCard checklist={checklist} surface="setup" consumerMarketplace={canRunThroughNativeSetup} rentalCents={marketplaceAgent?.ownership==='Owned'?undefined:marketplaceAgent?.rentalCents} inFlight={inFlight}
+    const activation = checklist && <ActivationCard checklist={checklist} surface="setup" chatRun={chatRun} chatVersion={workflow.version} consumerMarketplace={canRunThroughNativeSetup} rentalCents={marketplaceAgent?.ownership==='Owned'?undefined:marketplaceAgent?.rentalCents} inFlight={inFlight}
       pendingUpdate={workflow.update_available ? { version: workflow.update_available.version, state: workflow.update_available.state } : null}
       setupBlockedReason={blockedByMarketplaceSetup ? 'Finish the marketplace setup or update above first.' : undefined}
       runInputs={workflowRunInputs(workflow)} statusUnavailable={actionsBlocked} revisePending={revisePending} />;
     const setupQuestions = <div id="agent-setup" className="mb-6 scroll-mt-20">
       <AgentSetupCard slug={workflow.slug} source={workflow.source} />
     </div>;
+    if (chatRun) return <section className="agent-setup-column">
+      {activation || <p role="alert">We couldn’t check this agent. Reload to resume your review. Nothing has started.</p>}
+    </section>;
     if (completingFirstRunSetup) {
       return <section className="agent-setup-column">
         {activation || <p role="status" className="text-reading text-ink-400">Setup is temporarily unavailable. Reload this page to continue.</p>}
@@ -756,7 +763,7 @@ export default async function WorkflowDetailPage({
           <div className="flex flex-wrap items-center justify-end gap-3">
               {outputReadiness==='needs_edit' && !actionsBlocked
                 ? canTrain ? <AgentEditButton slug={workflow.slug} revisePending={revisePending} /> : null
-                : completingFirstRunSetup || (managedRuntimeSetup && activeTab === 'setup') ? null
+                : chatRun || completingFirstRunSetup || (managedRuntimeSetup && activeTab === 'setup') ? null
                 : marketplaceAgent&&blockedByMarketplaceSetup&&!outputReadiness?<AgentResume agent={marketplaceAgent} surface="action"/>:<AgentActions
                 runLabel="Run" presentation="dock"
                 consumerMarketplace={canRunThroughNativeSetup} rentalCents={marketplaceAgent?.ownership==='Owned'?undefined:marketplaceAgent?.rentalCents}

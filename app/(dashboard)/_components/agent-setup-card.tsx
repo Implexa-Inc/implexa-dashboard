@@ -71,12 +71,14 @@ type Setup = {
 export default function AgentSetupCard({
   slug,
   source = 'generated',
-  onSaved,
+  onSaved, chatAnswers, chatInputs,
 }: {
   slug: string;
   source?: string;
   /** Parent checklist/CTA state depends on these answers; let it refresh too. */
   onSaved?: () => void;
+  chatAnswers?: Record<string,string>;
+  chatInputs?: Record<string,string|string[]>;
 }) {
   const supabase = createClient();
   const router = useRouter();
@@ -123,6 +125,15 @@ export default function AgentSetupCard({
           if (!def) continue;
           if (f.kind === 'text') a[f.key] = def;
           else if (f.kind === 'choice' && (f.options || []).includes(def)) a[f.key] = def; // pre-select if it's an option
+        }
+        for (const f of s.schema) {
+          // Some legacy required questions share a key with the run contract.
+          // Only offer a missing answer. Never replace an existing default with
+          // a one-time override or turn a file selection into a saved path.
+          if (f.kind === 'file') continue;
+          if (chatAnswers && Object.hasOwn(chatAnswers,f.key)) a[f.key] = chatAnswers[f.key];
+          const input = chatInputs?.[f.key];
+          if (typeof input === 'string' && !a[f.key] && !f.optional) a[f.key] = input;
         }
         setValues(a);
         // (Other-mode is now derived inside SetupChoiceField from the value

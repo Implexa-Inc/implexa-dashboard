@@ -1,0 +1,282 @@
+{
+  "contract": {
+    "version": 1,
+    "fields": [
+      {
+        "key": "recording",
+        "label": "Recording",
+        "description": "Local recording",
+        "kind": "file",
+        "required": true,
+        "accept": {
+          "mediaTypes": [
+            "video/mp4"
+          ],
+          "extensions": [
+            ".mp4"
+          ]
+        },
+        "cardinality": "one",
+        "order": 1,
+        "replaces": [
+          "old_file"
+        ]
+      },
+      {
+        "key": "brief",
+        "label": "Brief",
+        "description": "Per-run brief",
+        "kind": "text",
+        "required": true,
+        "cardinality": "one",
+        "order": 2
+      },
+      {
+        "key": "tags",
+        "label": "Tags",
+        "description": "Optional tags",
+        "kind": "text",
+        "required": false,
+        "cardinality": "many",
+        "order": 3
+      },
+      {
+        "key": "format",
+        "label": "Format",
+        "description": "Frame format",
+        "kind": "choice",
+        "required": false,
+        "options": [
+          "Wide",
+          "Square"
+        ],
+        "cardinality": "one",
+        "order": 4
+      }
+    ]
+  },
+  "digest": "119c3befa2235653be01aeeb47d74d7eeab06f44d8849ce64775d23b90397020",
+  "target": {
+    "slug": "synthetic-test",
+    "source": "generated",
+    "versionId": "10000000-0000-4000-8000-000000000002",
+    "reference": "td_2Q3VEEV5RVG7",
+    "ownerId": "11111111-1111-4111-8111-111111111111"
+  },
+  "setup": {
+    "ok": true,
+    "slug": "synthetic-test",
+    "source": "generated",
+    "schema": [
+      {
+        "key": "brief",
+        "question": "Brief?",
+        "kind": "text"
+      },
+      {
+        "key": "audience",
+        "question": "Who will watch?",
+        "kind": "text"
+      },
+      {
+        "key": "tone",
+        "question": "Tone?",
+        "kind": "choice",
+        "options": [
+          "Calm",
+          "Bright"
+        ],
+        "optional": true
+      }
+    ],
+    "answers": {
+      "brief": "old brief",
+      "audience": "old audience"
+    },
+    "effectiveAnswers": {
+      "brief": "old brief",
+      "audience": "old audience"
+    },
+    "note": "",
+    "missing": [
+      {
+        "key": "tone",
+        "question": "Tone?",
+        "kind": "choice",
+        "options": [
+          "Calm",
+          "Bright"
+        ],
+        "optional": true
+      }
+    ],
+    "missingRequired": [],
+    "missingOptional": [
+      {
+        "key": "tone",
+        "question": "Tone?",
+        "kind": "choice",
+        "options": [
+          "Calm",
+          "Bright"
+        ],
+        "optional": true
+      }
+    ],
+    "complete": false,
+    "needs_setup": false,
+    "readyToRun": true,
+    "retiredKeys": [
+      "old_file"
+    ],
+    "runInputDefaults": {
+      "brief": "old brief"
+    }
+  },
+  "missing": {
+    "ok": true,
+    "slug": "synthetic-test",
+    "source": "generated",
+    "schema": [
+      {
+        "key": "brief",
+        "question": "Brief?",
+        "kind": "text"
+      },
+      {
+        "key": "audience",
+        "question": "Who will watch?",
+        "kind": "text"
+      },
+      {
+        "key": "tone",
+        "question": "Tone?",
+        "kind": "choice",
+        "options": [
+          "Calm",
+          "Bright"
+        ],
+        "optional": true
+      }
+    ],
+    "answers": {},
+    "effectiveAnswers": {},
+    "note": "",
+    "missing": [
+      {
+        "key": "brief",
+        "question": "Brief?",
+        "kind": "text"
+      },
+      {
+        "key": "audience",
+        "question": "Who will watch?",
+        "kind": "text"
+      },
+      {
+        "key": "tone",
+        "question": "Tone?",
+        "kind": "choice",
+        "options": [
+          "Calm",
+          "Bright"
+        ],
+        "optional": true
+      }
+    ],
+    "missingRequired": [
+      {
+        "key": "brief",
+        "question": "Brief?",
+        "kind": "text"
+      },
+      {
+        "key": "audience",
+        "question": "Who will watch?",
+        "kind": "text"
+      }
+    ],
+    "missingOptional": [
+      {
+        "key": "tone",
+        "question": "Tone?",
+        "kind": "choice",
+        "options": [
+          "Calm",
+          "Bright"
+        ],
+        "optional": true
+      }
+    ],
+    "complete": false,
+    "needs_setup": true,
+    "readyToRun": false,
+    "retiredKeys": [
+      "old_file"
+    ],
+    "runInputDefaults": {}
+  },
+  "peek": {
+    "ok": true,
+    "values": {
+      "recording": "",
+      "brief": "Spring trailer",
+      "tags": [
+        "local",
+        "sport"
+      ],
+      "format": "Square"
+    },
+    "preferences": {
+      "audience": "Families",
+      "tone": "Bright"
+    },
+    "note": "Preserve the intro",
+    "files": [
+      "recording"
+    ]
+  },
+  "bind": {
+    "ok": true,
+    "values": {
+      "recording": "",
+      "brief": "Spring trailer",
+      "tags": [
+        "local",
+        "sport"
+      ],
+      "format": "Square"
+    },
+    "preferences": {
+      "audience": "Families",
+      "tone": "Bright"
+    },
+    "note": "Preserve the intro",
+    "files": [
+      "recording"
+    ],
+    "sessionId": "9dcdd9d3-4be1-4fcb-a06c-dd2bf4db38a9",
+    "attachments": [
+      {
+        "key": "recording",
+        "selection": {
+          "ok": true,
+          "selectionId": "b39ca07d-340e-45c1-9693-5bb81bc195ec",
+          "inputSessionId": "9dcdd9d3-4be1-4fcb-a06c-dd2bf4db38a9",
+          "inputKey": "recording",
+          "displayName": "recording.mp4",
+          "sizeBytes": 7,
+          "mediaType": "video/mp4",
+          "fileExtension": ".mp4",
+          "requiredMachineId": "synthetic-machine"
+        }
+      }
+    ]
+  },
+  "consume": {
+    "ok": true
+  },
+  "expired": {
+    "ok": false
+  }
+}
