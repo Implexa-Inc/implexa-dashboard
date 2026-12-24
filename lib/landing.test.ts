@@ -187,7 +187,10 @@ test('/start consumes the composed snapshot and owns no query of its own', () =>
 
 // `timeout` so a BROKEN deadline fails this test in two seconds instead of
 // hanging the suite on the never-resolving promise below.
-test('a model that never answers hits the deadline and reads as unreadable', { timeout: 2000 }, async () => {
+test('a model that never answers hits the deadline and reads as unreadable', { timeout: 2000 }, async t => {
+  // The real HTTP request keeps the event loop alive for the unref'd timer.
+  const request = setTimeout(() => {}, 2100);
+  t.after(() => clearTimeout(request));
   // /start sits in the sign-in path; the review queue alone allows itself 20s
   // for a cold database. A slow model must not stall the redirect — and must
   // not be mistaken for an empty one on the way out.
