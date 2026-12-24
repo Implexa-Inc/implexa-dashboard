@@ -17,6 +17,7 @@ import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { readFileSync } from 'node:fs';
+import selection from '../test/fixtures/review-selection.json' with { type: 'json' };
 import queue from './test/fixtures/confirmed-work-queue.json' with { type: 'json' };
 import { JSDOM } from 'jsdom';
 import {
@@ -498,6 +499,14 @@ test('the room renders the one decisive action for the 12 production drafts', as
   root.unmount();
 });
 
+async function mountSelectedFile() {
+  const runId = selection.packet.run.id;
+  await mount({
+    ...parseReviewPacketResponse(selection.packet, runId)!, runId,
+    session: selection.second.session, initialArtifactId: selection.second.session.selectedArtifactId,
+  });
+}
+
 test('acceptance offers native cleanup while naming every protected artifact class', async () => {
   let cleanupOpens = 0;
   Object.defineProperty(dom.window, 'implexaDesktop', {
@@ -511,11 +520,11 @@ test('acceptance offers native cleanup while naming every protected artifact cla
     calls.push({ url: String(url), body });
     return {
       status: 200,
-      json: async () => ({ ok: true, session: { id: FIXTURE_SESSION_ID, state: 'accepted' } }),
+      json: async () => selection.decision,
     } as unknown as Response;
   };
 
-  await mount({ issues: [] });
+  await mountSelectedFile();
   await click(buttons().find((button) => button.textContent?.includes('Accept result & continue'))!);
 
   assert.equal(calls.length, 1);
@@ -539,10 +548,10 @@ test('post-acceptance cleanup can be deferred without touching the Desktop bridg
   });
   (globalThis as Record<string, unknown>).fetch = async () => ({
     status: 200,
-    json: async () => ({ ok: true, session: { id: FIXTURE_SESSION_ID, state: 'accepted' } }),
+    json: async () => selection.decision,
   }) as unknown as Response;
 
-  await mount({ issues: [] });
+  await mountSelectedFile();
   await click(buttons().find((button) => button.textContent?.includes('Accept result & continue'))!);
   await click(buttons().find((button) => button.textContent === 'Keep for now')!);
 

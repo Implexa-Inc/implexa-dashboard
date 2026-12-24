@@ -395,6 +395,12 @@ export default function ReviewRoom(props: ReviewRoomProps) {
   const [textContent, setTextContent] = useState<string | null>(null);
   const [textTruncated, setTextTruncated] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // Invalidate a pending confirmation even if the owner returns to the same file.
+  const selectionGeneration = useRef(0);
+  useEffect(() => {
+    setConfirmDiscard(false);
+    return () => { selectionGeneration.current += 1; };
+  }, [runId, selectedId]);
   // A seek requested for an artifact that is not on screen. It carries the artifact id
   // so it can never be applied to a different file.
   const [pendingSeek, setPendingSeek] = useState<PendingSeek>(null);
@@ -627,17 +633,28 @@ export default function ReviewRoom(props: ReviewRoomProps) {
    * The caller therefore passes the identity it is actually writing about: the FROZEN
    * draft target for an issue, the live selection for a session-level act like accept.
    */
-  const ensureSession = useCallback(async (artifactId: string | null): Promise<string | null> => {
+  const ensureSession = useCallback(async (artifactId: string | null, accepting = false): Promise<string | null> => {
     if (historicalProvenanceUnavailable) { setError('Historical candidate provenance is unavailable. No feedback was changed.'); return null; }
     if (session?.id && session.selectedArtifactId !== artifactId
         && props.historicalCandidates?.some(candidate => candidate.artifactId === artifactId || candidate.artifactId === session.selectedArtifactId)) {
       setError('This feedback round belongs to a different video. Finish or discard that draft before starting feedback on the historical partial candidate.');
       return null;
     }
-    if (session?.id) return session.id;
+    // Notes bind their own targets. Acceptance must bind the session itself
+    // because this file may later qualify as an owner sample.
+    if (session?.id && (!accepting || session.selectedArtifactId === artifactId)) return session.id;
     const { body } = await reviewAction({ action: 'ensure_session', runId, artifactId,
       ...(recoveredFeedback ? { recoveredFeedback: true } : {}) });
-    if (body?.ok && body.session) { setSession(body.session); return body.session.id as string; }
+    if (body?.ok && body.session) {
+      if (accepting && (body.session.runId !== runId || body.session.state !== 'draft'
+          || body.session.selectedArtifactId !== artifactId || !body.session.id
+          || (session?.id && body.session.id !== session.id))) {
+        setError('The selected file changed. Refresh and review the file before accepting.');
+        return null;
+      }
+      setSession(body.session);
+      return body.session.id as string;
+    }
     setError(body?.error || 'Could not open a review session.');
     return null;
   }, [session, runId, props.historicalCandidates, historicalProvenanceUnavailable, recoveredFeedback]);
@@ -1421,17 +1438,26 @@ export default function ReviewRoom(props: ReviewRoomProps) {
       // Accepting is a SESSION-level judgement about the result on screen, not about
       // one draft — so the live selection is the honest identity here. There is no
       // frozen target to prefer: this path never writes an issue.
-      const sid = await ensureSession(selectedId);
-      if (!sid) return;
-      const { body } = await reviewAction({ action: 'accept', sessionId: sid, discardOpenIssues: discard });
+      const generation = selectionGeneration.current;
+      const sid = await ensureSession(selectedId, true);
+      if (!sid || generation !== selectionGeneration.current) return;
+      const { body } = await reviewAction({
+        action: 'accept', sessionId: sid, expectedArtifactId: selectedId, discardOpenIssues: discard,
+      });
+      if (generation !== selectionGeneration.current) { router.refresh(); return; }
       if (body?.needsDiscardConfirmation) { setConfirmDiscard(true); return; }
       if (!body?.ok) { setError(body?.error || 'Could not accept this result.'); return; }
+      if (body.session?.id !== sid || body.session.runId !== runId || body.session.state !== 'accepted'
+          || body.session.selectedArtifactId !== selectedId) {
+        setError('Could not confirm acceptance of this file. Refresh to check your review.');
+        return;
+      }
       setConfirmDiscard(false);
       setNotice('Result accepted.');
       setCleanupPrompt(true);
       router.refresh();
     } finally { setBusy(false); }
-  }, [ensureSession, router, selectedId]);
+  }, [ensureSession, router, runId, selectedId]);
 
   const openPostAcceptanceCleanup = useCallback(async () => {
     const bridge = reviewArtifactBridge();
