@@ -118,12 +118,13 @@ const POLL_MAX_MS = 5 * 60 * 1000; // stop after 5 min; the run still lands in t
 // ./run-attachments. The per-run note rides the run-request `note` (a one-off
 // channel), never the saved standing note.
 
-export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,teamReview,chatRun,chatSettingsSaved,rentalCents,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',proposal,runButtonAppearance,publishedTarget }: {
+export default function AgentActions({ slug, name, isActive, requiresLocal, source = 'generated', nextRunAt, pendingQuestions = 0, blockingQuestions, claudeTaskId, align = 'end', inFlight = null, revisePending = false, statusUnavailable = false, workflowVersionId = null, setupRouteClass = null, activeVersionNumber = null, inputContract = null, inputContractDigest = null, pendingUpdate = null,trainingTest:initialTrainingTest=null,presentation='agent',trainingChoices,runRequest,onQueued,openOnArrival=false,teamReview,chatRun,chatSettingsSaved,confirmedChat,rentalCents,consumerMarketplace=false,managedRuntimeTarget=null,onManagedRuntimeNotReady,runLabel='▶ Run now',proposal,runButtonAppearance,publishedTarget }: {
   publishedTarget?: { judgePolicy: string | null; accountId: string; agentFamilyId: string; pin: PublishedRunOption['publishedRunCheck'] };
   /** Opens the existing input/review gate only; submission remains explicit. */
   openOnArrival?:boolean;
   teamReview?: TeamReview;
   chatRun?: ChatRun;
+  confirmedChat?: { defaults:string; finish:(state:string,id?:string)=>void };
   chatSettingsSaved?:boolean;
   consumerMarketplace?: boolean;
   rentalCents?: number;
@@ -883,6 +884,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     // key or by naming it in `replaces` — belongs to the Run Inputs section
     // below, and rendering it here too is how the form came to ask for the raw
     // video twice under two names.
+    if (confirmedChat && confirmedChat.defaults !== JSON.stringify(runInputDefaults)) {
+      confirmedChat.finish('version_changed');
+      return;
+    }
     const durableSetup = reusablePreferences(schema, inputContract);
     setSetupFields(proposal || publishedTarget ? [] : durableSetup);
     setSetupValues(Object.fromEntries(durableSetup.map((f) => [f.key, (answers[f.key] ?? '').toString()])));
@@ -1115,7 +1120,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           method: 'POST',
           body: { answers: { ...setupValues, __agent_note: standingNote.trim() }, source },
         });
-        if (preRunMode === 'watch' && saved?.ok !== true) {
+        if ((preRunMode === 'watch' || confirmedChat) && saved?.ok !== true) {
           setMsg('Tukido couldn’t confirm your settings were saved. Try again before opening Claude.');
           return;
         }
@@ -1354,11 +1359,13 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         throw Error('Check this proposal again in Tukido Desktop.');
       let rentalOrderId: string | undefined;
       if (rentalCents && workflowVersionId) {
-        setRentalReview(true);
-        const approved = await new Promise<boolean>(resolve => { rentalReply.current = resolve; });
-        rentalReply.current = null;
-        setRentalReview(false);
-        if (!approved) { setState('idle'); return; }
+        if (!confirmedChat) {
+          setRentalReview(true);
+          const approved = await new Promise<boolean>(resolve => { rentalReply.current = resolve; });
+          rentalReply.current = null;
+          setRentalReview(false);
+          if (!approved) { setState('idle'); return; }
+        }
         const current = (await supabase.auth.getUser()).data.user;
         if (pauseIfVersionChanged()) return;
         if (!current || current.id !== session?.user.id) throw Error('Sign in again to confirm this rental.');
@@ -1481,6 +1488,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
           }).catch(() => null);
           throw error;
         }
+        if (confirmedChat) {
+          chatReceipt.current = true;
+          return confirmedChat.finish('preparing',preparationId);
+        }
         requestId.current = preparationId;
         pollStart.current = Date.now();
         setInputOverrides({});
@@ -1505,6 +1516,10 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       if (!confirmedRequestId) {
         if (automaticRecoveryError) throw automaticRecoveryError;
         throw new Error(res?.error || 'The server did not create a run request.');
+      }
+      if (confirmedChat) {
+        chatReceipt.current = true;
+        return confirmedChat.finish('queued',confirmedRequestId);
       }
       requestId.current = confirmedRequestId;
       pollStart.current = Date.now();
@@ -1677,6 +1692,20 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
       setMsg(e instanceof Error ? e.message : 'Could not open a session.');
     }
   }
+
+  const chatReceipt = useRef(false);
+  const autoSubmitted = useRef(false);
+  useEffect(() => {
+    if (!confirmedChat || !chatRun || autoSubmitted.current || trainingChecking || setupSaving) return;
+    if (trainingGate) return confirmedChat.finish('training_required');
+    if (chatStatus==='unavailable') return confirmedChat.finish('invalid_inputs');
+    if (chatStatus!=='ready' || !showSetupModal || Object.keys(preparingInputs).length) return;
+    autoSubmitted.current=true;
+    if (statusUnavailable || deferredStartBusy || preRunMode!=='queue' || betaTrial || pendingUpdate || trainingTest || needsWorkCapture)
+      return confirmedChat.finish('invalid_inputs');
+    const failed = () => { if (!chatReceipt.current) confirmedChat.finish('preflight_failed'); };
+    void submitPreRun().then(failed, failed);
+  });
 
   return (
     <>

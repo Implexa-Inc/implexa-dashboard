@@ -817,6 +817,7 @@ function ChatActivation(props: Parameters<typeof ActivationForm>[0] & {chatRun:C
         checklist.setupContext.versionId !== chatRun.versionId))) {
     return <p role="alert">This review expired or your account or agent changed. Request a new review in chat. Nothing has started.</p>;
   }
+  if (review.background) return <ActivationForm {...props} inlineReview={review} />;
   return <>
     <div className="card mb-4"><h2 className="text-lg font-semibold">Review your request from chat</h2>
       <p className="text-reading text-ink-300">{checklist.name}{props.chatVersion ? ' · v' + props.chatVersion : ''}</p>
@@ -838,10 +839,10 @@ function ActivationForm({
   statusUnavailable,
   revisePending,
   setupBlockedReason,
-  consumerMarketplace, rentalCents, proposal, chatRun, chatVersion, chatSettingsSaved,
+  consumerMarketplace, rentalCents, proposal, chatRun, chatVersion, chatSettingsSaved, inlineReview,
   pendingUpdate,
   inFlight,
-}: Parameters<typeof ActivationCard>[0] & { completionAttempts: { current: Set<string> }; chatSettingsSaved?: boolean }) {
+}: Parameters<typeof ActivationCard>[0] & { completionAttempts: { current: Set<string> }; chatSettingsSaved?: boolean; inlineReview?: NonNullable<Awaited<ReturnType<typeof readChatRun>>> }) {
   const [checked, setChecked] = useState<{ base: ActivationChecklist; value: ActivationChecklist } | null>(null);
   const checklist = checked?.base === originalChecklist ? checked.value : originalChecklist;
   const setupSurface = surface === 'setup';
@@ -956,7 +957,9 @@ function ActivationForm({
   const runtimeTarget = setupSurface && checklist.managedRuntimeSetup && boundSetupVersion
     && !statusUnavailable && !revisePending && !setupBlockedReason && setupTarget
     ? { accountId: setupTarget.accountId, slug: setupTarget.slug, versionId: setupTarget.versionId } : null;
-  const runtimeSetup = useInstalledRuntimeSetup(runtimeTarget);
+  const [approved, setApproved] = useState<{defaults:string; settingsSaved:boolean} | null>(null);
+  // A background page must not install dependencies before consent.
+  const runtimeSetup = useInstalledRuntimeSetup(inlineReview && !approved ? null : runtimeTarget);
   const managedToolsReady = !checklist.managedRuntimeSetup || runtimeSetup.result?.ok === true;
   const setupTargetKey = JSON.stringify(setupTarget);
   const keys = (checklist.steps.find(s => s.id === 'api-keys')?.data?.items ?? []) as unknown as KeyItem[];
@@ -982,12 +985,12 @@ function ActivationForm({
   // Used
   // both by the Activate/Grant button and by an auto-save on toggle for an
   // already-active agent (which has no Activate button to save behind).
-  async function persistGrants(opts: Record<string, boolean>, workAround = false, onDemand = false) {
+  async function persistGrants(opts: Record<string, boolean>, workAround = false, onDemand = false, scopedChat = false) {
     if(setupSurface&&versionedSetup&&!boundSetupVersion)throw new Error('The agent changed. Reload Setup.');
     const { data: { session } } = await supabase.auth.getSession();
     const jwt = session?.access_token;
     if(setupSurface&&boundSetupVersion&&(!mounted.current||currentCompletion.current!==completionKey||session?.user?.id!==checklist.setupContext?.accountId))throw new Error('The account or agent changed. Reload Setup.');
-    const shellConsent = setupSurface && boundSetupVersion && opts.shell === true && agentOnlyConsentTarget === completionKey
+    const shellConsent = setupSurface && boundSetupVersion && opts.shell === true && (scopedChat || agentOnlyConsentTarget === completionKey)
       ? 'agent_only' : undefined;
     const result=await callBackend(`/api/v2/agents/${encodeURIComponent(checklist.slug)}/activate`, {
       jwt, method: 'POST', body: {
@@ -1105,6 +1108,94 @@ function ActivationForm({
   const runAvailable = showManagedRun && (!showMacSetup || !macAccessChecking);
   const setupReady = runAvailable && !keyNotice;
 
+  // Reuse activation and AgentActions. No URL flag, button click, or value
+  // in the model's tool arguments is sufficient to enter this path.
+  const asked = useRef(false);
+  const finishChat = useCallback((state:string,id?:string) => {
+    if (chatRun && inlineReview) void readChatRun(chatRun,'finish',undefined,{state,id});
+  },[chatRun,inlineReview]);
+  useEffect(() => {
+    if (!inlineReview || !chatRun || asked.current || !keyAccess.bridge || keyAccess.checking) return;
+    asked.current = true;
+    const live = () => mounted.current && currentCompletion.current === completionKey;
+    void (async () => {
+      if (!boundSetupVersion || !setupSurface || !setupTarget || !connectionsResolved || pendingUpdate || inFlight ||
+          needsOutputEdit || setupReadUnknown || setupBlockedReason || revisePending ||
+          keyNotice || proposal || !runInputs?.inputContract || !runInputs.inputContractDigest) return finishChat('setup_required');
+      const bridge = desktopBridge();
+      const status = await bridge?.agentSetupReadiness?.(setupTarget);
+      if (!status?.ok || typeof status.permissionsReady !== 'boolean')
+        return finishChat('access_unavailable');
+      let mac = !status.permissionsReady;
+      if (mac && !['browser','computer_use'].includes(setupTarget.requiredRouteClass))
+        return finishChat('access_unavailable');
+      const missing = requiredTier2.filter(item=>!item.granted);
+      const groups = missing.map(item=>item.group);
+      if (missing.some(item=>item.group==='shell' && (!hasAgentOnlyCommandChoice(item,true) ||
+          checklist.commandApprovalAccountId !== chatRun.ownerId)) ||
+          (groups.includes('shell') && !await commandApprovalAccountMatches(chatRun.ownerId)))
+        return finishChat('access_unavailable');
+      const session = (await supabase.auth.getSession()).data.session;
+      if (!session?.access_token || session.user.id !== chatRun.ownerId || !live()) return finishChat('version_changed');
+      const path = '/api/v2/agents/' + encodeURIComponent(checklist.slug) + '/setup';
+      const setup = await callBackend(path+'?source='+encodeURIComponent(chatRun.source),{jwt:session.access_token});
+      if (setup?.ok!==true || setup.slug!==chatRun.slug || setup.source!==chatRun.source || !setup.answers ||
+          !Array.isArray(setup.schema) || !setup.runInputDefaults) return finishChat('setup_required');
+      const defaults:string[] = [];
+      for (const [key,value] of Object.entries(setup.runInputDefaults)) {
+        if (Object.hasOwn(inlineReview.values,key) || inlineReview.files.includes(key) || !value) continue;
+        const field = runInputs?.inputContract?.fields.find(item=>item.key===key);
+        if (!field || field.kind==='file' || typeof value!=='string' || /password|secret|token|key|credential/i.test(key))
+          return finishChat('invalid_inputs');
+        defaults.push('Saved '+key+' = '+JSON.stringify(value));
+      }
+      const settings = Number(checklist.blockingQuestions ?? checklist.pendingQuestions ?? 0)>0;
+      const answers = {...setup.answers,...inlineReview.preferences};
+      if (settings) {
+        for (const field of setup.schema) {
+          if (field.optional || field.default || String(answers[field.key]??'').trim()) continue;
+          const value=inlineReview.values[field.key];
+          if (typeof value!=='string'||!value.trim()||field.kind==='file') return finishChat('invalid_inputs');
+          answers[field.key]=value;
+        }
+      }
+      if (mac) {
+        const access = await readChatRun(chatRun,'access');
+        if (!live() || !access || typeof access.mac!=='boolean') return finishChat('access_unavailable');
+        mac = access.mac;
+        if (!mac) {
+          const checked = await bridge?.agentSetupReadiness?.(setupTarget);
+          if (!checked?.ok || !checked.routeResolved || !checked.permissionsReady) return finishChat('access_unavailable');
+          onMacAccessReady(true);
+        }
+      } else if (!status.routeResolved) return finishChat('access_unavailable');
+      if (!live() || !await readChatRun(chatRun,'authorize',undefined,{
+        groups, activate:!isActive, mac, rentalCents:rentalCents??0, version:chatVersion??null, defaults,
+        privileged:!!(runtimeTarget || requiredTier2.length || settings || checkKeys || setupTarget.requiredRouteClass!=='headless')
+      }) || !live()) return;
+      if (mac) {
+        const opened = await bridge?.openAgentSetup?.(setupTarget);
+        return finishChat(opened?.ok?'mac_permission_required':'access_unavailable');
+      }
+      if (settings) {
+        const saved = await callBackend(path,{jwt:session.access_token,method:'POST',
+          body:{answers:{...answers,__agent_note:setup.note},source:chatRun.source}});
+        if (!live() || saved?.ok!==true || !await readChatRun(chatRun,'peek')) return finishChat('setup_required');
+      }
+      if (!isActive || groups.length) {
+        await persistGrants({...optIns,...Object.fromEntries(groups.map(key=>[key,true]))},false,true,true);
+      }
+      if (settings || !isActive || groups.length) {
+        if (!await refreshChecklist()) return finishChat('setup_required');
+      }
+      if (live()) setApproved({defaults:JSON.stringify(setup.runInputDefaults),settingsSaved:settings});
+    })().catch(()=>finishChat('preflight_failed'));
+  });
+  useEffect(()=>{
+    if (approved && (!runtimeTarget || runtimeSetup.result) && !runAvailable && !macAccessChecking && (!showMacSetup || currentMacAccess))
+      finishChat('setup_required');
+  },[approved,runAvailable,macAccessChecking,currentMacAccess,showMacSetup,finishChat,runtimeSetup.result,runtimeTarget]);
+
   const browserCheck = verification.checks.find((c) => c.key === 'browser' && c.status !== 'ok');
   // Override the green "Active" chip ONLY for a genuinely-active-but-unverified
   // agent — never mask 'needs_attention' or a not-yet-activated state.
@@ -1124,7 +1215,7 @@ function ActivationForm({
   // double as a misleading grant store.
   const promptedChat = useRef('');
   useEffect(() => {
-    if (!chatRun || promptedChat.current === chatRun.reference || !firstMissingHasScopedChoice
+    if (inlineReview || !chatRun || promptedChat.current === chatRun.reference || !firstMissingHasScopedChoice
         || firstMissingPermission?.group !== 'shell' || setupReadUnknown || statusUnavailable
         || setupBlockedReason || revisePending || !boundSetupVersion
         || checklist.commandApprovalAccountId !== chatRun.ownerId) return;
@@ -1310,10 +1401,11 @@ function ActivationForm({
       {runtimeTarget && <InstalledAgentRuntimeSetup target={runtimeTarget} result={runtimeSetup.result} recheck={runtimeSetup.recheck} />}
       {chatRun && automaticReady && agentOnlyConsentTarget !== completionKey && <button type="button" className="btn-primary mb-4"
         onClick={()=>void activate(anyWorkedAround,true)}>Turn on this agent and review</button>}
-      {showManagedRun && (runtimeTarget || chatRun || (proposal && !checklist.managedRuntimeSetup && boundSetupVersion)) && <AgentActions rentalCents={rentalCents}
+      {(!inlineReview || approved) && showManagedRun && (runtimeTarget || chatRun || (proposal && !checklist.managedRuntimeSetup && boundSetupVersion)) && <AgentActions rentalCents={rentalCents}
         proposal={proposal}
         chatRun={chatRun}
-        chatSettingsSaved={chatSettingsSaved}
+        chatSettingsSaved={approved?.settingsSaved || chatSettingsSaved}
+        confirmedChat={approved ? {defaults:approved.defaults,finish:finishChat} : undefined}
         activeVersionNumber={chatVersion}
         openOnArrival={!!chatRun && runAvailable && !keyNotice}
         slug={checklist.slug}
