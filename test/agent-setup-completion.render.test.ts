@@ -138,7 +138,7 @@ async function reviewFromChat(mode = 'ready') {
   let macReady = mode !== 'mac';
   const shell = mode==='shell';
   const r = await render('activation-card.tsx', {
-    ...props, chatRun: target, chatVersion: 17,
+    ...props, chatRun: target, chatVersion: 17, rentalCents:mode.startsWith('rent')?100:undefined,
     checklist: { ...checklist, slug:target.slug, source:target.source, state:'active', requiresLocal:true,
       managedRuntimeSetup:!shell, setupContext:{...checklist.setupContext,versionId:version,
         ...(mode==='mac' && {needsComputerUse:true,requiredRouteClass:'computer_use'}),
@@ -150,7 +150,7 @@ async function reviewFromChat(mode = 'ready') {
         }}]}) },
     runInputs: { workflowVersionId:version, inputContract:contract, inputContractDigest:digest },
   }, {
-    exportName:'ActivationCard',auth,
+    exportName:'ActivationCard',auth:{...auth,getUser:async()=>({data:{user:{id:accountId}}})},
     bridge: {
       agentSetupReadiness:async()=>({...ready,permissionsReady:macReady}),prepareInstalledAgentRuntime:async()=>({ok:true}),
       openAgentSetup:async (context:any)=>{assert.equal(context.versionId,version);macReady=true;return {ok:true};},
@@ -160,7 +160,7 @@ async function reviewFromChat(mode = 'ready') {
       readRunDraft: async ({action,sessionId,...actual}:any)=>{
         assert.equal(JSON.stringify(actual),JSON.stringify(target));
         actions.push(action);
-        if (mode==='expired' || (mode==='decline' && action==='bind' && actions.filter(v=>v==='bind').length===1)) return chat.expired;
+        if (mode==='expired' || (mode==='rent-expired' && action==='consume') || (mode==='decline' && action==='bind' && actions.filter(v=>v==='bind').length===1)) return chat.expired;
         if (action==='consume') assert.equal(sessionId,chat.bind.sessionId);
         return chat[action];
       },
@@ -183,6 +183,7 @@ test('chat answers reach a single attended run preparation, with no re-entry, au
   const {r,actions,started,requests}=await reviewFromChat();
   try {
     const text=()=>r.document.body.textContent || '';
+    assert.equal(r.document.querySelector('input[name=run-mode]'),null);
     assert.match(text(),/recording\.mp4/);
     assert.deepEqual(actions,['peek','bind']);
     assert.equal(requests().length,0);
@@ -255,4 +256,27 @@ test('computer use routes through Mac setup and resumes the same review on focus
     assert.match(r.document.body.textContent||'',/recording\.mp4/);
     assert.equal(requests().length,0);
   }finally{r.cleanup();}
+});
+test('rental review consumes the exact chat approval before creating the order, even if the price dialog outlives the session',async()=>{
+  for(const mode of ['rent-expired','rent']){
+    const {r,actions,requests}=await reviewFromChat(mode);
+    try {
+      (r.window as any).__testRpc=async(name:string)=>{
+        assert.equal(name,'confirm_marketplace_rental');
+        actions.push('order');
+        return {data:'synthetic-order'};
+      };
+      // The chat modal opens on mount. Refresh Mac readiness after
+      // registering the same rental transport used by the owner-trial tests.
+      await r.act(()=>r.window.dispatchEvent(new r.window.Event('focus')));
+      await flush(r);
+      await r.click(r.getByText('Approve and run'));
+      await flush(r);
+      assert.ok(!actions.includes('order') && !actions.includes('consume'));
+      await r.click(r.getByText('Confirm rental and run'));
+      await flush(r);
+      assert.deepEqual(actions.filter(a=>a==='consume'||a==='order'),mode==='rent'?['consume','order']:['consume']);
+      assert.equal(requests().length,mode==='rent'?1:0);
+    }finally{r.cleanup();}
+  }
 });

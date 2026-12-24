@@ -36,7 +36,7 @@ test('the Setup card mirrors its note into the shared draft on every edit', () =
 
 test('the Run-now pop-up seeds the standing note from the draft, falling back to the saved note', () => {
   const src = readFileSync(join(process.cwd(), 'app', '(dashboard)', '_components', 'agent-actions.tsx'), 'utf8');
-  assert.match(src, /const draft = getAgentNoteDraft\(slug\)/, 'must read the draft');
+  assert.match(src, /const draft = chatRun \? undefined : getAgentNoteDraft\(slug\)/, 'ordinary runs use the draft while chat keeps the separate unsaved note private');
   assert.match(src, /setLoadedStandingNote\(note\);\s*setStandingNote\(!proposal && !publishedTarget && draft !== undefined \? draft : note\)/,
     'only a normal run inherits the live draft, including a cleared note. Keep the saved note as the comparison baseline.');
 });
@@ -46,7 +46,7 @@ test('submit saves the standing note via __agent_note and clears the draft — o
   const fn = src.slice(src.indexOf('async function submitPreRun'), src.indexOf('async function doQueue'));
   assert.ok(fn.length > 0, 'submitPreRun must exist');
   assert.match(fn, /__agent_note: standingNote\.trim\(\)/, 'the standing note is what gets saved');
-  assert.match(fn, /clearAgentNoteDraft\(slug\)/, 'the draft is dropped once persisted');
+  assert.match(fn, /if \(!chatRun\) clearAgentNoteDraft\(slug\)/, 'chat preserves the ordinary draft and a normal run clears it once persisted');
   // The one-off per-run note must NOT be written to the standing note.
   assert.doesNotMatch(fn, /__agent_note: (perRunNote|runNote)/,
     'the one-off note must never be written to the standing note (two-concepts split)');
