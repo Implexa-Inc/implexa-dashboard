@@ -242,6 +242,16 @@ test('every allowed action stays inside /api/v2/review', () => {
 
 // ── accept ──────────────────────────────────────────────────────────────────
 
+test('accept preserves an explicit file check including null and rejects malformed targets', () => {
+  const accept = (expectedArtifactId: unknown) => resolveReviewAction('accept', { sessionId: SESSION, expectedArtifactId });
+  for (const expectedArtifactId of [ART, null]) {
+    const action = accept(expectedArtifactId);
+    assert.ok(typeof action !== 'string');
+    assert.deepEqual(action.body, { discardOpenIssues: false, expectedArtifactId });
+  }
+  for (const invalid of ['', 'path/to/file', true, [ART]]) assert.equal(typeof accept(invalid), 'string');
+});
+
 test('accept forwards ONLY a real boolean true as the discard confirmation', () => {
   for (const [input, expected] of [[undefined, false], ['true', false], ['yes', false], [1, false], [{}, false], [true, true]] as const) {
     const a = resolveReviewAction('accept', { sessionId: SESSION, discardOpenIssues: input }) as any;

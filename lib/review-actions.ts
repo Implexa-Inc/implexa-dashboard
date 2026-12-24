@@ -243,11 +243,15 @@ export function resolveReviewAction(action: string, b: Record<string, unknown>):
     case 'accept': {
       const sessionId = id(b.sessionId);
       if (!sessionId) return 'A valid sessionId is required.';
+      if (b.expectedArtifactId != null && !id(b.expectedArtifactId)) return 'A valid expectedArtifactId is required.';
       return {
         path: `/api/v2/review/sessions/${sessionId}/accept`, method: 'POST',
         // STRICTLY boolean true. Forwarding a truthy string would let a UI slip
         // silently discard written feedback.
-        body: { discardOpenIssues: b.discardOpenIssues === true },
+        body: {
+          discardOpenIssues: b.discardOpenIssues === true,
+          ...(b.expectedArtifactId === undefined ? {} : { expectedArtifactId: b.expectedArtifactId }),
+        },
       };
     }
     default:

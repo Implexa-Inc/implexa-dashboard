@@ -99,12 +99,12 @@ test('REPRO: the SESSION is opened on the frozen file too, not the live selectio
   // agent's brief with the wrong "Primary artifact".
   assert.match(source, /await ensureSession\(d!\.target\.artifactId\)/,
     'a switch immediately before save must not decide which file the session names');
-  assert.match(source, /const ensureSession = useCallback\(async \(artifactId: string \| null\)/,
+  assert.match(source, /const ensureSession = useCallback\(async \(artifactId: string \| null, accepting = false\)/,
     'ensureSession must take the identity from its caller rather than reading the selection');
   const create = source.slice(source.indexOf('const ensureSession'), source.indexOf('const buildAnchor'));
   assert.equal(/artifact\?\.id/.test(create), false, 'no live-selection fallback may remain in this path');
   // Accept is session-level and legitimately uses the selection — but it writes no issue.
-  assert.match(source, /await ensureSession\(selectedId\)/);
+  assert.match(source, /await ensureSession\(selectedId, true\)/);
 });
 
 test('the composer shows the frozen filename and never re-derives it', () => {

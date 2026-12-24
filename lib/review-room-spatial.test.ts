@@ -717,7 +717,7 @@ test('Apply coaching sends only exact active current-run visual pairs and waits 
  }finally{await act(async()=>release({ok:false,reason:'recording_not_found'}));for(const key of Object.keys(native))delete native[key];Object.assign(native,saved);}
 });
 
-test('finished result reuses the trusted viewer and session acceptance without making a revision',async()=>{
+test('finished result reuses the trusted viewer but refuses a session without the selected file',async()=>{
  await mount({finishedView:{reviewHref:`/review/${RUN_ID}`,changes:React.createElement('div',null,'Existing change request')}});
  assert.ok(video());assert.equal(overlay(),null,'pinning remains in the dedicated Review Room');
  assert.equal(container.querySelector('select[aria-label="Result file"]'),null,'one result does not need a duplicate chooser');
@@ -727,9 +727,11 @@ test('finished result reuses the trusted viewer and session acceptance without m
  assert.ok(changes);assert.equal(changes.hasAttribute('open'),false);
  assert.match(changes.textContent||'',/Existing change request/);
  await clickButton(/^Accept result$/);
- assert.deepEqual(calls.filter(c=>c.body.action==='accept').map(c=>c.body),[{action:'accept',sessionId:SESSION_ID,discardOpenIssues:false}]);
+ assert.deepEqual(calls.filter(c=>c.body.action==='ensure_session').map(c=>c.body),[{action:'ensure_session',runId:RUN_ID,artifactId:VID}]);
+ assert.equal(calls.some(c=>c.body.action==='accept'),false);
  assert.equal(calls.some(c=>c.body.action==='submit'),false);
- assert.match(text(),/Free up local storage/,'the same post-acceptance cleanup remains available');
+ assert.match(text(),/selected file changed/);
+ assert.doesNotMatch(text(),/Free up local storage/);
 });
 
 test('finished acceptance stays unavailable when review authority or existing notes need attention',async()=>{

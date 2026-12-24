@@ -1,0 +1,156 @@
+{
+  "packet": {
+    "ok": true,
+    "run": {
+      "id": "45afeb0d-c37e-43b9-8976-fd23f5ec3368",
+      "slug": "trimtalk",
+      "runState": "completed",
+      "status": "completed",
+      "reviewStatus": "none",
+      "closeReason": "brokered_input_settlement_verified",
+      "holdKind": null,
+      "startedAt": "2026-12-24T15:38:22.517Z"
+    },
+    "lineage": {
+      "rootRunId": "45afeb0d-c37e-43b9-8976-fd23f5ec3368",
+      "versions": [
+        {
+          "runId": "45afeb0d-c37e-43b9-8976-fd23f5ec3368",
+          "label": "Original",
+          "runState": "completed",
+          "status": "completed",
+          "startedAt": "2026-12-24T15:38:22.517Z"
+        }
+      ]
+    },
+    "artifacts": [
+      {
+        "id": "0b5ff79e-e8dc-4875-8bcd-8205cfc10654",
+        "runId": "45afeb0d-c37e-43b9-8976-fd23f5ec3368",
+        "relativePath": "cut.mp4",
+        "role": "final_output",
+        "status": "validated",
+        "sha256": "dffbc486d12d4f70fcae898d845551d7c47ebe3b87ed82939939c12e3e72ae95",
+        "sizeBytes": 618708,
+        "mtime": "2026-12-24T03:41:52.495Z",
+        "validatedAt": "2026-12-24T15:38:22.567Z"
+      },
+      {
+        "id": "5cabc651-c7df-4ed8-8b2b-4676306e1f3e",
+        "runId": "45afeb0d-c37e-43b9-8976-fd23f5ec3368",
+        "relativePath": "edit-plan.json",
+        "role": "final_output",
+        "status": "validated",
+        "sha256": "6944bd96158149b13f4e0a667c1c5295a895d6e5b9a772596e678c1b2a991172",
+        "sizeBytes": 134,
+        "mtime": "2026-12-24T03:41:52.495Z",
+        "validatedAt": "2026-12-24T15:38:22.567Z"
+      }
+    ],
+    "judgment": null,
+    "verification": {
+      "receipts": []
+    },
+    "production": null,
+    "competenceProof": {
+      "contextStatus": "none",
+      "attemptContextId": null,
+      "contextDigest": null,
+      "workflowVersionId": null,
+      "bindings": [],
+      "supplyStatus": "not_required",
+      "handlingStatus": "not_required",
+      "receipts": []
+    },
+    "managerProof": {
+      "status": "none",
+      "stageCount": 0,
+      "stages": [],
+      "verificationStatus": "not_required"
+    },
+    "historicalCandidates": [],
+    "session": null,
+    "reviewArtifacts": [],
+    "submission": null,
+    "issues": [],
+    "sources": {
+      "run": "ready",
+      "lineage": "ready",
+      "artifacts": "ready",
+      "judgment": "ready",
+      "verification": "ready",
+      "production": "ready",
+      "session": "ready",
+      "issues": "ready",
+      "evidence": "ready",
+      "submission": "ready",
+      "reviewer_resolutions": "ready",
+      "review_artifacts": "ready",
+      "competence_context": "ready",
+      "competence_handling": "ready",
+      "manager_context": "ready",
+      "manager_handling": "ready",
+      "historical_candidates": "ready",
+      "carry_membership": "ready"
+    }
+  },
+  "first": {
+    "ok": true,
+    "session": {
+      "id": "75d1f62f-7164-4e09-9011-355ed44a795d",
+      "runId": "45afeb0d-c37e-43b9-8976-fd23f5ec3368",
+      "selectedArtifactId": "0b5ff79e-e8dc-4875-8bcd-8205cfc10654",
+      "state": "draft",
+      "submittedRequestId": null,
+      "submittedIssueIds": null,
+      "compiledBrief": null,
+      "previousSessionId": null,
+      "carriedIssueIds": [],
+      "createdAt": "2026-12-24T15:38:24.032Z",
+      "submittedAt": null,
+      "acceptedAt": null
+    },
+    "created": true
+  },
+  "second": {
+    "ok": true,
+    "session": {
+      "id": "75d1f62f-7164-4e09-9011-355ed44a795d",
+      "runId": "45afeb0d-c37e-43b9-8976-fd23f5ec3368",
+      "selectedArtifactId": "5cabc651-c7df-4ed8-8b2b-4676306e1f3e",
+      "state": "draft",
+      "submittedRequestId": null,
+      "submittedIssueIds": null,
+      "compiledBrief": null,
+      "previousSessionId": null,
+      "carriedIssueIds": [],
+      "createdAt": "2026-12-24T15:38:24.032Z",
+      "submittedAt": null,
+      "acceptedAt": null
+    },
+    "reused": true
+  },
+  "stale": {
+    "ok": false,
+    "error": "The selected file changed. Refresh and review the file before accepting.",
+    "conflict": true
+  },
+  "decision": {
+    "ok": true,
+    "session": {
+      "id": "75d1f62f-7164-4e09-9011-355ed44a795d",
+      "runId": "45afeb0d-c37e-43b9-8976-fd23f5ec3368",
+      "selectedArtifactId": "5cabc651-c7df-4ed8-8b2b-4676306e1f3e",
+      "state": "accepted",
+      "submittedRequestId": null,
+      "submittedIssueIds": null,
+      "compiledBrief": null,
+      "previousSessionId": null,
+      "carriedIssueIds": [],
+      "createdAt": "2026-12-24T07:38:24.032723-08:00",
+      "submittedAt": null,
+      "acceptedAt": "2026-12-24T07:38:24.032723-08:00"
+    },
+    "discardedIssueCount": 0
+  }
+}
