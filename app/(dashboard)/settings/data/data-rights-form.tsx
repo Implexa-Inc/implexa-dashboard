@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
+import { changeResearchChoice, readResearchChoice, type ResearchChoice } from './marketplace-research';
 
 type Snapshot = {
   consent: {
@@ -214,6 +215,74 @@ export default function DataRightsForm({ initial }: { initial: Snapshot }) {
         )}
       </section>
     </div>
+  );
+}
+
+type ResearchProps = { accountId: string; initial: ResearchChoice | null };
+
+// A server refresh or account change replaces the control and fences any late response.
+export function MarketplaceResearch({ accountId, initial }: ResearchProps) {
+  const choice = initial?.accountId === accountId ? initial : null;
+  return <ResearchControl key={`${accountId}:${choice?.organizationId}:${choice?.revision}`}
+    accountId={accountId} initial={choice} />;
+}
+
+function ResearchControl({ accountId, initial }: ResearchProps) {
+  const [choice, setChoice] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  useEffect(() => () => { inFlight.current = false; }, []);
+
+  async function updateResearch() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    let confirmed: ResearchChoice | null = null;
+    try {
+      const { auth } = createClient();
+      const { data: { session } } = await auth.getSession();
+      if (!inFlight.current || !session?.access_token || session.user?.id !== accountId) return;
+      const result = choice
+        ? await changeResearchChoice(session.access_token, choice)
+        : await readResearchChoice(session.access_token, accountId);
+      if (inFlight.current && result && (await auth.getSession()).data.session?.user?.id === accountId) {
+        confirmed = result;
+      }
+    } catch {
+      // A lost acknowledgement can mean the choice changed. Only a read can resolve it.
+    } finally {
+      if (inFlight.current) {
+        inFlight.current = false;
+        setChoice(confirmed);
+        setBusy(false);
+      }
+    }
+  }
+
+  const action = choice?.enabled ? 'Turn off Marketplace research' : 'Turn on Marketplace research';
+  const status = choice?.enabled ? 'On' : 'Off';
+  const pending = choice ? 'Saving…' : 'Checking…';
+
+  return (
+    <section className="card mb-6" aria-labelledby="research-title">
+      <h2 id="research-title" className="text-base font-medium text-ink-50">Marketplace research</h2>
+      <p id="research-purpose" className="mt-1 text-reading text-ink-300">
+        Help Tukido privately compare agent recommendations using your future public Marketplace jobs.
+        For each published task type, we count distinct accepted jobs and organizations where the same buyer uses an agent again.
+      </p>
+      <p id="research-privacy" className="mt-2 text-secondary text-ink-300">
+        We exclude files, prompts and feedback content. This research doesn’t affect live rankings or payouts.
+        Turning it off excludes your past contributions from future comparisons. If you opt in again, you start fresh.
+      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button type="button" className="btn-outline" aria-describedby="research-purpose research-privacy" disabled={busy} onClick={updateResearch}>
+          {choice ? action : 'Refresh research status'}
+        </button>
+        <span role="status" className={choice || busy ? 'text-secondary text-ink-300' : 'text-secondary text-state-needs'}>
+          {busy ? pending : choice ? status : 'We couldn’t confirm your research setting.'}
+        </span>
+      </div>
+    </section>
   );
 }
 
