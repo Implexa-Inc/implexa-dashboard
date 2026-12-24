@@ -455,8 +455,8 @@ test('source cards validate links, stamps and step indices before display',()=>{
 // Captured with real discovery receipts, Desktop Codex planning and Backend
 // projection using an ephemeral owner and synthetic public QA brief.
 const adaptive=JSON.parse(readFileSync(new URL('../../../test/fixtures/adaptive-planning.json',import.meta.url),'utf8'));
-async function fromMenu(t:any,expired=false){
- const {initial,proposal}=adaptive;
+async function fromMenu(t:any,expired=false,source=adaptive){
+ const {initial,proposal}=source;
  const calls:any[]=[],unexpected:string[]=[];
  const reference='td_AAAABBBBCCCC';
  const r=await render('guided-agent-creation.tsx',{ownerId:OWNER},{
@@ -580,3 +580,22 @@ test('a proposed comparison is visible and separate from saved preferences',asyn
  assert.ok(text.includes('does not save a preference'));
  assert.equal(calls.some(call=>call.init?.method==='POST'),false);
 });
+
+// M02N_PLAN_FIXTURE_OUT from the actual attended Desktop projector plus
+// a Backend read of that same empty draft on temporary PostgreSQL.
+for (const action of ['Plan local tool','Use as guide','Skip it']) {
+ test('sequential tool recommendation · '+action,async t=>{
+  const {initial,privatePlan:proposal}=JSON.parse(readFileSync(new URL('../../../test/fixtures/composition-brief.json',import.meta.url),'utf8'));
+  const {r,calls}=await fromMenu(t,false,{initial,proposal});
+  assert.ok(r.text().includes(proposal.selectedProject));
+  assert.ok(r.document.querySelector('textarea')!.value.includes('input key video_master and media type video/mp4'));
+  assert.equal(calls.length,0);
+  await r.click(r.getByText(action));
+  assert.equal(calls.length,action==='Skip it'?0:1);
+  if(action==='Skip it')return;
+  const message=calls[0].message;
+  assert.ok(message.startsWith(proposal.brief));
+  assert.equal(message.includes(proposal.items[0].receipt),action==='Use as guide');
+  assert.equal(message.includes('Plan PeterL1n/RobustVideoMatting as a local tool'),action==='Plan local tool');
+ });
+}

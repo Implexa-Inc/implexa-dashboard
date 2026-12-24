@@ -2,7 +2,7 @@ export type GithubProjectSource={contractVersion:'github-project-source.v1';owne
  license:string;licensePath:string;files:Array<{path:string;sha256:string}>;
  selection?:{label:string;defaultOption:string;repositoryOption:string}};
 export type EvaluationCase={step:number;check:number;setup:string;fact:string;expected:string;changedFact:string;changedExpected:string;missingExpected:string};
-export type PlaybookPlan={steps:string[];decisions?:PlanDecision[];evaluations?:EvaluationCase[];operations?:string[];localRuntime?:'none'|'python-image-processing.v1'|'python-map-render.v1'|'blender-render.v1'|'github-visual.v1'|'github-documents.v1';githubSource?:GithubProjectSource|null;runInputs?:Array<{key:string;label:string;collection:'start'|'after_review';kind:string;required?:boolean}>;reviewAfterStep?:number;reviewPoints?:Array<{afterStep:number;question:string}>;sources:Array<{name:string;purpose:string;domain:string;routes:string[];browserRead?:{url:string;visibleText:string[]}}>;checks:string[]};
+export type PlaybookPlan={steps:string[];decisions?:PlanDecision[];evaluations?:EvaluationCase[];operations?:string[];localRuntime?:'none'|'python-image-processing.v1'|'python-map-render.v1'|'blender-render.v1'|'github-visual.v1'|'github-documents.v1'|'github-matting.v1';githubSource?:GithubProjectSource|null;runInputs?:Array<{key:string;label:string;collection:'start'|'after_review';kind:string;required?:boolean}>;reviewAfterStep?:number;reviewPoints?:Array<{afterStep:number;question:string}>;sources:Array<{name:string;purpose:string;domain:string;routes:string[];browserRead?:{url:string;visibleText:string[]}}>;checks:string[]};
 export type PublicReference={name:string;author:string;description:string;url:string} & (
  | {kind:'method';digest:string}
  | {kind:'repository';license:string;stars:number;commit:string}
@@ -45,11 +45,15 @@ export function isSourceResults(value:any):value is SourceResults{
   &&validPublicReferences(value.items)&&value.items.every((item:any)=>
    (item.kind==='method'?value.methods:value.repositories)==='ok'&&typeof item.receipt==='string'&&/^[A-Za-z0-9_-]{100,4096}$/.test(item.receipt));
 }
-export type PrivatePlan={draftId:string;brief:string;topic:string;items:SuggestedReference[]};
+export type PrivatePlan={selectedProject?:string;draftId:string;brief:string;topic:string;items:SuggestedReference[]};
 export function isPrivatePlan(value:any):value is PrivatePlan{
  return id(value?.draftId)&&text(value.brief,2000)&&!!value.brief.trim()&&!value.brief.includes(appendix)
   &&text(value.topic,99)&&/^[a-z][a-z0-9]+( [a-z0-9]+)*$/.test(value.topic)
   &&isSourceResults({ok:true,methods:'ok',repositories:'ok',items:value.items})&&value.items.length>0
+  &&(value.selectedProject===undefined||(typeof value.selectedProject==='string'
+    &&/^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_][a-z0-9_.-]{0,99}$/i.test(value.selectedProject)
+    &&!value.selectedProject.includes('..')&&value.items.some((i:SuggestedReference)=>i.kind==='repository'
+      &&(i.author+'/'+i.name).toLowerCase()===value.selectedProject.toLowerCase())))
   &&appendReferences(value.brief,value.items).length<=20000;
 }
 // Keep the signed appendix on the wire for retries. It never belongs in display text.

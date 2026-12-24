@@ -60,7 +60,8 @@ function sourceSummary(items:PublicReference[]){
  const methods=items.filter(i=>i.kind==='method').length,projects=items.length-methods;
  return [methods&&methods+' '+(methods===1?'method':'methods'),projects&&projects+' GitHub '+(projects===1?'project':'projects')].filter(Boolean).join(' and ');
 }
-function SourceOffer({items,disabled,make,skip,steer,canMake=true,subject}:{
+function SourceOffer({items,disabled,make,skip,steer,canMake=true,subject,localTool}:{
+ localTool?:{project:string;plan:()=>void};
  items:SuggestedReference[];disabled:boolean;make:()=>void;skip:()=>void;steer:()=>void;canMake?:boolean;subject:string;
 }){
  return <section aria-label="Private agent recommendation" className="min-w-0 space-y-3 rounded-xl border border-ink-700 bg-ink-900 p-4 text-ui">
@@ -71,9 +72,11 @@ function SourceOffer({items,disabled,make,skip,steer,canMake=true,subject}:{
     {items.map(item=><li key={item.url} className="py-2"><ReferenceCredit item={item}/></li>)}
    </ul>
   </details>
-  <p className="text-secondary text-ink-300">I’ll read the selected public guides and show which decisions they inform. Review the steps before building. Nothing gets installed or run.</p>
+  {localTool?<p className="text-secondary text-ink-300">Check whether Tukido can run {localTool.project} locally, or use its documentation as a guide. You’ll review any required tools before building. Neither choice installs software or starts a job.</p>:
+  <p className="text-secondary text-ink-300">I’ll read the selected public guides and show which decisions they inform. Review the steps before building. Nothing gets installed or run.</p>}
   <div className="flex flex-wrap items-center gap-4">
-   <button type="button" className="btn-primary" onClick={make} disabled={disabled||!canMake}>Make it</button>
+   {localTool&&<button type="button" className="btn-primary" onClick={localTool.plan} disabled={disabled||!canMake}>Plan local tool</button>}
+   <button type="button" className={localTool?"workspace-decision-link":"btn-primary"} onClick={make} disabled={disabled||!canMake}>{localTool?'Use as guide':'Make it'}</button>
    <button type="button" className="workspace-decision-link" onClick={skip} disabled={disabled}>Skip it</button>
    <button type="button" className="workspace-decision-link" onClick={steer} disabled={disabled}>Suggest a change</button>
   </div>
@@ -294,7 +297,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   area.focus({preventScroll:true});focusedDraft.current=draftId;
  },[draftId,data?.draftId,busy,isBuilt,isPending,chatVisible,chatLayout]);
  const choose=(turn:CreationTurn)=>{setSelectedId(turn.replyId);try{sessionStorage.setItem(selectionKey(draftId),turn.replyId!);}catch{}};
- const send=async({retry,choice,resume,proposal}:{retry?:CreationTurn;choice?:string;resume?:CreationTurn;proposal?:{items:SuggestedReference[];message:string}}={})=>{
+ const send=async({retry,choice,resume,proposal}:{retry?:CreationTurn;choice?:string;resume?:CreationTurn;proposal?:{items:SuggestedReference[]|null;message:string}}={})=>{
   const fromComposer=!retry&&!resume&&choice===undefined;
   if(busy||isBuilt||(isPending&&!resume)||!draftId||(fromComposer&&!proposal&&!text.trim()&&!documents.length&&!files.length&&!attachedRecording&&!(staged&&selected)))return;
   const run=plannerBridge()?.prepareCreationTurn;
@@ -319,7 +322,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    if(active.current!==identity)return;
    if(fromComposer&&usePlan){
     if(staged&&!message.trim())message=staged.length?'Revise this plan using the selected public references.':'Remove all public references from this plan.';
-    message=appendReferences(message,proposal?.items??staged,true);
+    message=appendReferences(message,proposal?proposal.items:staged,true);
    }
    if(message.length>20000||new Blob([JSON.stringify(message)]).size>24000)throw Error('This message and its documents exceed the planner limit. Send a shorter excerpt (up to 20,000 characters and 24 KB).');
   }catch(e){if(active.current===identity){setError(e instanceof Error?e.message:'Could not read the document.');setBusy(false);setReplyActivity(null);}return;}
@@ -451,7 +454,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   {attachError&&<p role="alert" className="text-secondary text-state-needs">{attachError}</p>}
  </>;
  const runtime=selected?.brief?.plan?.localRuntime;
- const reviewedTools=runtime==='github-visual.v1'||runtime==='github-documents.v1';
+ const reviewedTools=runtime==='github-visual.v1'||runtime==='github-documents.v1'||runtime==='github-matting.v1';
  const buildLabel=reviewedTools?'Approve tools and build':selected?.brief?.plan?'Approve plan and build':'Build this agent';
  // The workspace owns approval when its plan is visible. Elsewhere the same
  // action stays with the conversation and still uses the selected saved draft.
@@ -529,6 +532,11 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    <button type="button" className="workspace-decision-link" disabled={busy} aria-haspopup="dialog" onClick={()=>setPicker(sourceScope)}>Find public sources</button>
    {offer&&!changes?<div className="my-2 w-full max-h-[42dvh] overflow-auto"><SourceOffer items={offer.items} subject={offer.topic}
     disabled={busy} canMake={!!engine&&!!text.trim()} make={()=>void send()}
+    localTool={offer.selectedProject?{project:offer.selectedProject,plan:()=>{
+      // A request for tool access is separate from importing public guide text.
+      const message=withChange('Plan '+offer.selectedProject+' as a local tool only if Tukido has a reviewed runtime for it. Otherwise explain what is missing. Keep attribution in Work. Do not install packages.');
+      void send({proposal:{items:null,message}});
+    }}:undefined}
     skip={()=>{setIncoming(null);if(text===offer.brief)setText('');setNotice('Recommendation skipped. Nothing was sent.');}}
     steer={()=>{
       const field=composer.current;
@@ -625,14 +633,17 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
        {t.method&&t.method!=='Provided file'&&t.method!=='Confirm in Setup'&&!t.routes?.includes(t.method)&&<p>Setup must verify this method.</p>}</li>)}</ul>
        {reviewedTools ? <div className="mt-4 space-y-2 border-t border-ink-800 pt-3">
         <strong>Reviewed tools for this agent</strong>
-        {runtime==='github-visual.v1' ? <>
+        {runtime==='github-matting.v1' ? <>
+         <p>Replace the background behind a person with solid green. The local adapter uses the cut MP4 and keeps its audio.</p>
+         <p>Desktop checks the <a className="underline" href="https://github.com/PeterL1n/RobustVideoMatting/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">PeterL1n RobustVideoMatting model</a> (MobileNetV3, 15 MB) and its local tools before running. This requires a Mac with the reviewed matting runtime.</p>
+        </> : runtime==='github-visual.v1' ? <>
          <p>For images and motion, Tukido prepares Python, NumPy, OpenCV, FFmpeg and the following modules. The first download is about 104 MB.</p>
          <ul className="list-disc pl-4">
           <li><a className="underline" target="_blank" rel="noopener noreferrer" href="https://github.com/python-pillow/Pillow/blob/89f1f4626a2aaf5f3d5ca6437f41def2998fbe09/src/PIL/ImageEnhance.py">Pillow 11.3.0 · ImageEnhance</a></li>
           <li><a className="underline" target="_blank" rel="noopener noreferrer" href="https://github.com/Zulko/moviepy/blob/f515b100e1fd069da6f29d5b01b1d42b52d8068d/moviepy/video/tools/drawing.py">MoviePy 2.2.1 · drawing functions</a></li>
          </ul>
         </> : <p>For saved web pages, Tukido prepares Python, <a className="underline" target="_blank" rel="noopener noreferrer" href="https://github.com/MechanicalSoup/MechanicalSoup/blob/a1315f094c1139243c1cc9b1e8a95c1f8c3185e3/mechanicalsoup/stateful_browser.py">MechanicalSoup 1.4.0</a> and Beautiful Soup. The first download is about 35 MB. This tool can’t visit live sites.</p>}
-        <p>Requires Tukido Desktop 0.4.315 or later on an Apple silicon Mac. Approval adds these tools to the plan. Desktop checks the download before use. The tool runs offline in the job folder.</p>
+        <p>{runtime==='github-matting.v1' ? 'Requires a compatible Tukido Desktop and macOS 14 or later' : 'Requires Tukido Desktop 0.4.315 or later'} on an Apple silicon Mac. Approval adds these tools to the plan. Desktop checks the download before use. The tool runs offline in the job folder.</p>
         <p>Command access is separate. To change or skip these tools, say so in chat before building.</p>
        </div> : runtime==='blender-render.v1' ? <p>Tukido prepares Blender for local rendering.</p>
         : runtime==='python-map-render.v1' ? <p>Tukido prepares Python, Pillow, NumPy, OpenCV and FFmpeg on this Mac.</p>

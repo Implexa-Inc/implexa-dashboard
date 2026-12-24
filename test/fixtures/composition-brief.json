@@ -1,0 +1,32 @@
+{
+  "initial": {
+    "ok": true,
+    "contractVersion": "agent-creation-brief.v1",
+    "draftId": "3e5da565-ea52-425e-b7e3-c4c7246a4083",
+    "turns": [],
+    "totalTurns": 0,
+    "buildRequestId": null,
+    "buildCanRetry": false,
+    "withdrawn": false,
+    "recentDrafts": []
+  },
+  "privatePlan": {
+    "draftId": "3e5da565-ea52-425e-b7e3-c4c7246a4083",
+    "brief": "Replace the background behind the presenter with solid green\n\nBuild only this next step. Require one file at the start with input key video_master and media type video/mp4. Use the previous agent’s delivered file. Keep the original agent unchanged.",
+    "topic": "video matting",
+    "items": [
+      {
+        "kind": "repository",
+        "name": "RobustVideoMatting",
+        "author": "PeterL1n",
+        "description": "Robust Video Matting in PyTorch, TensorFlow, TensorFlow.js, ONNX, CoreML!",
+        "license": "GPL-3.0",
+        "stars": 9739,
+        "commit": "53d74c6826735f01f4406b5ca9075eee27bec094",
+        "url": "https://github.com/PeterL1n/RobustVideoMatting/tree/53d74c6826735f01f4406b5ca9075eee27bec094",
+        "receipt": "brkogl5P8xxlaixvsIZ9IyzgadM8bO0hhQY5qtG8ewtOGZ83onNzwULeq8qqM4Bwvbcjvw_iytGiyzY4hD_yB1siZml4dHVyZS1vbmx5Iix7ImtpbmQiOiJyZXBvc2l0b3J5IiwibmFtZSI6IlJvYnVzdFZpZGVvTWF0dGluZyIsImF1dGhvciI6IlBldGVyTDFuIiwiZGVzY3JpcHRpb24iOiJSb2J1c3QgVmlkZW8gTWF0dGluZyBpbiBQeVRvcmNoLCBUZW5zb3JGbG93LCBUZW5zb3JGbG93LmpzLCBPTk5YLCBDb3JlTUwhIiwibGljZW5zZSI6IkdQTC0zLjAiLCJzdGFycyI6OTczOSwiY29tbWl0IjoiNTNkNzRjNjgyNjczNWYwMWY0NDA2YjVjYTkwNzVlZWUyN2JlYzA5NCIsInVybCI6Imh0dHBzOi8vZ2l0aHViLmNvbS9QZXRlckwxbi9Sb2J1c3RWaWRlb01hdHRpbmcvdHJlZS81M2Q3NGM2ODI2NzM1ZjAxZjQ0MDZiNWNhOTA3NWVlZTI3YmVjMDk0In1d"
+      }
+    ],
+    "selectedProject": "PeterL1n/RobustVideoMatting"
+  }
+}
