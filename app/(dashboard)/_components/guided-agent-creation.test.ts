@@ -673,3 +673,31 @@ test('source scope and provenance are checked before using any displayed link',(
   assert.equal(isSourceResults(malformed,'expanded'),false);
  }
 });
+
+// Private connectedTurn runs against disposable PostgreSQL, with public
+// selection receipt strings removed from visible messages.
+const hubTurns=JSON.parse(readFileSync(new URL('../../../test/fixtures/hub-tools.json',import.meta.url),'utf8'));
+for (const kind of ['model','space']) {
+ test(kind+' discovery offers a separate local proposal without building',async t=>{
+  const preview=hubTurns[kind+'Preview'];
+  const {r,calls}=await setup(t,[preview]);
+  assert.doesNotMatch(r.text(),/Approve tools and build/);
+  const action=r.getByText('Review local tools');
+  assert.ok(action);
+  await r.click(action);
+  const posted=calls.filter(c=>c.init?.method==='POST');
+  assert.equal(posted.length,1);
+  assert.equal(posted[0].url,'desktop:creation-planner');
+  const body=JSON.parse(posted[0].init.body);
+  assert.equal(body.baseReplyId,preview.replyId);
+  assert.equal(body.message,'Review a plan using the matching offline Tukido tools.');
+ });
+ test(kind+' approval discloses both reviewed Hub revisions, scope, size and separate permission',async t=>{
+  const {r,calls}=await setup(t,[hubTurns[kind]]);
+  for (const text of ['59 MB','offline','macOS 14','Apple silicon','Apache-2.0','MIT','Command access is separate','Approve tools and build'])
+   assert.ok(r.text().includes(text),text);
+  const hrefs=Array.from(r.document.querySelectorAll('a')).map(a=>a.getAttribute('href'));
+  for(const which of ['space','model'])assert.ok(hrefs.includes(hubTurns[which+'Preview'].brief.publicReferences[0].url));
+  assert.ok(!calls.some(c=>c.init?.method==='POST'));
+ });
+}

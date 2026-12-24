@@ -126,6 +126,7 @@ function PlanBody({ intent, plan, onStart, onProvideInput, starting, providingIn
               : 'Desktop reported compatible tools for both agents. Other resource requirements are unspecified.'
             : 'Check both agents in Setup on the computer holding your file.'}</p>
           {setup?.commands && <p>Command access is enabled for this plan. Check each agent’s permissions in Setup.</p>}
+          {setup?.hub && <p>The local Hugging Face tools include MNIST-12 for single-digit PNGs and Color Palette Generator for RGB lists. Check the input and command access in Setup.</p>}
           {setup?.matting && <p>PeterL1n/RobustVideoMatting uses the MobileNetV3 model. Review its GPL-3.0 repository license and model terms. The cut needs one H.264 video and one AAC track in MP4. Desktop checks the actual streams.</p>}
           <p>{setup?.destinationReview === 'external_access_declared' && 'This pair declares access to external tools or sites. '}Local-only processing is unverified. Check where data can go before sharing a sensitive file.</p>
           <p>For a first test, choose a small sample you can share. Review the handoff, finished result and Judge verdict in Work before reusing this pair.</p>

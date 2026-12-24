@@ -1,7 +1,7 @@
 'use client';
 
 import {ChatFrame,ChatMessage,ChatComposer,ChatChoices,ChatAttachmentMenu} from './agent-chat';
-import {isPrivatePlan,type PrivatePlan,appendReferences,creationQuestionChoices,hasPublicReferences,isSourceResults,visibleCreationMessage,type PublicReference,type SourceResults,type SuggestedReference} from '@/lib/agent-creation-brief';
+import {reviewedHubSources,hasReviewedHubSource,isPrivatePlan,type PrivatePlan,appendReferences,creationQuestionChoices,hasPublicReferences,isSourceResults,visibleCreationMessage,type PublicReference,type SourceResults,type SuggestedReference} from '@/lib/agent-creation-brief';
 import Modal from './modal';
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -475,7 +475,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
   {attachError&&<p role="alert" className="text-secondary text-state-needs">{attachError}</p>}
  </>;
  const runtime=selected?.brief?.plan?.localRuntime;
- const reviewedTools=runtime==='github-visual.v1'||runtime==='github-documents.v1'||runtime==='github-matting.v1';
+ const reviewedTools=runtime==='hub-local.v1'||runtime==='github-visual.v1'||runtime==='github-documents.v1'||runtime==='github-matting.v1';
  const buildLabel=reviewedTools?'Approve tools and build':selected?.brief?.plan?'Approve plan and build':'Build this agent';
  // The workspace owns approval when its plan is visible. Elsewhere the same
  // action stays with the conversation and still uses the selected saved draft.
@@ -652,9 +652,20 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
        <ul className="space-y-2">{selected.tools.filter(t=>!selected.brief?.plan?.sources.some(s=>s.name.toLowerCase()===t.name.toLowerCase())).map(t=><li key={t.name}><strong>{t.name}</strong> · {t.requirement==='required'?'Required':'Preferred'}{t.purpose&&<p>{t.purpose}</p>}<p>{t.method&&t.method!=='Confirm in Setup'?'Suggested access: '+t.method:t.routes?.length?'Suggested access: '+t.routes[0]:'Access method to confirm in Setup'}</p>
        {!!t.routes?.filter(route=>route!==(t.method||t.routes?.[0])).length&&<p>Other supported methods: {t.routes.filter(route=>route!==(t.method||t.routes?.[0])).join(' or ')}</p>}
        {t.method&&t.method!=='Provided file'&&t.method!=='Confirm in Setup'&&!t.routes?.includes(t.method)&&<p>Setup must verify this method.</p>}</li>)}</ul>
+       {!isBuilt&&!reviewedTools&&hasReviewedHubSource(savedSources)&&<div className="space-y-2 border-t border-ink-800 pt-3">
+        <strong>A reviewed local tool matches your sources</strong>
+        <p>Ask for a new plan to see the download and permissions. Your current plan stays available.</p>
+        <button type="button" className="underline disabled:opacity-50" disabled={busy||isPending||!engine}
+         onClick={()=>void send({choice:'Review a plan using the matching offline Tukido tools.'})}>Review local tools</button>
+       </div>}
        {reviewedTools ? <div className="mt-4 space-y-2 border-t border-ink-800 pt-3">
         <strong>Reviewed tools for this agent</strong>
-        {runtime==='github-matting.v1' ? <>
+        {runtime==='hub-local.v1' ? <>
+         <p>Desktop prepares both Hugging Face tools in one download of about 59 MB. The model reads a single handwritten digit from a PNG. The Space module converts RGB colors to hex. Both run offline. These tools keep files on your Mac.</p>
+         <ul className="list-disc pl-4">{reviewedHubSources.map(tool=><li key={tool.kind}>
+          <a className="underline" href={tool.url} target="_blank" rel="noopener noreferrer">{tool.label}</a>
+         </li>)}</ul>
+        </> : runtime==='github-matting.v1' ? <>
          <p>Replace the background behind a person with solid green. The local adapter uses the cut MP4 and keeps its audio.</p>
          <p>Desktop checks the <a className="underline" href="https://github.com/PeterL1n/RobustVideoMatting/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">PeterL1n RobustVideoMatting model</a> (MobileNetV3, 15 MB) and its local tools before running. This requires a Mac with the reviewed matting runtime.</p>
         </> : runtime==='github-visual.v1' ? <>
@@ -664,7 +675,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
           <li><a className="underline" target="_blank" rel="noopener noreferrer" href="https://github.com/Zulko/moviepy/blob/f515b100e1fd069da6f29d5b01b1d42b52d8068d/moviepy/video/tools/drawing.py">MoviePy 2.2.1 · drawing functions</a></li>
          </ul>
         </> : <p>For saved web pages, Tukido prepares Python, <a className="underline" target="_blank" rel="noopener noreferrer" href="https://github.com/MechanicalSoup/MechanicalSoup/blob/a1315f094c1139243c1cc9b1e8a95c1f8c3185e3/mechanicalsoup/stateful_browser.py">MechanicalSoup 1.4.0</a> and Beautiful Soup. The first download is about 35 MB. This tool can’t visit live sites.</p>}
-        <p>{runtime==='github-matting.v1' ? 'Requires a compatible Tukido Desktop and macOS 14 or later' : 'Requires Tukido Desktop 0.4.315 or later'} on an Apple silicon Mac. Approval adds these tools to the plan. Desktop checks the download before use. The tool runs offline in the job folder.</p>
+        <p>{runtime==='hub-local.v1' ? 'Requires Tukido Desktop 0.4.330 or later and macOS 14 or later' : runtime==='github-matting.v1' ? 'Requires a compatible Tukido Desktop and macOS 14 or later' : 'Requires Tukido Desktop 0.4.315 or later'} on an Apple silicon Mac. Approval adds these tools to the plan. Desktop checks the download before use. The tool runs offline in the job folder.</p>
         <p>Command access is separate. To change or skip these tools, say so in chat before building.</p>
        </div> : runtime==='blender-render.v1' ? <p>Tukido prepares Blender for local rendering.</p>
         : runtime==='python-map-render.v1' ? <p>Tukido prepares Python, Pillow, NumPy, OpenCV and FFmpeg on this Mac.</p>

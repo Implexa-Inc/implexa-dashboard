@@ -99,6 +99,7 @@ export type OutcomePlan = {
     destinationReview: 'external_access_declared' | 'executor_unverified';
     commands: boolean;
     matting: boolean;
+    hub?: boolean;
   };
   digest: string;
   contract_version: string;
@@ -560,6 +561,7 @@ export function parsePlanResponse(v: unknown, agents: OutcomeHandoffAgent[] = []
       plan.pairSetup = {
         resources: setup.resources, destinationReview: setup.destinationReview, commands: setup.commands,
         matting: setup.runtimes.includes('github-matting.v1'),
+        ...(setup.runtimes.includes('hub-local.v1') && {hub:true}),
       };
     }
     const handoffs = intent.specialist_handoffs;

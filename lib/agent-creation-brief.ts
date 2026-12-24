@@ -2,7 +2,7 @@ export type GithubProjectSource={contractVersion:'github-project-source.v1';owne
  license:string;licensePath:string;files:Array<{path:string;sha256:string}>;
  selection?:{label:string;defaultOption:string;repositoryOption:string}};
 export type EvaluationCase={step:number;check:number;setup:string;fact:string;expected:string;changedFact:string;changedExpected:string;missingExpected:string};
-export type PlaybookPlan={steps:string[];decisions?:PlanDecision[];evaluations?:EvaluationCase[];operations?:string[];localRuntime?:'none'|'python-image-processing.v1'|'python-map-render.v1'|'blender-render.v1'|'github-visual.v1'|'github-documents.v1'|'github-matting.v1';githubSource?:GithubProjectSource|null;runInputs?:Array<{key:string;label:string;collection:'start'|'after_review';kind:string;required?:boolean}>;reviewAfterStep?:number;reviewPoints?:Array<{afterStep:number;question:string}>;sources:Array<{name:string;purpose:string;domain:string;routes:string[];browserRead?:{url:string;visibleText:string[]}}>;checks:string[]};
+export type PlaybookPlan={steps:string[];decisions?:PlanDecision[];evaluations?:EvaluationCase[];operations?:string[];localRuntime?:'none'|'python-image-processing.v1'|'python-map-render.v1'|'blender-render.v1'|'github-visual.v1'|'github-documents.v1'|'github-matting.v1'|'hub-local.v1';githubSource?:GithubProjectSource|null;runInputs?:Array<{key:string;label:string;collection:'start'|'after_review';kind:string;required?:boolean}>;reviewAfterStep?:number;reviewPoints?:Array<{afterStep:number;question:string}>;sources:Array<{name:string;purpose:string;domain:string;routes:string[];browserRead?:{url:string;visibleText:string[]}}>;checks:string[]};
 export const discoveryKeys={method:'methods',repository:'repositories',model:'models',space:'spaces',curated:'curated',mcp:'mcp'} as const;
 type Credit={kind:keyof typeof discoveryKeys;author:string;url:string;version:string;license:string|null};
 type Metadata={planningOnly:true;version:string;license:string|null;restriction:'license_unknown'|'license_review';provenance:Credit[]};
@@ -196,4 +196,17 @@ export function creationQuestionChoices(answers: string[] = []) {
    return {label:index===0 ? value+' (Recommended)' : value,value};
  });
  return [...choices,{label:'Type manually',value:''}];
+}
+
+// Display metadata only. The server checks the retained signed selection,
+// and the signed Desktop supplies the hashes and fixed commands.
+export const reviewedHubSources = [
+ {kind:'model',license:'apache-2.0',label:'onnxmodelzoo/MNIST-12 · Apache-2.0',
+  url:'https://huggingface.co/onnxmodelzoo/mnist-12/tree/1cd752f4a3d818fa215aa621c78b8a10a4a1a3a5'},
+ {kind:'space',license:'mit',label:'NIML/Color Palette Generator · MIT',
+  url:'https://huggingface.co/spaces/NIML/color-palette-generator/tree/06c55f28bb3ba15192d417f8689e7c443c03d014'},
+] as const;
+export function hasReviewedHubSource(refs?:PublicReference[]){
+ return refs?.some(ref=>ref.planningOnly===true&&reviewedHubSources.some(tool=>
+  tool.kind===ref.kind&&tool.url===ref.url&&tool.license===ref.license&&tool.url.endsWith('/'+ref.version)));
 }
