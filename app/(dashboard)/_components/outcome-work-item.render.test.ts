@@ -36,7 +36,7 @@ test('a delivered Work item shows artifacts with digests, provenance, and the pl
     // The receipt's settled credit figures, verbatim.
     assert.match(rendered.text(), /35 credits/);
     assert.match(rendered.text(), /100 credits/);
-    assert.ok(rendered.queryByText(/verification: verified complete/));
+    assert.ok(rendered.queryByText(/Automatic check passed/));
     assert.ok(rendered.queryByText(/Review:/));
   } finally { rendered.cleanup(); }
 });
@@ -47,8 +47,8 @@ test('a partial outcome stays partial, with the typed reason and honest child st
     assert.ok(rendered.queryByText('Partially delivered'));
     assert.equal(rendered.queryByText('Delivered'), null, 'a partial never renders the success badge');
     assert.match(rendered.text(), /One child did not complete/);
-    assert.ok(rendered.queryByText(/verification: failed/), 'failure stays visible');
-    assert.ok(rendered.queryByText(/judge: fail/));
+    assert.ok(rendered.queryByText(/Automatic check failed/), 'failure stays visible');
+    assert.ok(rendered.queryByText(/Judge failed/));
     assert.equal(rendered.queryByText('video_master.mp4'), null, 'an unproduced artifact never renders');
   } finally { rendered.cleanup(); }
 });

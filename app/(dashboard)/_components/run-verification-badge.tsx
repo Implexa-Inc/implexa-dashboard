@@ -19,7 +19,7 @@
  * Only the three post-completion verdicts render here:
  *   verified_complete       → green "Delivered"  (evidence the deliverable exists)
  *   incomplete_recoverable  → amber "May be incomplete" (force-closed / no finish signal)
- *   complete_unverified     → muted "Unverified" (delivered, but can't be confirmed)
+ *   complete_unverified     → muted "Automatic check inconclusive" (delivered, but can't be confirmed)
  * A 'failed' verification is intentionally NOT rendered — <RunStateBadge> already
  * shows "Failed", and a second red chip would just be noise. NULL (not yet
  * verified) renders nothing.
@@ -51,10 +51,10 @@ const SPEC: Record<string, { label: string; classes: string; dot: string; tip: s
     tip: 'This run was force-closed or exited without signalling it finished, so we can’t confirm it completed the job. It’s safe to run it again.',
   },
   complete_unverified: {
-    label: 'Unverified',
+    label: 'Automatic check inconclusive',
     classes: 'bg-ink-500/12 text-ink-400 ring-1 ring-inset ring-ink-500/20',
     dot: 'bg-ink-500',
-    tip: 'Delivered, but this agent’s real success (a published URL, a sent message, a saved record) can’t be confirmed from the output alone.',
+    tip: 'The run finished. Its output and exit alone could not confirm the requested outcome. Judge reviews the work separately.',
   },
 };
 

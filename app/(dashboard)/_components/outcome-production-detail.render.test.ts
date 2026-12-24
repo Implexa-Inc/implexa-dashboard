@@ -24,7 +24,7 @@ import {
   shouldPollDetail, type ProductionDetail,
 } from '../../../lib/outcome-production-detail.ts';
 import { supersedesFailureNarrative } from './production-lineage-narrative.ts';
-import { parseProduction } from '../../../lib/outcome-production.ts';
+import { parseProduction, parseReceipt } from '../../../lib/outcome-production.ts';
 
 /** The fixture, through the real parsers — never a hand-shaped object. */
 function detail(name: 'running' | 'succeeded' | 'partial' | 'failed' | 'cancelled' | 'blocked'): ProductionDetail {
@@ -482,4 +482,18 @@ test('a verified clip stays completed when another failure releases the editor',
     assert.doesNotMatch(row.text(), /did not succeed/);
     assert.match(row.text(), /released/);
   } finally { row.cleanup(); }
+});
+
+
+test('a passing Judge label belongs only to the matching settled receipt', async () => {
+  const node = detail('succeeded').nodes[0];
+  const receipt = parseReceipt(fixture.receipts.success);
+  assert.ok(receipt);
+  const [first, other] = receipt.childReceipts;
+  for (const props of [{receipt:first}, {receipt:other}, {receipt:undefined}, {receipt:first, reviewHold:'Waiting for Judge review'}]) {
+    const rendered = await render('outcome-node-section.tsx', {node, ...props});
+    try {
+      assert.equal(rendered.text().includes('Judge passed'), props.receipt === first && !props.reviewHold);
+    } finally { rendered.cleanup(); }
+  }
 });

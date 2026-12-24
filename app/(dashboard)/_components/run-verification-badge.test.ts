@@ -20,7 +20,8 @@ test('the tooltip explicitly disambiguates this badge from Judge review', () => 
   assert.match(src, /separate from Tukido Judge review/i);
 });
 
-test('the other two verdicts (incomplete/unverified) are unchanged by the rename', () => {
+test('an inconclusive automatic check is distinguished from incomplete work and Judge review', () => {
   assert.match(src, /label:\s*'May be incomplete'/);
-  assert.match(src, /label:\s*'Unverified'/);
+  assert.match(src, /label:\s*'Automatic check inconclusive'/);
+  assert.match(src, /Judge reviews the work separately/);
 });

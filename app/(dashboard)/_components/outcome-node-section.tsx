@@ -21,6 +21,7 @@
  */
 
 import { useState } from 'react';
+import type { ChildReceipt } from '@/lib/outcome-production';
 import Link from 'next/link';
 import RunStepsList from './run-steps-list';
 import RunStepTrace from './run-step-trace';
@@ -49,8 +50,14 @@ function duration(ms: number | null): string | null {
   return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
 }
 
-export default function OutcomeNodeSection({ node, reviewHold }: { node: ProductionNode; reviewHold?: string }) {
+export default function OutcomeNodeSection({ node, reviewHold, receipt }: {
+  node: ProductionNode; reviewHold?: string; receipt?: ChildReceipt;
+}) {
   const { execution } = node;
+  const judgePassed = !reviewHold && receipt?.order === node.ordinal
+    && execution.runId && receipt.runId === execution.runId
+    && execution.requestId && receipt.requestId === execution.requestId
+    && execution.state === 'succeeded' && receipt.outcome === 'succeeded' && receipt.judge === 'pass';
   // A live or failed node earns the reader's attention on arrival; a quietly
   // completed one does not, or a two-agent production opens as a wall of steps.
   const [open, setOpen] = useState(nodeNeedsAttention(node));
@@ -108,6 +115,11 @@ export default function OutcomeNodeSection({ node, reviewHold }: { node: Product
           failover={execution.failover}
           failoverReason={execution.failoverReason}
         />
+        {judgePassed && (
+          <span className="text-secondary font-medium text-state-ok" title="The team receipt records a passing Judge review for this step.">
+            Judge passed
+          </span>
+        )}
         <RunVerificationBadge status={execution.verificationStatus as VerificationStatus} />
       </div>
 

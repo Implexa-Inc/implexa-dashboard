@@ -111,7 +111,7 @@ export default async function OutcomeProductionPage({ params }: { params: { id: 
                       handoff={handoff} reviewHold={handoff.producerOrdinal === heldStep ? hold?.label : undefined}
                     />
                   ))}
-                <OutcomeNodeSection node={node} reviewHold={node.ordinal === heldStep ? hold?.label : undefined} />
+                <OutcomeNodeSection node={node} receipt={load.receipt?.childReceipts[node.ordinal]} reviewHold={node.ordinal === heldStep ? hold?.label : undefined} />
               </div>
             ))}
 
