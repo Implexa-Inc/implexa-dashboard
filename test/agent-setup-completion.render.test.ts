@@ -128,20 +128,24 @@ test('an optional-only preferences card is readable without implying required an
 
 // Recorded from get_workflow_setup, resolveSetup, Desktop projectSetup,
 // prepareRun and readRun using the same synthetic workflow and real file picker.
+const inline = JSON.parse(readFileSync(new URL('../lib/test/fixtures/inline-run.json', import.meta.url), 'utf8'));
 const chat = JSON.parse(readFileSync(new URL('../lib/test/fixtures/chat-run.json', import.meta.url), 'utf8'));
+const legacy = chat;
 async function reviewFromChat(mode = 'ready') {
+  const chat = mode.startsWith('inline') ? inline : legacy;
+  const decisions:any[]=[];
   const { target, setup, contract, digest } = chat;
   const actions:string[] = [];
   const version = target.versionId;
   const ready = { ok: true, routeResolved: true, permissionsReady: true };
   let preparations = 0;
-  let macReady = mode !== 'mac';
-  const shell = mode==='shell';
+  let macReady = !mode.endsWith('mac');
+  const shell = mode==='shell'||mode==='inline-shell';
   const r = await render('activation-card.tsx', {
-    ...props, chatRun: target, chatVersion: 17, rentalCents:mode.startsWith('rent')?100:undefined,
+    ...props, chatRun: target, chatVersion: 17, rentalCents:mode.startsWith('rent')||mode==='inline-rent'?100:undefined,
     checklist: { ...checklist, slug:target.slug, source:target.source, state:'active', requiresLocal:true,
       managedRuntimeSetup:!shell, setupContext:{...checklist.setupContext,versionId:version,
-        ...(mode==='mac' && {needsComputerUse:true,requiredRouteClass:'computer_use'}),
+        ...(mode.endsWith('mac') && {needsComputerUse:true,requiredRouteClass:'computer_use'}),
         ...(shell && {requiredGroups:['shell'],missingRequiredGroups:['shell']})},
       ...(mode==='missing' && {blockingQuestions:2,readyToRun:false}),
       ...(shell && {state:'created',requiresLocal:false,stepsLeft:1,commandApprovalAccountId:accountId,
@@ -151,13 +155,33 @@ async function reviewFromChat(mode = 'ready') {
     runInputs: { workflowVersionId:version, inputContract:contract, inputContractDigest:digest },
   }, {
     exportName:'ActivationCard',auth:{...auth,getUser:async()=>({data:{user:{id:accountId}}})},
+    rpc: mode==='inline-rent' ? async(name,args)=>{
+      assert.equal(name,'confirm_marketplace_rental');
+      assert.equal(args.p_cents,100);
+      assert.equal(args.p_version,target.versionId);
+      actions.push('order');
+      return {data:'synthetic-order'};
+    } : undefined,
     bridge: {
-      agentSetupReadiness:async()=>({...ready,permissionsReady:macReady}),prepareInstalledAgentRuntime:async()=>({ok:true}),
+      agentSetupReadiness:async()=>({...ready,permissionsReady:macReady}),prepareInstalledAgentRuntime:async()=>{
+        if (mode.startsWith('inline') && (!actions.includes('authorize') || mode==='inline-denied'))
+          return {ok:false,reason:'approval_missing'};
+        return {ok:true};
+      },
       openAgentSetup:async (context:any)=>{assert.equal(context.versionId,version);macReady=true;return {ok:true};},
       commandApproval:async(input:any)=>{assert.equal(input.operation,'check');return {ok:true};},
       executionMachineId:async()=>'synthetic-machine',
       pickRunInput:assert.fail, pickDeferredRunInput:assert.fail,
       readRunDraft: async ({action,sessionId,...actual}:any)=>{
+        if (action==='access') {
+          actions.push(action);
+          macReady = mode==='inline-approved-mac';
+          return {ok:true,mac:!macReady};
+        }
+        if (action==='authorize' || action==='finish') {
+          actions.push(action);decisions.push(actual);
+          return mode==='inline-denied'?chat.expired:chat[action];
+        }
         assert.equal(JSON.stringify(actual),JSON.stringify(target));
         actions.push(action);
         if (mode==='expired' || (mode==='rent-expired' && action==='consume') || (mode==='decline' && action==='bind' && actions.filter(v=>v==='bind').length===1)) return chat.expired;
@@ -177,7 +201,7 @@ async function reviewFromChat(mode = 'ready') {
       }}:path===`/api/v2/agents/${target.slug}/setup?source=${target.source}`?(mode==='missing'?chat.missing:setup):{ok:true},
   });
   await flush(r);
-  return {r,actions,started:()=>preparations,requests:()=>r.calls.backend.filter(c=>c.path==='/api/v2/me/run-requests')};
+  return {r,actions,decisions,started:()=>preparations,requests:()=>r.calls.backend.filter(c=>c.path==='/api/v2/me/run-requests')};
 }
 test('chat answers reach a single attended run preparation, with no re-entry, automatic job or path disclosure', async()=>{
   const {r,actions,started,requests}=await reviewFromChat();
@@ -279,4 +303,73 @@ test('rental review consumes the exact chat approval before creating the order, 
       assert.equal(requests().length,mode==='rent'?1:0);
     }finally{r.cleanup();}
   }
+});
+
+test('background approval returns the preparation without a click, picker or second submission',async()=>{
+  const {r,actions,decisions,requests,started}=await reviewFromChat('inline');
+  try {
+    await flush(r);
+    assert.equal(requests().length,1,JSON.stringify([actions,decisions,r.calls.backend.map(c=>c.path)]));
+    assert.equal(started(),1);
+    assert.deepEqual(actions,['peek','authorize','bind','peek','consume','finish']);
+    assert.equal(decisions[1].state,'preparing');
+    assert.equal(decisions[1].id,'synthetic-preparation');
+    assert.match(JSON.stringify(requests()[0].init),/Spring trailer/);
+    await flush(r);
+    assert.equal(requests().length,1);
+  } finally { r.cleanup(); }
+});
+test('a refused background review never binds files or writes settings or work',async()=>{
+  const {r,actions,requests,started}=await reviewFromChat('inline-denied');
+  try {
+    assert.deepEqual(actions,['peek','authorize']);
+    assert.equal(requests().length+started(),0);
+    assert.equal(r.calls.backend.some(c=>(c.init as any)?.method==='POST'),false);
+  } finally {r.cleanup();}
+});
+test('a missing agent grant is scoped and must be confirmed by the next server read',async()=>{
+  const {r,requests,decisions}=await reviewFromChat('inline-shell');
+  try {
+    await flush(r);
+    const writes=r.calls.backend.filter(c=>(c.init as any)?.method==='POST');
+    assert.deepEqual([...decisions[0].groups],['shell']);
+    assert.equal(writes.length,1);
+    assert.equal(writes[0].path,'/api/v2/agents/synthetic-test/activate');
+    const body=(writes[0].init as any).body;
+    assert.equal(body.shellConsent,'agent_only');
+    assert.equal(body.expectedVersionId,inline.target.versionId);
+    assert.equal(body.onDemand,true);
+    assert.equal(requests().length,0);
+    assert.equal(decisions[1].state,'setup_required');
+  }finally{r.cleanup();}
+});
+test('missing macOS permission stops before binding, ordering or submitting',async()=>{
+  const {r,requests,decisions,actions}=await reviewFromChat('inline-mac');
+  try {
+    await flush(r);
+    assert.equal(decisions[0].mac,true);
+    assert.equal(decisions[1].state,'mac_permission_required');
+    assert.equal(actions.includes('bind'),false);
+    assert.equal(requests().length,0);
+  }finally{r.cleanup();}
+});
+test('a rental consumes the approved session before one order for the exact price and pin',async()=>{
+  const {r,requests,decisions,actions}=await reviewFromChat('inline-rent');
+  try {
+    await flush(r);
+    assert.equal(decisions[0].rentalCents,100);
+    assert.deepEqual(actions.slice(-3),['consume','order','finish']);
+    assert.equal(requests().length,1);
+    assert.equal((requests()[0].init as any).body.rentalOrderId,'synthetic-order');
+  }finally{r.cleanup();}
+});
+
+test('after in-chat capability consent the Mac is rechecked and the same run proceeds',async()=>{
+  const {r,requests,actions,decisions}=await reviewFromChat('inline-approved-mac');
+  try {
+    await flush(r);
+    assert.deepEqual(actions,['peek','access','authorize','bind','peek','consume','finish']);
+    assert.equal(decisions[0].mac,false);
+    assert.equal(requests().length,1);
+  }finally{r.cleanup();}
 });

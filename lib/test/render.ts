@@ -109,6 +109,7 @@ export async function render(component: string, props: Record<string, unknown>, 
   webCrypto?: typeof globalThis.crypto;
   /** Explicit synthetic auth for owner-sensitive flows; never real credentials. */
   auth?: Record<string, unknown>;
+  rpc?: (name:string, args:Record<string,unknown>) => Promise<unknown>;
 } = {}): Promise<Rendered> {
   // React's browser scheduler creates long-lived MessagePorts. jsdom.close()
   // does not own ports created by code evaluated in its window, so remember the
@@ -163,6 +164,7 @@ export async function render(component: string, props: Record<string, unknown>, 
   (window as unknown as Record<string, unknown>).__implexaCalls = calls;
   if (options.backend) (window as unknown as Record<string, unknown>).__implexaBackend = options.backend;
   if (options.bridge) (window as unknown as Record<string, unknown>).implexaDesktop = options.bridge;
+  if (options.rpc) (window as unknown as Record<string, unknown>).__testRpc = options.rpc;
   if (options.auth) (window as unknown as Record<string, unknown>).__implexaAuth = options.auth;
   (window as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   // React's scheduler posts its flush through a MessageChannel, which jsdom does

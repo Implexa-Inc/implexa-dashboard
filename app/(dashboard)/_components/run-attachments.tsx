@@ -65,16 +65,16 @@ export function composeNoteWithFiles(note: string, files: string[], marker: stri
 // config question uses. It only exists inside the Implexa desktop app, so the attach
 // affordance is gated on it (a plain browser can't hand Claude a local path).
 export type ChatRun = { reference: string; ownerId: string; slug: string; source: string; versionId: string };
-type ChatAction = 'peek'|'bind'|'consume'|'cancel';
+type ChatAction = 'access'|'authorize'|'finish'|'peek'|'bind'|'consume'|'cancel';
 type ChatDraft = {
-  ok: true; note: string; preferences: Record<string,string>; values: Record<string,string|string[]>; files:string[];
+  ok: true; background?:boolean; mac?:boolean; note: string; preferences: Record<string,string>; values: Record<string,string|string[]>; files:string[];
   sessionId:string; attachments:{key:string;selection:import('@/lib/workflow-input-contract').PickRunInputResult & Partial<DeferredRunInputSelection>}[];
 };
 // A URL identifies an in-memory draft. It never supplies inputs, paths or authority.
-export async function readChatRun(target: ChatRun, action: ChatAction, sessionId?:string) {
+export async function readChatRun(target: ChatRun, action: ChatAction, sessionId?:string, detail?:Record<string,unknown>) {
   if (!/^td_[A-HJ-NP-Z2-9]{12}$/.test(target.reference)) return null;
   try {
-    const draft = await desktopBridge()?.readRunDraft?.({ ...target, action, sessionId });
+    const draft = await desktopBridge()?.readRunDraft?.({ ...detail, ...target, action, sessionId });
     if (!draft || draft.ok !== true) return null;
     if (action === 'peek' || action === 'bind') {
       if (!Array.isArray(draft.files) || typeof draft.note !== 'string' || !draft.values || !draft.preferences) return null;
