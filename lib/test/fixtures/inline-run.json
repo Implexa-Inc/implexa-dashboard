@@ -60,7 +60,7 @@
     "slug": "synthetic-test",
     "source": "generated",
     "versionId": "10000000-0000-4000-8000-000000000002",
-    "reference": "td_PYGYQK8P49AB",
+    "reference": "td_LRL8ED82QG7K",
     "ownerId": "11111111-1111-4111-8111-111111111111"
   },
   "setup": {
@@ -217,7 +217,8 @@
     "runInputDefaults": {}
   },
   "authorize": {
-    "ok": true
+    "ok": true,
+    "executor": "claude"
   },
   "finish": {
     "ok": true
@@ -226,7 +227,8 @@
     "ok": true,
     "state": "preparing",
     "submitted": true,
-    "handle": "tukido-job:c172ac3a-95ba-447c-a165-9e988d0edfcc",
+    "handle": "tukido-job:7d4b5f12-f14c-4acf-972b-31656bf72196",
+    "requestedExecutor": "claude",
     "guidance": "Keep this receipt. Check get_job_status with this exact handle for progress and the Work link. Preparing means local input preparation. Do not infer rendering, delivery or spend. Never launch again."
   },
   "peek": {
@@ -248,7 +250,8 @@
     "files": [
       "recording"
     ],
-    "background": true
+    "background": true,
+    "origin": "claude"
   },
   "bind": {
     "ok": true,
@@ -269,14 +272,14 @@
     "files": [
       "recording"
     ],
-    "sessionId": "1be1bc13-9751-41cd-b938-f61eb4bd7924",
+    "sessionId": "d34588c1-ed80-4957-a6dd-79ffe36ff304",
     "attachments": [
       {
         "key": "recording",
         "selection": {
           "ok": true,
-          "selectionId": "4ae76c74-9f0e-4eeb-80a5-107cdbf18a7f",
-          "inputSessionId": "1be1bc13-9751-41cd-b938-f61eb4bd7924",
+          "selectionId": "d1d1216b-96a9-4848-a8a2-94f9942b0b35",
+          "inputSessionId": "d34588c1-ed80-4957-a6dd-79ffe36ff304",
           "inputKey": "recording",
           "displayName": "recording.mp4",
           "sizeBytes": 7,
@@ -286,11 +289,13 @@
         }
       }
     ],
-    "background": true
+    "background": true,
+    "origin": "claude"
   },
   "consume": {
     "ok": true,
-    "background": true
+    "background": true,
+    "origin": "claude"
   },
   "expired": {
     "ok": false
