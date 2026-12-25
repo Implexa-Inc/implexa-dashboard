@@ -71,7 +71,7 @@ type Setup = {
 export default function AgentSetupCard({
   slug,
   source = 'generated',
-  onSaved, chatAnswers, chatInputs,
+  onSaved, chatAnswers, chatInputs, reviewVersion,
 }: {
   slug: string;
   source?: string;
@@ -79,12 +79,14 @@ export default function AgentSetupCard({
   onSaved?: () => void;
   chatAnswers?: Record<string,string>;
   chatInputs?: Record<string,string|string[]>;
+  reviewVersion?: string;
 }) {
   const supabase = createClient();
   const router = useRouter();
   const [setup, setSetup] = useState<Setup | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   // The agent's standing free-text note (saved; honored on every run).
+  const [addition, setAddition] = useState('');
   const [noteValue, setNoteValue] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -149,12 +151,53 @@ export default function AgentSetupCard({
   }, [slug, source]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!loading && !setup && error) return <p role="alert">{error}</p>;
-  if (loading || !setup || setup.schema.length === 0) return null; // no questions -> nothing to show
+  if (loading || !setup) return reviewVersion ? <p role="status">Checking your notes…</p> : null;
+  if (reviewVersion) {
+    const previous = setup.note || '';
+    const text = addition.trim();
+    const next = previous ? previous + '\n' + text : text;
+    const duplicate = previous.split('\n').includes(text);
+    const allowed = text && !duplicate && next.length <= 2000 && !saving;
+    return <section className="card max-w-2xl mb-5 space-y-3">
+      <h2 className="text-base font-semibold">Remember for my runs</h2>
+      <p className="text-reading text-ink-400">This adds a private standing note for future runs of this agent, including later versions. It won’t change the delivered file or teach other users.</p>
+      {previous && <details><summary>Current notes</summary><p className="whitespace-pre-wrap break-words">{previous}</p></details>}
+      <label className="block">Preference to add
+        <textarea rows={3} value={addition} disabled={saving}
+          className="block mt-2 w-full rounded-md border border-ink-700 bg-ink-900 px-3 py-2 text-reading"
+          placeholder="Paste the suggestion from chat or write it here."
+          onChange={e => {setAddition(e.target.value);setSaved(false);setError(null);}} />
+      </label>
+      {text && duplicate && <p role="status">That note is already here.</p>}
+      {next.length > 2000 && <p role="alert">Shorten your notes to 2,000 characters in total.</p>}
+      <button type="button" className="btn-primary" disabled={!allowed} onClick={() => save()}>{
+        saving ? 'Saving…' : 'Save private note'
+      }</button>
+      {saved && <p role="status">Saved in your notes for this agent.</p>}
+      {error && <p role="alert">{error}</p>}
+    </section>;
+  }
+  if (setup.schema.length === 0) return null; // no questions -> nothing to show
 
   async function save() {
     setSaving(true); setError(null); setSaved(false);
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      if (reviewVersion) {
+        const previous = setup?.note || '';
+        const text = addition.trim();
+        const expected = previous ? previous + '\n' + text : text;
+        const receipt = await callBackend(`/api/v2/agents/${encodeURIComponent(slug)}/setup`, {
+          jwt:session?.access_token, method:'POST',
+          body:{source,appendNote:{versionId:reviewVersion, previous, text}},
+        }) as {ok?: boolean;note?: string};
+        if (receipt?.ok !== true || receipt.note !== expected) throw Error('Save unconfirmed');
+        setSetup(current => current && {...current,note:expected});
+        setAgentNoteDraft(slug,expected);
+        setAddition('');
+        setSaved(true);
+        return;
+      }
       const res = await callBackend(`/api/v2/agents/${encodeURIComponent(slug)}/setup`, {
         jwt: session?.access_token, method: 'POST', body: { answers: { ...values, __agent_note: noteValue.trim() }, source },
       });
@@ -172,7 +215,8 @@ export default function AgentSetupCard({
       router.refresh();
       setTimeout(() => setSaved(false), 2500);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save. Try again.');
+      setError(reviewVersion ? 'Save unconfirmed. Check the current version and notes before trying again.'
+        : e instanceof Error ? e.message : 'Could not save. Try again.');
     } finally {
       setSaving(false);
     }
