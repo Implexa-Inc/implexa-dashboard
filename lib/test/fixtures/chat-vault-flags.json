@@ -1,0 +1,38 @@
+{
+  "empty": {
+    "saved": {
+      "runway": false,
+      "heygen": false,
+      "elevenlabs": false,
+      "resend": false,
+      "firecrawl": false,
+      "serpapi": false
+    },
+    "grants": {
+      "runway": false,
+      "heygen": false,
+      "elevenlabs": false,
+      "resend": false,
+      "firecrawl": false,
+      "serpapi": false
+    }
+  },
+  "ready": {
+    "saved": {
+      "runway": true,
+      "heygen": false,
+      "elevenlabs": false,
+      "resend": false,
+      "firecrawl": false,
+      "serpapi": false
+    },
+    "grants": {
+      "runway": true,
+      "heygen": false,
+      "elevenlabs": false,
+      "resend": false,
+      "firecrawl": false,
+      "serpapi": false
+    }
+  }
+}

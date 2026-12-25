@@ -131,11 +131,14 @@ test('an optional-only preferences card is readable without implying required an
 const inline = JSON.parse(readFileSync(new URL('../lib/test/fixtures/inline-run.json', import.meta.url), 'utf8'));
 const chat = JSON.parse(readFileSync(new URL('../lib/test/fixtures/chat-run.json', import.meta.url), 'utf8'));
 const legacy = chat;
+// Captured from Desktop createKeyVault with memoryKeychain before and after setKey for target.slug.
+const flags = JSON.parse(readFileSync(new URL('../lib/test/fixtures/chat-vault-flags.json', import.meta.url),'utf8'));
 async function reviewFromChat(mode = 'ready') {
   const chat = mode.startsWith('inline') ? inline : legacy;
   const decisions:any[]=[];
   const { target, setup, contract, digest } = chat;
   const actions:string[] = [];
+  let access = flags.empty;
   const version = target.versionId;
   const ready = { ok: true, routeResolved: true, permissionsReady: true };
   let preparations = 0;
@@ -147,6 +150,8 @@ async function reviewFromChat(mode = 'ready') {
       managedRuntimeSetup:!shell, setupContext:{...checklist.setupContext,versionId:version,
         ...(mode.endsWith('mac') && {needsComputerUse:true,requiredRouteClass:'computer_use'}),
         ...(shell && {requiredGroups:['shell'],missingRequiredGroups:['shell']})},
+      ...(mode.startsWith('inline-key') && {steps:[{id:'api-keys',title:'API keys',status:'todo',
+        data:{items:[{provider:'runway',label:'Runway',required:true}]}}]}),
       ...(mode==='missing' && {blockingQuestions:2,readyToRun:false}),
       ...(shell && {state:'created',requiresLocal:false,stepsLeft:1,commandApprovalAccountId:accountId,
         steps:[{id:'permissions',status:'todo',title:'Permissions',cta:'Review',detail:'Allow commands.',data:{
@@ -163,6 +168,8 @@ async function reviewFromChat(mode = 'ready') {
       return {data:'synthetic-order'};
     } : undefined,
     bridge: {
+      keysConfigured:async()=>mode==='inline-key-unavailable'?null:access.saved,
+      keysGrantedFor:async()=>access.grants,
       agentSetupReadiness:async()=>({...ready,permissionsReady:macReady}),prepareInstalledAgentRuntime:async()=>{
         if (mode.startsWith('inline') && (!actions.includes('authorize') || mode==='inline-denied'))
           return {ok:false,reason:'approval_missing'};
@@ -173,6 +180,12 @@ async function reviewFromChat(mode = 'ready') {
       executionMachineId:async()=>'synthetic-machine',
       pickRunInput:assert.fail, pickDeferredRunInput:assert.fail,
       readRunDraft: async ({action,sessionId,...actual}:any)=>{
+        if (action==='vault') {
+          actions.push(action);
+          assert.deepEqual(actual,{...target,provider:'runway'});
+          if(mode==='inline-key') access=flags.ready;
+          return mode==='inline-key-cancel'?chat.expired:chat.consume;
+        }
         if (action==='access') {
           actions.push(action);
           macReady = mode==='inline-approved-mac';
@@ -396,3 +409,17 @@ test('a version-specific executor is disclosed before approval and a conflicting
     } finally {r.cleanup();}
   }
 });
+
+for (const variant of ['inline-key','inline-key-unavailable','inline-key-cancel','inline-key-no-grant']) {
+  test('chat waits for agent-specific Vault access and separate run consent '+variant,async()=>{
+    const {r,actions,requests,started}=await reviewFromChat(variant);
+    try {
+      await flush(r); await flush(r);
+      const approved=variant==='inline-key';
+      assert.deepEqual(actions,approved?['peek','vault','authorize','bind','peek','consume','finish']:
+        variant==='inline-key-unavailable'?['peek','finish']:['peek','vault','finish']);
+      assert.equal(requests().length,Number(approved));
+      assert.equal(started(),Number(approved));
+    } finally { r.cleanup(); }
+  });
+}
