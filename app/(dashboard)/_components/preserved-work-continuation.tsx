@@ -1,7 +1,8 @@
 'use client';
 
 import {WORK_RUNNING_HREF} from '@/lib/navigation';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { localInputBridge, localInputRecoveryMessage, verifyContinuationSource } from '@/lib/continuation-local-input';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
@@ -19,7 +20,7 @@ export const PRESERVED_WORK_CONTINUATION_NOTE = [
 
 type Engine = 'claude' | 'codex';
 type Reason = 'update' | 'offline' | 'limited' | 'setup';
-export type RetainedOffer = {stage:number; count:number; options:{engine:Engine;reason:Reason|null}[]};
+export type RetainedOffer = {requiresLocalSource:boolean;stage:number; count:number; options:{engine:Engine;reason:Reason|null}[]};
 const labels = {claude:'Claude',codex:'Codex'};
 const blocks: Record<Reason,string> = {
   update:'Update Tukido to 0.4.334 or later on the original Mac, then reopen it.',
@@ -45,6 +46,47 @@ export default function PreservedWorkContinuation({ runId, slug = null, workflow
   const setupGate = useSetupRequiredGate({ slug, workflowVersionId });
 
   const [chosen,setChosen]=useState<Engine|null>(null);
+  const needsSource = !!offer && offer.requiresLocalSource !== false;
+  const [source,setSource] = useState<'checking'|'missing'|'unavailable'|'ready'|'reconnecting'>('checking');
+  const generation = useRef(0);
+  const check = useCallback(async () => {
+    const current = ++generation.current;
+    const state = await Promise.resolve().then(()=>localInputBridge()?.localInputReauthorizationState?.(runId)).catch(()=>null);
+    if (current !== generation.current) return false;
+    const result = state?.ok === true && state.applicable === true && typeof state.required === 'boolean'
+      ? state.required ? 'missing' : 'ready' : 'unavailable';
+    setSource(result);
+    if (result !== 'ready') setChosen(null);
+    return result === 'ready';
+  },[runId]);
+  useEffect(()=>{
+    if (!needsSource) return;
+    setSource('checking');
+    setChosen(null);
+    const refresh = () => { void check(); };
+    refresh();
+    window.addEventListener('tukido-source-changed',refresh);
+    return () => {
+      generation.current++;
+      window.removeEventListener('tukido-source-changed',refresh);
+    };
+  },[check,needsSource]);
+
+  async function reconnect() {
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    setSource('reconnecting');
+    const token = ++generation.current;
+    try {
+      const restored = await verifyContinuationSource(runId,undefined,{required:true});
+      if (token !== generation.current) return;
+      if (!restored.ok && !restored.canceled) setError(localInputRecoveryMessage(restored.error));
+      // An event only triggers a fresh Desktop read. It never establishes access.
+      if (restored.ok) window.dispatchEvent(new window.Event('tukido-continuation-reconnected'));
+      await check();
+    } finally { setBusy(false); }
+  }
   async function queue() {
     if (offer && !offer.options.some(o=>o.engine===chosen && o.reason===null)) return;
     if (busy) return;
@@ -52,7 +94,11 @@ export default function PreservedWorkContinuation({ runId, slug = null, workflow
     setError(null);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      const gated = await setupGate.guard(({ machineId }) => callBackend('/api/v2/me/run-requests', {
+      const gated = await setupGate.guard(async ({ machineId }) => {
+        // This closure also runs on a machine-setup retry. Never submit on
+        // stale process memory or trust a successful file picker by itself.
+        if (needsSource && !await check()) return false;
+        await callBackend('/api/v2/me/run-requests', {
         jwt: session?.access_token,
         method: 'POST',
         body: offer ? {kind:'continue',source:'dashboard',runId,finishEngine:chosen} : {
@@ -62,7 +108,10 @@ export default function PreservedWorkContinuation({ runId, slug = null, workflow
           source: 'dashboard',
           ...(machineId ? { executionMachineId: machineId } : {}),
         },
-      }), () => {
+        });
+        return true;
+      }, (submitted) => {
+        if (!submitted) { setBusy(false); return; }
         // A managed continuation is drained hands-off. Show its queued/running row,
         // rather than leaving the user on the failed parent with a dead spinner.
         router.push(WORK_RUNNING_HREF);
@@ -84,7 +133,17 @@ export default function PreservedWorkContinuation({ runId, slug = null, workflow
         If they match, work continues at step {offer.stage+1}. Missing or changed clips stop the run.
       </p>
       <p className="mb-3 text-secondary text-ink-300">No new Higgsfield credits. Your original run stays in Work.</p>
-      {chosen ? <>
+      {needsSource && source !== 'ready' ? <div role="status">
+        {source === 'checking' ? 'Checking access to the original file…'
+          : source === 'reconnecting' ? 'Verifying the original file on this Mac…'
+          : source === 'missing' ? <>
+            <p>Reconnect the original file on this Mac before choosing an engine. Your saved clips will stay in place.</p>
+            <button type="button" className="btn-outline mt-2" disabled={busy} onClick={reconnect}>Reconnect original source</button>
+          </> : <>
+            <p>Open this run in Tukido Desktop on the original Mac to check file access. Nothing has been queued.</p>
+            <button type="button" className="btn-outline mt-2" disabled={busy} onClick={()=>{setSource('checking');void check();}}>Check file access again</button>
+          </>}
+      </div> : chosen ? <>
         <p className="mb-2 text-reading text-ink-100">Use {labels[chosen]} only for this continuation? Your default engine stays the same.</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-success px-4 py-2" disabled={busy} onClick={queue}>

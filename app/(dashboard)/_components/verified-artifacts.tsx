@@ -87,11 +87,13 @@ export default function VerifiedArtifacts({ artifacts, runId, progress=false, fi
     };
     refreshSourceAuthority();
     window.addEventListener('focus', refreshSourceAuthority);
+    window.addEventListener('tukido-continuation-reconnected',refreshSourceAuthority);
     document.addEventListener('visibilitychange', refreshSourceAuthority);
     return () => {
       active = false;
       sourceAuthorityGeneration.current += 1;
       window.removeEventListener('focus', refreshSourceAuthority);
+      window.removeEventListener('tukido-continuation-reconnected',refreshSourceAuthority);
       document.removeEventListener('visibilitychange', refreshSourceAuthority);
     };
   }, [runId]);
@@ -107,6 +109,7 @@ export default function VerifiedArtifacts({ artifacts, runId, progress=false, fi
       if (result?.ok) {
         sourceAuthorityGeneration.current += 1;
         setSourceReconnect({ required: false });
+        window.dispatchEvent(new window.Event('tukido-source-changed'));
         flash('Original source connected for this Desktop session — queued work can continue');
         refresh(() => router.refresh());
       } else if (!result?.canceled) {

@@ -44,7 +44,7 @@ test('success opens Running and a refusal keeps the continuation actionable', as
 test('the user chooses the engine and confirms once without sending a manifest or budget', async () => {
   const {render}=await import('../../../lib/test/render.ts');
   const page=await render('preserved-work-continuation.tsx',{runId:'parent-run',
-    offer:{stage:4,count:12,options:[{engine:'claude',reason:null},{engine:'codex',reason:'limited'}]}},
+    offer:{requiresLocalSource:false,stage:4,count:12,options:[{engine:'claude',reason:null},{engine:'codex',reason:'limited'}]}},
     {backend:()=>({ok:true,requestId:'child'})});
   try{
     assert.match(page.document.body.textContent||'',/12 saved clips/);
@@ -60,3 +60,45 @@ test('the user chooses the engine and confirms once without sending a manifest o
     assert.deepEqual(page.calls.push,['/work?view=running']);
   }finally{page.cleanup();}
 });
+
+// Captured from signed Desktop 0.4.335 localRunInputReauthorizationState
+// and reauthorizeLocalRunInputs using the restart recovery fixture.
+const sample=JSON.parse(readFileSync(join(import.meta.dirname,'../../../lib/test/fixtures/retained-source.json'),'utf8'));
+for (const scenario of ['absent','offline','cancel','mismatch','lost-again','reconnect','lost-at-confirm']) {
+  test('retained work checks local access before submission: '+scenario,async()=>{
+    const {render}=await import('../../../lib/test/render.ts');
+    let ready=scenario==='lost-at-confirm';
+    const page=await render('preserved-work-continuation.tsx',{runId:'parent-run',
+      offer:{requiresLocalSource:true,stage:4,count:12,options:[{engine:'claude',reason:null}]}},
+      {backend:()=>({ok:true}),bridge:scenario==='absent'?{}:{
+        localInputReauthorizationState:async(id:string)=>{
+          assert.equal(id,'parent-run');
+          if(scenario==='offline') throw Error('offline');
+          return ready?sample.ready:sample.missing;
+        },
+        reauthorizeRunInputs:async(id:string)=>{
+          assert.equal(id,'parent-run');
+          ready=scenario==='reconnect';
+          return sample[scenario]||sample.restored;
+        }
+      }});
+    try {
+      if(!ready) assert.equal(page.queryByText('Continue with Claude'),null);
+      if(['absent','offline'].includes(scenario)){
+        assert.ok(page.queryByText('Check file access again'));
+      } else if(!ready) {
+        await page.click(page.getByText('Reconnect original source'));
+        assert.equal(page.calls.backend.length,0);
+        if(scenario==='mismatch') assert.match(page.document.body.textContent||'',/exact original source/);
+      }
+      if(ready){
+        await page.click(page.getByText('Continue with Claude'));
+        if(scenario==='lost-at-confirm') ready=false;
+        await page.click(page.getByText('Confirm and continue with Claude'));
+      }
+      if(!ready) assert.equal(page.queryByText('Continue with Claude'),null);
+      assert.equal(page.calls.backend.length,Number(scenario==='reconnect'));
+      assert.equal(page.calls.push.length,Number(scenario==='reconnect'));
+    } finally {page.cleanup();}
+  });
+}
