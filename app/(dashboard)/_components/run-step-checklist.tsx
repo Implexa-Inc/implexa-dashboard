@@ -30,6 +30,7 @@ const REVIEW_READ_MAX_AGE_MS = 30_000;
 export default function RunStepChecklist({
   runId,
   initialSteps,
+  savedThrough,
   initialRunState,
   presentation,
   initialNote,
@@ -45,6 +46,7 @@ export default function RunStepChecklist({
 }: {
   runId: string;
   initialSteps: RunStep[];
+  savedThrough?: number;
   /** Queue and execution are one live lifecycle; watch across that boundary. */
   initialRunState: string;
   presentation?: ProgressPresentation['state'];
@@ -158,7 +160,7 @@ export default function RunStepChecklist({
   const reviewUpdatedAgoMs = reviewActivity && now ? Math.max(0, now - Date.parse(reviewActivity.activityAt)) : null;
   const liveness=lastProgress!==undefined&&now?runLiveness({started_at:startedAt,last_progress_at:lastProgress},now).state:null;
   return <RunStepsList steps={steps} live={running} progress={presentation ? {
-    state: presentationState || presentation, note, projectCheck, reviewActivity, reviewUpdatedAgoMs, stoppedByUser,
+    state: presentationState || presentation, savedThrough, note, projectCheck, reviewActivity, reviewUpdatedAgoMs, stoppedByUser,
     quiet:!reviewActivity&&(liveness==='quiet'||liveness==='unborn')?liveness:undefined,
     elapsedMs, expectedMs, startedAt, endedAt, interruptedAt, lastProgressAt:lastProgress,
   } : undefined}/>;

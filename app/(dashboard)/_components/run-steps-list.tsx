@@ -44,6 +44,7 @@ export function stepSummary(steps: StepListItem[]): { done: number; total: numbe
 }
 
 export type ProgressPresentation = {
+  savedThrough?: number;
   state: 'queued' | 'running' | 'waiting' | 'stalled' | 'failed' | 'completed';
   quiet?: 'quiet' | 'unborn';
   stoppedByUser?: boolean;
@@ -90,10 +91,20 @@ export default function RunStepsList({steps,live=false,compact=false,heading='St
   const tone=ownerStopped?'stopped':(quiet||refused)&&!interrupted?'quiet':state;
   const stepPosition=`step ${currentPosition+1} of ${total}`;
   const failedAt=current?.status==='pending'?'before':'at';
-  const label=current?(ownerStopped?`Stopped ${failedAt} ${stepPosition}`:failed?`Failed ${failedAt} ${stepPosition}`
+  const saved = progress?.savedThrough ?? 0;
+  const resuming = saved > 0 && !project && !review && !quiet && (state==='running'||state==='queued')
+    && (!total || (saved < total && steps.every((s,i)=>s.index===i+1)));
+  const checking = resuming && !steps.slice(0,saved).every(s=>s.status==='done') && (!current || current.index<=saved);
+  const preparing = resuming && (!total || (checking && current?.status!=='running'));
+  const countingChecks = checking && !preparing;
+  const dialTotal = countingChecks ? saved : total;
+  const dialDone = countingChecks ? steps.slice(0,saved).filter(s=>s.status==='done').length : done;
+  const dialUnit = countingChecks ? 'checked' : 'done';
+  const label=preparing ? 'Continuing from saved work' : countingChecks ? `Checking saved work · step ${currentPosition+1} of ${saved}`
+    :resuming && current ? `Continuing · step ${currentPosition+1} of ${total}` :current?(ownerStopped?`Stopped ${failedAt} ${stepPosition}`:failed?`Failed ${failedAt} ${stepPosition}`
     :interrupted?`Interrupted · ${stepPosition}`:paused?`Needs you · ${stepPosition}`
     :quiet||refused?`Last reported · ${stepPosition}`:`Step ${currentPosition+1} of ${total}`):null;
-  const title=current?(current.label||`Step ${current.index}`):refused?'Project check failed':state==='completed'?'Run complete'
+  const title=preparing?(state==='queued'?'Waiting to start':'Preparing to check saved work'):current?(current.label||`Step ${current.index}`):refused?'Project check failed':state==='completed'?'Run complete'
     :state==='queued'?'Waiting to start':ownerStopped?'Run stopped':failed?'Run failed':interrupted?'Progress interrupted'
     :paused?'Waiting for you':quiet==='unborn'?'Waiting for first progress update'
     :quiet?'No recent progress reported':'Working on your result';
@@ -112,13 +123,17 @@ export default function RunStepsList({steps,live=false,compact=false,heading='St
   const lastProgressAt=quiet==='quiet'&&validDate(progress?.lastProgressAt)?progress?.lastProgressAt:null;
   return <section className={`run-progress-panel is-${tone}`} aria-label="Run progress">
     <div className="run-progress-top">
-      {total>0&&<div className="run-progress-ring"><svg viewBox="0 0 100 100" role="img" aria-label={`${done} of ${total} steps complete`}>
+      {!preparing&&dialTotal>0&&<div className="run-progress-ring"><svg viewBox="0 0 100 100" role="img" aria-label={`${dialDone} of ${dialTotal} ${countingChecks?'saved steps checked':'steps complete'}`}>
         <circle className="run-progress-track" cx="50" cy="50" r="40"/>
-        {done>0&&<circle className="run-progress-done" cx="50" cy="50" r="40" pathLength="100" strokeDasharray={`${done/total*96} 100`} transform="rotate(-90 50 50)"/>}
-        {current&&<circle className="run-progress-current" cx="50" cy="50" r="40" pathLength="100" strokeDasharray={`${Math.max(.5,96/total-1.2)} 100`} strokeDashoffset={-currentPosition*96/total-.6} transform="rotate(-90 50 50)"/>}
+        {dialDone>0&&<circle className="run-progress-done" cx="50" cy="50" r="40" pathLength="100" strokeDasharray={`${dialDone/dialTotal*96} 100`} transform="rotate(-90 50 50)"/>}
+        {current&&<circle className="run-progress-current" cx="50" cy="50" r="40" pathLength="100" strokeDasharray={`${Math.max(.5,96/dialTotal-1.2)} 100`} strokeDashoffset={-currentPosition*96/dialTotal-.6} transform="rotate(-90 50 50)"/>}
         {moving&&current&&<g className="run-progress-orbit"><circle cx="50" cy="10" r="3.2"/></g>}
-      </svg><div className="run-progress-middle" aria-hidden="true"><b>{done}</b><span>of {total} done</span></div></div>}
+      </svg><div className="run-progress-middle" aria-hidden="true"><b>{dialDone}</b><span>of {dialTotal} {dialUnit}</span></div></div>}
       <div className="run-progress-copy">{label&&<p className="run-progress-label">{label}</p>}<h2>{title}</h2>
+        {(preparing||checking)&&<p className="run-progress-note" role="status">
+          {moving&&preparing&&<i aria-hidden="true"/>}
+          {saved===1?'Step 1 is saved.':`Steps 1–${saved} are saved.`} Tukido will recheck the saved work before continuing at step {saved+1}.
+        </p>}
         {projectNote ? <p className="run-progress-note" role="status">{projectNote}</p>
           : review ? <p className="run-progress-note" role="status"><i aria-hidden="true"/>
           {review.phase === 'checking' ? 'Checking the result before delivery' : 'Independent review is in progress'}
@@ -136,7 +151,7 @@ export default function RunStepsList({steps,live=false,compact=false,heading='St
     </div>
     {!!total&&<ol className="run-progress-steps">{steps.map(s=>{
       const active=s===current;
-      const status=active?(ownerStopped?'Stopped':failed?'Failed':interrupted?'Interrupted':paused?'Needs you':quiet||refused?'Last reported':'In progress'):null;
+      const status=active?(ownerStopped?'Stopped':failed?'Failed':interrupted?'Interrupted':paused?'Needs you':quiet||refused?'Last reported':countingChecks?'Checking':preparing?'Waiting':'In progress'):null;
       const rowTone=active?(ownerStopped?'stopped':failed?'failed':interrupted?'stalled':paused?'waiting':quiet||refused?'quiet':'running'):s.status;
       return <li key={s.index} className={`is-${rowTone}`} aria-current={active&&moving?'step':undefined}>
         <span className="run-progress-marker" aria-hidden="true">{s.status==='done'?'✓':rowTone==='failed'?'×':rowTone==='stalled'?'!':rowTone==='waiting'?'Ⅱ':rowTone==='stopped'?'■':active&&moving?<i/>:s.index}</span>
