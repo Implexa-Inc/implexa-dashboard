@@ -2070,13 +2070,12 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
     >
       {publishedTarget && <div className="mb-4 space-y-1 text-reading text-ink-200">
         <p>Testing published version {activeVersionNumber}. These inputs apply to this run only.</p>
-        <p className={publishedTarget.judgePolicy === 'observe' || publishedTarget.judgePolicy === 'off' ? 'text-ink-300' : 'text-state-needs'}>
+        <p className="text-ink-300">
           {publishedTarget.judgePolicy === 'off'
-            ? 'You previously turned off automatic review. This version may still require grading. Automatic repairs are off.'
-            : publishedTarget.judgePolicy === 'observe' || publishedTarget.judgePolicy === 'every_run'
-              ? <>Tukido Judge automatically reviews finished work using your subscription.{' '}
-                  {publishedTarget.judgePolicy === 'every_run' ? 'Automatic repairs may use more of your subscription.' : 'Automatic repairs are off.'}</>
-              : 'Review and repair settings could not be verified.'}
+            ? 'You previously turned off automatic review. This version may still require grading.'
+            : ['automatic', 'observe', 'every_run'].includes(publishedTarget.judgePolicy || '')
+              ? 'Tukido Judge automatically reviews finished work using your subscription. The agent can fix and recheck open drafts locally without new purchases.'
+              : <span className="text-state-needs">Review and repair settings could not be verified.</span>}
         </p>
       </div>}
       {observingOpenRun && preRunMode === 'queue' && (
