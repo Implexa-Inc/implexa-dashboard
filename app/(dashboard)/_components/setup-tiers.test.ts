@@ -125,7 +125,7 @@ test('browser account setup is a reusable verified access method, never an unche
   const browserSignIn = read('provider-browser-sign-in.tsx');
   assert.match(browserSignIn, /bridge\.connectAccount\(domain\)/, 'the provider opens only through the desktop bridge');
   assert.match(browserSignIn, /bridge\.inspectProviderBrowserSession\?\.\(domain\)/, 'the provider session is checked without typing an email');
-  assert.match(src, /managed=\{structured && s\.required === false\}/, 'only declared optional tools use the shared route; legacy consumers stay unchanged');
+  assert.match(src, /managed=\{structured && \(s\.required === false \|\| s\.browserSession\.required === false\)\}/, 'only declared optional tools use the shared route; legacy consumers stay unchanged');
   assert.match(src, /bridge\.connectAgentTool\(target, session\.domain\)/);
   assert.match(src, /bridge\.checkAgentToolConnections\(target\)/);
   assert.match(src, /managedToolConnection\(/, 'only the native current-machine read can show an optional tool connected');

@@ -54,7 +54,7 @@ test('the finalize action renders only when the recovered trace looks complete',
 test('partial preserved work never falls back to a generic attended Codex task', () => {
   assert.match(page, /!\(recovered\.recoverable && !recovered\.looksComplete\)[\s\S]*?<StuckRunButton/,
     'the generic Open-in-Codex escape hatch must be hidden when the typed continuation is available');
-  assert.match(page, /import PreservedWorkContinuation from '\.\.\/\.\.\/_components\/preserved-work-continuation'/);
+  assert.match(page, /import PreservedWorkContinuation, \{type RetainedOffer\} from '\.\.\/\.\.\/_components\/preserved-work-continuation'/);
 });
 
 test('an incomplete trace is not advertised as a deterministic continuation', () => {
