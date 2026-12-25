@@ -22,9 +22,7 @@ test('ordinary held-run surfaces carry the canonical hold contract, while paid h
     'a recovered historical approval gate must use the actionable hold contract');
   assert.match(detail, /<RunActions[\s\S]*?holdKind=\{effectiveHoldKind\}/);
   assert.match(loader, /extraColumns: 'feedback_questions, feedback_answers, feedback_at, steps_state, hold_kind'/);
-  assert.match(inbox, /stepsState=\{openItem\.stepsState\}/);
-  assert.match(inbox, /holdKind=\{openItem\.holdKind\}/);
+  assert.doesNotMatch(inbox, /<RunActions|<RunContinueBox/, 'only the full run page resolves held actions');
   assert.match(detail, /heldApprovalSurface === 'paid_action'[\s\S]*?<PaidActionApproval/);
   assert.match(detail, /heldApprovalSurface === 'generic'[\s\S]*?<RunActions/);
-  assert.match(inbox, /holdKind === 'approval_before_action'[\s\S]*?Review approval/);
 });

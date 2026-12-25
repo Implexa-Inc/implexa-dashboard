@@ -41,9 +41,10 @@ test('the authenticated run detail selects the exact paid hold and fails closed 
 });
 
 test('inbox and Review Room route approval holds to exact run detail instead of guessing paid versus ordinary', () => {
-  assert.match(inbox, /holdKind === 'approval_before_action'[\s\S]*?Review approval/);
-  assert.match(inbox, /=== 'unavailable'[\s\S]*?Approval details unavailable[\s\S]*?Reload approval details/);
-  assert.match(inbox, /=== 'unavailable'[\s\S]*?: openItem\.pending \? \([\s\S]*?<RunActions/);
+  const reviewLink = inbox.slice(inbox.indexOf("if (light === 'amber')"), inbox.indexOf('// green ='));
+  assert.match(reviewLink, /<Link\s+href=\{runHref\(it\.id\)\}[\s\S]*?Review\s*<\/Link>/);
+  assert.ok(inbox.includes('`/runs/${encodeURIComponent(id)}`'));
+  assert.doesNotMatch(inbox, /<RunActions|<RunContinueBox|<PaidActionApproval/);
   assert.match(review, /showApproveNextAction[\s\S]*?href=\{`\/runs\/\$\{runId\}`\}[\s\S]*?Approve next action/);
   assert.match(generic, /holdKind === 'approval_before_action'[\s\S]*?Review exact paid batch/,
     'even a future accidental generic caller must fail closed to exact review');

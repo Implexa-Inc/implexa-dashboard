@@ -1,43 +1,15 @@
 'use client';
 
-/**
- * Client list for /inbox (Results) — compact cards + a per-run overlay.
- *
- * The feed used to render every run's FULL markdown inline, which made Results
- * a wall of text (founder: "each section should be tied to a run ... opens the
- * run in a pop up window so that it's clean"). Now each run is a compact card
- * (name, state, time, first-line snippet); clicking opens the deliverable in an
- * overlay. The overlay syncs `?run=<id>` into the URL so a notification or
- * email can deep-link straight to one result, and Esc/backdrop closes it.
- *
- * Approve/dismiss lives in the overlay footer (same optimistic POST
- * /api/v2/runs/:id/review pattern as before).
- */
-
-import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
+// My runs and scheduled history share the full Work result and its approval checks.
+import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
-import { callBackend } from '@/lib/api';
-import { getWorkspaceRoot } from '@/lib/run-env';
-import RunMarkdown from '../_components/run-markdown';
 import Modal from '../_components/modal';
 import { RunStateBadge } from '../_components/run-state-badge';
 import { RunVerificationBadge, type VerificationStatus } from '../_components/run-verification-badge';
 import { categorizeAgent } from '@/lib/agent-category';
 import type { RunStateInfo, RunStep } from '@/lib/run-state';
-import NextAgentCards, { type Recommendation } from '../_components/next-agent-cards';
+import type { Recommendation } from '../_components/next-agent-cards';
 import RunFeedback, { type FeedbackQuestion } from '../_components/run-feedback';
-import RunActions from '../_components/run-actions';
-import { classifyHeldApprovalSurface } from '@/lib/paid-action-approval';
-
-// A held deliverable that names a step the AGENT runs ON APPROVAL → "Approve &
-// finish"; otherwise deliver-only ("posted by hand", a draft you act on) → "Mark as
-// done". STRICT deferred-work phrases (not generic "post"/"publish"), so a draft you
-// post yourself isn't mistaken for agent work. Same regex as /runs/[id] (SHIP_STEP_RE).
-const SHIP_RE = /\b(to ship|on approval|approve to (?:render|publish|post|deploy)|then \(expensive\)|final approval|held before)\b/i;
-import RunContinueBox from '../_components/run-continue-box';
-
 // Re-exported so existing importers (lib/inbox.ts) keep their import path; the
 // canonical definition now lives in the shared <RunFeedback> component.
 export type { FeedbackQuestion };
@@ -64,14 +36,6 @@ export type InboxItem = {
   feedbackAt:        string | null;
   /** Next-agent recommendations carried on this run's output (rec engine v1). */
   recommendations:   Recommendation[] | null;
-  /**
-   * The Implexa Judge verdict for this run, if one exists.
-   *
-   * The overlay is where people actually READ a result — but it never showed the
-   * verdict and never linked to /runs/<id>, so once the pop-up was open the review
-   * was unreachable ("I have no clue how to check it again"). A review nobody can
-   * find is a review that didn't happen.
-   */
   judgment: {
     id: string;
     verdict: 'pass' | 'repair' | 'blocked' | 'uncertain';
@@ -111,14 +75,7 @@ const LIGHT_TEXT: Record<Light, string> = {
   green: 'text-ink-500',
 };
 
-function rel(iso: string): string {
-  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 60)        return 'just now';
-  if (s < 3600)      return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400)     return `${Math.floor(s / 3600)}h ago`;
-  if (s < 86400 * 7) return `${Math.floor(s / 86400)}d ago`;
-  return new Date(iso).toLocaleDateString();
-}
+const runHref = (id: string) => `/runs/${encodeURIComponent(id)}`;
 
 // Calendar-day grouping (in the viewer's local tz), so Results reads as a
 // journal: "what did my agents do today / yesterday / Monday".
@@ -157,45 +114,18 @@ function snippet(md: string | null): string | null {
 
 export default function InboxList({
   initialItems,
-  basePath = '/inbox',
   heading = 'Inbox',
 }: {
   initialItems: InboxItem[];
-  /** Route the `?run=` deep-link syncs to. Home embeds this list at /overview. */
-  basePath?: string;
   /** Section header label (with a live count). Pass null to hide it — e.g. the
    *  agent page's Runs tab is already labeled, so a header there is noise. */
   heading?: string | null;
 }) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const supabase = createClient();
   const [items, setItems] = useState<InboxItem[]>(initialItems);
-  const [openId, setOpenId] = useState<string | null>(() => searchParams.get('run'));
-  // The focused feedback pop-out (separate from the output overlay) , opened by a
-  // row's "Give feedback" chip, so feedback is one tap with no output wall.
   const [feedbackId, setFeedbackId] = useState<string | null>(null);
   // When an agent ran multiple times in a day, the rows collapse into one and
   // "Ran N times" opens this run-picker to choose which output to view.
   const [pickerRuns, setPickerRuns] = useState<{ name: string; runs: InboxItem[] } | null>(null);
-  const [, startTransition] = useTransition();
-  // The viewer's workspace root, so file paths in a deliverable resolve to an
-  // absolute path the desktop bridge can open / copy. Fetched once client-side
-  // (this list renders inside three server pages); null → copy-relative
-  // fallback in <FilePathCode>.
-  const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const root = await getWorkspaceRoot(session?.access_token);
-        if (!cancelled) setWorkspaceRoot(root);
-      } catch { /* leave null → copy relative path */ }
-    })();
-    return () => { cancelled = true; };
-  }, [supabase]);
-
   // A run is "answered" once it has stored feedback (the optimistic submit below
   // stamps feedbackAt locally). Drives the row's optional "Rate" chip.
   const isAnswered = useCallback((it: InboxItem) => !!it.feedbackAt, []);
@@ -206,31 +136,9 @@ export default function InboxList({
     setItems((list) => list.map((x) => (x.id === id ? { ...x, feedbackAt: new Date().toISOString() } : x)));
   }, []);
 
-  const open = useCallback((id: string) => {
-    setOpenId(id);
-    router.replace(`${basePath}${basePath.includes('?') ? '&' : '?'}run=${encodeURIComponent(id)}`, { scroll: false });
-  }, [router, basePath]);
-
-  const close = useCallback(() => {
-    setOpenId(null);
-    router.replace(basePath, { scroll: false });
-  }, [router, basePath]);
-
-  // Esc closes the overlay.
-  useEffect(() => {
-    if (!openId) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [openId, close]);
-
-  const openItem = useMemo(() => items.find((it) => it.id === openId) || null, [items, openId]);
-
   const feedbackItem = useMemo(() => items.find((it) => it.id === feedbackId) || null, [items, feedbackId]);
 
-  // The row's ONE next-action button (the colored chip). Each opens its own
-  // focused pop-out: amber -> the feedback modal; red (permission-blocked) ->
-  // the agent's grant UI; otherwise -> the output overlay.
+  // Only permission fixes and optional ratings have their own actions.
   function renderAction(it: InboxItem) {
     const light = lightOf(it);
     const dot = <span className={`inline-block size-2 rounded-full ${LIGHT_DOT[light]}`} aria-hidden />;
@@ -247,25 +155,25 @@ export default function InboxList({
         );
       }
       return (
-        <button
-          type="button"
-          onClick={() => open(it.id)}
+        <Link
+          href={runHref(it.id)}
+          prefetch={false}
           className={`${base} border-rose-500/40 text-state-fail hover:bg-rose-500/10`}
         >
           {dot} View
-        </button>
+        </Link>
       );
     }
     if (light === 'amber') {
       // Held for the user's review/approval , a real decision.
       return (
-        <button
-          type="button"
-          onClick={() => open(it.id)}
+        <Link
+          href={runHref(it.id)}
+          prefetch={false}
           className={`${base} border-amber-500/40 text-state-needs hover:bg-amber-500/10`}
         >
           {dot} Review
-        </button>
+        </Link>
       );
     }
     // green = delivered + done. "View" is primary; "Rate" is an optional,
@@ -281,13 +189,13 @@ export default function InboxList({
             Rate
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => open(it.id)}
+        <Link
+          href={runHref(it.id)}
+          prefetch={false}
           className={`${base} border-ink-700 text-ink-400 hover:text-ink-100 hover:border-ink-500`}
         >
           {dot} View
-        </button>
+        </Link>
       </div>
     );
   }
@@ -310,9 +218,9 @@ export default function InboxList({
       <li key={item.id}>
         <div className="card hover:border-ink-600 transition-colors">
           <div className="flex items-start justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => open(item.id)}
+            <Link
+              href={runHref(item.id)}
+              prefetch={false}
               className="min-w-0 flex-1 text-left cursor-pointer"
             >
               <div className="flex items-center gap-2 flex-wrap">
@@ -327,7 +235,7 @@ export default function InboxList({
               ) : item.why ? (
                 <p className="text-reading text-ink-400 mt-1 line-clamp-2">{item.why}</p>
               ) : null}
-            </button>
+            </Link>
             <div className="flex items-center gap-2 flex-none mt-0.5">
               {renderAction(item)}
               {item.state.attention && <RunStateBadge info={item.state} size="xs" />}
@@ -438,153 +346,6 @@ export default function InboxList({
         })}
       </div>
 
-      {openItem && (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 backdrop-blur-sm px-4 py-10"
-          onClick={close}
-          role="dialog"
-          aria-modal="true"
-          aria-label={openItem.name}
-        >
-          <div
-            className="card w-full max-w-3xl my-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3 mb-4">
-              <div className="min-w-0">
-                <h2 className="text-lg font-semibold text-ink-50">{openItem.name}</h2>
-                <div className="flex items-center gap-2.5 mt-1">
-                  <RunStateBadge info={openItem.state} size="xs" />
-                  <RunVerificationBadge status={openItem.verification} size="xs" />
-                  <span className="text-secondary text-ink-500">{rel(openItem.ran_at)}</span>
-                  <span className="text-micro text-ink-500 font-mono truncate">{openItem.slug}</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={close}
-                className="flex-none text-ink-400 hover:text-ink-100 text-xl leading-none px-1"
-                aria-label="Close"
-              >
-                ×
-              </button>
-            </div>
-
-            {openItem.output_markdown ? (
-              <div className="prose prose-sm max-w-none rounded-lg border border-ink-800 bg-ink-950/60 p-4">
-                <RunMarkdown markdown={openItem.output_markdown} workspaceRoot={workspaceRoot} />
-              </div>
-            ) : (
-              <p className="text-reading text-ink-400 italic">No deliverable recorded for this run.</p>
-            )}
-
-            {/* The Judge verdict, WHERE THE RESULT IS ACTUALLY READ. It rendered only
-                on /runs/<id>, and this overlay had no link there — so once you opened
-                a result the review was unreachable. A review nobody can find is a
-                review that didn't happen. Compact here; the full card (criteria,
-                evidence, repair state, accuracy feedback) stays on the run page. */}
-            {openItem.judgment && (
-              <div className={`mt-3 rounded-lg border px-3 py-2.5 ${
-                openItem.judgment.verdict === 'pass' ? 'border-emerald-500/30 bg-emerald-500/5'
-                : openItem.judgment.verdict === 'blocked' ? 'border-orange-500/35 bg-orange-500/5'
-                : openItem.judgment.verdict === 'repair' ? 'border-amber-500/35 bg-amber-500/5'
-                : 'border-ink-700 bg-ink-900/40'}`}>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-secondary uppercase tracking-wide text-ink-500">Tukido Judge</span>
-                  <span className={`text-reading font-medium ${
-                    openItem.judgment.verdict === 'pass' ? 'text-state-ok'
-                    : openItem.judgment.verdict === 'blocked' ? 'text-state-needs'
-                    : openItem.judgment.verdict === 'repair' ? 'text-state-needs' : 'text-ink-300'}`}>
-                    {openItem.judgment.verdict === 'pass' ? 'Passed review'
-                      : openItem.judgment.verdict === 'blocked' ? 'Blocked — needs you'
-                      : openItem.judgment.verdict === 'repair' ? 'Repair suggested' : 'Couldn’t confirm'}
-                  </span>
-                  <span className="text-secondary text-ink-500">AI review · separate from “Verified complete”</span>
-                </div>
-                {openItem.judgment.summary && (
-                  <p className="text-reading text-ink-300 mt-1.5 whitespace-pre-wrap">{openItem.judgment.summary}</p>
-                )}
-                {openItem.judgment.next_action && openItem.judgment.verdict !== 'pass' && (
-                  <p className="text-reading text-ink-400 mt-1">{openItem.judgment.next_action}</p>
-                )}
-                <a href={`/runs/${openItem.id}`} className="text-secondary text-action-accent hover:underline mt-1.5 inline-block">
-                  Full review, evidence &amp; accuracy feedback →
-                </a>
-              </div>
-            )}
-
-            {/* Always reachable, verdict or not: the overlay previously had NO route
-                to the run permalink at all. */}
-            <a href={`/runs/${openItem.id}`} className="text-secondary text-ink-500 hover:text-ink-300 underline mt-2 inline-block">
-              Open full run
-            </a>
-            <a href={`/review/${encodeURIComponent(openItem.id)}`} className="ml-4 text-secondary text-action-accent hover:underline mt-2 inline-block">
-              Review and annotate
-            </a>
-
-            {/* Per-run feedback , the same focused-popout form, inline here too
-                so you can rate without leaving the output. */}
-            {openItem.output_markdown && (
-              <div className="mt-5 rounded-lg border border-ink-800 bg-ink-900/40 p-4">
-                <RunFeedback
-                  runId={openItem.id}
-                  feedbackQuestions={openItem.feedbackQuestions}
-                  feedbackAnswers={openItem.feedbackAnswers}
-                  feedbackAt={openItem.feedbackAt}
-                  heading
-                  onSubmitted={() => markAnswered(openItem.id)}
-                />
-              </div>
-            )}
-
-            {/* Next agents to build — this run's recommendations, right where its
-                output is shown. Renders nothing when there are none. */}
-            <NextAgentCards runId={openItem.id} recommendations={openItem.recommendations} />
-
-            {/* Held → the SAME consolidated RunActions as the run page (one primary +
-                Request changes + quiet Dismiss + ⋯). Finished → the universal continue
-                box to iterate on the output. Identical surface in both places. */}
-            <div className="mt-5">
-              {openItem.pending && openItem.holdKind === 'approval_before_action' ? (
-                <a
-                  href={`/runs/${encodeURIComponent(openItem.id)}`}
-                  className="inline-flex rounded-md bg-amber-400 px-4 py-2 text-secondary font-medium text-black hover:bg-amber-300"
-                >
-                  Review approval
-                </a>
-              ) : classifyHeldApprovalSurface({ held: openItem.pending, pending: openItem.pending, holdKind: openItem.holdKind }) === 'unavailable' ? (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/[0.08] p-4" role="alert">
-                  <p className="text-reading font-medium text-ink-100">Approval details unavailable</p>
-                  <p className="mt-1 text-secondary text-state-needs">Open the full run to reload and verify exactly what this approval authorizes.</p>
-                  <a href={`/runs/${encodeURIComponent(openItem.id)}`} className="btn-outline mt-3 inline-flex px-4 py-2 text-secondary">Reload approval details</a>
-                </div>
-              ) : openItem.pending ? (
-                <RunActions
-                  runId={openItem.id}
-                  agentName={openItem.name}
-                  reviewStatus="pending"
-                  holdKind={openItem.holdKind}
-                  hasShipStep={SHIP_RE.test(openItem.output_markdown || '')}
-                  stepsState={openItem.stepsState}
-                />
-              ) : (
-                // The frozen version is not in the inbox projection; the backend's
-                // setup card names it, and the slug is the run's own agent.
-                <RunContinueBox runId={openItem.id} agentName={openItem.name} pending={false} slug={openItem.slug} />
-              )}
-            </div>
-
-            <div className="mt-5 flex items-center">
-              <button type="button" onClick={close} className="ml-auto text-ui text-ink-400 hover:text-ink-200">
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* The focused feedback pop-out , opened by a row's "Give feedback" chip.
-          One tap to rate, no output wall. Shares <RunFeedback> with the overlay. */}
       <Modal
         open={!!feedbackItem}
         onClose={() => setFeedbackId(null)}
@@ -608,24 +369,23 @@ export default function InboxList({
         )}
       </Modal>
 
-      {/* Run picker , opened from a "Ran N times" collapsed row. Pick a run to
-          open its output overlay. */}
+      {/* Choose a specific run before navigating to Work. */}
       <Modal
         open={!!pickerRuns}
         onClose={() => setPickerRuns(null)}
         title={pickerRuns ? pickerRuns.name : 'Runs'}
         maxWidth="max-w-xl"
-        subtitle={pickerRuns ? <span className="text-secondary text-ink-500">{pickerRuns.runs.length} runs , pick one to view its output</span> : undefined}
+        subtitle={pickerRuns ? <span className="text-secondary text-ink-500">{pickerRuns.runs.length} runs. Pick one to view its output.</span> : undefined}
       >
         <ul className="space-y-2">
           {pickerRuns?.runs.map((it) => {
             const line = snippet(it.output_markdown);
             return (
               <li key={it.id}>
-                <button
-                  type="button"
-                  onClick={() => { setPickerRuns(null); open(it.id); }}
-                  className="w-full text-left rounded-lg border border-ink-800 bg-ink-950/40 hover:border-ink-600 transition-colors p-3"
+                <Link
+                  href={runHref(it.id)}
+                  prefetch={false}
+                  className="block w-full text-left rounded-lg border border-ink-800 bg-ink-950/40 hover:border-ink-600 transition-colors p-3"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-micro text-ink-100 tabular-nums">{timeOf(it.ran_at)}</span>
@@ -635,7 +395,7 @@ export default function InboxList({
                     </div>
                   </div>
                   {line && <p className="text-secondary text-ink-400 mt-1 line-clamp-1">{line}</p>}
-                </button>
+                </Link>
               </li>
             );
           })}
