@@ -310,3 +310,16 @@ test('a version-bound optional CLI declaration stays visible without implying ac
     assert.deepEqual(mapActivationChecklist({ ...base, executionToolPlan: { ...plan, tools: [{ ...plan.tools[0], ...patch }] } }, 'video')?.localToolDeclarations, []);
   }
 });
+
+// Captured from getActivationChecklist after Builder compiled both access routes.
+test('a required login can be ready without a key, and a required key still requires this agent’s grant',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const service=(optional:string)=>JSON.parse(readFileSync(new URL('./test/fixtures/mixed-'+optional+'.json',import.meta.url),'utf8')).services[0];
+  assert.equal(toolAccessReady(service('api_key'),null),true);
+  const key=service('browser_login');
+  assert.equal(toolAccessReady(key,{runway:true}),false);
+  const configured={...key,keysReadable:true,keyOnMachine:true};
+  assert.equal(toolAccessReady(configured,{runway:false}),false);
+  assert.equal(toolAccessReady(configured,{runway:true}),true);
+  assert.equal(toolAccessReady({...configured,apiKeyRequired:false},{runway:true}),false);
+});

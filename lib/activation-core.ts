@@ -43,7 +43,15 @@ export function toolAccessReady(service: ToolService, grants: Record<string, boo
   const mode = service.accessMode ?? (service.apiKeyRequired === false ? 'browser' : service.apiKeyRequired === true ? 'api' : 'unknown');
   const browser = service.browserSession?.status === 'reachable';
   if (mode === 'browser') return browser;
-  if (mode === 'api_and_browser') return browser && apiKeyAccessReady(service, grants);
+  if (mode === 'api_and_browser') {
+    // Only an explicit split lets one route satisfy the required work alone.
+    // Old or contradictory payloads must still prove both routes.
+    if (service.required === true && service.apiKeyRequired === false && service.browserSession?.required === true)
+      return browser;
+    if (service.required === true && service.apiKeyRequired === true && service.browserSession?.required === false)
+      return apiKeyAccessReady(service, grants);
+    return browser && apiKeyAccessReady(service, grants);
+  }
   return (mode === 'api' || !structured && mode === 'unknown') && apiKeyAccessReady(service, grants);
 }
 

@@ -1,0 +1,28 @@
+{
+  "services": [
+    {
+      "requiredness": "required_to_deliver",
+      "required": true,
+      "key": "runway",
+      "name": "Runway",
+      "cost": "usage-based (credits)",
+      "url": "https://dev.runwayml.com",
+      "alt": "Seedance (via HeyGen)",
+      "provider": "runway",
+      "accessMode": "api_and_browser",
+      "apiKeyRequired": false,
+      "browserSession": {
+        "required": true,
+        "domain": "runwayml.com",
+        "label": "Use signed-in Runway account",
+        "status": "reachable",
+        "identity": null,
+        "verifiedAt": null
+      },
+      "keyOnMachine": false,
+      "keysReadable": false
+    }
+  ],
+  "tools": [],
+  "source": "frozen_step_declarations"
+}
