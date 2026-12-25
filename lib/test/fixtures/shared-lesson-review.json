@@ -1,0 +1,89 @@
+{
+  "combined": {
+    "ok": true,
+    "contractVersion": "shared-lesson-review.v1",
+    "groups": [
+      {
+        "version": "80000000-0000-4000-8000-000000000061",
+        "slug": "contribution-fixture",
+        "subject": "presenter_graphic_integration",
+        "snapshot": "e28b2bcecbad3eb8d6bd08daaaf89fc46918a43f63e92e08271dbfefc0bd47fd",
+        "instruction": "Keep the speaker visible until the key line lands before cutting away.",
+        "context": "When a facial expression carries the meaning of a line.",
+        "people": 5,
+        "edits": 6,
+        "inputs": 5,
+        "experienced": 0,
+        "results": 6,
+        "accepted": 4,
+        "changed": 1,
+        "alternatives": 0,
+        "prepared": false,
+        "review": null,
+        "advice": [],
+        "volunteers": [
+          {
+            "revision": "c191c0d7-fcfe-49b3-aec6-8fea87095fa5",
+            "code": "ed59bb5d",
+            "delegated": false
+          }
+        ]
+      }
+    ]
+  },
+  "savedChoice": {
+    "ok": true,
+    "source": {
+      "id": "1072d976-7d21-4be0-9e24-2a4aa333dfbb",
+      "shareDigest": "27b70bd462595ffc264d3b5e77260c08a8ecc659c512cd9e51659ad40cfd6972",
+      "createdAt": "2026-12-24T21:02:20.465448-08:00",
+      "canSuggest": true,
+      "teaching": null
+    }
+  },
+  "consent": {
+    "ok": true,
+    "mode": "volunteer",
+    "code": "ed59bb5d",
+    "revision": "c191c0d7-fcfe-49b3-aec6-8fea87095fa5",
+    "delegated": false
+  },
+  "participation": {
+    "action": "participation",
+    "runId": "80000000-0000-4000-8000-000000000501",
+    "digest": "3c638bb8c04f2bb0007569c290c16482656f017e51c1cbc083d79e7638f03725"
+  },
+  "off": {
+    "ok": true,
+    "mode": "off",
+    "code": null,
+    "revision": "1cea1d66-b942-4f0e-8d0f-5db9e0bef9fd",
+    "delegated": false
+  },
+  "assigned": {
+    "ok": true,
+    "contractVersion": "shared-lesson-review.v1",
+    "groups": [
+      {
+        "version": "80000000-0000-4000-8000-000000000061",
+        "slug": "contribution-fixture",
+        "subject": "presenter_graphic_integration",
+        "snapshot": "520ff17407f658a7df16c78204dc4a98adb634c9bbd9997db5b2420f0e02475d",
+        "instruction": "Keep the speaker visible until the key line lands before cutting away.",
+        "context": "When a facial expression carries the meaning of a line.",
+        "people": 1,
+        "edits": 1,
+        "inputs": 1,
+        "experienced": 0,
+        "results": 1,
+        "accepted": 0,
+        "changed": 0,
+        "alternatives": 0,
+        "prepared": false,
+        "review": null,
+        "advice": [],
+        "volunteers": []
+      }
+    ]
+  }
+}

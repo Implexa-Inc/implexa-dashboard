@@ -1,11 +1,11 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {contributionRequest,isTrainerContribution,isCustomerGuidance,type TrainerContribution as Contribution,type CustomerGuidance as Draft,UUID} from '@/lib/customer-training-contributions';
+import {verifiedGroups,type ReviewGroup,contributionRequest,isTrainerContribution,isCustomerGuidance,type TrainerContribution as Contribution,type CustomerGuidance as Draft,UUID} from '@/lib/customer-training-contributions';
 import {TrainingInfo} from './training-workspace';
 import {deriveTrainingStages,type TrainingPropertyCode} from '@/lib/training-local-ingress';
 
 
-export default function CustomerTrainingInbox({slug,ownerId,sessionId,versionId,disabled,onStart,onSaved,onOwnExample,selectedId,selectedDigest,onBlockingChange}:{selectedDigest?:string;onBlockingChange?:(blocked:boolean)=>void;selectedId?:string;slug:string;ownerId:string;sessionId:string|null;versionId:string|null;disabled:boolean;onStart:()=>Promise<void>;onSaved:()=>void;onOwnExample:()=>void}){
+export default function CustomerTrainingInbox({groupSource,slug,ownerId,sessionId,versionId,disabled,onStart,onSaved,onOwnExample,selectedId,selectedDigest,onBlockingChange}:{groupSource?:Contribution;selectedDigest?:string;onBlockingChange?:(blocked:boolean)=>void;selectedId?:string;slug:string;ownerId:string;sessionId:string|null;versionId:string|null;disabled:boolean;onStart:()=>Promise<void>;onSaved:()=>void;onOwnExample:()=>void}){
  // The server decision supplies an exact id and digest even without the local
  // training bridge. In that case we can inspect an approved text lesson only.
  const previewOnly=versionId===null;
@@ -28,6 +28,11 @@ export default function CustomerTrainingInbox({slug,ownerId,sessionId,versionId,
    // an older item beyond the first page, and recheck withdrawal on the server.
    void review({id:selectedId,shareDigest:selectedDigest});
    return()=>{active=false;};
+  }
+  // A grouped recommendation may predate the newest 20 individual suggestions.
+  // The existing draft and preparation writers recheck source and version.
+  if(groupSource&&groupSource.id===selectedId&&groupSource.shareDigest===selectedDigest){
+   setItems([groupSource]);setLoaded(true);return()=>{active=false;};
   }
   void contributionRequest({action:'list',slug}).then(value=>{if(!active)return;if(value.contractVersion!=='customer-training-inbox.v2'||!Array.isArray(value.items)||!value.items.every(isTrainerContribution))throw Error('Customer suggestions could not be verified.');if(selectedId&&!value.items.some((entry:Contribution)=>entry.id===selectedId&&(!selectedDigest||entry.shareDigest===selectedDigest))){
    setError('This suggestion is no longer in your inbox. Refresh Coach.');return;
@@ -79,4 +84,81 @@ export default function CustomerTrainingInbox({slug,ownerId,sessionId,versionId,
   </article>)}
   {busy&&<p role="status" className="text-secondary text-ink-400">Working…</p>}{error&&<div role="alert" className="text-secondary text-state-needs"><p>{error}</p>{!loaded&&<button type="button" disabled={busy} className="text-ui underline" onClick={()=>setRefresh(v=>v+1)}>Retry customer suggestions</button>}</div>}
  </section>;
+}
+
+const labels={default:'Default for this context',option:'Keep as an option',dismiss:'Dismiss'};
+export function SharedLessonReview({version=null,onPrepare,disabled=false}:{
+ version?:string|null;onPrepare?:(source:Contribution)=>void;disabled?:boolean;
+}){
+ const [filter,setFilter]=useState<'active'|'option'|'dismiss'>('active');
+ const [groups,setGroups]=useState<ReviewGroup[]|null>(null);
+ const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
+ const mounted=useRef(false),flight=useRef(false);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ const owner=version!==null;
+ const inView=(g:ReviewGroup)=>filter==='active'?g.review===null||g.review==='default':g.review===filter;
+ async function refresh(action?:Record<string,unknown>){
+  if(flight.current)return;
+  flight.current=true;setBusy(true);setError('');setNotice('');
+  try{
+   const receipt=action?await contributionRequest(action):null;
+   if(!mounted.current)return;
+   if(receipt?.source){
+    if(!owner||!onPrepare||action?.choice!=='default'||!isTrainerContribution(receipt.source))throw Error('The training source could not be verified.');
+    onPrepare(receipt.source);
+   }
+   if(action)setNotice(action.action==='delegateGroup'?'Review access updated.':owner?'Review saved. Live training is unchanged.':'Recommendation sent to the trainer.');
+   const data=await contributionRequest({action:'lessonGroups',version});
+   if(mounted.current)setGroups(verifiedGroups(data,version));
+  }catch(e){
+   if(mounted.current){setGroups(null);setError(e instanceof Error?e.message:'Shared lesson evidence is unavailable.');}
+  }finally{flight.current=false;if(mounted.current)setBusy(false);}
+ }
+ const count=(n:number,word:string)=>n+' '+word+(n===1?'':'s');
+ return <details className="my-4 rounded-xl border border-ink-700 p-4" onToggle={e=>{if(e.currentTarget.open)void refresh();}}>
+  <summary className="cursor-pointer font-medium">{owner?'Shared lesson recommendations':'Lessons I’m invited to review'}</summary>
+  <div className="mt-3 space-y-4">
+   <p className="text-secondary text-ink-400">{owner?'Review shared lessons before testing them as defaults. Only the trainer can apply and publish training.':'Recommend which lessons the trainer should test. Your access is limited to the subjects you’ve been invited to review.'}</p>
+   {busy&&<p role="status">Checking shared lessons…</p>}
+   {notice&&<p role="status">{notice}</p>}
+   {error&&<p role="alert">{error}</p>}
+   {!busy&&<button type="button" className="text-ui underline" onClick={()=>void refresh()}>Refresh evidence</button>}
+   {!busy&&groups?.length===0&&<p>{owner?'No contributors have opted into group review for this version.':'No shared lessons are assigned to you.'}</p>}
+   {!!groups?.length&&<p className="text-secondary text-ink-400">Independent agreement carries the most weight. Accepted edits on different files and prior results on the same subject also count. Requests for changes lower priority. These outcomes describe whole edits and can have other causes.</p>}
+   {!busy&&!!groups?.length&&<div className="flex flex-wrap gap-3">
+    {(['active','option','dismiss'] as const).map(key=><button type="button" key={key} className="text-ui underline disabled:no-underline"
+      aria-pressed={filter===key} onClick={()=>setFilter(key)} disabled={filter===key}>
+      {{active:'For review',option:'Options',dismiss:'Dismissed'}[key]}
+    </button>)}
+   </div>}
+   {!busy&&!!groups?.length&&!groups.some(inView)&&<p>No lessons in this view.</p>}
+   {!busy&&groups?.filter(inView).map(g=><article key={g.snapshot} className="rounded-xl border border-ink-700 bg-ink-950/40 p-4 space-y-3">
+    <p className="text-secondary text-ink-400">{!owner&&g.slug+' · '}{g.subject.replaceAll('_',' ')} · {g.context}</p>
+    <h3 className="text-reading font-medium">{g.instruction}</h3>
+    <p>{count(g.people,'contributor')} · {count(g.edits,'edit')} · {count(g.inputs,'distinct reviewed file')}</p>
+    <p className="text-secondary text-ink-400">{g.accepted} accepted · {g.changed} with changes requested · {g.results-g.accepted-g.changed} without a decision</p>
+    {!!g.experienced&&<p>{count(g.experienced,'contributor')} with an earlier accepted edit on another file for this subject.</p>}
+    {!!g.alternatives&&<p className="text-state-needs">Compare the other suggestions for this context before choosing a default.</p>}
+    {!!g.advice.length&&<p>Reviewer recommendations · {g.advice.map(a=>labels[a]).join(' · ')}</p>}
+    {g.review&&<p>Your choice · {labels[g.review]}</p>}
+    {owner&&g.prepared&&<p>A teaching draft already exists. Review it in training.</p>}
+    <div className="flex flex-wrap gap-3">
+     {(['default','option','dismiss'] as const).map(choice=>
+      <button key={choice} type="button" className={choice==='default'?'btn-outline':'text-ui underline'}
+       disabled={busy||disabled||(choice===g.review&&!(owner&&choice==='default'&&!g.prepared))}
+       onClick={()=>void refresh({action:'reviewGroup',version:g.version,snapshot:g.snapshot,choice,owner})}>
+       {choice==='default'?owner&&!g.prepared?'Review as default':owner?'Mark as default candidate':'Recommend as default':labels[choice]}</button>)}
+    </div>
+    {owner&&g.volunteers.length>0&&<details><summary className="cursor-pointer text-ui">Delegate review for {g.subject.replaceAll('_',' ')}</summary>
+     <p className="my-2 text-secondary text-ink-400">Reviewers can see group summaries for this subject and version and recommend a choice. They cannot see identities or files, or publish training.</p>
+     {g.volunteers.map(v=><div key={v.revision} className="flex flex-wrap gap-3 items-center py-1">
+      <span>Volunteer {v.code}</span>
+      <button type="button" className="text-ui underline" disabled={busy||disabled}
+       onClick={()=>void refresh({action:'delegateGroup',version:g.version,snapshot:g.snapshot,revision:v.revision,delegated:!v.delegated})}>
+       {v.delegated?'Revoke review access':'Allow subject review'}</button>
+     </div>)}
+    </details>}
+   </article>)}
+  </div>
+ </details>;
 }

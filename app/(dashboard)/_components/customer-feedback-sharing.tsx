@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {ReviewIssue} from '@/lib/review';
 import {useRouter} from 'next/navigation';
 import {useTukidoChat} from './tukido-chat-context';
-import {contributionRequest,isContribution,verifiedReviewLessons,updateLessonConsent,
+import {lessonParticipation,type Participation,contributionRequest,isContribution,verifiedReviewLessons,updateLessonConsent,
   type Contribution,type ReviewLesson,type ReviewLessonsReply} from '@/lib/customer-training-contributions';
 import {teachingDigest} from '@/lib/training-teaching-draft';
 import {TrainingDialog} from '../training/[slug]/training-workspace';
@@ -55,6 +55,31 @@ const lessonStatus = {
 type Dialog = 'learn'|'draft'|'buildInfo'|{lesson:ReviewLesson; share:boolean};
 
 // Keep the delivered result usable while its optional coaching read settles.
+function ParticipationControls({runId,digest}:{runId:string;digest:string}){
+  const [state,setState]=useState<Participation|null>(null);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(false);
+  async function check(mode?:Participation['mode']){
+    if(busy)return;
+    setBusy(true);setError(false);
+    try{setState(await lessonParticipation(runId,digest,mode&&state?{mode,revision:state.revision}:undefined));}
+    catch{setError(true);setState(null);}
+    finally{setBusy(false);}
+  }
+  return <details className="text-secondary text-ink-400" onToggle={e=>{if(e.currentTarget.open)void check();}}>
+    <summary className="cursor-pointer">Shared lesson settings</summary>
+    <p className="my-2">Let the trainer and volunteer reviewers compare this lesson with others on the same subject. Counts include distinct contributors, files, accepted edits and requests for changes. Names, notes and files stay private.</p>
+    {error?<p role="alert">Settings unavailable. <button className="underline" onClick={()=>void check()}>Check again</button></p>
+    :!state?<p role="status">Checking settings…</p>:<>
+      <p role="status">{state.mode==='off'?'Trainer only':state.mode==='count'?'Included in group review':state.delegated?'You can review this subject in Coach.':'You offered to review this subject.'}</p>
+      <div className="my-2 flex flex-wrap gap-3">{(['off','count','volunteer'] as const).map(mode=>
+        <button type="button" key={mode} disabled={busy||mode===state.mode} aria-pressed={mode===state.mode}
+          className="underline disabled:no-underline" onClick={()=>void check(mode)}>
+          {{off:'Trainer only',count:'Include in group review',volunteer:'Include and offer to review'}[mode]}
+        </button>)}</div>
+      <p>{state.code?'Your volunteer code is '+state.code+'. ':'Volunteers appear under a code. '} The trainer can invite you to recommend lessons for this version. Choosing trainer only removes this contribution from group review and ends its review access.</p>
+    </>}
+  </details>;
+}
 export function ReviewLessons({runId}:{runId:string}){
   return <ResultLessons key={runId} runId={runId}/>;
 }
@@ -116,6 +141,7 @@ function ResultLessons({runId}:{runId:string}){
             {item.state==='available'&&<button type="button" className="btn-outline" onClick={()=>open({lesson:item,share:true})}>Make it public…</button>}
             {withdraw&&<button type="button" className="text-ui underline" onClick={()=>open({lesson:item,share:false})}>Withdraw lesson</button>}
           </div>
+          {['shared','reviewed'].includes(item.state)&&<ParticipationControls runId={runId} digest={item.digest}/>}
         </article>;
       })}
       {lessons.length>1&&<button type="button" aria-expanded={expanded} className="text-ui text-action-accent" onClick={()=>setExpanded(!expanded)}>
