@@ -61,6 +61,29 @@ test('the user chooses the engine and confirms once without sending a manifest o
   }finally{page.cleanup();}
 });
 
+for (const engine of ['Claude','Codex']) test('retained audio requires an explicit decision with '+engine, async()=>{
+  const {render}=await import('../../../lib/test/render.ts');
+  const page=await render('preserved-work-continuation.tsx',{runId:'parent-run',
+    // Offer from the native retained-finish PostgreSQL lifecycle.
+    offer:JSON.parse(readFileSync(join(import.meta.dirname,'../../../lib/test/fixtures/retained-audio.json'),'utf8'))},
+    {backend:()=>({ok:true,requestId:'child'}),bridge:{localInputReauthorizationState:async()=>sample.ready}});
+  try {
+    const confirm=()=>page.getByText('Confirm and continue with '+engine) as HTMLButtonElement;
+    await page.click(page.getByText('Continue with '+engine));
+    assert.ok(confirm().disabled);
+    const pick=(i:number)=>page.click(page.document.querySelectorAll('input')[i] as HTMLInputElement);
+    await pick(1);
+    await page.click(page.getByText('Back'));
+    await page.click(page.getByText('Continue with '+engine));
+    assert.ok(confirm().disabled);
+    await pick(engine==='Claude'?1:0);
+    await page.click(confirm());
+    assert.equal(page.calls.backend.length,1);
+    assert.deepEqual(JSON.parse(JSON.stringify((page.calls.backend[0].init as any).body)),
+      {kind:'continue',source:'dashboard',runId:'parent-run',finishEngine:engine.toLowerCase(),finishChoices:{audio:engine==='Claude'?'mix':'preserve'}});
+  } finally {page.cleanup();}
+});
+
 // Captured from signed Desktop 0.4.335 localRunInputReauthorizationState
 // and reauthorizeLocalRunInputs using the restart recovery fixture.
 const sample=JSON.parse(readFileSync(join(import.meta.dirname,'../../../lib/test/fixtures/retained-source.json'),'utf8'));
