@@ -12,7 +12,7 @@ export function isContribution(v:any):v is Contribution{return !!v&&UUID.test(v.
 export async function contributionRequest(body:Record<string,unknown>,key?:string){
  const r=body.action==='list'?await fetch(`/api/agent-training/customer-contributions?slug=${encodeURIComponent(String(body.slug))}`,{cache:'no-store'}):await fetch('/api/agent-training/customer-contributions',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},body:JSON.stringify(body)});
  const value=await r.json();if(!r.ok||value?.ok!==true){
-  const messages:Record<string,string>={contribution_desktop_required:'Open this suggestion in Tukido Desktop to review it.',contribution_withdrawn:'This suggestion has been withdrawn.',contribution_already_prepared:'This suggestion already has a teaching draft. Review saved training.',contribution_suggestion_preparing:'This suggestion is still being prepared. Try again shortly to open the same saved result.',contribution_suggestion_unavailable:'A general suggestion is unavailable. Teach with your own example instead.',customer_material_private:'Customer source material stays private. Open the general learning suggestion instead.',teaching_suggestion_rate_limited:'Please wait before preparing another suggestion.'};
+  const messages:Record<string,string>={already_volunteered:'You already offered to review this subject on another lesson.',review_changed:'This review has changed. Refresh before deciding.',lesson_unavailable:'Lesson details are unavailable. Refresh to check again.',contribution_desktop_required:'Open this suggestion in Tukido Desktop to review it.',contribution_withdrawn:'This suggestion has been withdrawn.',contribution_already_prepared:'This suggestion already has a teaching draft. Review saved training.',contribution_suggestion_preparing:'This suggestion is still being prepared. Try again shortly to open the same saved result.',contribution_suggestion_unavailable:'A general suggestion is unavailable. Teach with your own example instead.',customer_material_private:'Customer source material stays private. Open the general learning suggestion instead.',teaching_suggestion_rate_limited:'Please wait before preparing another suggestion.'};
   throw Error(messages[value?.reason]||'This action could not be confirmed. Your feedback is still saved.');
  }return value;
 }
@@ -63,4 +63,40 @@ export async function updateLessonConsent(runId:string,lesson:ReviewLesson,share
   if(!exactKeys(result,['ok','contractVersion','state','digest']) || result.ok!==true || result.contractVersion!=='review-lesson-receipt.v1'
     || result.digest!==lesson.digest || result.state!==state)throw Error('Unconfirmed lesson change');
   return state;
+}
+
+export type ReviewChoice='default'|'option'|'dismiss';
+export type ReviewGroup={
+  slug:string;version:string;snapshot:string;subject:string;context:string;instruction:string;
+  people:number;edits:number;inputs:number;experienced:number;results:number;accepted:number;changed:number;alternatives:number;
+  prepared:boolean;review:ReviewChoice|null;advice:ReviewChoice[];volunteers:{revision:string;code:string;delegated:boolean}[];
+};
+const counts=['people','edits','inputs','experienced','results','accepted','changed','alternatives'];
+export function verifiedGroups(response:any,version:string|null):ReviewGroup[]{
+  const choice=(s:unknown)=>s==='default'||s==='option'||s==='dismiss';
+  const invalid=()=>{throw Error('Shared lesson evidence could not be verified.');};
+  if(!exactKeys(response,['ok','contractVersion','groups'])||response.ok!==true||
+    response.contractVersion!=='shared-lesson-review.v1'||!Array.isArray(response.groups))return invalid();
+  const seen=new Set();
+  for(const g of response.groups){
+    if(!exactKeys(g,[...counts,'slug','version','snapshot','subject','context','instruction','prepared','review','advice','volunteers'])
+       ||!UUID.test(g.version)||version!==null&&g.version!==version||!DIGEST.test(g.snapshot)||seen.has(g.snapshot)
+       ||![g.slug,g.subject,g.instruction,g.context].every(t=>typeof t==='string'&&t.trim()&&t.length<=400)
+       ||!counts.every(k=>Number.isSafeInteger(g[k])&&g[k]>=0)||!g.people||g.people>g.edits||g.experienced>g.people
+       ||g.accepted+g.changed>g.results||g.results>g.edits||g.inputs>g.edits||typeof g.prepared!=='boolean'
+       ||(g.review!==null&&!choice(g.review))||!Array.isArray(g.advice)||!g.advice.every(choice)
+       ||!Array.isArray(g.volunteers)||!g.volunteers.every((v:any)=>exactKeys(v,['revision','code','delegated'])&&/^[0-9a-f]{8}$/.test(v.code)&&UUID.test(v.revision)&&typeof v.delegated==='boolean')
+       ||version===null&&(g.volunteers.length||g.advice.length))return invalid();
+    seen.add(g.snapshot);
+  }
+  return response.groups;
+}
+
+export type Participation={code:string|null;mode:'off'|'count'|'volunteer';revision:string|null;delegated:boolean};
+export async function lessonParticipation(runId:string,digest:string,update?:Pick<Participation,'mode'|'revision'>):Promise<Participation>{
+  const r=await contributionRequest({action:update?'setParticipation':'participation',runId,digest,...update});
+  if(!exactKeys(r,['ok','mode','revision','code','delegated'])||!['off','count','volunteer'].includes(r.mode)
+     ||(r.mode==='volunteer'?!/^[0-9a-f]{8}$/.test(r.code):r.code!==null)||!(r.mode==='off'&&r.revision===null||UUID.test(r.revision))||typeof r.delegated!=='boolean'
+     ||(r.delegated&&r.mode!=='volunteer')||update&&update.mode!==r.mode)throw Error('Participation could not be verified.');
+  return r;
 }

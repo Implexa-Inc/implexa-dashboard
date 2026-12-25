@@ -8,6 +8,7 @@ import {trainingReviewQueue} from '@/lib/training-review-routing';
 import {getReviewQueue} from '@/lib/review';
 import RetryButton from '../_components/retry-button';
 import ReadyForReviewList from '../work/_components/ready-for-review-list';
+import {SharedLessonReview} from './[slug]/customer-training-inbox';
 import TrainingAgentPicker,{TrainingFeedUnavailable} from '../_components/training-agent-picker';
 
 export const dynamic='force-dynamic';
@@ -17,6 +18,7 @@ export default async function TrainingPage({searchParams}:{searchParams?:{view?:
  const recordingId=searchParams?.recordingId&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(searchParams.recordingId)?searchParams.recordingId:undefined;
  return <main className="app-page"><div className="app-content">
   <PageHeader title="Coach" actions={<Link href="/create?from=training" className="btn-outline">Build an agent</Link>}><p className="app-page-description">Choose an agent to teach, or review what it’s ready to learn.</p></PageHeader>
+  <SharedLessonReview key={session.user.id}/>
   <Suspense fallback={<p role="status" className="mt-6 text-reading text-ink-400">Loading the agents you train…</p>}><CoachContents key={session.user.id} accountId={session.user.id} jwt={session.access_token} review={searchParams?.view==='review'} recordingId={recordingId}/></Suspense>
  </div></main>;
 }
