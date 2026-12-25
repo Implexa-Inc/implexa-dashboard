@@ -1111,6 +1111,7 @@ function ActivationForm({
   // Reuse activation and AgentActions. No URL flag, button click, or value
   // in the model's tool arguments is sufficient to enter this path.
   const asked = useRef(false);
+  const reviewedKeys = useRef(false);
   const finishChat = useCallback((state:string,id?:string) => {
     if (chatRun && inlineReview) void readChatRun(chatRun,'finish',undefined,{state,id});
   },[chatRun,inlineReview]);
@@ -1121,7 +1122,7 @@ function ActivationForm({
     void (async () => {
       if (!boundSetupVersion || !setupSurface || !setupTarget || !connectionsResolved || pendingUpdate || inFlight ||
           needsOutputEdit || setupReadUnknown || setupBlockedReason || revisePending ||
-          keyNotice || proposal || !runInputs?.inputContract || !runInputs.inputContractDigest) return finishChat('setup_required');
+          proposal || !runInputs?.inputContract || !runInputs.inputContractDigest) return finishChat('setup_required');
       const bridge = desktopBridge();
       const status = await bridge?.agentSetupReadiness?.(setupTarget);
       if (!status?.ok || typeof status.permissionsReady !== 'boolean')
@@ -1175,6 +1176,21 @@ function ActivationForm({
           ? 'Approve only if you want to run this job in '+name+' from this chat. ' : '')+'Your execution preference will stay unchanged.');
       }
       if (!live()) return;
+      if (keyNotice) {
+        // Never infer a missing key from an unavailable Vault or prompt twice.
+        if (reviewedKeys.current || pendingKeys.some(provider =>
+            keyAccess.saved(provider) === null || typeof keyAccess.grants?.[provider] !== 'boolean'))
+          return finishChat('setup_required');
+        reviewedKeys.current = true;
+        for (const provider of new Set(pendingKeys)) {
+          if (!live() || !await readChatRun(chatRun,'vault',undefined,{provider}))
+            return finishChat('setup_required');
+        }
+        // Re-read grants, setup, and engine routing before seeking run consent.
+        await keyAccess.refresh();
+        if (live()) asked.current = false;
+        return;
+      }
       if (mac) {
         const access = await readChatRun(chatRun,'access');
         if (!live() || !access || typeof access.mac!=='boolean') return finishChat('access_unavailable');

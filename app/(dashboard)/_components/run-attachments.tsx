@@ -65,7 +65,7 @@ export function composeNoteWithFiles(note: string, files: string[], marker: stri
 // config question uses. It only exists inside the Implexa desktop app, so the attach
 // affordance is gated on it (a plain browser can't hand Claude a local path).
 export type ChatRun = { reference: string; ownerId: string; slug: string; source: string; versionId: string };
-type ChatAction = 'access'|'authorize'|'finish'|'peek'|'bind'|'consume'|'cancel';
+type ChatAction = 'vault'|'access'|'authorize'|'finish'|'peek'|'bind'|'consume'|'cancel';
 type ChatDraft = {
   ok: true; background?:boolean; mac?:boolean; origin?:'claude'|'codex'; executor?:'claude'|'codex'; note: string; preferences: Record<string,string>; values: Record<string,string|string[]>; files:string[];
   sessionId:string; attachments:{key:string;selection:import('@/lib/workflow-input-contract').PickRunInputResult & Partial<DeferredRunInputSelection>}[];
