@@ -46,3 +46,42 @@ test('a saved edit queues the two verified files and one brief after the origina
     assert.match(rendered.text(), /Edit queued/);
   } finally { rendered.cleanup(); }
 });
+
+// Captured from the PostgreSQL 17 producer through 0784 in
+// scripts/checkpoint-owner-recovery.postgres.test.js, owner engine choice.
+const receipt = {"runId":"ec120000-0000-4000-8000-000000075201","requestId":"ec120000-0000-4000-8000-000000075200","preview":{"ok":true,"offer":{"from":"codex","engine":"claude","limited":true,"resumeStep":2,"fencingEpoch":2,"checkpointDigest":"9f07c05503df664d24d583e2e948baa4788d98b7db56475a1efa017a785ad3f5"}},"committed":{"ok":true,"selected":true}};
+
+test('Work asks before switching and submits only the reviewed engine and checkpoint',async()=>{
+  const {runId,requestId,preview,committed}=receipt;
+  const rendered=await render('checkpoint-saved-edit.tsx',{runId,requestId},{
+    exportName:'CheckpointEngineChoice',
+    backend:(path,init)=>{
+      assert.equal(path,`/api/v2/me/runs/${runId}/checkpoint-engine/${requestId}`);
+      return init?.method==='POST'?committed:preview;
+    },
+  });
+  try {
+    assert.match(rendered.text(),/Codex reached its usage limit/);
+    await rendered.click(rendered.getByText(/^Switch to Claude$/));
+    assert.match(rendered.text(),/Claude from step 2/);
+    await rendered.click(rendered.getByText(/^Cancel$/));
+    assert.equal(rendered.calls.backend.length,1);
+    await rendered.click(rendered.getByText(/^Switch to Claude$/));
+    await rendered.click(rendered.getByText(/^Confirm Claude$/));
+    assert.equal(rendered.calls.backend.length,2);
+    assert.equal(rendered.calls.backend[1].init?.method,'POST');
+    assert.deepEqual(JSON.parse(JSON.stringify(rendered.calls.backend[1].init?.body)),
+      {engine:'claude',checkpointDigest:preview.offer.checkpointDigest});
+    assert.match(rendered.text(),/Claude selected for step 2/);
+  } finally {rendered.cleanup();}
+});
+test('a failed checkpoint lookup is unavailable and never a switch offer',async()=>{
+  const {runId,requestId}=receipt;
+  const rendered=await render('checkpoint-saved-edit.tsx',{runId,requestId},{
+    exportName:'CheckpointEngineChoice',backend:()=>{throw Error('offline');},
+  });
+  try {
+    assert.match(rendered.text(),/Couldn’t confirm/);
+    assert.doesNotMatch(rendered.text(),/Switch to/);
+  } finally {rendered.cleanup();}
+});
