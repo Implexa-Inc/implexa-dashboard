@@ -130,7 +130,7 @@ function ResultLessons({runId}:{runId:string}){
         <h2 className="text-lg font-medium text-ink-100">{lessons.length===1?'One lesson worth reusing':lessons.length+' lessons worth reusing'}</h2>
         <button type="button" className="text-secondary text-action-accent underline" onClick={()=>open('learn')}>Learn more</button>
       </div>
-      <p className="text-reading text-ink-400">Your feedback shaped this version. Here’s what could help on the next job.</p>
+      <p className="text-reading text-ink-400">Your feedback can help others who use this agent. Choose a lesson to offer the trainer, or keep it private. Contributing is voluntary.</p>
       {(expanded?lessons:lessons.slice(0,1)).map(item=>{
         const withdraw=['shared','reviewed','dismissed'].includes(item.state);
         return <article key={item.digest} className="space-y-2 rounded-xl border border-ink-700 border-l-2 border-l-action-accent bg-ink-950/40 p-4">
@@ -138,7 +138,7 @@ function ResultLessons({runId}:{runId:string}){
           <p className="text-reading text-ink-100">{item.instruction}</p>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span role="status" className="text-secondary text-ink-400">{lessonStatus[item.state]}</span>
-            {item.state==='available'&&<button type="button" className="btn-outline" onClick={()=>open({lesson:item,share:true})}>Make it public…</button>}
+            {item.state==='available'&&<button type="button" className="btn-outline" onClick={()=>open({lesson:item,share:true})}>Contribute to this agent…</button>}
             {withdraw&&<button type="button" className="text-ui underline" onClick={()=>open({lesson:item,share:false})}>Withdraw lesson</button>}
           </div>
           {['shared','reviewed'].includes(item.state)&&<ParticipationControls runId={runId} digest={item.digest}/>}
@@ -160,7 +160,7 @@ function ResultLessons({runId}:{runId:string}){
       </div>
     </div>}
     <TrainingDialog open={modal!==null} onClose={()=>{if(!busy)setModal(null);}} maxWidth="max-w-lg"
-      title={modal==='learn'?'How your feedback travels':modal==='buildInfo'?'From private draft to Marketplace':modal==='draft'?'Your private '+kind+' idea':selected?.share?'Offer this lesson for public use?':'Withdraw this lesson?'}>
+      title={modal==='learn'?'How your feedback travels':modal==='buildInfo'?'From private draft to Marketplace':modal==='draft'?'Your private '+kind+' idea':selected?.share?'Send this lesson to the trainer?':'Withdraw this lesson?'}>
       <div className="space-y-4 text-reading text-ink-300">
         {modal==='learn'&&<>
           <p>These suggestions come from changes marked as applied to a verified file. They don’t change the agent on their own.</p>
