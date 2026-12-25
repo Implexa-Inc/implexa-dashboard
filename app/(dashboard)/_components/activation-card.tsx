@@ -957,7 +957,7 @@ function ActivationForm({
   const runtimeTarget = setupSurface && checklist.managedRuntimeSetup && boundSetupVersion
     && !statusUnavailable && !revisePending && !setupBlockedReason && setupTarget
     ? { accountId: setupTarget.accountId, slug: setupTarget.slug, versionId: setupTarget.versionId } : null;
-  const [approved, setApproved] = useState<{defaults:string; executor?:'claude'|'codex'; settingsSaved:boolean} | null>(null);
+  const [approved, setApproved] = useState<{defaults:string; executor?:'claude'|'codex'; model?:string; settingsSaved:boolean} | null>(null);
   // A background page must not install dependencies before consent.
   const runtimeSetup = useInstalledRuntimeSetup(inlineReview && !approved ? null : runtimeTarget);
   const managedToolsReady = !checklist.managedRuntimeSetup || runtimeSetup.result?.ok === true;
@@ -1203,7 +1203,7 @@ function ActivationForm({
       } else if (!status.routeResolved) return finishChat('access_unavailable');
       if (!live()) return;
       const confirmation = await readChatRun(chatRun,'authorize',undefined,{
-        executorPreference:effective,
+        executorPreference:effective, chatModelV1:routing?.chatModelV1===true,
         groups, activate:!isActive, mac, rentalCents:rentalCents??0, version:chatVersion??null, defaults,
         privileged:!!(runtimeTarget || requiredTier2.length || settings || checkKeys || setupTarget.requiredRouteClass!=='headless')
       });
@@ -1225,7 +1225,7 @@ function ActivationForm({
       if (settings || !isActive || groups.length) {
         if (!await refreshChecklist()) return finishChat('setup_required');
       }
-      if (live()) setApproved({executor:confirmation.executor,defaults:JSON.stringify(setup.runInputDefaults),settingsSaved:settings});
+      if (live()) setApproved({executor:confirmation.executor,model:confirmation.model,defaults:JSON.stringify(setup.runInputDefaults),settingsSaved:settings});
     })().catch(()=>finishChat('preflight_failed'));
   });
   useEffect(()=>{
@@ -1442,7 +1442,7 @@ function ActivationForm({
         proposal={proposal}
         chatRun={chatRun}
         chatSettingsSaved={approved?.settingsSaved || chatSettingsSaved}
-        confirmedChat={approved ? {executor:approved.executor,defaults:approved.defaults,finish:finishChat} : undefined}
+        confirmedChat={approved ? {executor:approved.executor,model:approved.model,defaults:approved.defaults,finish:finishChat} : undefined}
         activeVersionNumber={chatVersion}
         openOnArrival={!!chatRun && runAvailable && !keyNotice}
         slug={checklist.slug}

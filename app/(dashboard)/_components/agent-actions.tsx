@@ -124,7 +124,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   openOnArrival?:boolean;
   teamReview?: TeamReview;
   chatRun?: ChatRun;
-  confirmedChat?: { executor?:'claude'|'codex'; defaults:string; finish:(state:string,id?:string)=>void };
+  confirmedChat?: { executor?:'claude'|'codex'; model?:string; defaults:string; finish:(state:string,id?:string)=>void };
   chatSettingsSaved?:boolean;
   consumerMarketplace?: boolean;
   rentalCents?: number;
@@ -1389,6 +1389,7 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
         ...(rentalOrderId ? {rentalOrderId, workflowVersionId} : {}),
         ...(needsFollowUpMachine ? {requiredMachineId:executionMachineId} : {}),
         workflowSlug: slug, source: confirmedChat?.executor ? 'chat_'+confirmedChat.executor : 'dashboard', kind: 'run',
+        ...(confirmedChat?.model ? {chatModel:confirmedChat.model} : {}),
         ...(trainingTest?{trainingTest}:{}),
         ...(publishedTarget ? { publishedRunCheck: publishedTarget.pin } : {}),
         ...(note ? { note } : {}),

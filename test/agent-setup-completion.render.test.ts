@@ -205,7 +205,7 @@ async function reviewFromChat(mode = 'ready') {
     },
     backend:path=>path==='/api/v2/me/run-admission'?{ok:true,admitted:true}
       :path.includes('/executor?reviewVersion=')?{ok:true,executorPreference:mode==='inline-conflict'?'claude':'auto',
-        requiredExecutor:['inline-conflict','inline-required'].includes(mode)?'codex':null,versionId:version,chatRouting:true}
+        requiredExecutor:['inline-conflict','inline-required'].includes(mode)?'codex':null,versionId:version,chatRouting:true,chatModelV1:true}
       :path==='/api/v2/me/run-requests'?{ok:true,preparing:true,preparation:{id:'synthetic-preparation'}}
       :path.startsWith('/api/v2/agent-training/agents/')?{ok:true,home:{
         agent:{currentVersionId:version},
@@ -328,6 +328,9 @@ test('background approval returns the preparation without a click, picker or sec
     assert.equal(started(),1);
     assert.deepEqual(actions,['peek','authorize','bind','peek','consume','finish']);
     assert.equal(decisions[0].executorPreference,'auto');
+    assert.equal(decisions[0].chatModelV1,true);
+    assert.equal(requests()[0].init.body.chatModel,inline.receipt.requestedModel);
+    assert.equal(inline.receipt.requestedModel,'claude-fable-5-2');
     assert.match(JSON.stringify(requests()[0].init),/chat_claude/);
     assert.equal(decisions[1].state,'preparing');
     assert.equal(decisions[1].id,'synthetic-preparation');
