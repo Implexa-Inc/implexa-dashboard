@@ -36,10 +36,10 @@ test('the "uses your local browser" note renders for any browser-route row, not 
   );
 });
 
-test('the "Get it" link is suppressed when there is no URL (never render a null href)', () => {
+test('the "Get it" link is suppressed for optional keys on a required browser service and for a missing URL', () => {
   assert.match(
     src,
-    /\{!keyReady && !needsGrantOnly && !browserOnly && !unknownAccess && s\.keysReadable !== false && s\.url && \(/,
+    /\{!keyReady && !needsGrantOnly && !browserOnly && !unknownAccess && !\(mixed && s\.apiKeyRequired === false\) && s\.keysReadable !== false && s\.url && \(/,
     'a link-less row (url:null) must not render an <a href={null}>',
   );
 });

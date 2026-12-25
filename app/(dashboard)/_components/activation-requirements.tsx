@@ -144,7 +144,7 @@ export function ActivationRequirements({ req, slug, target, keyAccess, onBrowser
   onBrowserVerified?: () => Promise<void>;
 }) {
   const structured = ['machine_capability_contract', 'frozen_step_declarations'].includes(req?.source || '');
-  const hasManagedOptionalTools = structured && !!req?.services.some(service => service.required === false && service.browserSession);
+  const hasManagedOptionalTools = structured && !!req?.services.some(service => service.browserSession && (service.required === false || service.browserSession.required === false));
   const desktop = useDesktopBridge();
   const targetKey = target ? JSON.stringify([target.accountId, target.slug, target.versionId, target.requiredRouteClass]) : '';
   // Older checklists can declare a provider without an expandable API keys step.
@@ -175,7 +175,7 @@ export function ActivationRequirements({ req, slug, target, keyAccess, onBrowser
   const services = (req.services ?? []).map(original => {
     const saved = original.provider ? access.saved(original.provider) : null;
     const service = original.provider ? { ...original, keyOnMachine: saved === true, keysReadable: saved !== null } : original;
-    if (!structured || service.required !== false || !service.browserSession || service.browserSession.readRoute) return service;
+    if (!structured || !service.browserSession || service.browserSession.readRoute || (service.required !== false && service.browserSession.required !== false)) return service;
     const connection = managedToolConnection(toolReport?.key === targetKey ? toolReport.data : null, target, service.browserSession.domain);
     return { ...service, browserSession: { ...service.browserSession,
       status: connection?.status || 'unknown' as const, identity: connection?.identity || null, verifiedAt: connection?.verifiedAt || null } };
@@ -219,12 +219,17 @@ export function ActivationRequirements({ req, slug, target, keyAccess, onBrowser
             const keyReady = !browserOnly && !unknownAccess && apiReady(s);
             const unknownGrant = s.provider && needsGrantOnly && typeof grants?.[s.provider] !== 'boolean';
             const isReady = satisfied(s);
+            const mixed = mode === 'api_and_browser' && s.required === true;
+            const routeLabel = mixed && s.apiKeyRequired === false && s.browserSession?.required === true
+              ? 'Browser sign-in required · API key optional'
+              : mixed && s.apiKeyRequired === true && s.browserSession?.required === false
+                ? 'API key required · Browser sign-in optional' : null;
             return (
               <li key={s.key} className={`flex items-start justify-between gap-3${s.browserSession?.readRoute ? ' flex-wrap' : ''}`}>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-secondary text-ink-100">{s.name}</span>
-                    <span className="text-secondary text-ink-500">{s.required === false ? 'Optional' : s.browserSession?.readRoute ? 'Required to run' : 'Required'}</span>
+                    <span className="text-secondary text-ink-500">{routeLabel ?? (s.required === false ? 'Optional' : s.browserSession?.readRoute ? 'Required to run' : 'Required')}</span>
                     {/* Cost is only news if they still have to go get it. */}
                     {!isReady && !needsGrantOnly && !browserOnly && !unknownAccess && s.keysReadable !== false && (
                       <span className="text-secondary px-1.5 py-0.5 rounded bg-amber-500/10 text-state-needs uppercase tracking-wide">
@@ -261,14 +266,14 @@ export function ActivationRequirements({ req, slug, target, keyAccess, onBrowser
                   {!isReady && s.required === false && <p className="text-secondary text-ink-500 mt-0.5">If unavailable at run time, this optional tool is skipped. The agent will use its fallback.</p>}
                 </div>
                 <div className="flex-none flex items-center gap-1.5">
-                  {s.browserSession && <BrowserSessionAccess key={`${target?.versionId}:${s.key}`} session={s.browserSession} target={target} managed={structured && s.required === false} onVerified={refreshTools} />}
+                  {s.browserSession && <BrowserSessionAccess key={`${target?.versionId}:${s.key}`} session={s.browserSession} target={target} managed={structured && (s.required === false || s.browserSession.required === false)} onVerified={refreshTools} />}
                   {s.provider && !browserOnly && !unknownAccess && !keyReady && (
                     <InlineAddKeyButton key={JSON.stringify([access.scope, s.provider])} provider={s.provider} access={access} />
                   )}
                   {keyReady && <span className="text-secondary text-state-ok whitespace-nowrap">✓ key allowed</span>}
                   {/* Suppress "Get it" once a key exists — that was the original
                       complaint: being invited to buy something you already own. */}
-                  {!keyReady && !needsGrantOnly && !browserOnly && !unknownAccess && s.keysReadable !== false && s.url && (
+                  {!keyReady && !needsGrantOnly && !browserOnly && !unknownAccess && !(mixed && s.apiKeyRequired === false) && s.keysReadable !== false && s.url && (
                     <a href={s.url} target="_blank" rel="noopener noreferrer" className="btn-outline text-secondary px-2.5 py-1">Get it ↗</a>
                   )}
                 </div>
