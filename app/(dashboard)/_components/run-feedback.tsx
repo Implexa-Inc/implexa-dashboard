@@ -2,8 +2,8 @@
 
 /**
  * <RunFeedback /> — the run improvement-loop feedback form, factored out of
- * inbox-list so EVERY surface that shows a run can rate it (the Results overlay,
- * the focused "Rate" pop-out, AND the /runs/[id] permalink). Previously this
+ * inbox-list so EVERY surface that shows a run can rate it.
+ * Both the focused "Rate" pop-out and /runs/[id] use this form. Previously this
  * machinery lived inline in inbox-list, so a user who landed on /runs/[id] (from
  * an Active-Agents card, an email/Telegram link, or the runs calendar) saw no
  * way to rate the run and had to detour through the agent's Runs tab.

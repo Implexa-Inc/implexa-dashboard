@@ -34,7 +34,7 @@ const AgentActions = (await import('./agent-actions.tsx')).default;
 const { ActivationCard } = await import('./activation-card.tsx');
 const accountId = '90000000-0000-4000-8000-000000000001';
 
-async function readPage(detail: { status: number; body: unknown }, discovery = missing.status) {
+async function readPage(detail: { status: number; body: unknown }, discovery = missing.status, run = '1') {
   const original = globalThis.fetch;
   supa.__reset();
   supa.__setSession({ id: accountId }, 'synthetic');
@@ -46,9 +46,18 @@ async function readPage(detail: { status: number; body: unknown }, discovery = m
     throw Error('Unexpected read ' + path);
   };
   try {
-    return await agentPage({ params: { slug: 'owned' }, searchParams: { source: 'generated', tab: 'setup', run: '1' } });
+    return await agentPage({ params: { slug: 'owned' }, searchParams: { source: 'generated', tab: 'setup', run } });
   } finally { globalThis.fetch = original; }
 }
+
+test('a legacy result link opens Work only for a matching run in this agent’s history', async () => {
+  const result = { id: 'run-a', skill_slug: 'owned', ran_at: '2026-12-01T12:00:00Z', status: 'completed' };
+  const body = { ...fixture.detail, runs: { ...fixture.detail.runs, items: [result] } };
+  const open = (run: string) => readPage({ status: 200, body }, 404, run);
+  await assert.rejects(open('run-a'), /NEXT_REDIRECT:\/runs\/run-a$/);
+  await assert.doesNotReject(open('unknown'));
+  await assert.doesNotReject(open('1'));
+});
 
 test('a backend read failure is NOT rendered as a missing agent', async () => {
   for (const [detail, discovery] of [[failed, 404], [failed, 503], [missing, 503]] as const) {

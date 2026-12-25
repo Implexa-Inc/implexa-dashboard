@@ -101,14 +101,12 @@ test('ScheduleManager "Make on-demand" converts via the backend, not scheduled_s
 
 // ── the Judge verdict must be reachable from where results are READ ──────────
 
-test('the inbox overlay surfaces the Judge verdict AND a run permalink', () => {
-  // The verdict rendered only on /runs/<id>, and the overlay linked nowhere — so
-  // once a result was open the review was unreachable. Founder, during the smoke
-  // test: "I have no clue how to check it again."
-  const overlay = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'inbox', 'inbox-list.tsx'), 'utf8');
-  assert.match(overlay, /openItem\.judgment && \(/, 'the overlay must render the verdict');
-  assert.match(overlay, /Full review, evidence/, 'and route to the full card for the detail');
-  assert.match(overlay, /Open full run/, 'a permalink must exist even with no verdict');
+test('My runs opens the full run where the Judge verdict is available', () => {
+  const root = join(process.cwd(), 'app', '(dashboard)');
+  const list = readFileSync(join(root, 'inbox', 'inbox-list.tsx'), 'utf8');
+  const detail = readFileSync(join(root, 'runs', '[id]', 'page.tsx'), 'utf8');
+  assert.ok(list.includes('`/runs/${encodeURIComponent(id)}`'));
+  assert.match(detail, /<RunJudgmentCard/);
 });
 
 test('a missing run_judgments table costs the VERDICT, never the inbox', () => {

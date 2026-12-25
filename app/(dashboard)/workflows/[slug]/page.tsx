@@ -192,6 +192,9 @@ export default async function WorkflowDetailPage({
     ]);
     const sched = (schedRows as Routine[]) || [];
     if (sched.length === 0) notFound();
+    if (searchParams.run && searchParams.run !== '1' && skillRuns.some(row => row.id === searchParams.run)) {
+      redirect(`/runs/${encodeURIComponent(searchParams.run)}`);
+    }
     const pausable = sched.find((r) => (r.status === 'active' || r.status === 'paused') && isPausableRoutine(r)) || null;
     const niceName = params.slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
     return (
@@ -235,7 +238,7 @@ export default async function WorkflowDetailPage({
           {skillRuns.length === 0 ? (
             <p className="text-reading text-ink-500 italic">No runs yet.</p>
           ) : (
-            <InboxList initialItems={skillRuns} basePath={`/workflows/${params.slug}`} heading={null} />
+            <InboxList initialItems={skillRuns} heading={null} />
           )}
         </div>
       </main>
@@ -247,6 +250,10 @@ export default async function WorkflowDetailPage({
   // the old per-source reads used (buildInboxItems, mapActivationChecklist), so
   // each tab shows exactly what it showed before.
   const agentRuns = detail!.runs;
+  // Bookmarked result links used ?run=<id>. Keep ?run=1 for the new-run form.
+  if (searchParams.run && searchParams.run !== '1' && agentRuns.some(row => row.id === searchParams.run)) {
+    redirect(`/runs/${encodeURIComponent(searchParams.run)}`);
+  }
   const judgePolicy = detail!.judgePolicy;
   const routines: Routine[] = detail!.routines;
   // The routine to Pause/Resume from the header (the live one, if any).
@@ -579,7 +586,7 @@ export default async function WorkflowDetailPage({
       </p>
     </div>
   ) : (
-    <InboxList initialItems={agentRuns} basePath={`/workflows/${workflow.slug}`} heading={null} />
+    <InboxList initialItems={agentRuns} heading={null} />
   );
 
   const chatRun = searchParams.chatRun !== undefined && activeTab === 'setup' ? {

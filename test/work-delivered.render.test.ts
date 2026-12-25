@@ -2,13 +2,30 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {render} from '../lib/test/render.ts';
 const item={id:'result-id',slug:'agent-a',source:'manual',name:'Video agent',why:null,output_markdown:'The delivered output.',ran_at:'2026-11-21T12:00:00Z',pending:false,stepsState:null,holdKind:null,state:{state:'completed',label:'Done',attention:false,tone:'ok'},verification:'not_recorded',feedbackQuestions:null,feedbackAnswers:null,feedbackAt:null,recommendations:null,judgment:null};
-test('the separate Inbox keeps its existing preview and can still open the full run',async()=>{
- const r=await render('../inbox/inbox-list.tsx',{initialItems:[item],basePath:'/inbox',heading:null},{backend:()=>({ok:true}),fetch:(async()=>Response.json({})) as typeof fetch});
+test('My runs links the result and its action directly to Work, including held and failed runs',async()=>{
+ for (const [row,action] of [
+  [item,'View'],
+  [{...item,pending:true,holdKind:'approval_before_action'},'Review'],
+  [{...item,pending:true,holdKind:null},'Review'],
+  [{...item,state:{...item.state,attention:true}},'View'],
+ ] as const){
+  const r=await render('../inbox/inbox-list.tsx',{initialItems:[row],heading:null},{path:'/workflows/agent-a?tab=runs'});
+  try{
+   assert.equal(r.getByText(action).closest('a')?.getAttribute('href'),'/runs/result-id');
+   assert.equal(r.getByText('The delivered output.').closest('a')?.getAttribute('href'),'/runs/result-id');
+   assert.equal(r.document.querySelector('[role="dialog"]'),null);
+   assert.deepEqual(r.calls.replace,[]);
+  }finally{r.cleanup();}
+ }
+});
+
+test('the same-day picker links each run to its own result without a second popup',async()=>{
+ const second={...item,id:'second-id',output_markdown:'Other result.'};
+ const r=await render('../inbox/inbox-list.tsx',{initialItems:[item,second],heading:null},{path:'/workflows/agent-a?tab=runs'});
  try{
-  await r.act(async()=>{});
-  await r.click(r.getByText('View'));
-  assert.equal(r.calls.replace.at(-1),'/inbox?run=result-id');
-  assert.ok(r.document.querySelector('[role="dialog"] a[href="/runs/result-id"]'));
+  await r.click(r.getByText(/Ran 2 times/));
+  assert.deepEqual(Array.from(r.document.querySelectorAll('[role="dialog"] a'),a=>a.getAttribute('href')),['/runs/result-id','/runs/second-id']);
+  assert.deepEqual(r.calls.replace,[]);
  }finally{r.cleanup();}
 });
 
