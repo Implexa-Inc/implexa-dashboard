@@ -40,3 +40,23 @@ test('success opens Running and a refusal keeps the continuation actionable', as
     assert.deepEqual(page.calls.push,['/work?view=running']);
   }finally{page.cleanup();}
 });
+
+test('the user chooses the engine and confirms once without sending a manifest or budget', async () => {
+  const {render}=await import('../../../lib/test/render.ts');
+  const page=await render('preserved-work-continuation.tsx',{runId:'parent-run',
+    offer:{stage:4,count:12,options:[{engine:'claude',reason:null},{engine:'codex',reason:'limited'}]}},
+    {backend:()=>({ok:true,requestId:'child'})});
+  try{
+    assert.match(page.document.body.textContent||'',/12 saved clips/);
+    assert.doesNotMatch(page.document.body.textContent||'',/Continue with Codex/);
+    await page.click(page.getByText('Continue with Claude'));
+    await page.click(page.getByText('Back'));
+    assert.equal(page.calls.backend.length,0);
+    await page.click(page.getByText('Continue with Claude'));
+    await page.click(page.getByText('Confirm and continue with Claude'));
+    assert.equal(page.calls.backend.length,1);
+    assert.deepEqual(JSON.parse(JSON.stringify((page.calls.backend[0].init as any).body)),
+      {kind:'continue',source:'dashboard',runId:'parent-run',finishEngine:'claude'});
+    assert.deepEqual(page.calls.push,['/work?view=running']);
+  }finally{page.cleanup();}
+});

@@ -17,7 +17,19 @@ export const PRESERVED_WORK_CONTINUATION_NOTE = [
   'Resume at the first pending step, then finish normal artifact settlement, QA, Judge, and Manager proof.',
 ].join(' ');
 
-export default function PreservedWorkContinuation({ runId, slug = null, workflowVersionId = null }: {
+type Engine = 'claude' | 'codex';
+type Reason = 'update' | 'offline' | 'limited' | 'setup';
+export type RetainedOffer = {stage:number; count:number; options:{engine:Engine;reason:Reason|null}[]};
+const labels = {claude:'Claude',codex:'Codex'};
+const blocks: Record<Reason,string> = {
+  update:'Update Tukido to 0.4.334 or later on the original Mac, then reopen it.',
+  offline:'Open Tukido on the original Mac and wait for it to connect.',
+  limited:'Usage limit reached. Wait for the limit to reset.',
+  setup:'Check the engine connection in Tukido Settings.',
+};
+
+export default function PreservedWorkContinuation({ runId, slug = null, workflowVersionId = null, offer }: {
+  offer?:RetainedOffer;
   runId: string;
   /** The run's agent and FROZEN version, for "Open setup" on a setup refusal. */
   slug?: string | null;
@@ -32,7 +44,9 @@ export default function PreservedWorkContinuation({ runId, slug = null, workflow
   // the shared modal — never this surface's error line, never a navigation.
   const setupGate = useSetupRequiredGate({ slug, workflowVersionId });
 
+  const [chosen,setChosen]=useState<Engine|null>(null);
   async function queue() {
+    if (offer && !offer.options.some(o=>o.engine===chosen && o.reason===null)) return;
     if (busy) return;
     setBusy(true);
     setError(null);
@@ -41,7 +55,7 @@ export default function PreservedWorkContinuation({ runId, slug = null, workflow
       const gated = await setupGate.guard(({ machineId }) => callBackend('/api/v2/me/run-requests', {
         jwt: session?.access_token,
         method: 'POST',
-        body: {
+        body: offer ? {kind:'continue',source:'dashboard',runId,finishEngine:chosen} : {
           kind: 'continue',
           runId,
           note: PRESERVED_WORK_CONTINUATION_NOTE,
@@ -56,10 +70,38 @@ export default function PreservedWorkContinuation({ runId, slug = null, workflow
       });
       if (!gated.ok) { setBusy(false); return; }
     } catch (cause) {
-      setError(runRequestRefusalCopy(cause, 'Could not continue the preserved work. Try again.'));
+      setError(offer ? 'Could not confirm the continuation. Check Running in Work and refresh this page before trying again.'
+        : runRequestRefusalCopy(cause, 'Could not continue the preserved work. Try again.'));
       setBusy(false);
     }
   }
+
+  if (offer) return (
+    <section className="mt-4 rounded-lg border border-ink-700 bg-ink-950/40 p-4" aria-label="Continue saved work">
+      <h3 className="font-semibold text-ink-100">Continue from saved work</h3>
+      <p className="my-2 text-reading text-ink-200">
+        Tukido will check the original input, the first {offer.stage} steps and {offer.count} saved clips on this Mac.
+        If they match, work continues at step {offer.stage+1}. Missing or changed clips stop the run.
+      </p>
+      <p className="mb-3 text-secondary text-ink-300">No new Higgsfield credits. Your original run stays in Work.</p>
+      {chosen ? <>
+        <p className="mb-2 text-reading text-ink-100">Use {labels[chosen]} only for this continuation? Your default engine stays the same.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-success px-4 py-2" disabled={busy} onClick={queue}>
+            {busy ? 'Checking saved work…' : `Confirm and continue with ${labels[chosen]}`}
+          </button>
+          <button type="button" className="btn-outline px-3 py-2" disabled={busy} onClick={()=>setChosen(null)}>Back</button>
+        </div>
+      </> : <div className="flex flex-wrap gap-2">{offer.options.map(({engine,reason})=>(
+        reason ? <p key={engine} className="text-secondary text-ink-300">{labels[engine]} · {blocks[reason]}</p>
+        : <button type="button" className="btn-outline px-4 py-2" key={engine}
+            onClick={()=>setChosen(engine)}>Continue with {labels[engine]}</button>
+      ))}</div>}
+      {offer.options.some(o=>o.reason) && <a className="mt-2 inline-block underline" href={`/runs/${runId}`}>Check again</a>}
+      {error && <p role="alert" className="mt-2 text-secondary text-state-fail">{error}</p>}
+      {setupGate.modal}
+    </section>
+  );
 
   return (
     <div className="mt-3">
