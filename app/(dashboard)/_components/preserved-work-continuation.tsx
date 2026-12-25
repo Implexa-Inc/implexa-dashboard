@@ -20,7 +20,7 @@ export const PRESERVED_WORK_CONTINUATION_NOTE = [
 
 type Engine = 'claude' | 'codex';
 type Reason = 'update' | 'offline' | 'limited' | 'setup';
-export type RetainedOffer = {requiresLocalSource:boolean;stage:number; count:number; options:{engine:Engine;reason:Reason|null}[]};
+export type RetainedOffer = {choices?:{audio:("preserve"|"mix")[]};requiresLocalSource:boolean;stage:number; count:number; options:{engine:Engine;reason:Reason|null}[]};
 const labels = {claude:'Claude',codex:'Codex'};
 const blocks: Record<Reason,string> = {
   update:'Update Tukido to 0.4.334 or later on the original Mac, then reopen it.',
@@ -46,6 +46,10 @@ export default function PreservedWorkContinuation({ runId, slug = null, workflow
   const setupGate = useSetupRequiredGate({ slug, workflowVersionId });
 
   const [chosen,setChosen]=useState<Engine|null>(null);
+  const [audio,setAudio] = useState<'preserve'|'mix'|null>(null);
+  const needsDecision = !!offer?.choices;
+  const decisionReady = !needsDecision || !!(audio && offer?.choices?.audio?.includes(audio));
+  useEffect(()=>{setAudio(null);},[runId,workflowVersionId,chosen]);
   const needsSource = !!offer && offer.requiresLocalSource !== false;
   const [source,setSource] = useState<'checking'|'missing'|'unavailable'|'ready'|'reconnecting'>('checking');
   const generation = useRef(0);
@@ -88,6 +92,7 @@ export default function PreservedWorkContinuation({ runId, slug = null, workflow
     } finally { setBusy(false); }
   }
   async function queue() {
+    if (!decisionReady) return;
     if (offer && !offer.options.some(o=>o.engine===chosen && o.reason===null)) return;
     if (busy) return;
     setBusy(true);
@@ -101,7 +106,7 @@ export default function PreservedWorkContinuation({ runId, slug = null, workflow
         await callBackend('/api/v2/me/run-requests', {
         jwt: session?.access_token,
         method: 'POST',
-        body: offer ? {kind:'continue',source:'dashboard',runId,finishEngine:chosen} : {
+        body: offer ? {kind:'continue',source:'dashboard',runId,finishEngine:chosen,...(needsDecision ? {finishChoices:{audio}} : {})} : {
           kind: 'continue',
           runId,
           note: PRESERVED_WORK_CONTINUATION_NOTE,
@@ -145,8 +150,15 @@ export default function PreservedWorkContinuation({ runId, slug = null, workflow
           </>}
       </div> : chosen ? <>
         <p className="mb-2 text-reading text-ink-100">Use {labels[chosen]} only for this continuation? Your default engine stays the same.</p>
+        {needsDecision && <fieldset className="mb-3 space-y-2 text-reading" disabled={busy}>
+          <legend>How should this run finish the audio?</legend>
+          <label className="block"><input type="radio" name={'audio-'+runId} checked={audio==='preserve'}
+            onChange={()=>setAudio('preserve')} /> Keep the original audio. Leave out any planned effects.</label>
+          <label className="block"><input type="radio" name={'audio-'+runId} checked={audio==='mix'}
+            onChange={()=>setAudio('mix')} /> Mix available effects under the narration and re-encode audio. No new downloads or spending.</label>
+        </fieldset>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-success px-4 py-2" disabled={busy} onClick={queue}>
+          <button type="button" className="btn-success px-4 py-2" disabled={busy || !decisionReady} onClick={queue}>
             {busy ? 'Checking saved work…' : `Confirm and continue with ${labels[chosen]}`}
           </button>
           <button type="button" className="btn-outline px-3 py-2" disabled={busy} onClick={()=>setChosen(null)}>Back</button>
