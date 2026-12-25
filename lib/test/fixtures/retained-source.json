@@ -1,0 +1,27 @@
+{
+  "missing": {
+    "applicable": true,
+    "ok": true,
+    "required": true,
+    "inputCount": 1,
+    "label": "C0360.MP4"
+  },
+  "cancel": {
+    "ok": false,
+    "canceled": true
+  },
+  "mismatch": {
+    "ok": false,
+    "error": "input_digest_mismatch"
+  },
+  "restored": {
+    "ok": true,
+    "recovered": 1
+  },
+  "ready": {
+    "applicable": true,
+    "ok": true,
+    "required": false,
+    "inputCount": 1
+  }
+}
