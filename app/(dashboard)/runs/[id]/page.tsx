@@ -61,7 +61,7 @@ import MakeRecurring from '../../_components/make-recurring';
 import RunChainSuggestions from '../../_components/run-chain-suggestions';
 import { EngineOverrideBanner } from '../../_components/engine-override-banner';
 import { FinalizeRecoveredButton } from '../../_components/finalize-recovered-button';
-import PreservedWorkContinuation from '../../_components/preserved-work-continuation';
+import PreservedWorkContinuation, {type RetainedOffer} from '../../_components/preserved-work-continuation';
 import { deriveRecoveredWork } from '@/lib/run-recovery';
 import { RUN_ARTIFACT_COLUMNS, projectRunArtifacts, withOwnerExportProvenance, resultSurface, type RecoveryArtifactView } from '@/lib/run-artifact-projection';
 import {WorkPageAction} from '../../_components/tukido-chat-context';
@@ -999,7 +999,14 @@ export default async function RunDetailPage({
   // node, the stall below is a fact about an abandoned attempt, so it is
   // demoted from headline to footnote and the banner carries the real answer.
   const supersededByRelated = supersedesFailureNarrative(productionLineage ?? null);
-  const canRunAgain = productionLineage !== undefined && !supersededByRelated && !productionLineage?.suppressRunAgain;
+  let retainedOffer: RetainedOffer | null | undefined = null;
+  if (showRunProblem && r.run_state==='failed' && !supersededByRelated && !r.cancel_requested_at && runWorkflowVersionId) {
+    try {
+      const result=await callBackend(`/api/v2/me/run-requests/retained-finish/${encodeURIComponent(r.id)}`,{jwt:session.access_token});
+      retainedOffer=result?.ok===true ? result.offer : undefined;
+    } catch { retainedOffer=undefined; }
+  }
+  const canRunAgain = retainedOffer===null && productionLineage !== undefined && !supersededByRelated && !productionLineage?.suppressRunAgain;
   // Prefer sending the reader to the run that actually did the work — but only
   // when the shell has nothing of its own to lose. The destination discloses
   // where it came from rather than moving the user silently.
@@ -1183,7 +1190,10 @@ export default async function RunDetailPage({
                 refuse it anyway, but showing the button over a stale trace when
                 the real result already exists elsewhere is worse than showing
                 nothing. */}
-            {recovered.recoverable && (recovered.looksComplete ? (
+            {retainedOffer === undefined
+              ? <p role="alert" className="mt-3">Couldn’t check saved work. <a className="underline" href={`/runs/${r.id}`}>Check again</a></p>
+              : retainedOffer && <PreservedWorkContinuation runId={r.id} slug={r.skill_slug} workflowVersionId={runWorkflowVersionId} offer={retainedOffer} />}
+            {retainedOffer===null && recovered.recoverable && (recovered.looksComplete ? (
               <div className="mt-3 rounded-md border border-emerald-500/40 bg-emerald-500/[0.07] px-3 py-3">
                 <div className="text-secondary font-semibold text-ink-100 mb-0.5">Work recovered — review and finalize</div>
                 <p className="text-reading text-ink-300 ">
@@ -1218,7 +1228,7 @@ export default async function RunDetailPage({
             {/* Distinct from "Run again" below: same request, frozen inputs,
                 new fenced generation — and only when the backend proves no work
                 started. The component hides itself for every other failure. */}
-            {controlPlaneRetryRequestId && !supersededByRelated && !(recovered.recoverable && !recovered.looksComplete) && (
+            {retainedOffer===null && controlPlaneRetryRequestId && !supersededByRelated && !(recovered.recoverable && !recovered.looksComplete) && (
               hasRetainedCreditOperation === null
                 ? <p role="alert" className="mt-3 text-reading text-ink-400">Saved media could not be checked. <a href={`/runs/${r.id}`} className="underline">Check again</a></p>
                 : hasRetainedCreditOperation
