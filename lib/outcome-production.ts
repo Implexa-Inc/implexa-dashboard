@@ -775,7 +775,7 @@ export function canStartPlan(plan: OutcomePlan): boolean {
   return plan.unresolved_missing_assets.length === 0;
 }
 
-export const PRODUCTION_REVIEW_NOTICE = 'Tukido Judge checks each step using your connected subscription. Only work that passes goes to the next agent. If you previously turned off review for an agent, enable it in Setup before starting. Review alone never authorizes automatic repairs.';
+export const PRODUCTION_REVIEW_NOTICE = 'Tukido Judge checks each step using your connected subscription. Only work that passes goes to the next agent. If you previously turned off review for an agent, enable it in Setup before starting. Local corrections stay inside the approved step. A review cannot authorize another purchase.';
 
 // Work and the open monitor must agree on whether a person is needed. The
 // server supplies the detail and is the sole authority for the hold.

@@ -23,7 +23,7 @@ test('activation and Setup offer one repair preference for all versions', () => 
 });
 
 for (const preference of ['absent', 'observe', 'every_run', 'off'] as const) {
-  test('automatic review and independent repair consent with ' + preference, async t => {
+  test('one automatic review experience with ' + preference, async t => {
     const writes: string[] = [];
     const r = await render('implexa-judge-policy.tsx', { slug: 'test' }, {
       exportName: 'ImplexaJudgePolicy',
@@ -33,7 +33,7 @@ for (const preference of ['absent', 'observe', 'every_run', 'off'] as const) {
         if (request.method !== 'POST') return policies[preference];
         const mode = request.body!.mode;
         writes.push(mode);
-        return mode === 'observe' ? policies.save_observe : policies.save_every_run;
+        return policies.save_automatic;
       },
     });
     t.after(r.cleanup);
@@ -44,21 +44,19 @@ for (const preference of ['absent', 'observe', 'every_run', 'off'] as const) {
     if (preference === 'off') {
       assert.equal(checkbox(), null);
       await r.click(r.getByText('Turn on automatic review'));
-      assert.deepEqual(writes, ['observe']);
+      assert.deepEqual(writes, ['automatic']);
     }
     assert.equal(r.queryByText('Turn on automatic review'), null);
     assert.match(r.text(), /automatically reviews finished work/);
-    assert.equal(checkbox()?.checked, preference === 'every_run');
-    await r.click(checkbox()!);
-    assert.equal(checkbox()?.checked, preference !== 'every_run');
-    assert.deepEqual(writes, preference === 'off' ? ['observe', 'every_run']
-      : preference === 'every_run' ? ['observe'] : ['every_run']);
+    assert.equal(checkbox(), null);
+    assert.match(r.text(), /fix specific issues locally/);
+    assert.deepEqual(writes, preference === 'off' ? ['automatic'] : []);
     assert.equal(r.calls.refresh, writes.length);
   });
 }
 
 test('failed policy read and ambiguous write require readback before another change', async t => {
-  const replies = [policies.unavailable, policies.observe, policies.unavailable, policies.every_run];
+  const replies = [policies.unavailable, policies.off, policies.unavailable, policies.every_run];
   const r = await render('implexa-judge-policy.tsx', { slug: 'test' }, {
     exportName: 'ImplexaJudgePolicy', backend: () => replies.shift(),
   });
@@ -67,9 +65,9 @@ test('failed policy read and ambiguous write require readback before another cha
     assert.match(r.text(), /Couldn’t confirm your review and repair settings/);
     assert.equal(r.document.querySelector('input'), null);
     await r.click(r.getByText('Check again'));
-    const repair = r.document.querySelector<HTMLInputElement>('input[type=checkbox]')!;
-    assert.equal(repair.checked, checked);
-    if (!checked) await r.click(repair);
+    assert.equal(r.document.querySelector('input'), null);
+    if (!checked) await r.click(r.getByText('Turn on automatic review'));
+    else assert.match(r.text(), /automatically reviews finished work/);
   }
   assert.equal(r.calls.backend.filter(call => (call.init as {method?:string}).method === 'POST').length, 1);
 });
@@ -93,10 +91,6 @@ test('AI judgment is visibly separate from evidence-based verification', () => {
 });
 
 test('Judge activation discloses bounded automatic repair and human escalation', () => {
-  // The disclosure MOVED (2026-07-19) from the always-on description into the
-  // auto-repair opt-in, because that is the only mode it is true in. The
-  // requirement is unchanged: bounded passes + what escalates to a human must be
-  // stated where the user makes the choice.
   assert.match(policy, /up to two repair passes/);
   assert.match(policy, /Missing inputs, new permissions, approvals, and consequential actions/);
   assert.match(policy, /come back to you/);
@@ -116,8 +110,7 @@ const slugPage = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'workflo
 
 test('the header discloses explicit opt-out and repair permissions, never a guessed setting', () => {
   assert.match(slugPage, /!judgeUnavailable && judgePolicy === 'off'/);
-  assert.match(slugPage, /!judgeUnavailable && judgePolicy === 'every_run'/);
-  assert.match(slugPage, /Automatic repairs allowed/);
+  assert.doesNotMatch(slugPage, /Automatic repairs allowed/);
   assert.match(slugPage, /Review and repair settings are unavailable/);
   const detailLib = readFileSync(join(process.cwd(), 'lib', 'agent-detail.ts'), 'utf8');
   assert.match(slugPage, /const judgePolicy = detail!\.judgePolicy/,

@@ -84,15 +84,16 @@ for (const changed of [false,true]) test(changed ? 'account switch stops the han
 });
 
 for (const [mode, label] of [
-  ['observe', 'Automatic repairs are off.'],
-  ['every_run', 'Automatic repairs may use more of your subscription.'],
+  ['automatic', 'fix and recheck open drafts locally'],
+  ['observe', 'fix and recheck open drafts locally'],
+  ['every_run', 'fix and recheck open drafts locally'],
   ['off', 'You previously turned off automatic review.'],
   ['unknown', 'Review and repair settings could not be verified.'],
 ]) test('published input review shows the existing quality setting for '+mode, async t => {
   const {r, starts} = await openCheck(mode);
   t.after(r.cleanup);
   await r.click(r.getByText('Review inputs'));
-  assert.equal(r.text().includes('Tukido Judge automatically reviews finished work using your subscription'), mode==='observe'||mode==='every_run');
+  assert.equal(r.text().includes('Tukido Judge automatically reviews finished work using your subscription'), mode==='automatic'||mode==='observe'||mode==='every_run');
   assert.ok(r.document.body.textContent!.includes(label));
   assert.equal(r.calls.backend.filter(c => (c.init as {method?:string}).method==='POST').length, 0);
   assert.equal(starts.length, 0);

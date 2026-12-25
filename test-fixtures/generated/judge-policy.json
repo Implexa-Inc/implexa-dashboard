@@ -1,7 +1,7 @@
 {
   "absent": {
     "ok": true,
-    "mode": "observe",
+    "mode": "automatic",
     "updatedAt": null
   },
   "off": {
@@ -33,5 +33,10 @@
     "ok": true,
     "mode": "every_run",
     "updatedAt": "2026-11-20T01:00:00.000Z"
+  },
+  "save_automatic": {
+    "ok": true,
+    "mode": "automatic",
+    "updatedAt": "2026-12-25T20:28:23.605Z"
   }
 }

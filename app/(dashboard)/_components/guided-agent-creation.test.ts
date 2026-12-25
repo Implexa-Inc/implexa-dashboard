@@ -546,7 +546,7 @@ test('two techniques on a single approved action retain separate examples, check
  for(const d of plan.decisions!)assert.ok(r.text().includes(d.requires));
  for(const e of plan.evaluations!)assert.ok(r.text().includes(e.changedExpected));
  assert.match(r.text(), /Tukido Judge automatically reviews the finished work in a separate session using your connected subscription/);
- assert.match(r.text(), /Automatic repairs are optional/);
+ assert.match(r.text(), /The agent fixes and rechecks supported drafts locally without new purchases/);
  const wrong=structuredClone(data);
  wrong.turns[0].brief!.publicReferences![1].evidence!.uses[0].check=1;
  assert.equal(isCreationDraftRead(wrong,data.draftId),false);
