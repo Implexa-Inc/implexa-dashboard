@@ -218,7 +218,8 @@
   },
   "authorize": {
     "ok": true,
-    "executor": "claude"
+    "executor": "claude",
+    "model": "claude-fable-5-2"
   },
   "finish": {
     "ok": true
@@ -227,9 +228,11 @@
     "ok": true,
     "state": "preparing",
     "submitted": true,
-    "handle": "tukido-job:7d4b5f12-f14c-4acf-972b-31656bf72196",
+    "handle": "tukido-job:12345678-1234-4567-8273-123456789abc",
+    "workUrl": "https://app.implexa.ai/work",
     "requestedExecutor": "claude",
-    "guidance": "Keep this receipt. Check get_job_status with this exact handle for progress and the Work link. Preparing means local input preparation. Do not infer rendering, delivery or spend. Never launch again."
+    "requestedModel": "claude-fable-5-2",
+    "guidance": "Show the Open Work link now in case this session ends. Report requestedModel as the approved choice only. If unavailable, ask before changing it. Keep this receipt. Check get_job_status with this exact handle for progress and the Work link. Preparing means local input preparation. Do not infer rendering, delivery or spend. Never launch again."
   },
   "peek": {
     "ok": true,
