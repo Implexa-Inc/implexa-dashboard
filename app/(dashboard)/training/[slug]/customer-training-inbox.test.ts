@@ -136,3 +136,24 @@ test('refuse a source-bearing response or a trainer projection in delegated revi
   }finally{ui.cleanup();}
  }
 });
+
+test('a voluntary chat lesson becomes an editable method draft without a visual or auto-publication', async()=>{
+ // From the customerContributions service in training-continuity-contributions.postgres.test.js.
+ const {entry,draft,prepared}={"entry":{"id":"1cbdd7d4-35f3-47a2-9ba3-90d9ebca3298","shareDigest":"80cfd2555f369ac7205f4f7300aeba674998a1ab4d82c417a4075e7951f1e341","createdAt":"2026-12-24T22:50:40.567385-08:00","canSuggest":true,"teaching":null},"draft":{"ok":true,"contractVersion":"customer-contribution-draft.v3","id":"1cbdd7d4-35f3-47a2-9ba3-90d9ebca3298","shareDigest":"80cfd2555f369ac7205f4f7300aeba674998a1ab4d82c417a4075e7951f1e341","status":"suggested","guidance":{"judgment":"A contributor suggested this method in chat.","appliesWhen":"Review when it applies before teaching it.","instruction":"Check currency and totals before grouping rows."},"scopeSuggestion":null},"prepared":{"ok":true,"contractVersion":"customer-contribution-teaching.v1","recordId":"dd5e53d5-2436-4432-adc4-20b20c0863bb","recordDigest":"28433ad8b592ae9f89a579ea7b33b76a04a1f12bf9b6fbda8d6732af90256e05"}};
+ const actions:any[]=[],saved:string[]=[];
+ const r=await render('../training/[slug]/customer-training-inbox.tsx',{...props,onSaved:()=>saved.push('review')},{fetch:(async(_url:any,init:any={})=>{
+  if(!init.method)return response({ok:true,contractVersion:'customer-training-inbox.v2',items:[entry]});
+  const body=JSON.parse(init.body);actions.push(body);return response(body.action==='draft'?draft:prepared);
+ }) as typeof fetch});Object.defineProperty(r.window,'crypto',{value:webcrypto});
+ try{
+  await r.click(r.getByText('Review suggestion →'));
+  assert.equal(r.document.querySelector('textarea')?.value,draft.guidance.instruction);
+  assert.deepEqual(saved,[]);
+  await r.click(r.getByText('Review as training'));
+  assert.deepEqual(actions.map(x=>x.action),['draft','prepare']);
+  assert.equal(actions[1].content.category,'method_preference');
+  assert.deepEqual(actions[1].content.properties,[]);
+  assert.equal(actions[1].content.instruction,draft.guidance.instruction);
+  assert.deepEqual(saved,['review']);
+ }finally{r.cleanup();}
+});

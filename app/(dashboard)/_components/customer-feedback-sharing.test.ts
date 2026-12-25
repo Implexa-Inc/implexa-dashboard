@@ -65,12 +65,12 @@ test('Work previews a verified edit privately, sends one explicit consent, then 
  try {
    assert.match(r.text(),/Keep the speaker visible/);
    assert.equal(requests.length,1);
-   await r.click(r.getByText('Make it public…'));
+   await r.click(r.getByText('Contribute to this agent…'));
    assert.match(r.text(),/no payout for sharing/);
    assert.equal(requests.length,1);
    await r.click(r.getByText('Keep private'));
    assert.equal(requests.length,1);
-   await r.click(r.getByText('Make it public…'));
+   await r.click(r.getByText('Contribute to this agent…'));
    await r.click(r.getByText('Send for trainer review'));
    assert.deepEqual(requests[1],{action:'shareLesson',runId,digest:fixture.shared.digest,consent:true});
    assert.match(r.text(),/Shared for trainer review/);
@@ -79,14 +79,14 @@ test('Work previews a verified edit privately, sends one explicit consent, then 
    assert.deepEqual(requests[2],{action:'withdrawLesson',runId,digest:fixture.shared.digest});
    assert.match(r.text(),/Withdrawn from future use/);
    assert.doesNotMatch(r.text(),/13:10|Private XYZ|[a-f0-9]{64}/);
-   assert.equal(r.queryByText('Make it public…'),null);
+   assert.equal(r.queryByText('Contribute to this agent…'),null);
  }finally{r.cleanup();}
 });
 test('a single private lesson invites neither publishing nor building',async()=>{
  const r=await render('customer-feedback-sharing.tsx',{runId},{exportName:'ReviewLessons',fetch:async()=>reply(fixture.single)});
  try{
    assert.match(r.text(),/Private to this result/);
-   assert.doesNotMatch(r.text(),/Make it public|Review (agent|specialist) idea/);
+   assert.doesNotMatch(r.text(),/Contribute to this agent|Review (agent|specialist) idea/);
    await r.click(r.getByText('Learn more'));
    assert.match(r.text(),/Individual lessons don’t earn payouts/);
  }finally{r.cleanup();}
@@ -140,7 +140,7 @@ test('a mismatched read or failed acknowledgment cannot claim an empty result or
    await r.click(r.getByText('Check again'));
    assert.match(r.text(),/couldn’t check/);
    await r.click(r.getByText('Check again'));
-   await r.click(r.getByText('Make it public…'));
+   await r.click(r.getByText('Contribute to this agent…'));
    await r.click(r.getByText('Send for trainer review'));
    assert.match(r.text(),/couldn’t confirm/);
    assert.doesNotMatch(r.text(),/Shared for trainer review/);
@@ -159,7 +159,7 @@ test('sharing a lesson alone never adds it to group review, and the contributor 
   throw Error('Unexpected action');
  }});
  try{
-  await ui.click(ui.getByText('Make it public…'));
+  await ui.click(ui.getByText('Contribute to this agent…'));
   await ui.click(ui.getByText('Send for trainer review'));
   assert.deepEqual(requests.map(x=>x.action),['lessons','shareLesson']);
   const details=ui.getByText('Shared lesson settings').closest('details')!;
