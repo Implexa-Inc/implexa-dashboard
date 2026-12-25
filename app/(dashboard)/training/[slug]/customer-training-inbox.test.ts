@@ -88,3 +88,51 @@ test('web review refuses stale or source-bearing text and offers retry without r
   }finally{r.cleanup();}
  }
 });
+
+// The fixture is the service response captured from the disposable PostgreSQL
+// customer contribution test. It contains only synthetic, consented evidence.
+const collective=JSON.parse(readFileSync(new URL('../../../../lib/test/fixtures/shared-lesson-review.json',import.meta.url),'utf8'));
+async function showGroups(data:any,version:string|null=U(61)){
+ const requests:any[]=[],drafts:any[]=[];
+ const ui=await render('../training/[slug]/customer-training-inbox.tsx',{version,onPrepare:(v:any)=>drafts.push(v)},{
+  exportName:'SharedLessonReview',
+  fetch:(async(_url:any,init:any)=>{
+    const body=JSON.parse(init.body);requests.push(body);
+    return response(body.action==='lessonGroups'?data:collective.savedChoice);
+  }) as typeof fetch,
+ });
+ const details=ui.document.querySelector('details')!;
+ await ui.act(async()=>{details.open=true;await new Promise(resolve=>setTimeout(resolve,20));});
+ return {ui,requests,drafts};
+}
+test('group counts distinguish people, files and whole-edit outcomes and open only the training editor',async()=>{
+ const {ui,requests,drafts}=await showGroups(collective.combined);
+ try{
+  assert.match(ui.text(),/5 contributors · 6 edits · 5 distinct reviewed files/);
+  assert.match(ui.text(),/4 accepted · 1 with changes requested · 1 without a decision/);
+  assert.match(ui.text(),/Volunteer /);
+  await ui.click(ui.getByText('Review as default'));
+  assert.deepEqual(requests.map(r=>r.action),['lessonGroups','reviewGroup','lessonGroups']);
+  assert.equal(requests[1].snapshot,collective.combined.groups[0].snapshot);
+  assert.deepEqual(drafts,[collective.savedChoice.source]);
+ }finally{ui.cleanup();}
+});
+test('a delegated reviewer sees recommendations without contributor controls or publication actions',async()=>{
+ const {ui,requests}=await showGroups(collective.assigned,null);
+ try{
+  assert.deepEqual(requests,[{action:'lessonGroups',version:null}]);
+  assert.match(ui.text(),/Recommend as default/);
+  assert.doesNotMatch(ui.text(),/Volunteer |Review as default|Allow subject review/);
+ }finally{ui.cleanup();}
+});
+test('refuse a source-bearing response or a trainer projection in delegated review',async()=>{
+ const bad=structuredClone(collective.assigned);
+ bad.groups[0].customerId='PRIVATE-IDENTITY';
+ for(const value of [bad,collective.combined]){
+  const {ui}=await showGroups(value,null);
+  try{
+   assert.match(ui.text(),/could not be verified/);
+   assert.doesNotMatch(ui.text(),/PRIVATE-IDENTITY|No shared lessons|Keep the speaker/);
+  }finally{ui.cleanup();}
+ }
+});

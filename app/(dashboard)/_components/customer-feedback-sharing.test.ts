@@ -146,3 +146,28 @@ test('a mismatched read or failed acknowledgment cannot claim an empty result or
    assert.doesNotMatch(r.text(),/Shared for trainer review/);
  }finally{r.cleanup();}
 });
+
+test('sharing a lesson alone never adds it to group review, and the contributor can leave separately', async()=>{
+ const group=JSON.parse(readFileSync(new URL('../../../lib/test/fixtures/shared-lesson-review.json',import.meta.url),'utf8'));
+ const requests:any[]=[];
+ const ui=await render('customer-feedback-sharing.tsx',{runId},{exportName:'ReviewLessons',fetch:async(_,init)=>{
+  const body=JSON.parse(String(init?.body));requests.push(body);
+  if(body.action==='lessons')return reply(fixture.agent);
+  if(body.action==='shareLesson')return reply(fixture.shared);
+  if(body.action==='participation')return reply(group.consent);
+  if(body.action==='setParticipation')return reply(group.off);
+  throw Error('Unexpected action');
+ }});
+ try{
+  await ui.click(ui.getByText('Make it public…'));
+  await ui.click(ui.getByText('Send for trainer review'));
+  assert.deepEqual(requests.map(x=>x.action),['lessons','shareLesson']);
+  const details=ui.getByText('Shared lesson settings').closest('details')!;
+  await ui.act(async()=>{details.open=true;await new Promise(resolve=>setTimeout(resolve,20));});
+  assert.match(ui.text(),/You offered to review/);
+  await ui.click(ui.getByText('Trainer only'));
+  assert.deepEqual(requests.at(-1),{action:'setParticipation',runId,digest:fixture.shared.digest,mode:'off',revision:group.consent.revision});
+  assert.doesNotMatch(ui.text(),/You offered to review/);
+  assert.match(ui.text(),/Withdraw lesson/);
+ }finally{ui.cleanup();}
+});
