@@ -44,7 +44,7 @@ import { parseStagePreviewRead, type StagePreviewRead } from '@/lib/review-previ
 import { resultRowChoices } from '@/lib/result-row-choices';
 import RunContinueBox, { type FollowUpInput } from '../../_components/run-continue-box';
 import { parsePlaybookGithubIssueTitle, recoverGithubIssueTitleSummary, type PlaybookGithubIssueTitle } from '@/lib/playbook-github-issue-title';
-import CheckpointSavedEdit from '../../_components/checkpoint-saved-edit';
+import CheckpointSavedEdit, {CheckpointEngineChoice} from '../../_components/checkpoint-saved-edit';
 import RunActionItems, { isRetryableApprovalAction, type RunActionItem } from '../../_components/run-action-items';
 import FinishRunButton from '../../_components/finish-run-button';
 import GrantPermissionsButton from '../../_components/grant-permissions-button';
@@ -403,7 +403,7 @@ export default async function RunDetailPage({
   // banner component itself renders nothing when the fields are absent, so a
   // degraded fetch here is silently safe, never a broken page.
   let savedThrough: number | undefined;
-  let engineRouting: { original_preference?: string | null; selected_executor?: string | null; selection_reason?: string | null; failure_reason?: string | null; launch_failure_reason?: string | null; launch_acknowledged_at?: string | null; lifecycle_state?: string | null; brokered_local_input_manifest?: unknown; learning_context?: { rules?: Array<{ id: string; version: number; versionDigest: string; ruleClass: string; instruction: string }> } | null } | null = null;
+  let engineRouting: { id?:string; original_preference?: string | null; selected_executor?: string | null; selection_reason?: string | null; failure_reason?: string | null; launch_failure_reason?: string | null; launch_acknowledged_at?: string | null; lifecycle_state?: string | null; brokered_local_input_manifest?: unknown; learning_context?: { rules?: Array<{ id: string; version: number; versionDigest: string; ruleClass: string; instruction: string }> } | null } | null = null;
   let directRequestId: string | null = null;
   let teamBindings: unknown = null;
   let learningSourceAvailable = true;
@@ -1301,11 +1301,14 @@ export default async function RunDetailPage({
 
   </>;
   const runChecklist = <>
+        {showProgressLayout && !held && !routinePaused && engineRouting?.lifecycle_state==='resuming'
+          && engineRouting.id && UUID_RE.test(engineRouting.id)
+          && <CheckpointEngineChoice key={engineRouting.id} runId={r.id} requestId={engineRouting.id}/> }
         {/* Live per-step checklist: which of the chain's steps are done / running
             / pending, updating on poll while in flight. Only when the run reported
             structured step state (a chain/workflow via record_run_heartbeat). */}
         {(stepsState.length > 0 || showProgressLayout) && (
-          <RunStepChecklist runId={r.id} savedThrough={savedThrough} initialSteps={stepsState} initialRunState={info.state}
+          <RunStepChecklist runId={r.id} initialCheckpointWaiting={engineRouting?.lifecycle_state==='resuming'} savedThrough={savedThrough} initialSteps={stepsState} initialRunState={info.state}
             presentation={held?'waiting':info.state} initialNote={recordedProgressNote}
             initialReviewActivity={reviewActivity} initialProjectCheck={projectCheck}
             lastProgressAt={r.last_progress_at}

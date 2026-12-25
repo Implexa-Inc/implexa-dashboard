@@ -30,6 +30,7 @@ const REVIEW_READ_MAX_AGE_MS = 30_000;
 export default function RunStepChecklist({
   runId,
   initialSteps,
+  initialCheckpointWaiting=false,
   savedThrough,
   initialRunState,
   presentation,
@@ -46,6 +47,7 @@ export default function RunStepChecklist({
 }: {
   runId: string;
   initialSteps: RunStep[];
+  initialCheckpointWaiting?: boolean;
   savedThrough?: number;
   /** Queue and execution are one live lifecycle; watch across that boundary. */
   initialRunState: string;
@@ -91,6 +93,7 @@ export default function RunStepChecklist({
     if (!isWatchableRunState(initialRunState)) return;
     let stopped = false;
     let observedState = initialRunState;
+    let observedCheckpoint = initialCheckpointWaiting;
     let observedReview = !!initialReviewActivity;
     let observedProject = initialProjectCheck;
     let timer: ReturnType<typeof setTimeout>;
@@ -125,7 +128,9 @@ export default function RunStepChecklist({
           // badge once at every observed lifecycle transition. Previously the
           // poller did not mount for queued runs, so the entire page stayed frozen
           // until a manual/browser refresh even while heartbeats were arriving.
-          if (item.run_state !== observedState || reviewChanged || projectChanged) {
+          const boundaryChanged = typeof item.checkpointWaiting==='boolean' && observedCheckpoint!==item.checkpointWaiting;
+          if (boundaryChanged) observedCheckpoint=item.checkpointWaiting;
+          if (item.run_state !== observedState || reviewChanged || projectChanged || boundaryChanged) {
             observedState = item.run_state;
             refreshedThisPoll = true;
             router.refresh();

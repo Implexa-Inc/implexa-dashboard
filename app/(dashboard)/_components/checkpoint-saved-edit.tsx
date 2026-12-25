@@ -112,3 +112,70 @@ export default function CheckpointSavedEdit({ runId }: { runId: string }) {
     </Modal>
   </section>;
 }
+
+type Choice = {
+  limited?:boolean; from:'claude'|'codex'; engine:'claude'|'codex'; resumeStep:number; checkpointDigest:string;
+};
+const engineName = {claude:'Claude',codex:'Codex'};
+
+export function CheckpointEngineChoice({runId,requestId}:{runId:string;requestId:string}) {
+  const router = useRouter();
+  const supabase = useMemo(() => createClient(), []);
+  const endpoint = `/api/v2/me/runs/${encodeURIComponent(runId)}/checkpoint-engine/${encodeURIComponent(requestId)}`;
+  const [offer,setOffer] = useState<Choice|null>(null);
+  const [selected,setSelected] = useState<Choice|null>(null);
+  const [unavailable,setUnavailable] = useState(false);
+  const [open,setOpen] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const submitting = useRef(false);
+  useEffect(() => {
+    let active = true;
+    void supabase.auth.getSession().then(async ({data}) => {
+      if (!data.session?.access_token) throw Error('session_unavailable');
+      const preview = await callBackend(endpoint,{jwt:data.session.access_token});
+      if (!active) return;
+      if (preview?.ok!==true) throw Error('unavailable');
+      const choice = preview.offer;
+      if (choice===null) return;
+      if (!['codex','claude'].includes(choice?.from) || !['codex','claude'].includes(choice?.engine)
+          || choice.engine===choice.from || !Number.isSafeInteger(choice.resumeStep) || choice.resumeStep<2
+          || !/^[a-f0-9]{64}$/.test(choice.checkpointDigest)) throw Error('unavailable');
+      setOffer(choice);
+    }).catch(()=>{if (active) setUnavailable(true);});
+    return ()=>{active=false;};
+  },[supabase,endpoint]);
+
+  async function confirm() {
+    if (!offer || submitting.current) return;
+    submitting.current=true;
+    setBusy(true);
+    try {
+      const {data:{session}} = await supabase.auth.getSession();
+      if (!session?.access_token) throw Error('session_unavailable');
+      const result = await callBackend(endpoint,{method:'POST',jwt:session.access_token,
+        body:{engine:offer.engine,checkpointDigest:offer.checkpointDigest}});
+      if (result?.ok!==true || result.selected!==true) throw Error('unconfirmed');
+      setSelected(offer);
+      router.refresh();
+    } catch { setUnavailable(true); }
+    finally { setBusy(false); setOpen(false); }
+  }
+  if (unavailable) return <p role="status" className="mt-2 text-secondary text-state-needs">
+    Couldn’t confirm the engine choice. <a className="underline" href={`/runs/${runId}`}>Refresh this run</a> before trying again.
+  </p>;
+  if (selected) return <p role="status" className="mt-2 text-reading">{engineName[selected.engine]} selected for step {selected.resumeStep}. Waiting for this Mac to start.</p>;
+  if (!offer) return null;
+  return <div className="mt-3 mb-4">
+    <p className="mb-2 text-reading">{offer.limited===true
+      ? `${engineName[offer.from]} reached its usage limit. Wait for it to reset or switch engines for step ${offer.resumeStep}.`
+      : `Step ${offer.resumeStep} is waiting for ${engineName[offer.from]}. You can switch engines while this step is waiting.`}</p>
+    <button type="button" className="btn-outline" onClick={()=>setOpen(true)}>Switch to {engineName[offer.engine]}</button>
+    <Modal open={open} onClose={()=>{if (!busy) setOpen(false);}} title="Switch engine for this run?">
+      <p className="mb-4 text-reading">Use {engineName[offer.engine]} from step {offer.resumeStep} on the original Mac. Tukido will verify the saved work first. This uses your {engineName[offer.engine]} allowance and keeps your default engine unchanged.</p>
+      <div className="flex gap-2">
+        <button type="button" className="btn-primary" disabled={busy} onClick={confirm}>{busy ? 'Checking saved work…' : `Confirm ${engineName[offer.engine]}`}</button>
+        <button type="button" className="btn-outline" disabled={busy} onClick={()=>setOpen(false)}>Cancel</button>
+      </div>
+    </Modal>
+  </div>;
+}
