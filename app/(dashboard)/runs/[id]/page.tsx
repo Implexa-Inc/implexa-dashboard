@@ -402,12 +402,13 @@ export default async function RunDetailPage({
   // mechanism (no run_requests row at all, e.g. a manual/legacy insert) — the
   // banner component itself renders nothing when the fields are absent, so a
   // degraded fetch here is silently safe, never a broken page.
+  let savedThrough: number | undefined;
   let engineRouting: { original_preference?: string | null; selected_executor?: string | null; selection_reason?: string | null; failure_reason?: string | null; launch_failure_reason?: string | null; launch_acknowledged_at?: string | null; lifecycle_state?: string | null; brokered_local_input_manifest?: unknown; learning_context?: { rules?: Array<{ id: string; version: number; versionDigest: string; ruleClass: string; instruction: string }> } | null } | null = null;
   let directRequestId: string | null = null;
   let teamBindings: unknown = null;
   let learningSourceAvailable = true;
   try {
-    const routingFields = 'id, kind, source, user_id, organization_id, run_id, original_preference, selected_executor, selection_reason, failure_reason, launch_failure_reason, learning_context, launch_acknowledged_at, lifecycle_state, brokered_local_input_manifest';
+    const routingFields = 'id, kind, source, user_id, organization_id, run_id, original_preference, selected_executor, selection_reason, failure_reason, launch_failure_reason, learning_context, launch_acknowledged_at, lifecycle_state, brokered_local_input_manifest, savedThrough:retained_finish->>stageIndex, savedParent:retained_finish->>sourceRunId, savedEngine:retained_finish->>engine';
     const brokered = r.run_close_reason === 'brokered_input_settlement_verified';
     const requests = supabase.from('run_requests');
     const routing = brokered ? requests.select(`${routingFields}, status, input_bindings`) : requests.select(routingFields);
@@ -422,6 +423,14 @@ export default async function RunDetailPage({
       engineRouting = legacy.data || null;
     } else {
       engineRouting = data || null;
+      // Only the retained finish on this exact child establishes a saved prefix.
+      // Ordinary revisions also have a parent and must keep their normal progress.
+      if (data?.kind === 'continue' && data.run_id === r.id && data.user_id === session.user.id
+        && data.organization_id === profile.organization_id && r.continued_from_run_id
+        && data.savedParent === r.continued_from_run_id && data.savedEngine === data.selected_executor
+        && (data.selected_executor === 'claude' || data.selected_executor === 'codex')
+        && typeof data.savedThrough === 'string' && /^[1-9]\d*$/.test(data.savedThrough)
+        && Number.isSafeInteger(Number(data.savedThrough))) savedThrough = Number(data.savedThrough);
       if (data?.kind === 'run'
         && data.run_id === r.id && data.user_id === session.user.id && data.organization_id === profile.organization_id
         && typeof data.id === 'string' && UUID_RE.test(data.id)
@@ -1296,7 +1305,7 @@ export default async function RunDetailPage({
             / pending, updating on poll while in flight. Only when the run reported
             structured step state (a chain/workflow via record_run_heartbeat). */}
         {(stepsState.length > 0 || showProgressLayout) && (
-          <RunStepChecklist runId={r.id} initialSteps={stepsState} initialRunState={info.state}
+          <RunStepChecklist runId={r.id} savedThrough={savedThrough} initialSteps={stepsState} initialRunState={info.state}
             presentation={held?'waiting':info.state} initialNote={recordedProgressNote}
             initialReviewActivity={reviewActivity} initialProjectCheck={projectCheck}
             lastProgressAt={r.last_progress_at}

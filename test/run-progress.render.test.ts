@@ -191,3 +191,24 @@ test('the existing poller shows an exact refusal and clears it on review or a di
     assert.equal(read, 3);
   } finally { r.cleanup(); }
 });
+
+test('a retained continuation explains checks before any heartbeat and counts only confirmed checks',async()=>{
+ const r=await render('run-step-checklist.tsx',{runId:'saved',initialSteps:[],initialRunState:'running',presentation:'running',savedThrough:2});
+ try{
+  assert.match(r.text(),/Preparing to check saved work/);
+  assert.match(r.text(),/Steps 1–2 are saved.*continuing at step 3/);
+  assert.equal(r.document.querySelector('.run-progress-ring'),null);
+ }finally{r.cleanup();}
+ const check=await render('run-steps-list.tsx',{steps,progress:{state:'running',savedThrough:2}});
+ try{
+  assert.match(check.text(),/Checking saved work · step 2 of 2/);
+  assert.ok(check.document.querySelector('svg[aria-label="1 of 2 saved steps checked"]'));
+  assert.match(check.text(),/Choose treatment/);
+ }finally{check.cleanup();}
+});
+test('a resumed step, a hold and an incompatible prefix never masquerade as active checks',async()=>{
+ for(const [state,savedThrough,expected] of [['running',1,/Continuing · step 2 of 3/],['waiting',2,/Needs you/],['running',3,/Step 2 of 3/]] as const){
+  const r=await render('run-steps-list.tsx',{steps,progress:{state,savedThrough}});
+  try{assert.match(r.text(),expected);assert.doesNotMatch(r.text(),/Checking saved work|will recheck/);}finally{r.cleanup();}
+ }
+});
