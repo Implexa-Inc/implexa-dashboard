@@ -45,12 +45,12 @@ export default function CustomerTrainingInbox({groupSource,slug,ownerId,sessionI
   const value=await contributionRequest({action:'draft',id:c.id,shareDigest:c.shareDigest,...(previewOnly?{textOnly:true}:{})});
   if(live.current!==expected)return;
   if(!isCustomerGuidance(value,c))throw Error('The general suggestion could not be verified. No customer source is displayed.');
-  setDraft(value);setInstruction(value.guidance?[value.guidance.judgment,value.guidance.appliesWhen,value.guidance.instruction].join(' '):'');
+  setDraft(value);setInstruction(value.guidance?value.scopeSuggestion?[value.guidance.judgment,value.guidance.appliesWhen,value.guidance.instruction].join(' '):value.guidance.instruction:'');
  });}
  async function save(c:Contribution){if(previewOnly)return;if(!sessionId){await work(async()=>{await onStart();});return;}await work(async expected=>{
-  if(!versionId||!instruction.trim()||!draft?.scopeSuggestion||pending.current&&pending.current.body.id!==c.id)return;
-  const property=draft.scopeSuggestion.property,body={action:'prepare',id:c.id,shareDigest:c.shareDigest,sessionId,expectedActiveVersionId:versionId,
-   content:{contractVersion:'agent-text-teaching.v1',category:'taste',instruction,properties:[property],applicability:{stages:deriveTrainingStages(property),taskFacts:[],exceptions:[],priority:50}}};
+  if(!versionId||!instruction.trim()||!draft?.guidance||pending.current&&pending.current.body.id!==c.id)return;
+  const property=draft.scopeSuggestion?.property,body={action:'prepare',id:c.id,shareDigest:c.shareDigest,sessionId,expectedActiveVersionId:versionId,
+   content:{contractVersion:'agent-text-teaching.v1',category:property?'taste':'method_preference',instruction,properties:property?[property]:[],applicability:{stages:property?deriveTrainingStages(property):['planning','build'],taskFacts:[],exceptions:[],priority:50}}};
   if(pending.current&&JSON.stringify(pending.current.body)!==JSON.stringify(body))throw Error('Retry the pending save before changing the guidance.');
   pending.current||={key:crypto.randomUUID(),body};const value=await contributionRequest(pending.current.body,pending.current.key);
   if(value.contractVersion!=='customer-contribution-teaching.v1'||!UUID.test(value.recordId||'')||!/^[a-f0-9]{64}$/.test(value.recordDigest||''))throw Error('Save is unconfirmed. Retry this guidance.');
@@ -73,7 +73,7 @@ export default function CustomerTrainingInbox({groupSource,slug,ownerId,sessionI
   {items.filter(c=>!selectedId||c.id===selectedId).map(c=><article key={c.id} className="space-y-3 rounded-xl border border-ink-700 p-4">
    <p className="text-reading text-ink-500">Customer learning opportunity <TrainingInfo label="About customer suggestions">Customers can offer a general lesson directly or allow private AI analysis of a marked frame. You see the guidance alone. Review it before you decide whether to teach it.</TrainingInfo></p><p className="text-reading ">A customer’s feedback may help improve future runs.</p>{c.teaching&&<p className="text-secondary text-ink-400">Teaching suggestion saved</p>}
    {opened!==c.id?<button type="button" className="text-ui text-action-accent" disabled={busy||disabled} onClick={()=>void review(c)}>Review suggestion →</button>:<>
-    {c.teaching?<button type="button" className="text-ui text-action-accent" onClick={onSaved}>Review saved training →</button>:!draft?<p className="text-reading text-ink-400">{busy?'Preparing a general suggestion…':c.canSuggest?'The suggestion could not be prepared. Try again or teach your own example.':'This feedback has not authorized AI drafting. Teach your own example instead.'}{c.canSuggest&&!busy&&<button type="button" className="ml-2 underline" onClick={()=>void review(c)}>Try again</button>}</p>:draft.status==='suggested'&&draft.guidance&&draft.scopeSuggestion?<>
+    {c.teaching?<button type="button" className="text-ui text-action-accent" onClick={onSaved}>Review saved training →</button>:!draft?<p className="text-reading text-ink-400">{busy?'Preparing a general suggestion…':c.canSuggest?'The suggestion could not be prepared. Try again or teach your own example.':'This feedback has not authorized AI drafting. Teach your own example instead.'}{c.canSuggest&&!busy&&<button type="button" className="ml-2 underline" onClick={()=>void review(c)}>Try again</button>}</p>:draft.status==='suggested'&&draft.guidance?<>
      <p className="text-secondary text-ink-500">Review and adapt the guidance. Customer source material stays private.</p>
      <textarea aria-label="Reusable guidance from this customer suggestion" maxLength={2000} value={instruction} disabled={busy||!!pending.current} onChange={e=>setInstruction(e.target.value)} className="min-h-24 w-full rounded-lg border border-ink-700 bg-ink-950 p-3 text-ui"/>
      <button type="button" className="btn-primary" disabled={busy||disabled||!instruction.trim()} onClick={()=>void save(c)}>{sessionId?'Review as training':'Continue to training'}</button>

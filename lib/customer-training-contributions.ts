@@ -23,9 +23,9 @@ const exactKeys=(value:any,keys:string[])=>!!value&&typeof value==='object'&&!Ar
 export function isTrainerContribution(v:any):v is TrainerContribution{return exactKeys(v,['id','shareDigest','createdAt','canSuggest','teaching'])&&UUID.test(v.id||'')&&DIGEST.test(v.shareDigest||'')&&Number.isFinite(Date.parse(v.createdAt))&&typeof v.canSuggest==='boolean'&&(v.teaching===null||exactKeys(v.teaching,['recordId','recordDigest'])&&UUID.test(v.teaching.recordId)&&DIGEST.test(v.teaching.recordDigest));}
 export type CustomerGuidance={status:'suggested'|'insufficient';guidance:{judgment:string;appliesWhen:string;instruction:string}|null;scopeSuggestion:{property:TrainingPropertyCode;relation:string}|null};
 export function isCustomerGuidance(v:any,c:Pick<TrainerContribution,'id'|'shareDigest'>):v is CustomerGuidance{
- if(!exactKeys(v,['ok','contractVersion','id','shareDigest','status','guidance','scopeSuggestion'])||v.ok!==true||v.contractVersion!=='customer-contribution-draft.v2'||v.id!==c.id||v.shareDigest!==c.shareDigest)return false;
- if(v.status==='insufficient')return v.guidance===null&&v.scopeSuggestion===null;
- return v.status==='suggested'&&exactKeys(v.guidance,['judgment','appliesWhen','instruction'])&&Object.values(v.guidance).every(text=>typeof text==='string'&&text.trim().length>0&&text.length<=400)&&exactKeys(v.scopeSuggestion,['property','relation'])&&(TRAINING_PROPERTY_CODES as readonly string[]).includes(v.scopeSuggestion.property)&&(TRAINING_RELATIONS as readonly string[]).includes(v.scopeSuggestion.relation);
+ if(!exactKeys(v,['ok','contractVersion','id','shareDigest','status','guidance','scopeSuggestion'])||v.ok!==true||(v.contractVersion!=='customer-contribution-draft.v2'&&v.contractVersion!=='customer-contribution-draft.v3')||v.id!==c.id||v.shareDigest!==c.shareDigest)return false;
+ if(v.status==='insufficient')return v.contractVersion==='customer-contribution-draft.v2'&&v.guidance===null&&v.scopeSuggestion===null;
+ return v.status==='suggested'&&exactKeys(v.guidance,['judgment','appliesWhen','instruction'])&&Object.values(v.guidance).every(text=>typeof text==='string'&&text.trim().length>0&&text.length<=400)&&(v.contractVersion==='customer-contribution-draft.v3'?v.scopeSuggestion===null:exactKeys(v.scopeSuggestion,['property','relation'])&&(TRAINING_PROPERTY_CODES as readonly string[]).includes(v.scopeSuggestion.property)&&(TRAINING_RELATIONS as readonly string[]).includes(v.scopeSuggestion.relation));
 }
 
 export type LessonState = 'private'|'available'|'shared'|'reviewed'|'withdrawn'|'expired'|'dismissed';
