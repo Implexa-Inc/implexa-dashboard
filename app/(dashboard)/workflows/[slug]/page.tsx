@@ -103,7 +103,7 @@ export default async function WorkflowDetailPage({
   searchParams,
 }: {
   params: { slug: string };
-  searchParams: { chatRun?: string; team?: string; checkPublished?: string; source?: string; shared?: string; run?:string; fromApp?: string; tab?: string; legacy?: string; trainingPreparationId?:string;trainingPreparationDigest?:string };
+  searchParams: { followUp?: string; reviewVersion?: string; chatRun?: string; team?: string; checkPublished?: string; source?: string; shared?: string; run?:string; fromApp?: string; tab?: string; legacy?: string; trainingPreparationId?:string;trainingPreparationDigest?:string };
 }) {
   if(searchParams.legacy){const query=new URLSearchParams(Object.entries(searchParams).filter(([key,value])=>key!=='legacy'&&typeof value==='string') as Array<[string,string]>);redirect(`/workflows/${encodeURIComponent(params.slug)}${query.size?'?'+query:''}`);}
   const supabase = createClient();
@@ -714,6 +714,18 @@ export default async function WorkflowDetailPage({
           {revisePending&&<div role="status" className="agent-page-notice">Your edit is being prepared. Running is paused until it is ready.{<ReviseLandedPoller revisePending={revisePending}/>}</div>}
           {workflow.update_available?.input_contract_digest&&<AgentUpdateGate workflowId={workflow.id} update={{...workflow.update_available,input_contract_digest:workflow.update_available.input_contract_digest}}/>}
         </AgentPageHeader>
+        {activeTab === 'overview' && ['coach','improve'].includes(searchParams.followUp || '') &&
+          <section id="agent-follow-up" className="scroll-mt-20 mb-5">
+            {!searchParams.reviewVersion || searchParams.reviewVersion !== workflow.workflow_version_id
+              || searchParams.source !== workflow.source || lifecycleUnavailable || revisePending || workflow.update_available
+              ? <p role="alert">Check the current agent version before continuing. No change was submitted.</p>
+              : searchParams.followUp === 'coach'
+                ? <AgentSetupCard key={session.user.id+workflow.id+searchParams.reviewVersion}
+                    slug={workflow.slug} source={workflow.source} reviewVersion={searchParams.reviewVersion}/>
+                : canTrain && !workflow.recipient_private_install
+                  ? <AgentEditButton slug={workflow.slug} label="Review a change to this agent"/>
+                  : <p role="status">Only the author can change this agent. No edit was submitted.</p>}
+          </section>}
         {activeTab==='overview'&&<>
           {!!marketplaceAgent?.specialistMatches?.length && <MarketplaceSpecialistConnections
             matches={marketplaceAgent.specialistMatches} specialistId={marketplaceAgent.id}

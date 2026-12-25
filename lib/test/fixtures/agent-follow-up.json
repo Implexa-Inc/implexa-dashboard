@@ -1,0 +1,30 @@
+{
+  "setup": {
+    "slug": "lifecycle-source-fixture",
+    "source": "generated",
+    "schema": [],
+    "answers": {},
+    "effectiveAnswers": {},
+    "note": "",
+    "missing": [],
+    "missingRequired": [],
+    "missingOptional": [],
+    "complete": true,
+    "needs_setup": false,
+    "readyToRun": true,
+    "retiredKeys": [],
+    "runInputDefaults": {}
+  },
+  "first": {
+    "ok": true,
+    "note": "Use photos of the actual location."
+  },
+  "review": {
+    "ok": true,
+    "status": "agent_review_available",
+    "workUrl": "https://app.implexa.ai/runs/bb298e2d-a2b9-48e4-b420-4f3fb74507b1",
+    "followUp": "coach",
+    "reviewUrl": "https://app.implexa.ai/workflows/lifecycle-source-fixture?source=generated&followUp=coach&reviewVersion=ec120000-0000-4000-8000-000000006004#agent-follow-up",
+    "guidance": "Give one concise preference to copy into the private note. Only the user can save it. This is not verified training or a shared contribution."
+  }
+}
