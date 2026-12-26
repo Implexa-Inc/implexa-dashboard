@@ -131,6 +131,9 @@ test('an optional-only preferences card is readable without implying required an
 const inline = JSON.parse(readFileSync(new URL('../lib/test/fixtures/inline-run.json', import.meta.url), 'utf8'));
 const chat = JSON.parse(readFileSync(new URL('../lib/test/fixtures/chat-run.json', import.meta.url), 'utf8'));
 const legacy = chat;
+// Actual GET /agents/:slug/executor for the generated agent, using the
+// existing version and an active per-agent command grant.
+const commandRoute=JSON.parse(readFileSync(new URL('../lib/test/fixtures/command-chat-route.json',import.meta.url),'utf8'));
 // Captured from Desktop createKeyVault with memoryKeychain before and after setKey for target.slug.
 const flags = JSON.parse(readFileSync(new URL('../lib/test/fixtures/chat-vault-flags.json', import.meta.url),'utf8'));
 // trainingRunPreflight via the full PG schema, agent-fork.postgres.test.js
@@ -139,6 +142,7 @@ const trainingHold=JSON.parse(readFileSync(new URL('./fixtures/private-test-trai
 async function reviewFromChat(mode = 'ready') {
   const chat = mode.startsWith('inline') ? inline : legacy;
   const decisions:any[]=[];
+  const peek=JSON.parse(readFileSync(new URL('../lib/test/fixtures/command-chat-peek.json',import.meta.url),'utf8'));
   const { setup, contract, digest } = chat;
   const target=mode==='inline-training' ? {...chat.target,versionId:trainingHold.home.agent.currentVersionId} : chat.target;
   const actions:string[] = [];
@@ -147,16 +151,19 @@ async function reviewFromChat(mode = 'ready') {
   const ready = { ok: true, routeResolved: true, permissionsReady: true };
   let preparations = 0;
   let macReady = !mode.endsWith('mac');
+  const existing=mode.startsWith('inline-existing');
   const shell = mode==='shell'||mode==='inline-shell';
   const r = await render('activation-card.tsx', {
     ...props, chatRun: target, chatVersion: 17, rentalCents:mode.startsWith('rent')||mode==='inline-rent'?100:undefined,
     checklist: { ...checklist, slug:target.slug, source:target.source, state:'active', requiresLocal:true,
-      managedRuntimeSetup:!shell, setupContext:{...checklist.setupContext,versionId:version,
+      managedRuntimeSetup:!shell&&!existing, setupContext:{...checklist.setupContext,versionId:version,
         ...(mode.endsWith('mac') && {needsComputerUse:true,requiredRouteClass:'computer_use'}),
         ...(shell && {requiredGroups:['shell'],missingRequiredGroups:['shell']})},
       ...(mode.startsWith('inline-key') && {steps:[{id:'api-keys',title:'API keys',status:'todo',
         data:{items:[{provider:'runway',label:'Runway',required:true}]}}]}),
       ...(mode==='missing' && {blockingQuestions:2,readyToRun:false}),
+      ...(existing && {commandApprovalAccountId:accountId,steps:[{id:'permissions',status:'done',title:'Permissions',
+        data:{items:[{tier:2,group:'shell',granted:true,grantScope:mode.endsWith('-account')?'account_until_revoked':'agent_until_revoked'}]}}]}),
       ...(shell && {state:'created',requiresLocal:false,stepsLeft:1,commandApprovalAccountId:accountId,
         steps:[{id:'permissions',status:'todo',title:'Permissions',cta:'Review',detail:'Allow commands.',data:{
           items:[{tier:2,group:'shell',label:'Run commands',reusableCommandApproval:true,agentOnlyCommandConsent:true,granted:false}],
@@ -197,17 +204,18 @@ async function reviewFromChat(mode = 'ready') {
         }
         if (action==='authorize' || action==='finish') {
           actions.push(action);decisions.push(actual);
-          return mode==='inline-denied'?chat.expired:chat[action];
+          return (existing||mode==='inline-denied')?chat.expired:chat[action];
         }
         assert.equal(JSON.stringify(actual),JSON.stringify(target));
         actions.push(action);
         if (mode==='expired' || (mode==='rent-expired' && action==='consume') || (mode==='decline' && action==='bind' && actions.filter(v=>v==='bind').length===1)) return chat.expired;
         if (action==='consume') assert.equal(sessionId,chat.bind.sessionId);
-        return chat[action];
+        return existing && action==='peek' ? peek : chat[action];
       },
       startRunInputPreparation:async()=>{preparations++;return {ok:true};},
     },
     backend:path=>path==='/api/v2/me/run-admission'?{ok:true,admitted:true}
+      :existing && !mode.endsWith('-old') && path.includes('/executor?reviewVersion=')?commandRoute
       :path.includes('/executor?reviewVersion=')?{ok:true,executorPreference:mode==='inline-conflict'?'claude':'auto',
         requiredExecutor:['inline-conflict','inline-required'].includes(mode)?'codex':null,versionId:version,chatRouting:true,chatModelV1:true}
       :path==='/api/v2/me/run-requests'?{ok:true,preparing:true,preparation:{id:'synthetic-preparation'}}
@@ -443,3 +451,18 @@ for (const mode of ['inline-training','inline-training-unavailable']) {
     } finally {r.cleanup();}
   });
 }
+
+test('a one-time host review requires both the pinned answer and the existing agent grant',async()=>{
+  for (const mode of ['inline-existing','inline-existing-old','inline-existing-account']) {
+    const {r,decisions,requests}=await reviewFromChat(mode);
+    try {
+      await flush(r);
+      assert.equal(decisions[0].chatRunAccess,mode==='inline-existing'?'commands':undefined);
+      assert.equal(decisions[0].privileged,true,'older Desktop retains independent review');
+      assert.equal(decisions[0].activate,false);
+      assert.equal(decisions[0].groups.length,0);
+      assert.equal(r.calls.backend.some(c=>c.path.endsWith('/activate')),false);
+      assert.equal(requests().length,0,'declined host form');
+    }finally{r.cleanup();}
+  }
+});
