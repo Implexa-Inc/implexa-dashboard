@@ -89,7 +89,7 @@ test('a positive credit ceiling and zero consequential-spend default are explici
     assert.match(rendered.text(), /Planning budget: 100 credits/);
     assert.equal(rendered.queryByText('Plan this outcome'), null);
     assert.ok(rendered.document.querySelector('[aria-label="Plan actions"]')?.contains(rendered.getByText('Start production')));
-    assert.match(rendered.text(), /Judge checks each step.*enable it in Setup.*never authorizes automatic repairs/);
+    assert.match(rendered.text(), /Judge checks each step using your connected subscription.*Only work that passes goes to the next agent.*enable it in Setup.*Local corrections stay inside the approved step\. A review cannot authorize another purchase\./);
   } finally { rendered.cleanup(); }
 });
 

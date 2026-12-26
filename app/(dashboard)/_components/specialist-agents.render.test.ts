@@ -139,7 +139,7 @@ test('a failed specialist lookup can recover, compare slots and return to the le
   await view.click(view.getByText('Use both specialists'));
   assert.ok(Array.from(choices).every(choice => choice.checked));
   const summary = view.document.querySelector('[aria-label="Your team for this run"]')!;
-  assert.match(summary.textContent!, /Judge checks each step.*enable it in Setup.*never authorizes automatic repairs/);
+  assert.match(summary.textContent!, /Judge checks each step using your connected subscription.*Only work that passes goes to the next agent.*enable it in Setup.*Local corrections stay inside the approved step\. A review cannot authorize another purchase\./);
   assert.match(summary.textContent!, /Chapters · Chapter cards/);
   assert.match(summary.textContent!, /Quote check · Quote check against/);
   assert.match(summary.textContent!, /At least 3 Work credits/);

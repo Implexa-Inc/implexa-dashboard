@@ -17,6 +17,9 @@ const nextConfig = {
     return [
       { source: '/:path*', headers: [{ key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }] },
       ...sensitive.map(source => ({ source, headers })),
+      { source:'/approve', headers:[...headers.filter(h=>h.key!=='Content-Security-Policy'),
+        { key:'Content-Security-Policy',value:"base-uri 'none'; frame-ancestors 'none'; object-src 'none'" },
+        { key:'Cache-Control',value:'private, no-store' }] },
     ];
   },
   experimental: { serverActions: { bodySizeLimit: '2mb' } },

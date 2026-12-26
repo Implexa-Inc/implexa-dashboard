@@ -177,7 +177,7 @@ test('reopened plans start with the same immutable digest and no write on arriva
   try {
     const calls=stubFetch(rendered,{status:200,body:{ok:true,production:{id:ready.id}}});
     assert.ok(rendered.getByText('Editorial agent'));
-    assert.match(rendered.text(), /Judge checks each step.*enable it in Setup.*never authorizes automatic repairs/);
+    assert.match(rendered.text(), /Judge checks each step using your connected subscription.*Only work that passes goes to the next agent.*enable it in Setup.*Local corrections stay inside the approved step\. A review cannot authorize another purchase\./);
     assert.equal(calls.length,0);
     await rendered.click(rendered.getByText(/^Start saved plan$/));
     assert.deepEqual(calls,[{url:'/api/outcome-productions',body:{
