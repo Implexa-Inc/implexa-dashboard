@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "executorPreference": "auto",
+  "chatRouting": true,
+  "chatModelV1": true,
+  "versionId": "10000000-0000-4000-8000-000000000002",
+  "requiredExecutor": null,
+  "chatRunAccess": "commands"
+}

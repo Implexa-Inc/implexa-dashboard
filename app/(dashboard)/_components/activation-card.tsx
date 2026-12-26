@@ -1213,7 +1213,18 @@ function ActivationForm({
         }
       } else if (!status.routeResolved) return finishChat('access_unavailable');
       if (!live()) return;
+      // The pinned executor read and displayed setup must agree. A host
+      // form can confirm a single use, never persist a new permission.
+      const existingAccess = routing?.chatRunAccess;
+      const existingCommands = existingAccess==='commands' && tier2.length===1 &&
+        tier2[0].group==='shell' && tier2[0].granted===true && tier2[0].grantScope==='agent_until_revoked' &&
+        checklist.commandApprovalAccountId===chatRun.ownerId;
+      const inChat = (existingCommands || (existingAccess==='standard' && !tier2.length)) &&
+        checklist.state==='active' && !groups.length && !settings && !mac && !rentalCents &&
+        !runtimeTarget && !checkKeys && !reviewedKeys.current && status.routeResolved===true &&
+        setupTarget.requiredRouteClass==='headless' && !Object.keys(inlineReview.preferences).length;
       const confirmation = await readChatRun(chatRun,'authorize',undefined,{
+        ...(inChat && {chatRunAccess:existingAccess}),
         executorPreference:effective, chatModelV1:routing?.chatModelV1===true,
         groups, activate:!isActive, mac, rentalCents:rentalCents??0, version:chatVersion??null, defaults,
         // Positive evidence only. Setup, access and runtime changes still
