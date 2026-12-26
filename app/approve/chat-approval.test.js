@@ -1,0 +1,74 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const React = require('react');
+const { createRoot } = require('react-dom/client');
+const { JSDOM } = require('jsdom');
+const { transformSync } = require('esbuild');
+
+// Exact synthetic thumbnail output from Desktop reviewRevision + reviewByOwner
+// and Backend's agent-command-approval.postgres harness through migration 0791.
+// No real review, polling proof, session credential or source file.
+const fixture = require('./receipt.fixture.json');
+const compiled=transformSync(readFileSync(__dirname+'/chat-approval.tsx','utf8'),
+  {loader:'tsx',jsx:'automatic',format:'cjs'}).code;
+
+for (const variant of ['approve','tampered','missing','login','changed owner','unavailable','expired']) {
+  test('phone owner review · '+variant, async t=>{
+    const url=variant==='missing'?fixture.url.split('#')[0]:fixture.url;
+    const dom=new JSDOM('<div id="root"></div>',{url});
+    const previous=[global.window,global.document,global.IS_REACT_ACT_ENVIRONMENT];
+    global.window=dom.window;global.document=dom.window.document;global.IS_REACT_ACT_ENVIRONMENT=true;
+    const root=createRoot(document.getElementById('root'));
+    const calls=[];
+    let owner='owner';
+    t.after(async()=>{
+      await React.act(async()=>root.unmount());
+      [global.window,global.document,global.IS_REACT_ACT_ENVIRONMENT]=previous;
+      dom.window.close();
+    });
+    const mocks={
+      '@/lib/supabase/client':{createClient:()=>({auth:{getSession:async()=>({data:{
+        session:variant==='login'?null:{user:{id:owner},access_token:'fixture-only'},
+      }})}})},
+      '@/lib/api':{callBackend:async(path,opts)=>{
+        assert.equal(path,'/api/v2/me/agent-command-approval/chat');
+        assert.ok(!JSON.stringify(opts).includes(url.split('.').at(-1)));
+        calls.push(opts.body);
+        if(variant==='unavailable') throw Error('network lost');
+        const result={...fixture[opts.body.action]};
+        if (variant==='tampered')result.envelope='B'+result.envelope.substring(1);
+        return result;
+      }},
+    };
+    const exports={};
+    new Function('module','require',compiled)(exports,s=>mocks[s]||require(s));
+    const realTime=Date.parse(fixture.read.expiresAt);
+    t.mock.method(Date,'now',()=>realTime+(variant==='expired'?1000:-120000));
+    await React.act(async()=>root.render(React.createElement(exports.exports.default)));
+    for(let i=0;i<20 && document.body.textContent.includes('Checking this request');i++)
+      await React.act(async()=>new Promise(resolve=>setTimeout(resolve,10)));
+    const button=document.querySelector('button');
+    if (['approve','changed owner'].includes(variant)){
+      assert.match(document.body.textContent,/youtube-thumbnails.zip/);
+      assert.match(button.textContent,/Prepare a private test copy/);
+      assert.deepEqual(calls,[{id:fixture.read.id,action:'read'}]);
+      if(variant==='changed owner')owner='other';
+      await React.act(async()=>{ button.click();button.click(); });
+      if (variant==='approve'){
+        assert.equal(calls.length,2);
+        assert.deepEqual(calls[1],{id:fixture.read.id,action:'approve',envelope:fixture.read.envelope});
+        assert.match(document.body.textContent,/Waiting for the Mac/);
+      } else assert.equal(calls.length,1);
+    } else {
+      assert.equal(button,null);
+      assert.ok(calls.every(c=>c.action==='read'));
+      if(variant==='login') {
+        assert.equal(calls.length,0);
+        assert.equal(new URL(document.querySelector('a').href).searchParams.get('next'),'/approve?resume='+fixture.read.id);
+      } else assert.match(document.body.textContent,/couldn’t verify|expired|complete review link/);
+    }
+  });
+}

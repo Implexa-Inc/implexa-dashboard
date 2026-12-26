@@ -1,0 +1,16 @@
+{
+  "url": "https://app.implexa.ai/approve#85e34b8c-8b51-4aa4-a6e8-facfa12bf934.NCOJ1EGKt80_G9JMnaZAZNNc_d4ZBuR_6goTtPMJCpo",
+  "read": {
+    "id": "85e34b8c-8b51-4aa4-a6e8-facfa12bf934",
+    "ok": true,
+    "state": "pending",
+    "envelope": "w6r-PqwOZhT32SIqpYfE6x1ZfegC6PfuJGY3G6KLcTvnB-nvvGiI0O2HsFxr7ko7QHCBIu4QfmagHGMjkWZA9LPgG3a-Rc7zntJY9bJz04D7we5FxsU46i_zoxaqWOhF4MKzxY6_7O77H-HJ6aokSR7X2iIiPoH9_JKy_-NtJLcz7llYOfKYELhwme6UEPlPwgb3B4baDRayA82Zol1fBadUUK9O6bfj-uP5m2CLduC2RGwJ5-jeu2ZIWprcS8g1YvErUJ2Q34GPBS6wRQY7r5Lg5V_m1TCeXQJoA4RIdVBVgWKjgR6rWH_-ulXqG4Azz3WXlUag87Xhs9JqrhCicGiwuTq_DiPIFgYmOqAlmw8IY1dPFDK3xKcn0AnCEyLn915nMQQ8JZMf1PmKlJjoWEje3tpGGeEToS2BzDb_k-hdlEt0pKE6tOvq0ti6_qGCfC7t9_nkQGGZZjLxaHzAX1-Ru7YiDuPIkriN1FwHPlkXkezSOau6Qfg2arx9zOLY4jsGE6_0GXX-fUJbdu2e88fAh8WiwBlskN0xy0qoNbK2r-vfM2VEVciZmfeiR3QiuitK5MnikR8YwMIcbVwc2e5D61BWnC1xqu2ovc5nJLzgcX7G-DCSGLC0H7KtyiSYIKHG5oY9s_rJCxNOI6wlpEPXoa74N-MpMvoFCc3l4YPd9PC8bfYexLI0Zk7uyCTbW6Ws1amegLRo6gRme9JGf8j1QDfxany9XSmwFnUoQtrgLulITyz8ssLuHyVMHy_njCtqzOiPByqnPpOzv8A2GzbsDFa4RqIluykrRCJMmYedsJWOUJi6-oaKO2nkBRCBcvmHcLWtVNRk4RMNNiseH5AlyCrzGmA0-OCjjCIYovEKS4FRSeT7rSo1w8h7fD9lGz173AVgIxzUFxfjBS7MW-fMULRDE97eVKe-CCYte2N-u-LG_F0TzxqOO9dQTNm9NgdA-71xQYC99w5FChcwrq4-ZFJNmVIlk3XNbkLZbpS2axEHkXslsygB61FTK61UyFh6BnxvW-o2rq6qCGHhHwi0ffJFb0G3w3jALWjD3_RIIWMUVT1J-pIOjgqCJQuLt3mWih3RPWkqMlM_LpursPQplYdKICP5eFCB2pI_BsSIRUbfNp9xedZmwLr2aA",
+    "expiresAt": "2026-12-25T20:25:34.270245-08:00"
+  },
+  "approve": {
+    "id": "85e34b8c-8b51-4aa4-a6e8-facfa12bf934",
+    "ok": true,
+    "state": "approved",
+    "expiresAt": "2026-12-25T20:25:34.270245-08:00"
+  }
+}
