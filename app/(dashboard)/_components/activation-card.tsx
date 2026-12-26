@@ -20,6 +20,7 @@ import { mapActivationChecklist } from '@/lib/activation-core';
 import { commandApprovalAccountMatches, commandApprovalError } from '@/lib/agent-command-approval';
 import { callBackend } from '@/lib/api';
 import AgentCommandConfirmation from './agent-command-confirmation';
+import { managerTrainingRunPreflight, trainingSuccessorAdoptionActionAvailable } from '@/lib/manager-training-run-preflight';
 import AgentActions from './agent-actions';
 import { InstalledAgentRuntimeSetup, useInstalledRuntimeSetup } from './installed-agent-runtime-setup';
 import AgentSetupCard from './agent-setup-card';
@@ -1138,6 +1139,16 @@ function ActivationForm({
         return finishChat('access_unavailable');
       const session = (await supabase.auth.getSession()).data.session;
       if (!session?.access_token || session.user.id !== chatRun.ownerId || !live()) return finishChat('version_changed');
+      // Read only. The normal Run gate still rechecks and owns any
+      // compatible adoption after consent. Never ask for grants on a known hold.
+      const training = await callBackend('/api/v2/agent-training/agents/'+encodeURIComponent(chatRun.slug)
+        +'?scope=run&versionId='+encodeURIComponent(chatRun.versionId), {jwt:session.access_token})
+        .catch(()=>null);
+      if (!live()) return;
+      const gate = managerTrainingRunPreflight(training,chatRun.versionId);
+      if (gate.state==='unavailable') return finishChat('training_unavailable');
+      if (gate.state==='training_required' && (gate.installedCustomer ||
+          !trainingSuccessorAdoptionActionAvailable(gate.successorAdoption))) return finishChat('training_required');
       const path = '/api/v2/agents/' + encodeURIComponent(checklist.slug) + '/setup';
       const setup = await callBackend(path+'?source='+encodeURIComponent(chatRun.source),{jwt:session.access_token});
       if (setup?.ok!==true || setup.slug!==chatRun.slug || setup.source!==chatRun.source || !setup.answers ||

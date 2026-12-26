@@ -133,10 +133,14 @@ const chat = JSON.parse(readFileSync(new URL('../lib/test/fixtures/chat-run.json
 const legacy = chat;
 // Captured from Desktop createKeyVault with memoryKeychain before and after setKey for target.slug.
 const flags = JSON.parse(readFileSync(new URL('../lib/test/fixtures/chat-vault-flags.json', import.meta.url),'utf8'));
+// trainingRunPreflight via the full PG schema, agent-fork.postgres.test.js
+// owner test copy before the compatible reference path is installed.
+const trainingHold=JSON.parse(readFileSync(new URL('./fixtures/private-test-training-required.json',import.meta.url),'utf8'));
 async function reviewFromChat(mode = 'ready') {
   const chat = mode.startsWith('inline') ? inline : legacy;
   const decisions:any[]=[];
-  const { target, setup, contract, digest } = chat;
+  const { setup, contract, digest } = chat;
+  const target=mode==='inline-training' ? {...chat.target,versionId:trainingHold.home.agent.currentVersionId} : chat.target;
   const actions:string[] = [];
   let access = flags.empty;
   const version = target.versionId;
@@ -207,7 +211,8 @@ async function reviewFromChat(mode = 'ready') {
       :path.includes('/executor?reviewVersion=')?{ok:true,executorPreference:mode==='inline-conflict'?'claude':'auto',
         requiredExecutor:['inline-conflict','inline-required'].includes(mode)?'codex':null,versionId:version,chatRouting:true,chatModelV1:true}
       :path==='/api/v2/me/run-requests'?{ok:true,preparing:true,preparation:{id:'synthetic-preparation'}}
-      :path.startsWith('/api/v2/agent-training/agents/')?{ok:true,home:{
+      :path.startsWith('/api/v2/agent-training/agents/')?mode==='inline-training'?trainingHold:
+        mode==='inline-training-unavailable'?Promise.reject(Error('offline')):{ok:true,home:{
         agent:{currentVersionId:version},
         successorProjection:{contractVersion:'agent-training-successor-projection.v1',activeVersionId:version,eligiblePredecessor:null},
         managerTrainingRequirements:{contractVersion:'manager-reference-training-readiness.v1',
@@ -424,5 +429,17 @@ for (const variant of ['inline-key','inline-key-unavailable','inline-key-cancel'
       assert.equal(requests().length,Number(approved));
       assert.equal(started(),Number(approved));
     } finally { r.cleanup(); }
+  });
+}
+
+for (const mode of ['inline-training','inline-training-unavailable']) {
+  test(mode+' stops before access, file binding or submission',async()=>{
+    const {r,actions,decisions,started,requests}=await reviewFromChat(mode);
+    try {
+      assert.deepEqual(actions,['peek','finish']);
+      assert.equal(decisions[0].state,mode==='inline-training'?'training_required':'training_unavailable');
+      assert.equal(started()+requests().length,0);
+      assert.equal(r.calls.backend.some(c=>(c.init as any)?.method==='POST'),false);
+    } finally {r.cleanup();}
   });
 }
