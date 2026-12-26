@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { callBackend } from '@/lib/api';
 
-type Card = { title:string; message:string; details?:string };
+type Card = { title:string; message:string; details?:string; repeatOnce?:boolean };
 type Pending = { id:string; envelope:string; owner:string; expires:number; card:Card };
-type Action = 'read'|'approve'|'decline';
+type Action = 'read'|'approve'|'approve_repeat'|'decline';
 const endpoint = '/api/v2/me/agent-command-approval/chat';
 const handle = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([a-zA-Z0-9_-]{43})$/;
 const decode = (value:string) => Uint8Array.from(
@@ -26,13 +26,21 @@ async function decrypt(id:string, key:string, envelope:string):Promise<Card> {
   return card;
 }
 
+const progressLabels:Record<string,string>={
+  preparing:'Preparing your input…', queued:'Queued for your Mac.', running:'Running on your Mac…',
+  verifying:'Checking the result…', delivered:'Your result is ready.', failed:'The run failed. Open Work for details.',
+  cancelled:'Cancelled.', needs_action:'This run needs your attention. Open Work for details.',
+  unavailable:'Your job was submitted. Progress is temporarily unavailable. Checking again…',
+};
+const work=/^https:\/\/app[.]implexa[.]ai\/runs\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+
 const labels:Record<string,string>={
   loading:'Checking this request…',
   login:'Sign in to the Tukido account that requested this review.',
   pending:'Review the details below. Only approve a request you made.',
   approved:'Approved. Waiting for the Mac to receive your decision…',
   consumed:'Your Mac received the approval. Waiting for the result…',
-  submitted:'Your Mac submitted the job. Return to chat for progress or open Work.',
+  submitted:'Job submitted. Open Work for progress.',
   completed:'This action is complete. Return to your chat for details.',
   declined:'Declined. No action was authorized.',
   expired:'This review expired. Return to chat for a fresh review of the same inputs.',
@@ -46,11 +54,15 @@ export default function ChatApproval() {
   const [state,setState]=useState('loading');
   const [pending,setPending]=useState<Pending|null>(null);
   const [login,setLogin]=useState('');
+  const [repeat,setRepeat]=useState(false);
+  const [progress,setProgress]=useState('');
+  const [workUrl,setWorkUrl]=useState('/work');
   const [busy,setBusy]=useState(false);
   const [now,setNow]=useState(Date.now);
   const submit=useRef<((action:Action)=>void)|null>(null);
   useEffect(()=>{
-    let active=true, sending=false;
+    let active=true, sending=false, tracking=false;
+    let viewer:string|undefined;
     let timer:ReturnType<typeof setTimeout>;
     let issued:Pending|null=null;
     const refresh=()=>window.location.reload();
@@ -77,6 +89,9 @@ export default function ChatApproval() {
           setState('login');
           return;
         }
+        if (viewer && viewer!==session.user.id) throw Error();
+        viewer=session.user.id;
+        if (action==='approve_repeat' && issued?.card.repeatOnce!==true) throw Error();
         if (action!=='read' && (!issued || id!==issued.id || issued.owner!==session.user.id ||
             Date.now()>=issued.expires)) throw Error();
         const result=await callBackend(endpoint,{method:'POST',jwt:session.access_token,
@@ -92,13 +107,28 @@ export default function ChatApproval() {
         } else {
           if (!['approved','consumed','submitted','completed','declined','stopped','unconfirmed','expired'].includes(result.state)) throw Error();
           setPending(null);
-          if (['approved','consumed'].includes(result.state)) {
+          if (result.state==='submitted' && result.progress) {
+            const phase=result.progress.status;
+            const status=typeof phase==='string' && Object.hasOwn(progressLabels,phase) ? phase : 'unavailable';
+            setProgress(progressLabels[status]);
+            if (typeof result.progress.workUrl==='string' && work.test(result.progress.workUrl))
+              setWorkUrl(result.progress.workUrl);
+            tracking=['preparing','queued','running','verifying','unavailable'].includes(status);
+            if (tracking) timer=setTimeout(()=>void load('read'),status==='running'?15000:5000);
+            else if (resume) window.sessionStorage.removeItem(cache+id);
+          } else if (['approved','consumed'].includes(result.state)) {
             timer=setTimeout(()=>void load('read'),3000);
           } else if (resume) window.sessionStorage.removeItem(cache+id);
         }
         setState(result.state);
       } catch {
-        if (active) { setPending(null); setState(action==='read'?'unavailable':'unconfirmed'); }
+        if (active) {
+          setPending(null);
+          if (tracking) {
+            setProgress(progressLabels.unavailable);
+            timer=setTimeout(()=>void load('read'),15000);
+          } else setState(action==='read'?'unavailable':'unconfirmed');
+        }
       } finally { sending=false; if(active) setBusy(false); }
     }
     submit.current=load;
@@ -119,7 +149,7 @@ export default function ChatApproval() {
         <span className="text-sm text-ink-300">Chat request</span>
       </header>
       <h1 className="text-2xl font-medium break-words">{step==='pending'?pending?.card.title:'Review a request'}</h1>
-      <p className="mt-3 text-ink-300" role="status">{labels[step]}</p>
+      <p className="mt-3 text-ink-300" role="status">{step==='submitted' && progress ? progress : labels[step]}</p>
       {step==='login' && <a href={login} className="inline-block mt-6 px-6 py-3 rounded-xl bg-ink-50 text-ink-950">Sign in to review</a>}
       {step==='pending' && pending && <>
         <section className="mt-6 rounded-2xl bg-ink-800 border border-ink-700 px-4 py-5">
@@ -138,14 +168,18 @@ export default function ChatApproval() {
           </details>}
         </section>
         <p className="my-5 text-sm text-ink-300">Keep the Mac online. This review expires in {Math.floor(seconds/60)}m {seconds%60}s.</p>
+        {pending.card.repeatOnce===true && <label className="flex items-start gap-3 my-5 text-sm">
+          <input type="checkbox" className="mt-1" checked={repeat} disabled={busy} onChange={e=>setRepeat(e.target.checked)} />
+          Allow one more identical run in this chat within 10 minutes, with no paid actions.
+        </label>}
         <div className="flex flex-col gap-3 sm:flex-row">
-          <button type="button" disabled={busy} onClick={()=>submit.current?.('approve')}
+          <button type="button" disabled={busy} onClick={()=>submit.current?.(repeat?'approve_repeat':'approve')}
             className="py-3 px-4 bg-ink-50 rounded-xl text-ink-950 font-medium disabled:opacity-50">{busy?'Sending…':pending.card.title}</button>
           <button type="button" disabled={busy} onClick={()=>submit.current?.('decline')}
             className="py-3 px-5 border border-ink-500 rounded-xl">Decline</button>
         </div>
       </>}
-      {['submitted','unconfirmed','stopped'].includes(step) && <a className="inline-block mt-6 underline" href="/work">Open Work</a>}
+      {['submitted','unconfirmed','stopped'].includes(step) && <a className="inline-block mt-6 underline" href={workUrl}>Open Work</a>}
     </article>
   </main>;
 }
