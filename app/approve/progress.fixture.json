@@ -1,0 +1,46 @@
+{
+  "url": "https://app.implexa.ai/approve#0f034198-d233-4dd1-9237-543cda78cb93.Apcjg-HUJRIIhEiFFvGjDeNiKj9ttNjPW4J1GGr1Av0",
+  "pending": {
+    "id": "0f034198-d233-4dd1-9237-543cda78cb93",
+    "ok": true,
+    "state": "pending",
+    "envelope": "JbRh-eWI8UAg2Z0P40QUwwhWC2Znoj70IErU3ppddzoap70_oHnxWIHXoYDPgisngG3T0vb9OwsS8aepQnkdwJrVRpzBoPU0_vpg3fBb8FTuuYMf9LY7HmIJTXoaOFFhm2seqOL1ugL7rCyQsSvoopY1vOdEIgr479ZY7BWS02uZTaIcs1QEgAbN6TTETo-Nni-bLRdMkuwGRMMpBQD-PADOCcOgAWTPmdx4t_Ggzs9X-alES85udyKbL9CwsWbMCIUDfnCx_419lrI5uU9r2MD6CcnAVPQnkl8amKVO3A02IBsj7CQ8ZHn-ADm9ZjAFT2zOa80APif4FPDpuG34KQ7kvcdVugBAtfcGpfCm-9aLd2cUk7CmNP-mB8aLBPh7cyRR4bIN1XAnWx-bsakhQbvxKtizyAPI8a0lzpxG07rB8YoYme9CHo5XKhO3nJ_TE6OvpGiw3fRpXG1noeTJD0THXqsWoqog79r7Ovd-VfVDblSrJLEH7ECL1wgeEZ9Xa10dL0cVaq1eCK_Alm6G_qu4Xjl9sJujBxbEuhnOaUQ8AXJjPFMOqHgUg9I1TxpISxOuRcS-8b2Vw2__tM7QInn2ugc",
+    "expiresAt": "2026-12-25T21:21:02.915674-08:00"
+  },
+  "approved": {
+    "id": "0f034198-d233-4dd1-9237-543cda78cb93",
+    "ok": true,
+    "state": "approved",
+    "expiresAt": "2026-12-25T21:21:02.915674-08:00"
+  },
+  "queued": {
+    "id": "0f034198-d233-4dd1-9237-543cda78cb93",
+    "ok": true,
+    "state": "submitted",
+    "expiresAt": "2026-12-26T21:11:05.285801-08:00",
+    "progress": {
+      "status": "queued",
+      "workUrl": "https://app.implexa.ai/runs/ec120000-0000-4000-8000-000000008151"
+    }
+  },
+  "verifying": {
+    "id": "0f034198-d233-4dd1-9237-543cda78cb93",
+    "ok": true,
+    "state": "submitted",
+    "expiresAt": "2026-12-26T21:11:05.285801-08:00",
+    "progress": {
+      "status": "verifying",
+      "workUrl": "https://app.implexa.ai/runs/ec120000-0000-4000-8000-000000008151"
+    }
+  },
+  "delivered": {
+    "id": "0f034198-d233-4dd1-9237-543cda78cb93",
+    "ok": true,
+    "state": "submitted",
+    "expiresAt": "2026-12-26T21:11:05.285801-08:00",
+    "progress": {
+      "status": "delivered",
+      "workUrl": "https://app.implexa.ai/runs/ec120000-0000-4000-8000-000000008151"
+    }
+  }
+}

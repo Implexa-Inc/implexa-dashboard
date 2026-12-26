@@ -1216,6 +1216,12 @@ function ActivationForm({
       const confirmation = await readChatRun(chatRun,'authorize',undefined,{
         executorPreference:effective, chatModelV1:routing?.chatModelV1===true,
         groups, activate:!isActive, mac, rentalCents:rentalCents??0, version:chatVersion??null, defaults,
+        // Positive evidence only. Setup, access and runtime changes still
+        // require the ordinary owner decision, even on a free agent.
+        ...(routing?.localChatInputsOnly===true && isActive && !settings && !mac && !rentalCents &&
+          !runtimeTarget && !checkKeys && !tier2.length && setupTarget.requiredRouteClass==='headless' &&
+          !Object.keys(setup.answers).length && !Object.keys(inlineReview.preferences).length &&
+          {localChatInputsOnly:true}),
         privileged:!!(runtimeTarget || requiredTier2.length || settings || checkKeys || setupTarget.requiredRouteClass!=='headless')
       });
       if (!live() || !confirmation) return;

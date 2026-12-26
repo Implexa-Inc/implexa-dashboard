@@ -72,3 +72,47 @@ for (const variant of ['approve','tampered','missing','login','changed owner','u
     }
   });
 }
+
+// Captured with Desktop's actual owner review, the phone HTTP handler,
+// migration 0792, the full-schema lifecycle producer and verifyRun. The
+// approval fixture contains only synthetic inputs and an ephemeral key.
+test('one phone decision follows its exact Work link through verification without another write',async t=>{
+  const trace=require('./progress.fixture.json');
+  const dom=new JSDOM('<div id="root"></div>',{url:trace.url});
+  const previous=[global.window,global.document,global.IS_REACT_ACT_ENVIRONMENT];
+  global.window=dom.window;global.document=dom.window.document;global.IS_REACT_ACT_ENVIRONMENT=true;
+  const root=createRoot(document.getElementById('root'));
+  t.after(async()=>{
+    await React.act(async()=>root.unmount());
+    [global.window,global.document,global.IS_REACT_ACT_ENVIRONMENT]=previous;
+    dom.window.close();
+  });
+  const calls=[],polls=[];
+  const sequence=[trace.pending,trace.approved,trace.queued,trace.verifying,trace.delivered];
+  const mocks={
+    '@/lib/supabase/client':{createClient:()=>({auth:{getSession:async()=>({data:{
+      session:{user:{id:'owner'},access_token:'fixture-only'},
+    }})}})},
+    '@/lib/api':{callBackend:async(path,{body})=>{
+      assert.equal(body.id,trace.pending.id);
+      calls.push(body.action);
+      return sequence.shift();
+    }},
+  };
+  const mod={};
+  new Function('module','require','setTimeout',compiled)(mod,s=>mocks[s]||require(s),fn=>polls.push(fn));
+  t.mock.method(Date,'now',()=>Date.parse(trace.pending.expiresAt)-120000);
+  await React.act(async()=>root.render(React.createElement(mod.exports.default)));
+  for(let i=0;i<30 && !document.querySelector('button');i++)
+    await React.act(async()=>new Promise(resolve=>setTimeout(resolve,10)));
+  assert.equal(document.querySelector('input[type=checkbox]'),null);
+  await React.act(async()=>document.querySelector('button').click());
+  for (const phase of [/Queued/,/Checking the result/,/result is ready/]) {
+    assert.equal(polls.length,1);
+    await React.act(async()=>polls.shift()());
+    assert.match(document.body.textContent,phase);
+    assert.equal(document.querySelector('a').href,trace.delivered.progress.workUrl);
+  }
+  assert.deepEqual(calls,['read','approve','read','read','read']);
+  assert.equal(polls.length,0);
+});
