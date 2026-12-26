@@ -1698,7 +1698,9 @@ export default function AgentActions({ slug, name, isActive, requiresLocal, sour
   const autoSubmitted = useRef(false);
   useEffect(() => {
     if (!confirmedChat || !chatRun || autoSubmitted.current || trainingChecking || setupSaving) return;
-    if (trainingGate) return confirmedChat.finish('training_required');
+    if (trainingGate) return confirmedChat.finish(trainingGate.state==='setup_unavailable'
+      ? 'setup_required' : trainingGate.state==='training_required' && !trainingGate.optional && !adoptionError
+        ? 'training_required' : 'training_unavailable');
     if (chatStatus==='unavailable') return confirmedChat.finish('invalid_inputs');
     if (chatStatus!=='ready' || !showSetupModal || Object.keys(preparingInputs).length) return;
     autoSubmitted.current=true;

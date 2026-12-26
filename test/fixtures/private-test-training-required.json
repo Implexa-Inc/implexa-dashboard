@@ -1,0 +1,47 @@
+{
+  "ok": true,
+  "home": {
+    "agent": {
+      "currentVersionId": "e3d077cb-62f4-5743-9315-54aebd451a9f"
+    },
+    "successorProjection": {
+      "contractVersion": "agent-training-successor-projection.v1",
+      "activeVersionId": "e3d077cb-62f4-5743-9315-54aebd451a9f",
+      "eligiblePredecessor": null
+    },
+    "managerTrainingRequirements": {
+      "scope": "workflow_version_quality_references",
+      "reason": "manager_required_reference_training_missing",
+      "readiness": "coach_reference_training_required",
+      "classified": true,
+      "missingPairs": [
+        {
+          "stage": "planning",
+          "property": "layout_variety",
+          "relation": "accepted"
+        }
+      ],
+      "requiredPairs": [
+        {
+          "stage": "planning",
+          "property": "layout_variety",
+          "relation": "accepted"
+        }
+      ],
+      "fulfilledPairs": [],
+      "contractVersion": "manager-reference-training-readiness.v1",
+      "workflowVersionId": "e3d077cb-62f4-5743-9315-54aebd451a9f"
+    },
+    "successorAdoption": {
+      "reason": "version_lineage_incompatible",
+      "readiness": "not_compatible",
+      "contractVersion": "manager-training-successor-adoption-preview.v1",
+      "eligibleRouteCount": 0,
+      "eligibleRecordCount": 0,
+      "sourceWorkflowVersionId": null,
+      "targetWorkflowVersionId": "e3d077cb-62f4-5743-9315-54aebd451a9f",
+      "alreadyAdoptedRecordCount": 0,
+      "newlyAdoptableRecordCount": 0
+    }
+  }
+}
