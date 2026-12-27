@@ -62,6 +62,9 @@ export function RunJudgmentCard({
   const assessedScore = typeof total === 'number' && Number.isInteger(total) && total >= 0 && total <= 100;
   const s = STYLE[judgment.verdict] || STYLE.uncertain;
   const criteria = Array.isArray(judgment.criteria_results) ? judgment.criteria_results : [];
+  const teachings = criteria.filter(c => /^Teaching (?:[1-9]|1[0-3])$/.test(c.criterion || ''));
+  const missed = teachings.filter(c => c.met === false && c.evidence?.trim());
+  const unknown = teachings.filter(c => typeof c.met !== 'boolean' || !c.evidence?.trim());
   const details = criteria.length || judgment.paths_taken?.length || judgment.evidence_refs?.length;
   const repairRound = Number(judgment.repair_round) || 0;
   const repairLimit = Number(judgment.repair_limit) || 2;
@@ -85,13 +88,26 @@ export function RunJudgmentCard({
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-ui font-semibold text-ink-100">{presentation==='finished'?assessedScore?`Judge: ${total}/100`:'Judge':'Tukido Judge'}</h2>
+            <h2 className="text-ui font-semibold text-ink-100">{teachings.length ? 'What the review found' : presentation==='finished'?assessedScore?`Judge: ${total}/100`:'Judge':'Tukido Judge'}</h2>
             <span className={`text-secondary font-medium ${s.text}`}>{verdictLabel}</span>
           </div>
           <details className="mt-2 text-secondary"><summary className="cursor-pointer text-ink-300">Review notes</summary><p className="text-reading mt-2 leading-relaxed whitespace-pre-wrap text-ink-300">{judgment.summary}</p></details>
         </div>
         {presentation!=='finished'&&<span className="flex-none text-secondary uppercase tracking-wide text-ink-500">AI review</span>}
       </div>
+
+      {teachings.length > 0 && <div className="mt-4 space-y-2" aria-label="Teaching review">
+        <p className="text-ui font-medium text-ink-100">
+          {missed.length ? missed.length + ' missed' : 'No confirmed misses'} · {unknown.length} unverified · {teachings.length} in scope
+        </p>
+        {[...missed, ...unknown].slice(0, 3).map((row, index) => (
+          <p className="text-reading break-words text-ink-200" key={index}>
+            <strong>{row.met === false && row.evidence?.trim() ? 'Missed' : 'Unverified'}</strong>
+            {' — '}{row.evidence?.trim() || row.reason?.trim() || 'No observation available.'}
+          </p>
+        ))}
+        <p className="text-secondary text-ink-400">Covers the teachings reviewed for this delivery. See the evidence below for details.</p>
+      </div>}
 
       {judgment.verdict === 'uncertain' && judgment.id && currentRunId && finalOutputSha256 &&
         <JudgeReviewRetry key={judgment.id} runId={currentRunId} judgmentId={judgment.id}
