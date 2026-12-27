@@ -9,7 +9,7 @@ export type RunJudgment = {
   verdict: 'pass' | 'repair' | 'blocked' | 'uncertain';
   feedback?: 'accurate' | 'not_accurate' | null;
   summary: string;
-  criteria_results?: Array<{ criterion?: string; met?: boolean | null; evidence?: string | null; reason?: string | null }> | null;
+  criteria_results?: Array<{ criterion?: string; met?: boolean | null; teachingOutcome?: 'inapplicable' | 'blocked'; evidence?: string | null; reason?: string | null }> | null;
   evidence_refs?: string[] | null;
   paths_taken?: string[] | null;
   next_action?: string | null;
@@ -64,7 +64,13 @@ export function RunJudgmentCard({
   const criteria = Array.isArray(judgment.criteria_results) ? judgment.criteria_results : [];
   const teachings = criteria.filter(c => /^Teaching (?:[1-9]|1[0-3])$/.test(c.criterion || ''));
   const missed = teachings.filter(c => c.met === false && c.evidence?.trim());
-  const unknown = teachings.filter(c => typeof c.met !== 'boolean' || !c.evidence?.trim());
+  const detail = (c: typeof teachings[number]) => c.met === null && c.reason?.trim()
+    ? c.teachingOutcome === 'inapplicable' ? 'Outside scope' : c.teachingOutcome === 'blocked' ? 'Blocked' : null
+    : null;
+  const outside = teachings.filter(c => detail(c) === 'Outside scope');
+  const blocked = teachings.filter(c => detail(c) === 'Blocked');
+  const unknown = teachings.filter(c => !detail(c) && (typeof c.met !== 'boolean' || !c.evidence?.trim()));
+  const observed = teachings.filter(c => c.met === true && c.evidence?.trim());
   const details = criteria.length || judgment.paths_taken?.length || judgment.evidence_refs?.length;
   const repairRound = Number(judgment.repair_round) || 0;
   const repairLimit = Number(judgment.repair_limit) || 2;
@@ -98,12 +104,14 @@ export function RunJudgmentCard({
 
       {teachings.length > 0 && <div className="mt-4 space-y-2" aria-label="Teaching review">
         <p className="text-ui font-medium text-ink-100">
-          {missed.length ? missed.length + ' missed' : 'No confirmed misses'} · {unknown.length} unverified · {teachings.length} in scope
+          {missed.length ? missed.length + ' missed' : 'No confirmed misses'} · {unknown.length} unverified · {observed.length} verified
+          {blocked.length > 0 && ` · ${blocked.length} blocked`}
+          {outside.length > 0 && ` · ${outside.length} outside scope`}
         </p>
-        {[...missed, ...unknown].slice(0, 3).map((row, index) => (
+        {[...missed, ...blocked, ...unknown].slice(0, 3).map((row, index) => (
           <p className="text-reading break-words text-ink-200" key={index}>
-            <strong>{row.met === false && row.evidence?.trim() ? 'Missed' : 'Unverified'}</strong>
-            {' — '}{row.evidence?.trim() || row.reason?.trim() || 'No observation available.'}
+            <strong>{row.met === false && row.evidence?.trim() ? 'Missed' : detail(row) || 'Unverified'}</strong>
+            {' — '}{detail(row) ? row.reason : row.evidence?.trim() || row.reason?.trim() || 'No observation available.'}
           </p>
         ))}
         <p className="text-secondary text-ink-400">Covers the teachings reviewed for this delivery. See the evidence below for details.</p>
@@ -187,7 +195,7 @@ export function RunJudgmentCard({
             {criteria.map((c, i) => (
               <div key={`${c.criterion || 'criterion'}-${i}`} className="flex gap-2">
                 <span className={c.met === true ? 'text-state-ok' : c.met === false ? 'text-state-needs' : 'text-ink-500'}>{c.met === true ? '✓' : c.met === false ? '○' : '?'}</span>
-                <span><span className="text-ink-300">{c.criterion || 'Criterion'}</span>{c.evidence ? ` — ${c.evidence}` : c.reason ? ` — ${c.reason}` : ''}</span>
+                <span><span className="text-ink-300">{c.criterion || 'Criterion'}</span>{detail(c) ? ` · ${detail(c)} — ${c.reason}` : c.evidence ? ` — ${c.evidence}` : c.reason ? ` — ${c.reason}` : ''}</span>
               </div>
             ))}
             {!!judgment.paths_taken?.length && <div><span className="text-ink-300">Paths taken:</span> {judgment.paths_taken.join(' · ')}</div>}
