@@ -54,7 +54,7 @@ export default function StageManagerProof({ proof }: { proof: StageManagerProof 
                 {stage.decisionCount} {stage.undisclosedReferenceCount === undefined
                   ? `decision${stage.decisionCount === 1 ? '' : 's'} selected`
                   : `item${stage.decisionCount === 1 ? '' : 's'} disclosed`}
-                {stage.handlingStatus === 'reported' && ` · ${stage.appliedCount} applied`}
+                {stage.handlingStatus === 'reported' && ` · ${stage.appliedCount} applied according to the worker`}
                 {stage.undisclosedReferenceCount !== undefined ? ` · ${stage.undisclosedReferenceCount} reference${stage.undisclosedReferenceCount === 1 ? '' : 's'} held` : ''}
                 {stage.exceptionCount ? ` · ${stage.exceptionCount} inapplicable` : ''}
                 {stage.unavailableCount ? ` · ${stage.unavailableCount} ${stage.undisclosedReferenceCount === undefined ? 'unavailable' : 'deferred or unavailable'}` : ''}

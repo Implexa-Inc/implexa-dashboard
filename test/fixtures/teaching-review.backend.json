@@ -1,0 +1,24 @@
+{
+  "verdict": "pass",
+  "summary": "Reviewed the delivered report.",
+  "criteria_results": [
+    {
+      "criterion": "Teaching 1",
+      "met": false,
+      "evidence": "The first line omits the recommended action.",
+      "reason": null
+    },
+    {
+      "criterion": "Teaching 2",
+      "met": null,
+      "evidence": null,
+      "reason": "Could not verify the closing detail."
+    },
+    {
+      "criterion": "Teaching 3",
+      "met": true,
+      "evidence": "H1 is identified.",
+      "reason": null
+    }
+  ]
+}

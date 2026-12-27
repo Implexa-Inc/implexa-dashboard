@@ -212,3 +212,17 @@ test('a resumed step, a hold and an incompatible prefix never masquerade as acti
   try{assert.match(r.text(),expected);assert.doesNotMatch(r.text(),/Checking saved work|will recheck/);}finally{r.cleanup();}
  }
 });
+
+test('teaching omissions and uncertainty precede a secondary grade',async()=>{
+ // Captured verdict, summary and criteria_results from recordJudgment in Backend implexa-judge.test.js.
+ const judgment=JSON.parse(readFileSync(new URL('./fixtures/teaching-review.backend.json',import.meta.url),'utf8'));
+ const r=await render('run-judgment-card.tsx',{presentation:'finished',judgment},{exportName:'RunJudgmentCard'});
+ try {
+   const scope=r.document.querySelector('[aria-label="Teaching review"]')?.textContent || '';
+   assert.match(scope,/1 missed · 1 unverified · 3 in scope/);
+   assert.match(scope,/first line omits/);
+   assert.match(scope,/closing detail/);
+   assert.doesNotMatch(scope,/H1 is identified/);
+   assert.equal(r.document.querySelector('h2')?.textContent,'What the review found');
+ }finally{r.cleanup();}
+});
