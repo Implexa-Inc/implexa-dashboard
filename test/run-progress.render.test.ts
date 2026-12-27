@@ -219,9 +219,11 @@ test('teaching omissions and uncertainty precede a secondary grade',async()=>{
  const r=await render('run-judgment-card.tsx',{presentation:'finished',judgment},{exportName:'RunJudgmentCard'});
  try {
    const scope=r.document.querySelector('[aria-label="Teaching review"]')?.textContent || '';
-   assert.match(scope,/1 missed · 1 unverified · 3 in scope/);
+   assert.match(scope,/1 missed · 1 unverified · 1 verified · 1 blocked · 1 outside scope/);
    assert.match(scope,/first line omits/);
    assert.match(scope,/closing detail/);
+   assert.match(scope,/decision about sharing/);
+   assert.doesNotMatch(scope,/no gameplay/);
    assert.doesNotMatch(scope,/H1 is identified/);
    assert.equal(r.document.querySelector('h2')?.textContent,'What the review found');
  }finally{r.cleanup();}

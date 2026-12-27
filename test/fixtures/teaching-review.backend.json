@@ -19,6 +19,20 @@
       "met": true,
       "evidence": "H1 is identified.",
       "reason": null
+    },
+    {
+      "criterion": "Teaching 4",
+      "teachingOutcome": "inapplicable",
+      "met": null,
+      "evidence": null,
+      "reason": "The input contains no gameplay."
+    },
+    {
+      "criterion": "Teaching 5",
+      "teachingOutcome": "blocked",
+      "met": null,
+      "evidence": null,
+      "reason": "The export needs a decision about sharing."
     }
   ]
 }
