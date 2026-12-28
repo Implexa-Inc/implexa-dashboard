@@ -1,5 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+export const teachingLabel = /^Teaching (?:[1-9]|1[0-3])(?:\.(?:[1-9]|1[0-6]))?$/;
+export function canRetryJudgeReview(judgment: {
+  verdict: string;
+  criteria_results?: Array<{ criterion?: string; met?: boolean | null; evidence?: string | null;
+    reason?: string | null; teachingOutcome?: string }> | null;
+}) {
+  if (judgment.verdict === 'uncertain') return true;
+  return judgment.verdict === 'pass' && Array.isArray(judgment.criteria_results) &&
+    judgment.criteria_results.some(row => teachingLabel.test(row?.criterion || '') &&
+      !(row.met === null && row.reason?.trim() && ['blocked', 'inapplicable'].includes(row.teachingOutcome || '')) &&
+      (typeof row.met !== 'boolean' || !row.evidence?.trim()));
+}
+
 /** A retry keeps the request id and original creation time. Its owner-readable
  * successful requeue event fixes the new generation's age. Process restarts,
  * heartbeats, claims and reservations never refresh this display deadline. */

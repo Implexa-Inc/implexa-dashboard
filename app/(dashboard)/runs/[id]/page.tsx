@@ -68,7 +68,7 @@ import {WorkPageAction} from '../../_components/tukido-chat-context';
 import { RunJudgmentCard, type JudgeRepairRequest, type RunJudgment } from '../../_components/run-judgment-card';
 import { ReviewLessons } from '../../_components/customer-feedback-sharing';
 import { RunJudgmentPending } from '../../_components/run-judgment-pending';
-import { readJudgeReviewAge } from '@/lib/judge-repair-state';
+import { canRetryJudgeReview, readJudgeReviewAge } from '@/lib/judge-repair-state';
 import VerifiedArtifacts, { OwnerRecoveredExport, type VerifiedArtifact } from '../../_components/verified-artifacts';
 import { isValidatedVideoOutput } from '@/lib/generation-entry-eligibility';
 import StageCompetenceProof from '../../_components/stage-competence-proof';
@@ -768,7 +768,7 @@ export default async function RunDetailPage({
   let judgeRequestStatus: 'pending' | 'consumed' | 'cancelled' | null = null;
   let judgeRequestCreatedAt: string | null = null;
   let failedJudgeRetry: { requestId: string; runId: string } | null = null;
-  if ((!judgment || judgment.verdict === 'uncertain') && !judgmentReadUnavailable) {
+  if ((!judgment || canRetryJudgeReview(judgment)) && !judgmentReadUnavailable) {
     try {
       // Preserve the bounded polling deadline, measuring a recovered review
       // from its successful requeue rather than this request's old birth.

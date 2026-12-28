@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { JudgeReviewRetry } from './judge-review-retry';
-import { judgeRepairState } from '@/lib/judge-repair-state';
+import { judgeRepairState, teachingLabel, canRetryJudgeReview } from '@/lib/judge-repair-state';
 import JudgeFeedbackControls from './judge-feedback-controls';
 import { ManagerRepairCheckpointRetry } from './manager-repair-checkpoint-retry';
 
@@ -9,7 +9,7 @@ export type RunJudgment = {
   verdict: 'pass' | 'repair' | 'blocked' | 'uncertain';
   feedback?: 'accurate' | 'not_accurate' | null;
   summary: string;
-  criteria_results?: Array<{ criterion?: string; met?: boolean | null; teachingOutcome?: 'inapplicable' | 'blocked'; evidence?: string | null; reason?: string | null }> | null;
+  criteria_results?: Array<{ criterion?: string; met?: boolean | null; teachingKind?: 'outcome' | 'preference' | 'boundary'; teachingOutcome?: 'inapplicable' | 'blocked'; evidence?: string | null; reason?: string | null }> | null;
   evidence_refs?: string[] | null;
   paths_taken?: string[] | null;
   next_action?: string | null;
@@ -62,7 +62,7 @@ export function RunJudgmentCard({
   const assessedScore = typeof total === 'number' && Number.isInteger(total) && total >= 0 && total <= 100;
   const s = STYLE[judgment.verdict] || STYLE.uncertain;
   const criteria = Array.isArray(judgment.criteria_results) ? judgment.criteria_results : [];
-  const teachings = criteria.filter(c => /^Teaching (?:[1-9]|1[0-3])$/.test(c.criterion || ''));
+  const teachings = criteria.filter(c => teachingLabel.test(c.criterion || ''));
   const missed = teachings.filter(c => c.met === false && c.evidence?.trim());
   const detail = (c: typeof teachings[number]) => c.met === null && c.reason?.trim()
     ? c.teachingOutcome === 'inapplicable' ? 'Outside scope' : c.teachingOutcome === 'blocked' ? 'Blocked' : null
@@ -111,13 +111,17 @@ export function RunJudgmentCard({
         {[...missed, ...blocked, ...unknown].slice(0, 3).map((row, index) => (
           <p className="text-reading break-words text-ink-200" key={index}>
             <strong>{row.met === false && row.evidence?.trim() ? 'Missed' : detail(row) || 'Unverified'}</strong>
-            {' — '}{detail(row) ? row.reason : row.evidence?.trim() || row.reason?.trim() || 'No observation available.'}
+            {' · '}{row.criterion}{row.teachingKind && ' · ' + row.teachingKind}
+            {' — '}{row.met == null && row.reason?.trim() ? row.reason : row.evidence?.trim() || row.reason?.trim() || 'No observation available.'}
           </p>
         ))}
-        <p className="text-secondary text-ink-400">Covers the teachings reviewed for this delivery. See the evidence below for details.</p>
+        <p className="text-secondary text-ink-400">{
+          teachings.some(row => row.teachingKind)
+            ? 'Each check covers part of a teaching. The quality score is a separate assessment.'
+            : 'Covers the teachings reviewed for this delivery. See the evidence below for details.'}</p>
       </div>}
 
-      {judgment.verdict === 'uncertain' && judgment.id && currentRunId && finalOutputSha256 &&
+      {canRetryJudgeReview(judgment) && judgment.id && currentRunId && finalOutputSha256 &&
         <JudgeReviewRetry key={judgment.id} runId={currentRunId} judgmentId={judgment.id}
           finalOutputSha256={finalOutputSha256} pending={reviewPending} />}
 
@@ -195,7 +199,7 @@ export function RunJudgmentCard({
             {criteria.map((c, i) => (
               <div key={`${c.criterion || 'criterion'}-${i}`} className="flex gap-2">
                 <span className={c.met === true ? 'text-state-ok' : c.met === false ? 'text-state-needs' : 'text-ink-500'}>{c.met === true ? '✓' : c.met === false ? '○' : '?'}</span>
-                <span><span className="text-ink-300">{c.criterion || 'Criterion'}</span>{detail(c) ? ` · ${detail(c)} — ${c.reason}` : c.evidence ? ` — ${c.evidence}` : c.reason ? ` — ${c.reason}` : ''}</span>
+                <span><span className="text-ink-300">{c.criterion || 'Criterion'}{c.teachingKind && ' · ' + c.teachingKind}</span>{detail(c) ? ` · ${detail(c)} — ${c.reason}` : c.met == null && c.reason ? ' — ' + c.reason : c.evidence ? ` — ${c.evidence}` : c.reason ? ` — ${c.reason}` : ''}</span>
               </div>
             ))}
             {!!judgment.paths_taken?.length && <div><span className="text-ink-300">Paths taken:</span> {judgment.paths_taken.join(' · ')}</div>}
