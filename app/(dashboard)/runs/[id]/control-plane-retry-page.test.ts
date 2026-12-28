@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readJudgeReviewAge } from '../../../../lib/judge-repair-state.ts';
+import { canRetryJudgeReview, readJudgeReviewAge } from '../../../../lib/judge-repair-state.ts';
 import { readCapabilityRetryOrigin } from './capability-retry-origin.ts';
 
 const page = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'runs', '[id]', 'page.tsx'), 'utf8');
@@ -117,7 +117,7 @@ test('the delivered page offers only its latest failed ordinary Judge for backen
     .replace(/let judgeRequestStatus:.*? = null;/, 'let judgeRequestStatus = null;')
     .replace(/let judgeRequestCreatedAt:.*? = null;/, 'let judgeRequestCreatedAt = null;')
     .replace(/let failedJudgeRetry:.*? = null;/, 'let failedJudgeRetry = null;');
-  const read = new Function('supabase', 'params', 'judgment', 'judgmentReadUnavailable', 'session', 'readJudgeReviewAge', `return (async()=>{let judgmentPending=false;${block};return {judgmentPending,judgeRequestStatus,failedJudgeRetry,unavailable:judgmentReadUnavailable,age:judgeRequestCreatedAt};})()`);
+  const read = new Function('supabase', 'params', 'judgment', 'judgmentReadUnavailable', 'session', 'canRetryJudgeReview', 'readJudgeReviewAge', `return (async()=>{let judgmentPending=false;${block};return {judgmentPending,judgeRequestStatus,failedJudgeRetry,unavailable:judgmentReadUnavailable,age:judgeRequestCreatedAt};})()`);
   const ownerSession={user:{id:'customer'}};
   const failed = {bootstrap_retry_epoch:0,user_id:'customer',id:'judge-request',judge_target_run_id:'target',kind:'judge',source:'implexa-judge',manager_verification_request_id:null,
     status:'done',lifecycle_state:'failed',run_id:'judge-child',created_at:'2026-11-15T08:00:00Z'};
@@ -138,7 +138,7 @@ test('the delivered page offers only its latest failed ordinary Judge for backen
       order(key:string){chosen.sort((a,b)=>b[key].localeCompare(a[key]));return this;},limit(n:number){chosen=chosen.slice(0,n);return this;},
       async maybeSingle(){return {data:chosen[0]||null,error:(queryError||reads===queryErrorAtRead)?new Error('offline'):null};}};
   }};
-  const view = () => read(db,{id:'target'},null,false,ownerSession,readJudgeReviewAge);
+  const view = () => read(db,{id:'target'},null,false,ownerSession,canRetryJudgeReview,readJudgeReviewAge);
   assert.deepEqual(await view(),{judgmentPending:false,judgeRequestStatus:null,failedJudgeRetry:{requestId:'judge-request',runId:'judge-child'},unavailable:false,age:null});
   rows = [failed,{...failed,id:'newer',status:'pending',created_at:'2026-11-15T09:00:00Z'}];
   assert.deepEqual(await view(),{judgmentPending:true,judgeRequestStatus:'pending',failedJudgeRetry:null,unavailable:false,age:'2026-11-15T09:00:00Z'},'new active review wins over old failure');
@@ -151,14 +151,14 @@ test('the delivered page offers only its latest failed ordinary Judge for backen
   rows=[{...failed,status:'cancelled'}];
   assert.deepEqual(await view(),{judgmentPending:true,judgeRequestStatus:'cancelled',failedJudgeRetry:null,unavailable:false,age:failed.created_at},'existing cancellation presentation retained');
   const before=reads;
-  assert.equal((await read(db,{id:'target'},{id:'verdict'},false,ownerSession,readJudgeReviewAge)).failedJudgeRetry,null);
+  assert.equal((await read(db,{id:'target'},{id:'verdict'},false,ownerSession,canRetryJudgeReview,readJudgeReviewAge)).failedJudgeRetry,null);
   assert.equal(reads,before,'a recorded verdict must suppress recovery and the request query');
   queryError=true; rows=[failed];
   assert.deepEqual(await view(),{judgmentPending:false,judgeRequestStatus:null,failedJudgeRetry:null,unavailable:true,age:null},'failed read is unavailable, never a confirmed absence');
   queryError=false; queryErrorAtRead=reads+2;
   assert.deepEqual(await view(),{judgmentPending:false,judgeRequestStatus:null,failedJudgeRetry:null,unavailable:true,age:null},'ordinary recovery read errors are not an empty result either');
   const beforeUnavailable=reads;
-  assert.equal((await read(db,{id:'target'},null,true,ownerSession,readJudgeReviewAge)).failedJudgeRetry,null);
+  assert.equal((await read(db,{id:'target'},null,true,ownerSession,canRetryJudgeReview,readJudgeReviewAge)).failedJudgeRetry,null);
   assert.equal(reads,beforeUnavailable,'unknown verdict status cannot offer recovery');
   queryError=false; queryErrorAtRead=Infinity;
   rows=[{...failed,status:'consumed',created_at:'2020-01-01T00:00:00Z',bootstrap_retry_epoch:1}];
