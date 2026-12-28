@@ -599,7 +599,7 @@ export default async function WorkflowDetailPage({
       setupBlockedReason={blockedByMarketplaceSetup ? 'Finish the marketplace setup or update above first.' : undefined}
       runInputs={workflowRunInputs(workflow)} statusUnavailable={actionsBlocked} revisePending={revisePending} />;
     const setupQuestions = <div id="agent-setup" className="mb-6 scroll-mt-20">
-      <AgentSetupCard slug={workflow.slug} source={workflow.source} />
+      <AgentSetupCard key={session.user.id+workflow.id} slug={workflow.slug} source={workflow.source} editPrivateNote />
     </div>;
     if (chatRun) return <section className="agent-setup-column">
       {activation || <p role="alert">We couldn’t check this agent. Reload to resume your review. Nothing has started.</p>}

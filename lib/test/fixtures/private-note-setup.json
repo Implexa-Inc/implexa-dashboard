@@ -1,0 +1,48 @@
+{
+  "initial": {
+    "ok": true,
+    "slug": "notes-fixture",
+    "source": "generated",
+    "schema": [],
+    "answers": {
+      "__agent_note": "Use full credits.",
+      "design": "blue"
+    },
+    "effectiveAnswers": {
+      "__agent_note": "Use full credits.",
+      "design": "blue"
+    },
+    "note": "Use full credits.",
+    "missing": [],
+    "missingRequired": [],
+    "missingOptional": [],
+    "complete": true,
+    "needs_setup": false,
+    "readyToRun": true,
+    "retiredKeys": [],
+    "runInputDefaults": {}
+  },
+  "updated": {
+    "ok": true,
+    "slug": "notes-fixture",
+    "source": "generated",
+    "schema": [],
+    "answers": {
+      "__agent_note": "Use first names only.",
+      "design": "blue"
+    },
+    "effectiveAnswers": {
+      "__agent_note": "Use first names only.",
+      "design": "blue"
+    },
+    "note": "Use first names only.",
+    "missing": [],
+    "missingRequired": [],
+    "missingOptional": [],
+    "complete": true,
+    "needs_setup": false,
+    "readyToRun": true,
+    "retiredKeys": [],
+    "runInputDefaults": {}
+  }
+}
