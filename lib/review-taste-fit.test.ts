@@ -53,7 +53,8 @@ test('final quality card shows an integer or not assessed while historical bands
  const require=createRequire(import.meta.url),mod={exports:{}};
  const source=readFileSync('app/(dashboard)/_components/run-judgment-card.tsx','utf8');
  const js=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
- const localRequire=(id:string)=>id==='@/lib/judge-repair-state'?{judgeRepairState:()=>({phase:'none'})}
+ const repairState=await import('./judge-repair-state.ts');
+ const localRequire=(id:string)=>id==='@/lib/judge-repair-state'?repairState
   :id==='./judge-review-retry'?{JudgeReviewRetry:()=>null}
   :id==='next/link'?{default:()=>null}:id==='./judge-feedback-controls'?{default:()=>null}
   :id==='./manager-repair-checkpoint-retry'?{ManagerRepairCheckpointRetry:()=>null}:require(id);
