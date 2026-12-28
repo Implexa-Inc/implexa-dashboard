@@ -9,7 +9,7 @@ export type RunJudgment = {
   verdict: 'pass' | 'repair' | 'blocked' | 'uncertain';
   feedback?: 'accurate' | 'not_accurate' | null;
   summary: string;
-  criteria_results?: Array<{ criterion?: string; met?: boolean | null; teachingKind?: 'outcome' | 'preference' | 'boundary'; teachingOutcome?: 'inapplicable' | 'blocked'; evidence?: string | null; reason?: string | null }> | null;
+  criteria_results?: Array<{ criterion?: string; met?: boolean | null; verificationScope?: 'required' | 'supplemental'; teachingKind?: 'outcome' | 'preference' | 'boundary'; teachingOutcome?: 'inapplicable' | 'blocked'; evidence?: string | null; reason?: string | null }> | null;
   evidence_refs?: string[] | null;
   paths_taken?: string[] | null;
   next_action?: string | null;
@@ -42,7 +42,7 @@ const STYLE: Record<RunJudgment['verdict'], { label: string; border: string; tex
   pass:      { label: 'Passed review', border: 'border-emerald-500/30', text: 'text-state-ok', bg: 'bg-emerald-500/5' },
   repair:    { label: 'Repair needed', border: 'border-amber-500/35', text: 'text-state-needs', bg: 'bg-amber-500/5' },
   blocked:   { label: 'Blocked', border: 'border-orange-500/35', text: 'text-state-needs', bg: 'bg-orange-500/5' },
-  uncertain: { label: 'Couldn’t confirm', border: 'border-ink-700', text: 'text-ink-300', bg: 'bg-ink-900/40' },
+  uncertain: { label: 'Verification incomplete', border: 'border-ink-700', text: 'text-ink-300', bg: 'bg-ink-900/40' },
 };
 
 export function RunJudgmentCard({
@@ -71,6 +71,12 @@ export function RunJudgmentCard({
   const blocked = teachings.filter(c => detail(c) === 'Blocked');
   const unknown = teachings.filter(c => !detail(c) && (typeof c.met !== 'boolean' || !c.evidence?.trim()));
   const observed = teachings.filter(c => c.met === true && c.evidence?.trim());
+  const gaps = judgment.creative_grade?.dimensions.flatMap(d => d.gaps) ?? [];
+  const issues = criteria.filter(c => c.met === false && c.evidence?.trim());
+  const limits = criteria.filter(c => !detail(c) && (typeof c.met !== 'boolean' || !c.evidence?.trim()));
+  const limitName = (row: typeof criteria[number]) => row.met === null && row.reason?.trim()
+    ? row.verificationScope === 'required' ? 'Required evidence' : row.verificationScope === 'supplemental' ? 'Optional context' : 'Unverified'
+    : 'Unverified';
   const details = criteria.length || judgment.paths_taken?.length || judgment.evidence_refs?.length;
   const repairRound = Number(judgment.repair_round) || 0;
   const repairLimit = Number(judgment.repair_limit) || 2;
@@ -102,24 +108,31 @@ export function RunJudgmentCard({
         {presentation!=='finished'&&<span className="flex-none text-secondary uppercase tracking-wide text-ink-500">AI review</span>}
       </div>
 
-      {teachings.length > 0 && <div className="mt-4 space-y-2" aria-label="Teaching review">
-        <p className="text-ui font-medium text-ink-100">
-          {missed.length ? missed.length + ' missed' : 'No confirmed misses'} · {unknown.length} unverified · {observed.length} verified
+      <div className="mt-4 space-y-3" aria-label={teachings.length ? 'Teaching review' : 'Review findings'}>
+        {teachings.length > 0 && <p className="text-secondary text-ink-300">
+          Teaching checks · {missed.length ? missed.length + ' missed' : 'No confirmed misses'} · {unknown.length} unverified · {observed.length} verified
           {blocked.length > 0 && ` · ${blocked.length} blocked`}
           {outside.length > 0 && ` · ${outside.length} outside scope`}
-        </p>
-        {[...missed, ...blocked, ...unknown].slice(0, 3).map((row, index) => (
-          <p className="text-reading break-words text-ink-200" key={index}>
-            <strong>{row.met === false && row.evidence?.trim() ? 'Missed' : detail(row) || 'Unverified'}</strong>
-            {' · '}{row.criterion}{row.teachingKind && ' · ' + row.teachingKind}
-            {' — '}{row.met == null && row.reason?.trim() ? row.reason : row.evidence?.trim() || row.reason?.trim() || 'No observation available.'}
-          </p>
-        ))}
-        <p className="text-secondary text-ink-400">{
-          teachings.some(row => row.teachingKind)
-            ? 'Each check covers part of a teaching. The quality score is a separate assessment.'
-            : 'Covers the teachings reviewed for this delivery. See the evidence below for details.'}</p>
-      </div>}
+        </p>}
+        {(issues.length > 0 || gaps.length > 0) && <div aria-label="Observed issues" className="space-y-1">
+          <h3 className="text-ui font-medium text-ink-100">Observed issues</h3>
+          {issues.slice(0,3).map((row,i) => <p key={i} className="text-reading break-words text-ink-200">
+            <strong>{row.teachingKind === 'preference' ? 'Preference difference' : 'Missed'} · {row.criterion}</strong> — {row.evidence}
+          </p>)}
+          {gaps.slice(0,3).map((g,i) => <p key={i} className="text-reading break-words text-ink-200">
+            <strong>{g.timestampMs/1000}s</strong> · {g.observation} {g.suggestion}
+          </p>)}
+          {(issues.length > 3 || gaps.length > 3) && <p className="text-secondary text-ink-400">See all observations in the score and criteria below.</p>}
+        </div>}
+        {blocked.map((row,i) => <p key={i} className="text-reading text-ink-300"><strong>Blocked · {row.criterion}</strong> — {row.reason}</p>)}
+        {(limits.length > 0 || judgment.verdict === 'uncertain') && <div aria-label="Verification limits" className="space-y-1">
+          <h3 className="text-ui font-medium text-ink-100">Verification limits</h3>
+          <p className="text-secondary text-ink-400">Missing evidence alone doesn’t establish a defect. {judgment.verdict === 'uncertain' && 'The review could not confirm the full result.'}</p>
+          {limits.slice().sort((a,b) => Number(b.verificationScope==='required')-Number(a.verificationScope==='required')).slice(0,3).map((row,i) =>
+            <p key={i} className="text-reading break-words text-ink-200"><strong>{limitName(row)} · {row.criterion}</strong> — {row.reason?.trim() || 'No supporting observation was recorded.'}</p>)}
+          {limits.length > 3 && <p className="text-secondary text-ink-400">View all {limits.length} limits under Evidence and criteria.</p>}
+        </div>}
+      </div>
 
       {canRetryJudgeReview(judgment) && judgment.id && currentRunId && finalOutputSha256 &&
         <JudgeReviewRetry key={judgment.id} runId={currentRunId} judgmentId={judgment.id}
@@ -174,7 +187,7 @@ export function RunJudgmentCard({
         <ManagerRepairCheckpointRetry requestId={repairRequest.id} />
       )}
 
-      {(judgment.verdict === 'blocked' || judgment.verdict === 'uncertain') && (
+      {judgment.verdict === 'blocked' && (
         <div className="mt-3 rounded-lg border border-orange-500/25 bg-orange-500/5 px-3 py-2.5">
           <div className="text-secondary uppercase tracking-wide text-state-needs mb-1">Human action required</div>
           <p className="text-reading text-ink-300">Tukido stopped the loop instead of guessing or repeating a consequential action. Review the reason above, then continue when ready.</p>
@@ -198,8 +211,8 @@ export function RunJudgmentCard({
           <div className="mt-2 space-y-2 text-reading text-ink-400">
             {criteria.map((c, i) => (
               <div key={`${c.criterion || 'criterion'}-${i}`} className="flex gap-2">
-                <span className={c.met === true ? 'text-state-ok' : c.met === false ? 'text-state-needs' : 'text-ink-500'}>{c.met === true ? '✓' : c.met === false ? '○' : '?'}</span>
-                <span><span className="text-ink-300">{c.criterion || 'Criterion'}{c.teachingKind && ' · ' + c.teachingKind}</span>{detail(c) ? ` · ${detail(c)} — ${c.reason}` : c.met == null && c.reason ? ' — ' + c.reason : c.evidence ? ` — ${c.evidence}` : c.reason ? ` — ${c.reason}` : ''}</span>
+                <span className={!c.evidence?.trim() ? 'text-ink-500' : c.met === true ? 'text-state-ok' : c.met === false ? 'text-state-needs' : 'text-ink-500'}>{!c.evidence?.trim() ? '?' : c.met === true ? '✓' : c.met === false ? '○' : '?'}</span>
+                <span><span className="text-ink-300">{c.criterion || 'Criterion'}{c.teachingKind && ' · ' + c.teachingKind}</span>{detail(c) ? ` · ${detail(c)} — ${c.reason}` : limits.includes(c) ? ' · ' + limitName(c) + ' — ' + (c.reason || 'Supporting observation unavailable') : c.evidence ? ` — ${c.evidence}` : c.reason ? ` — ${c.reason}` : ''}</span>
               </div>
             ))}
             {!!judgment.paths_taken?.length && <div><span className="text-ink-300">Paths taken:</span> {judgment.paths_taken.join(' · ')}</div>}

@@ -1,0 +1,13 @@
+{
+  "verdict": "uncertain",
+  "summary": "Evidence coverage",
+  "criteria_results": [
+    {
+      "criterion": "Delivery",
+      "verificationScope": "required",
+      "met": null,
+      "evidence": null,
+      "reason": "Missing file"
+    }
+  ]
+}
