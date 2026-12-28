@@ -10,7 +10,7 @@
  * the prefilled prompt — so the agent runs without stopping to ask.
  *
  * Self-fetches GET /api/v2/agents/:slug/setup and saves via POST. Renders
- * nothing when the agent declares no questions.
+ * the standalone private notes editor on the Setup tab even without questions.
  */
 
 import { useEffect, useState } from 'react';
@@ -71,7 +71,7 @@ type Setup = {
 export default function AgentSetupCard({
   slug,
   source = 'generated',
-  onSaved, chatAnswers, chatInputs, reviewVersion,
+  onSaved, chatAnswers, chatInputs, reviewVersion, editPrivateNote = false,
 }: {
   slug: string;
   source?: string;
@@ -80,6 +80,7 @@ export default function AgentSetupCard({
   chatAnswers?: Record<string,string>;
   chatInputs?: Record<string,string|string[]>;
   reviewVersion?: string;
+  editPrivateNote?: boolean;
 }) {
   const supabase = createClient();
   const router = useRouter();
@@ -177,7 +178,11 @@ export default function AgentSetupCard({
       {error && <p role="alert">{error}</p>}
     </section>;
   }
-  if (setup.schema.length === 0) return null; // no questions -> nothing to show
+  const noteOnly = setup.schema.length === 0;
+  if (noteOnly && !editPrivateNote) return null;
+  const loadedNote = setup.note;
+  if (noteOnly && typeof loadedNote !== 'string') return <p role="alert">Could not load your private notes.</p>;
+  const canSaveNote = !noteOnly || (noteValue.trim() !== loadedNote && noteValue.length <= 2000);
 
   async function save() {
     setSaving(true); setError(null); setSaved(false);
@@ -198,9 +203,17 @@ export default function AgentSetupCard({
         setSaved(true);
         return;
       }
-      const res = await callBackend(`/api/v2/agents/${encodeURIComponent(slug)}/setup`, {
-        jwt: session?.access_token, method: 'POST', body: { answers: { ...values, __agent_note: noteValue.trim() }, source },
-      });
+      const url = `/api/v2/agents/${encodeURIComponent(slug)}/setup`;
+      const jwt = session?.access_token;
+      if (noteOnly) {
+        if (!canSaveNote) return;
+        const latest = await callBackend(`${url}?source=${encodeURIComponent(source)}`, { jwt }) as Setup;
+        if (latest?.note !== loadedNote) throw Error('Your notes changed. Reload before editing them.');
+      }
+      const answers = { ...(noteOnly ? {} : values), __agent_note: noteValue.trim() };
+      const res = await callBackend(url, {jwt, method:'POST', body:{answers, source}});
+      if (noteOnly && (res as Setup)?.note !== answers.__agent_note)
+        throw Error('Save unconfirmed. Reload to check your private notes.');
       setSetup(res as Setup);
       setNoteValue((res as Setup).note || '');
       setAgentNoteDraft(slug, (res as Setup).note || ''); // draft now matches the saved note
@@ -377,25 +390,28 @@ export default function AgentSetupCard({
           Standing instructions honored on <strong>every</strong> run (tone, things to avoid, what to emphasize). You can also tweak this in the Run-now pop-up.
         </p>
         <textarea
+          aria-label="Notes for this agent"
+          disabled={saving}
           value={noteValue}
           // Mirror the live (possibly unsaved) note into the shared draft so the
           // Run-now pop-up shows it even if the user clicks Run before Save.
-          onChange={(e) => { setNoteValue(e.target.value); setAgentNoteDraft(slug, e.target.value); }}
-          rows={3}
+          onChange={(e) => { setSaved(false); setError(null); setNoteValue(e.target.value); setAgentNoteDraft(slug, e.target.value); }}
+          rows={noteOnly ? 7 : 3}
           placeholder="e.g. keep the b-roll punchy; never use stock-looking footage; aim for under 30s"
           className={inputCls + ' resize-y'}
         />
       </div>
 
       <div className="mt-5 flex items-center gap-3">
+        {noteOnly && noteValue.length > 2000 && <span role="alert">Shorten your notes to 2,000 characters.</span>}
         <button
           type="button"
           onClick={save}
-          disabled={saving || !allFilled}
-          className={saving || !allFilled ? 'btn-outline text-ui px-4 py-2 opacity-50 cursor-not-allowed' : 'btn-success text-ui px-4 py-2'}
-          title={allFilled ? 'Save these answers' : 'Answer the required questions first'}
+          disabled={saving || !allFilled || !canSaveNote}
+          className={saving || !allFilled || !canSaveNote ? 'btn-outline text-ui px-4 py-2 opacity-50 cursor-not-allowed' : 'btn-success text-ui px-4 py-2'}
+          title={noteOnly ? 'Save private notes' : allFilled ? 'Save these answers' : 'Answer the required questions first'}
         >
-          {saving ? 'Saving…' : 'Save answers'}
+          {saving ? 'Saving…' : noteOnly ? 'Save private notes' : 'Save answers'}
         </button>
         {saved && <span className="text-secondary text-state-ok">✓ Saved. The agent will use these on its next run.</span>}
         {error && <span className="text-secondary text-state-fail">{error}</span>}

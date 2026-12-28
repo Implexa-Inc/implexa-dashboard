@@ -44,3 +44,57 @@ for (const loseReceipt of [false,true]) test('chat follow-up for a no-questions 
     assert.equal(input.value,'');
   }
 });
+
+// GET, followed by saveUserConfig + resolveSetup using the backend
+// workflow-revision-db fixture. Preserve the unrelated saved design answer.
+import notes from '../../../lib/test/fixtures/private-note-setup.json' with {type:'json'};
+
+for(const scenario of ['replace','changed','stale-receipt','embedded']){
+  test('private notes without setup questions: '+scenario, async t=>{
+    const {initial,updated}=notes;
+    const {slug,source}=initial;
+    let reads=0;
+    const writes:unknown[]=[];
+    const r=await render('agent-setup-card.tsx',{slug,source,editPrivateNote:scenario!=='embedded'},{
+      backend:(path,init)=>{
+        if(path.endsWith('/setup?source=generated')){
+          reads++;
+          return scenario==='changed' && reads>1 ? updated : initial;
+        }
+        assert.equal(path,'/api/v2/agents/'+slug+'/setup');
+        writes.push(init?.body);
+        return scenario==='stale-receipt' ? initial : updated;
+      }});
+    t.after(r.cleanup);
+    const input=r.document.querySelector('textarea');
+    if(scenario==='embedded'){
+      assert.equal(input,null);
+      return;
+    }
+    assert.ok(input);
+    assert.equal(input.value,initial.note);
+    const submit=r.getByText('Save private notes') as HTMLButtonElement;
+    assert.equal(submit.disabled,true);
+    await r.act(()=>{
+      Object.getOwnPropertyDescriptor(r.window.HTMLTextAreaElement.prototype,'value')!.set!.call(input,updated.note);
+      input.dispatchEvent(new r.window.Event('input',{bubbles:true}));
+    });
+    assert.equal(submit.disabled,false);
+    await r.click(submit);
+    assert.equal(reads,2);
+    if(scenario==='changed'){
+      assert.equal(writes.length,0);
+      assert.match(r.text(),/notes changed/);
+      return;
+    }
+    assert.deepEqual(JSON.parse(JSON.stringify(writes)),[{source,answers:{__agent_note:updated.note}}]);
+    assert.equal(input.value,updated.note);
+    if(scenario==='stale-receipt'){
+      assert.match(r.text(),/Save unconfirmed/);
+      assert.doesNotMatch(r.text(),/✓ Saved/);
+    }else{
+      assert.match(r.text(),/✓ Saved/);
+      assert.equal(submit.disabled,true);
+    }
+  });
+}
