@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { judgeRepairState, readJudgeReviewAge } from './judge-repair-state.ts';
+import { canRetryJudgeReview, judgeRepairState, readJudgeReviewAge } from './judge-repair-state.ts';
 
 test('repair lifecycle distinguishes queued, running, and the exact repaired child', () => {
   assert.deepEqual(judgeRepairState({ verdict: 'repair', repairRound: 0, requestStatus: 'pending' }),
@@ -110,5 +110,22 @@ test('retry age requires complete generation history and does not reset on a lat
   for(const events of [[queued],[queued,second,{...second,attempt:3}],
     [queued,{...second,attempt:1}],[queued,{...second,at:'2020-01-01T23:00:00Z'}]]) {
     await assert.rejects(readJudgeReviewAge(clockDatabase(events),'owner',request),/age_unavailable/);
+  }
+});
+
+test('only uncertain reviews and passes with unresolved teaching checks offer review again', () => {
+  const criterion = 'Teaching 1.16';
+  const pending = { criterion, met: null, reason: 'unconfirmed' };
+  assert.equal(canRetryJudgeReview({ verdict: 'uncertain' }), true);
+  for (const verdict of ['repair','blocked']) {
+    assert.equal(canRetryJudgeReview({ verdict, criteria_results: [pending] }), false);
+  }
+  for (const row of [pending, { criterion: 'Teaching 1' }, { criterion, met: true, evidence: ' ' }]) {
+    assert.equal(canRetryJudgeReview({ verdict: 'pass', criteria_results: [row] }), true);
+  }
+  for (const row of [{ criterion: 'Teaching 14.1' }, { criterion: 'Teaching 1.17' },
+    { criterion, met: true, evidence: 'observed' }, { ...pending, teachingOutcome: 'inapplicable' },
+    { ...pending, teachingOutcome: 'blocked' }]) {
+    assert.equal(canRetryJudgeReview({ verdict: 'pass', criteria_results: [row] }), false);
   }
 });
