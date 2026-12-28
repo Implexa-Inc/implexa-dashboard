@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic';
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams?: { next?: string; error?: string };
+  searchParams?: { next?: string; error?: string; review?: string };
 }) {
   const next  = safeReturnPath(searchParams?.next);
   // Never put instructions from a URL or identity provider beside a password field.
@@ -35,7 +35,10 @@ export default async function LoginPage({
 
   const supabase = createClient();
   const { data: { session } } = await supabase.auth.getSession();
-  if (session?.user) {
+  // An app-linked session can view Work yet lack browser approval rights.
+  // Offer an interactive sign-in for this exact return route without logout.
+  const interactiveReview = searchParams?.review === '1' && /^\/approve\?resume=[a-f0-9-]{36}$/.test(next || '');
+  if (session?.user && !interactiveReview) {
     // Already authenticated — skip the login UI entirely. Honor `next` so deep
     // links (cli-auth, install, etc.) land where the user expected; otherwise
     // resolve the state-aware default landing rather than picking a page here.

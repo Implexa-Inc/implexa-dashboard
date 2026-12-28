@@ -44,7 +44,11 @@ const labels:Record<string,string>={
   completed:'This action is complete. Return to your chat for details.',
   declined:'Declined. No action was authorized.',
   expired:'This review expired. Return to chat for a fresh review of the same inputs.',
-  stopped:'The Mac stopped this request. Check the reason in chat before trying again.',
+  stopped:'This link has closed. Check the original chat for the decision or a new confirmation. Do not submit twice.',
+  signin:'Your browser needs a verified sign-in. Sign in again with the same Tukido account to continue this review.',
+  mismatch:'This review is no longer available to this account. Check the original chat for expiry or sign in with the account that requested it.',
+  damaged:'We couldn’t verify the complete link. Reopen the original link directly from chat, including everything after #.',
+  embedded:'Open the complete link in a separate browser tab to review it securely.',
   unconfirmed:'The result is unconfirmed. Check Work before requesting anything again.',
   unavailable:'We couldn’t verify this review. Check your sign-in and connection, then reopen the original link.',
   invalid:'Open the complete review link from your chat.',
@@ -72,7 +76,7 @@ export default function ChatApproval() {
       sending=true;
       if (action!=='read') setBusy(true);
       try {
-        if (window.top!==window.self) throw Error();
+        if (window.top!==window.self) { setState('embedded'); return; }
         const fragment=window.location.hash.slice(1);
         const resume=new URLSearchParams(window.location.search).get('resume');
         const cache='tukido.review.';
@@ -80,13 +84,19 @@ export default function ChatApproval() {
         const match=handle.exec(raw);
         if (!match || (!fragment && match[1]!==resume)) { setState('invalid'); return; }
         const [,id,key]=match;
+        let loginRequested=false;
+        function offerSignIn(reason:string) {
+          loginRequested=true;
+          if(!active) return;
+          window.sessionStorage.setItem(cache+id,raw);
+          setLogin('/login?next='+encodeURIComponent('/approve?resume='+id)+(reason==='login'?'':'&review=1'));
+          setState(reason);
+        }
         const {data:{session},error}=await createClient().auth.getSession();
         if (!active || error) throw Error();
         if (!session) {
           if (issued || action!=='read') throw Error();
-          window.sessionStorage.setItem(cache+id,raw);
-          setLogin('/login?next='+encodeURIComponent('/approve?resume='+id));
-          setState('login');
+          offerSignIn('login');
           return;
         }
         if (viewer && viewer!==session.user.id) throw Error();
@@ -95,11 +105,19 @@ export default function ChatApproval() {
         if (action!=='read' && (!issued || id!==issued.id || issued.owner!==session.user.id ||
             Date.now()>=issued.expires)) throw Error();
         const result=await callBackend(endpoint,{method:'POST',jwt:session.access_token,
-          signal:AbortSignal.timeout(12000),body:{id,action,...(action!=='read' && {envelope:issued?.envelope})}});
+          signal:AbortSignal.timeout(12000),body:{id,action,...(action!=='read' && {envelope:issued?.envelope})}}).catch(error=>{
+          if(action!=='read'||tracking||issued) throw error;
+          if(error?.status===401||error?.status===403) offerSignIn('signin');
+          else if(error?.status===409) offerSignIn('mismatch');
+          else throw error;
+          return null;
+        });
+        if (result===null && loginRequested) return;
         if (!active || result?.ok!==true || (result.id!==id && result.state!=='expired')) throw Error();
         if (result.state==='pending') {
           if (action!=='read' || !Number.isFinite(Date.parse(result.expiresAt))) throw Error();
-          const card=await decrypt(id,key,result.envelope);
+          const card=await decrypt(id,key,result.envelope).catch(()=>null);
+          if (!card) { if(active) setState('damaged'); return; }
           if (!active) return;
           issued={id,envelope:result.envelope,owner:session.user.id,expires:Date.parse(result.expiresAt),card};
           setPending(issued);
@@ -150,7 +168,11 @@ export default function ChatApproval() {
       </header>
       <h1 className="text-2xl font-medium break-words">{step==='pending'?pending?.card.title:'Review a request'}</h1>
       <p className="mt-3 text-ink-300" role="status">{step==='submitted' && progress ? progress : labels[step]}</p>
-      {step==='login' && <a href={login} className="inline-block mt-6 px-6 py-3 rounded-xl bg-ink-50 text-ink-950">Sign in to review</a>}
+      {['unavailable','damaged','mismatch','expired','stopped','invalid','signin'].includes(step) &&
+        <p className="mt-4 text-sm">In the original chat, ask Tukido to check the same request. If still pending, ask to show the confirmation in chat or on your Mac.</p>}
+      {step==='unavailable' && <button type="button" className="mt-5 underline" disabled={busy}
+        onClick={()=>{setState('loading');submit.current?.('read');}}>Check again</button>}
+      {['login','signin','mismatch'].includes(step) && <a href={login} className="inline-block mt-6 px-6 py-3 rounded-xl bg-ink-50 text-ink-950">Sign in to review</a>}
       {step==='pending' && pending && <>
         <section className="mt-6 rounded-2xl bg-ink-800 border border-ink-700 px-4 py-5">
           <div dir="ltr" className="text-sm leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
