@@ -15,7 +15,7 @@ const fixture = require('./receipt.fixture.json');
 const compiled=transformSync(readFileSync(__dirname+'/chat-approval.tsx','utf8'),
   {loader:'tsx',jsx:'automatic',format:'cjs'}).code;
 
-for (const variant of ['approve','tampered','missing','login','changed owner','unavailable','expired']) {
+for (const variant of ['approve','tampered','missing','login','changed owner','unverified','wrong account','unavailable','expired']) {
   test('phone owner review · '+variant, async t=>{
     const url=variant==='missing'?fixture.url.split('#')[0]:fixture.url;
     const dom=new JSDOM('<div id="root"></div>',{url});
@@ -37,7 +37,9 @@ for (const variant of ['approve','tampered','missing','login','changed owner','u
         assert.equal(path,'/api/v2/me/agent-command-approval/chat');
         assert.ok(!JSON.stringify(opts).includes(url.split('.').at(-1)));
         calls.push(opts.body);
-        if(variant==='unavailable') throw Error('network lost');
+        if(variant==='unavailable' && calls.length===1) throw Error('network lost');
+        if(variant==='unverified'||variant==='wrong account')
+          throw Object.assign(Error('denied'),{status:variant==='unverified'?403:409});
         const result={...fixture[opts.body.action]};
         if (variant==='tampered')result.envelope='B'+result.envelope.substring(1);
         return result;
@@ -62,6 +64,20 @@ for (const variant of ['approve','tampered','missing','login','changed owner','u
         assert.deepEqual(calls[1],{id:fixture.read.id,action:'approve',envelope:fixture.read.envelope});
         assert.match(document.body.textContent,/Waiting for the Mac/);
       } else assert.equal(calls.length,1);
+    } else if(variant==='unavailable'){
+      assert.match(button.textContent,/Check again/);
+      await React.act(async()=>button.click());
+      for(let i=0;i<20 && !document.body.textContent.includes('youtube-thumbnails.zip');i++)
+        await React.act(async()=>new Promise(resolve=>setTimeout(resolve,10)));
+      assert.match(document.body.textContent,/youtube-thumbnails.zip/);
+      assert.deepEqual(calls.map(c=>c.action),['read','read']);
+    } else if(variant==='unverified'||variant==='wrong account'){
+      assert.equal(button,null);
+      const link=new URL(document.querySelector('a').href);
+      assert.equal(link.searchParams.get('next'),'/approve?resume='+fixture.read.id);
+      assert.equal(link.searchParams.get('review'),'1');
+      assert.ok(!link.href.includes(fixture.url.split('.').at(-1)));
+      assert.equal(calls.length,1);
     } else {
       assert.equal(button,null);
       assert.ok(calls.every(c=>c.action==='read'));
