@@ -133,6 +133,8 @@ const chat = JSON.parse(readFileSync(new URL('../lib/test/fixtures/chat-run.json
 const legacy = chat;
 // Actual GET /agents/:slug/executor for the generated agent, using the
 // existing version and an active per-agent command grant.
+// Captured from GET /executor in get-workflow-setup.test.js.
+const firstRoute=JSON.parse(readFileSync(new URL('../lib/test/fixtures/command-chat-first.json',import.meta.url),'utf8'));
 const commandRoute=JSON.parse(readFileSync(new URL('../lib/test/fixtures/command-chat-route.json',import.meta.url),'utf8'));
 // Captured from Desktop createKeyVault with memoryKeychain before and after setKey for target.slug.
 const flags = JSON.parse(readFileSync(new URL('../lib/test/fixtures/chat-vault-flags.json', import.meta.url),'utf8'));
@@ -151,7 +153,8 @@ async function reviewFromChat(mode = 'ready') {
   const ready = { ok: true, routeResolved: true, permissionsReady: true };
   let preparations = 0;
   let macReady = !mode.endsWith('mac');
-  const existing=mode.startsWith('inline-existing');
+  const first=mode.startsWith('inline-first');
+  const existing=mode.startsWith('inline-existing') || first;
   const shell = mode==='shell'||mode==='inline-shell';
   const r = await render('activation-card.tsx', {
     ...props, chatRun: target, chatVersion: 17, rentalCents:mode.startsWith('rent')||mode==='inline-rent'?100:undefined,
@@ -162,8 +165,8 @@ async function reviewFromChat(mode = 'ready') {
       ...(mode.startsWith('inline-key') && {steps:[{id:'api-keys',title:'API keys',status:'todo',
         data:{items:[{provider:'runway',label:'Runway',required:true}]}}]}),
       ...(mode==='missing' && {blockingQuestions:2,readyToRun:false}),
-      ...(existing && {commandApprovalAccountId:accountId,steps:[{id:'permissions',status:'done',title:'Permissions',
-        data:{items:[{tier:2,group:'shell',granted:true,grantScope:mode.endsWith('-account')?'account_until_revoked':'agent_until_revoked'}]}}]}),
+      ...(existing && {...(first&&{state:'created'}),commandApprovalAccountId:accountId,steps:[{id:'permissions',status:'done',title:'Permissions',
+        data:{items:[{tier:2,group:'shell',granted:true,grantScope:(mode.endsWith('-account')||first)?'account_until_revoked':'agent_until_revoked'}]}}]}),
       ...(shell && {state:'created',requiresLocal:false,stepsLeft:1,commandApprovalAccountId:accountId,
         steps:[{id:'permissions',status:'todo',title:'Permissions',cta:'Review',detail:'Allow commands.',data:{
           items:[{tier:2,group:'shell',label:'Run commands',reusableCommandApproval:true,agentOnlyCommandConsent:true,granted:false}],
@@ -204,7 +207,7 @@ async function reviewFromChat(mode = 'ready') {
         }
         if (action==='authorize' || action==='finish') {
           actions.push(action);decisions.push(actual);
-          return (existing||mode==='inline-denied')?chat.expired:chat[action];
+          return ((existing && mode!=='inline-first-yes')||mode==='inline-denied')?chat.expired:chat[action];
         }
         assert.equal(JSON.stringify(actual),JSON.stringify(target));
         actions.push(action);
@@ -215,6 +218,7 @@ async function reviewFromChat(mode = 'ready') {
       startRunInputPreparation:async()=>{preparations++;return {ok:true};},
     },
     backend:path=>path==='/api/v2/me/run-admission'?{ok:true,admitted:true}
+      :first && path.includes('/executor?reviewVersion=')?firstRoute
       :existing && !mode.endsWith('-old') && path.includes('/executor?reviewVersion=')?commandRoute
       :path.includes('/executor?reviewVersion=')?{ok:true,executorPreference:mode==='inline-conflict'?'claude':'auto',
         requiredExecutor:['inline-conflict','inline-required'].includes(mode)?'codex':null,versionId:version,chatRouting:true,chatModelV1:true}
@@ -451,6 +455,22 @@ for (const mode of ['inline-training','inline-training-unavailable']) {
     } finally {r.cleanup();}
   });
 }
+
+test('first on-demand approval saves no permissions and decline writes nothing',async()=>{
+ for(const mode of ['inline-first-no','inline-first-yes']){
+  const {r,decisions}=await reviewFromChat(mode);
+  try{
+   await flush(r);
+   assert.equal(decisions[0]?.chatRunAccess,'first-commands',JSON.stringify(decisions));
+   assert.equal(decisions[0].activate,true);
+   assert.deepEqual(decisions[0].groups,[]);
+   const writes=r.calls.backend.filter(c=>c.path.endsWith('/activate'));
+   assert.equal(writes.length,mode.endsWith('yes')?1:0);
+   if(writes.length)assert.deepEqual(JSON.parse(JSON.stringify((writes[0].init as any).body)),
+     {optIns:{},onDemand:true,completeSetup:true,expectedVersionId:firstRoute.versionId,firstRunAccess:'first-commands'});
+  }finally{r.cleanup();}
+ }
+});
 
 test('a one-time host review requires both the pinned answer and the existing agent grant',async()=>{
   for (const mode of ['inline-existing','inline-existing-old','inline-existing-account']) {

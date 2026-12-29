@@ -986,7 +986,7 @@ function ActivationForm({
   // Used
   // both by the Activate/Grant button and by an auto-save on toggle for an
   // already-active agent (which has no Activate button to save behind).
-  async function persistGrants(opts: Record<string, boolean>, workAround = false, onDemand = false, scopedChat = false) {
+  async function persistGrants(opts: Record<string, boolean>, workAround = false, onDemand = false, scopedChat = false, firstRunAccess?: string) {
     if(setupSurface&&versionedSetup&&!boundSetupVersion)throw new Error('The agent changed. Reload Setup.');
     const { data: { session } } = await supabase.auth.getSession();
     const jwt = session?.access_token;
@@ -1000,6 +1000,7 @@ function ActivationForm({
         ...(onDemand || setupSurface ? { onDemand: true } : {}),
         ...(setupSurface && boundSetupVersion ? { completeSetup: true, expectedVersionId } : {}),
         ...(shellConsent ? { shellConsent } : {}),
+        ...(firstRunAccess ? { firstRunAccess } : {}),
       },
     });
     if(result?.ok!==true)throw new Error('Setup could not be completed. Try again.');
@@ -1216,11 +1217,17 @@ function ActivationForm({
       // The pinned executor read and displayed setup must agree. A host
       // form can confirm a single use, never persist a new permission.
       const existingAccess = routing?.chatRunAccess;
-      const existingCommands = existingAccess==='commands' && tier2.length===1 &&
-        tier2[0].group==='shell' && tier2[0].granted===true && tier2[0].grantScope==='agent_until_revoked' &&
-        checklist.commandApprovalAccountId===chatRun.ownerId;
-      const inChat = (existingCommands || (existingAccess==='standard' && !tier2.length)) &&
-        checklist.state==='active' && !groups.length && !settings && !mac && !rentalCents &&
+      const first = !isActive && (checklist.state==='created'||checklist.state==='activating') &&
+        checklist.canActivate && checklist.readyToRun===true && chatRun.source==='generated' &&
+        (existingAccess==='first-standard'||existingAccess==='first-commands');
+      const commands = tier2.length===1 && tier2[0].group==='shell' && tier2[0].granted===true &&
+        !tier2[0].commandApprovalDisabledForAgent && checklist.commandApprovalAccountId===chatRun.ownerId;
+      const account = commands && tier2[0].grantScope==='account_until_revoked';
+      const eligible = first
+        ? (existingAccess==='first-standard' ? !tier2.length : account)
+        : checklist.state==='active' && ((existingAccess==='commands' && commands && tier2[0].grantScope==='agent_until_revoked') ||
+            (existingAccess==='account-commands' && account) || (existingAccess==='standard' && !tier2.length));
+      const inChat = eligible && !groups.length && !settings && !mac && !rentalCents &&
         !runtimeTarget && !checkKeys && !reviewedKeys.current && status.routeResolved===true &&
         setupTarget.requiredRouteClass==='headless' && !Object.keys(inlineReview.preferences).length;
       const confirmation = await readChatRun(chatRun,'authorize',undefined,{
@@ -1247,7 +1254,10 @@ function ActivationForm({
           body:{answers:{...answers,__agent_note:setup.note},source:chatRun.source}});
         if (!live() || saved?.ok!==true || !await readChatRun(chatRun,'peek')) return finishChat('setup_required');
       }
-      if (!isActive || groups.length) {
+      if (inChat && first) {
+        // Never echo opt-ins or create a clock from a one-run decision.
+        await persistGrants({},false,true,true,existingAccess);
+      } else if (!isActive || groups.length) {
         await persistGrants({...optIns,...Object.fromEntries(groups.map(key=>[key,true]))},false,true,true);
       }
       if (settings || !isActive || groups.length) {
