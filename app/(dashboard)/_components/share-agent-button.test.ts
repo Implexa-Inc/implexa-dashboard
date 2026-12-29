@@ -66,3 +66,19 @@ test('making an agent private requires confirmation and disables its public link
   assert.ok(r.queryByText('Public link disabled.'));
   assert.equal(r.queryByText('Copy link'), null);
 });
+
+test('owners can reach public review even if the link lookup fails, without changing visibility', async t => {
+  const methods: string[] = [];
+  const r = await render('./share-agent-button.tsx', { id, slug: 'hookcut', canPublish: true }, {
+    fetch: (async (_url, options) => {
+      methods.push(options?.method || 'GET');
+      return new Response(null, { status: 503 });
+    }) as typeof fetch,
+  });
+  t.after(r.cleanup);
+  await r.click(r.getByText('Share'));
+  assert.ok(r.getByText('Sharing is temporarily unavailable. Try again.'));
+  assert.equal(r.getByText('Review public version').getAttribute('href'), '/training/hookcut#public-version');
+  assert.equal(r.queryByText('Make public and share'), null);
+  assert.deepEqual(methods, ['GET']);
+});

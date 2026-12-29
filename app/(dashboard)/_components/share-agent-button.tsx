@@ -92,19 +92,21 @@ export default function ShareAgentButton({ id, slug, canPublish = false, invitat
     }
   }
 
+  const reviewLink = canPublish && <Link href={`/training/${encodeURIComponent(slug)}#public-version`}
+    className={status==='private' && !version?'btn-primary':'btn-outline'}>Review public version</Link>;
   return <>
     <button type="button" className="btn-outline" onClick={() => setOpen(true)}>Share</button>
     <Modal open={open} onClose={() => { if (!busy) setOpen(false); }} title="Share agent">
       {status === 'checking' && <p role="status">Checking the public link…</p>}
-      {status === 'unavailable' && <p role="alert">Sharing is temporarily unavailable. Try again.</p>}
+      {status === 'unavailable' && <div className="space-y-3"><p role="alert">Sharing is temporarily unavailable. Try again.</p>{reviewLink}</div>}
       {status === 'private' && <div className="space-y-4">
         {canPublish && invitationVersionId && <PrivateAgentInvitations agentId={id} versionId={invitationVersionId}/>}
-        <p>Publish a tested version to let others use this agent.</p>
+        <p>To make this agent public, review what others will see and test the version you want to share. Your runs stay private.</p>
         {canPublish && <div className="flex flex-wrap items-center gap-3">
           {version && <button type="button" className="btn-primary" disabled={busy} onClick={() => void changeVisibility(false)}>
             {busy ? 'Publishing…' : 'Make public and share'}
           </button>}
-          <Link href={`/training/${encodeURIComponent(slug)}`} className="btn-outline">Open Coach</Link>
+          {reviewLink}
         </div>}
         {version && <p className="text-secondary text-ink-400">Publishing makes this version available through the link and community discovery. Your runs stay private.</p>}
       </div>}
@@ -114,6 +116,7 @@ export default function ShareAgentButton({ id, slug, canPublish = false, invitat
         <div className="flex flex-wrap gap-3">
           <button type="button" className="btn-primary" onClick={copyLink}>Copy link</button>
           <Link className="btn-outline" href={path}>Preview</Link>
+          {!confirmPrivate && reviewLink}
           {canPublish && !confirmPrivate && <button type="button" className="btn-outline" onClick={() => setConfirmPrivate(true)}>Make private</button>}
         </div>
         {confirmPrivate && <div className="space-y-3 border-t border-ink-700 pt-3">

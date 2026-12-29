@@ -165,7 +165,7 @@ export default function MarketplaceSubmission({slug,versionId}:{slug:string;vers
 /** The training workspace stays light; draft reads begin only on the listing page. */
 export function MarketplaceSubmissionEntry({slug,versionId,reviewPublicVersion}:{slug:string;versionId?:string|null;reviewPublicVersion?:ReactNode}) {
  return <section id="public-version" aria-label="Marketplace submission" className="card flex scroll-mt-28 flex-wrap items-center justify-between gap-5">
-  <div><h2 className="text-lg font-medium">Earn with your trained agent</h2><p className="mt-2 text-reading text-ink-400">Turn your training into a service others can rent.</p></div>
+  <div><h2 className="text-lg font-medium">Make your agent public</h2><p className="mt-2 text-reading text-ink-400">Choose which lessons to include and test the version before publishing. Your runs stay private. A paid listing is optional.</p></div>
   <div className="flex flex-wrap items-center gap-3">{reviewPublicVersion}<Link className={reviewPublicVersion?'btn-outline':'btn-primary'} href={`/training/${encodeURIComponent(slug)}/listing${versionId?`?versionId=${encodeURIComponent(versionId)}`:''}`}>Prepare marketplace listing</Link></div>
  </section>;
 }
