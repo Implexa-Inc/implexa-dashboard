@@ -63,6 +63,17 @@ test('web Build shows the Desktop handoff beside Send and copies only the unsent
  assert.equal(open.getAttribute('href'),'implexa://create');
  assert.equal(calls.some(c=>c.init.method==='POST'),false);
 });
+for(const study of [true,false])test('public study is a local planning option, enabled='+study,async t=>{
+ const {r,calls}=await setup(t,[],undefined,true);
+ const control=r.document.querySelector('[aria-label="Research public examples"]')!;
+ assert.equal(control.getAttribute('aria-pressed'),'true');
+ if(!study)await r.click(control);
+ await type(r,'Turn my videos into Reels');
+ await r.click(r.document.querySelector('[aria-label="Send message"]')!);
+ const [call]=calls.filter(c=>c.url==='desktop:creation-planner');
+ assert.equal(call.planner.publicStudy===true,study);
+ assert.equal('publicStudy' in call.planner.turn,false);
+});
 test('Desktop can recheck a disconnected planner and send the retained message once',async t=>{
  let connected=false;
  const {r,calls}=await setup(t,[],{creationPlannerOptions:async()=>({ok:true,engines:[{engine:'codex',connected}]})},true);
