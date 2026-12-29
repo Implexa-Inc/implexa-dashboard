@@ -22,7 +22,7 @@ type DraftTurn = {draftId:string;turnId:string;message:string;baseReplyId:string
 type PlannerBridge = {
  readAgentProposal?:(input:{ownerId:string;reference:string})=>Promise<{ok:boolean;privatePlan?:unknown}>;
  creationPlannerOptions?: (ownerId:string) => Promise<{ok:boolean;engines?:PlannerEngine[];defaultEngine?:CreationEngine|null}>;
- prepareCreationTurn?: (input:CreationPlanner & {ownerId:string;phase:'start'|'resume';turn:DraftTurn}) => Promise<unknown>;
+ prepareCreationTurn?: (input:CreationPlanner & {ownerId:string;phase:'start'|'resume';turn:DraftTurn;publicStudy?:boolean}) => Promise<unknown>;
 };
 const engineName = {claude:'Claude',codex:'Codex'} as const;
 function plannerBridge(): PlannerBridge | undefined {
@@ -233,6 +233,7 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const [text,setText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [replyActivity,setReplyActivity]=useState<ReplyActivity|null>(null);
  const [queued,setQueued]=useState(false);
+ const [publicStudy,setPublicStudy]=useState(true);
  const [documents,setDocuments]=useState<File[]>([]);
  const [offerReference,setOfferReference]=useState(false);
  const [engines,setEngines]=useState<PlannerEngine[]|null>(null),[engine,setEngine]=useState<CreationEngine|null>(null),[model,setModel]=useState('');
@@ -353,7 +354,8 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    ?pending.current:{draftId:identity,turnId:crypto.randomUUID(),message,baseReplyId,baseDraftId};
   pending.current=turn;setBusy(true);setError('');setNotice('');
   try{
-   const v=await run({...selection,ownerId,phase:resume?'resume':'start',turn:{...turn,consent:true,...(usePlan?{mode:'playbook'}:{})}});
+   const study=starting&&fromComposer&&publicStudy&&!baseReplyId&&!staged&&!proposal;
+   const v=await run({...selection,ownerId,phase:resume?'resume':'start',...(study?{publicStudy:true}:{}),turn:{...turn,consent:true,...(usePlan?{mode:'playbook'}:{})}});
    if(active.current!==identity)return;
    if((v as {reason?:string}|null)?.reason==='creation_references_invalid'){
     setChanges(null);setIncoming(null);setError('These sources could not be verified. Search again before sending.');return;
@@ -366,7 +368,11 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
    }
    if(!isCreationDraftRead(v,identity))throw Error((v as {reason?:string}|null)?.reason||'creation_brief_unconfirmed');
    apply(v);const answer=v.turns.find(t=>t.turnId===turn.turnId);
-   if(answer?.status==='answered'&&answer.replyId){choose(answer);setNotice(answer.brief?'Draft updated. Review it or keep chatting.':'');}
+   if(answer?.status==='answered'&&answer.replyId){
+    const count=(v as {publicLeadCount?:number}).publicLeadCount;
+    const status=study?(count===undefined?'Public research was skipped. ':count===0?'Public research returned no usable evidence. ':'The planner received public research suggestions. '):'';
+    choose(answer);setNotice(status+(answer.brief?'Draft updated. Review it or keep chatting.':''));
+   }
    if(fromComposer){
     if(offer)try{sessionStorage.setItem(storageKey,identity);}catch{}
     setIncoming(null);setChanges(null);
@@ -550,6 +556,11 @@ export default function GuidedAgentCreation({ownerId,connected=false,chatLayout=
  const withChange=(steering:string)=>[text.trim()||(!starting?'Update this plan using the recommended sources.':''),steering].filter(Boolean).join('\n\n');
  const chatComposerWithTools=(tools?:RecorderComposerTools)=><>{!canvasTarget&&ideaCard}{plannerOptions}
   {!!planner?.prepareCreationTurn&&!!draftId&&data?.draftId===draftId&&!isPending&&!isBuilt&&<div className="mb-1 flex flex-wrap items-center gap-x-3 px-1 text-secondary">
+   {starting&&!staged&&<div className="flex flex-wrap items-center gap-2">
+    <button type="button" className="workspace-decision-link" aria-label="Research public examples" aria-pressed={publicStudy} disabled={busy} onClick={()=>setPublicStudy(v=>!v)}>
+     Public research {publicStudy?'on':'off'}</button>
+    <span>{publicStudy?'Your connected model can search for examples and techniques using a generic topic.':'Skip the automatic web search.'}</span>
+   </div>}
    <button type="button" className="workspace-decision-link" disabled={busy} aria-haspopup="dialog" onClick={()=>setPicker(sourceScope)}>Find public sources</button>
    {offer&&!changes?<div className="my-2 w-full max-h-[42dvh] overflow-auto"><SourceOffer items={offer.items} subject={offer.topic}
     disabled={busy} canMake={!!engine&&!!text.trim()} make={()=>void send()}
